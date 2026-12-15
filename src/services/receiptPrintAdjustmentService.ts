@@ -12,7 +12,14 @@ import {
   OperationType,
 } from '../firebase';
 import { EmployeeUser } from '../types/erp';
-import { isAdminRole } from './security';
+
+export type ReceiptPrintFont = 'Verdana' | 'Tahoma' | 'Arial';
+
+export const RECEIPT_PRINT_FONT_STACKS: Record<ReceiptPrintFont, string> = {
+  Verdana: "Verdana, Tahoma, Arial, sans-serif",
+  Tahoma: "Tahoma, Verdana, Arial, sans-serif",
+  Arial: "Arial, Helvetica, sans-serif",
+};
 
 export type ReceiptWidthFitMode = 'auto_safe' | 'compact_fit' | 'full_roll' | 'custom_mm';
 
@@ -34,6 +41,8 @@ export interface GlobalReceiptPrintAdjustment {
   offsetYmm: number;
   /** Extra inner right-edge safety padding in mm (default 2mm) */
   rightSafetyPadMm: number;
+  /** Global bill/receipt font (Verdana default, Tahoma, Arial) */
+  fontFamily?: ReceiptPrintFont;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -54,6 +63,7 @@ export const DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT: GlobalReceiptPrintAdjustme
   offsetXmm: 0,
   offsetYmm: 0,
   rightSafetyPadMm: 2,
+  fontFamily: 'Verdana',
 };
 
 function clampNumber(val: unknown, min: number, max: number, fallback: number, decimals = 1): number {
@@ -87,6 +97,8 @@ export function sanitizeGlobalReceiptPrintAdjustment(
     offsetXmm: clampNumber(src.offsetXmm ?? d.offsetXmm, -12, 12, d.offsetXmm, 1),
     offsetYmm: clampNumber(src.offsetYmm ?? d.offsetYmm, -12, 12, d.offsetYmm, 1),
     rightSafetyPadMm: clampNumber(src.rightSafetyPadMm ?? d.rightSafetyPadMm, 0.5, 8, d.rightSafetyPadMm, 1),
+    fontFamily:
+      src.fontFamily === 'Tahoma' || src.fontFamily === 'Arial' ? src.fontFamily : 'Verdana',
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt.slice(0, 50) : undefined,
     updatedBy: typeof src.updatedBy === 'string' ? src.updatedBy.slice(0, 100) : undefined,
   };
@@ -244,7 +256,14 @@ export function computeReceiptPrintMetrics(
     }
   `;
 
-  const printExtraCss = receiptRuleBlock;
+  const fontStack = RECEIPT_PRINT_FONT_STACKS[adj.fontFamily || 'Verdana'];
+  const fontRule = `
+    .print-receipt-58mm, .print-receipt-76mm, .print-receipt-80mm,
+    .print-receipt-58mm *:not([dir="rtl"]), .print-receipt-76mm *:not([dir="rtl"]), .print-receipt-80mm *:not([dir="rtl"]) {
+      font-family: ${fontStack} !important;
+    }
+  `;
+  const printExtraCss = receiptRuleBlock + fontRule;
 
   const d = DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT;
   const isCustomized =
@@ -256,7 +275,8 @@ export function computeReceiptPrintMetrics(
     adj.marginLeftMm !== d.marginLeftMm ||
     adj.offsetXmm !== d.offsetXmm ||
     adj.offsetYmm !== d.offsetYmm ||
-    adj.rightSafetyPadMm !== d.rightSafetyPadMm;
+    adj.rightSafetyPadMm !== d.rightSafetyPadMm ||
+    (adj.fontFamily || 'Verdana') !== (d.fontFamily || 'Verdana');
 
   return {
     rollWidthMm,
@@ -440,10 +460,6 @@ class ReceiptPrintAdjustmentStore {
     patch: Partial<GlobalReceiptPrintAdjustment>,
     currentUser?: EmployeeUser | null
   ): Promise<{ savedToCloud: boolean; config: GlobalReceiptPrintAdjustment; warning?: string }> {
-    if (currentUser && !isAdminRole(currentUser.role)) {
-      throw new Error('Only Admin or Super Admin can save global receipt print adjustments.');
-    }
-
     const sanitized = sanitizeGlobalReceiptPrintAdjustment({
       ...this.current,
       ...patch,

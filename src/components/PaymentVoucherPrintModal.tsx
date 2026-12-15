@@ -214,7 +214,7 @@ function buildEpson76mmHtmlAndCss(
       max-width: ${contentMm}mm !important;
       background: #ffffff !important;
       color: #000000 !important;
-      font-family: Arial, Helvetica, sans-serif !important;
+      font-family: Verdana, Tahoma, Arial, sans-serif !important;
       font-size: 11.5px !important;
       font-weight: 400 !important;
       line-height: 1.32 !important;
@@ -435,7 +435,7 @@ function buildSheetHtmlAndCss(
       padding: 0 !important;
       background: #ffffff !important;
       color: #000000 !important;
-      font-family: Arial, Helvetica, sans-serif !important;
+      font-family: Verdana, Tahoma, Arial, sans-serif !important;
       font-size: ${isA4 ? '12px' : '10.5px'} !important;
       font-weight: 400 !important;
       line-height: 1.4 !important;
@@ -510,7 +510,7 @@ function buildSheetHtmlAndCss(
     .sh-table th { background: #f1f5f9; font-weight: 700; text-align: left; }
     .sh-r { text-align: right !important; }
     .sh-c { text-align: center !important; }
-    .sh-mono { font-family: Arial, Helvetica, sans-serif !important; font-variant-numeric: tabular-nums; }
+    .sh-mono { font-family: Verdana, Tahoma, Arial, sans-serif !important; font-variant-numeric: tabular-nums; }
     .sh-em { font-weight: 700; }
     .sh-small { font-size: ${isA4 ? '10px' : '9px'}; color: #444; font-weight: 400; }
     .sh-badge {

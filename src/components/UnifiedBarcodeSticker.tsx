@@ -765,7 +765,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
               <div>
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Font')}</label>
                 <select
-                  value={cfg.englishFontFamily || 'Arial'}
+                  value={cfg.englishFontFamily || 'Tahoma'}
                   onChange={(e) =>
                     onChange({ ...cfg, englishFontFamily: e.target.value as ZebraGC420tConfig['englishFontFamily'] })
                   }
@@ -883,9 +883,9 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                   type="number"
                   min={0}
                   max={30}
-                  value={cfg.darkness ?? 20}
+                  value={cfg.darkness ?? 15}
                   onChange={(e) =>
-                    onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 20))) })
+                    onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
                   }
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
                 />

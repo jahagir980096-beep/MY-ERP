@@ -3,7 +3,7 @@ const STYLE_TAG_ID = 'erp-unified-print-style';
 
 export type PrintDarknessLevel = 1 | 2 | 3 | 4 | 5;
 
-export const UNIFIED_PRINT_FONT_FAMILY = 'Arial, Helvetica, sans-serif';
+export const UNIFIED_PRINT_FONT_FAMILY = 'Verdana, Tahoma, Arial, sans-serif';
 
 /**
  * Single Source of Truth for ALL printable documents across MY ERP SHOP.

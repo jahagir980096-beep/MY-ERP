@@ -99,11 +99,11 @@ export const DEFAULT_ZEBRA_GC420T_CONFIG: ZebraGC420tConfig = {
   tearDivisionMode: 'NONE',
   gapMarkHeight: 0.12,
   cutterMode: 'NEVER',
-  darkness: 20,
+  darkness: 15,
   printDensity: 3,
   printSpeed: 3,
   fontSizePx: 9,
-  englishFontFamily: 'Arial',
+  englishFontFamily: 'Tahoma',
   englishFontSizePx: 8.2,
   arabicFontFamily: 'Tahoma',
   arabicFontSizePx: 7.6,
@@ -190,12 +190,13 @@ export function sanitizeZebraGC420tConfig(
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 9100;
 
   const englishFontFamily: ZebraEnglishFont =
+    src.englishFontFamily === 'Arial' ||
     src.englishFontFamily === 'Tahoma' ||
     src.englishFontFamily === 'Noto Sans' ||
     src.englishFontFamily === 'Segoe UI' ||
     src.englishFontFamily === 'Roboto'
       ? src.englishFontFamily
-      : 'Arial';
+      : 'Tahoma';
   const arabicFontFamily: ZebraArabicFont =
     src.arabicFontFamily === 'Arial' ||
     src.arabicFontFamily === 'Noto Sans Arabic' ||
@@ -222,7 +223,7 @@ export function sanitizeZebraGC420tConfig(
     tearDivisionMode,
     gapMarkHeight,
     cutterMode,
-    darkness: Math.round(clamp(Number(src.darkness ?? DEFAULT_ZEBRA_GC420T_CONFIG.darkness), 0, 30, 20)),
+    darkness: Math.round(clamp(Number(src.darkness ?? DEFAULT_ZEBRA_GC420T_CONFIG.darkness), 0, 30, 15)),
     printDensity: Math.round(clamp(Number(src.printDensity ?? DEFAULT_ZEBRA_GC420T_CONFIG.printDensity), 1, 5, 3)),
     printSpeed: Math.round(clamp(Number(src.printSpeed ?? DEFAULT_ZEBRA_GC420T_CONFIG.printSpeed), 2, 4, 3)),
     fontSizePx: clamp(Number(src.fontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.fontSizePx), 7, 14, 9),

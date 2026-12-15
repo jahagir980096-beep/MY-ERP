@@ -752,7 +752,7 @@ export function buildThermalSlipHtmlAndCss(
       overflow: visible;
       background: #ffffff;
       color: #000000;
-      font-family: Arial, Helvetica, sans-serif !important;
+      font-family: Verdana, Tahoma, Arial, sans-serif !important;
       font-weight: 400;
       font-size: ${baseFont};
       line-height: 1.42;
@@ -1174,7 +1174,7 @@ export function buildDedicatedA4SheetHtmlAndCss(
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: Arial, Helvetica, sans-serif !important;
+      font-family: Verdana, Tahoma, Arial, sans-serif !important;
       font-weight: 400;
       font-size: ${isA5 ? '11.5px' : '13.5px'};
       line-height: 1.48;
@@ -1826,7 +1826,7 @@ export function buildSoldItemsA4HtmlAndCss(data: SoldItemsA4PrintPayload): {
       width: 100%;
       background: #ffffff;
       color: #0f172a;
-      font-family: Arial, Helvetica, sans-serif !important;
+      font-family: Verdana, Tahoma, Arial, sans-serif !important;
       font-weight: 400;
       font-size: 12.5px;
       line-height: 1.45;

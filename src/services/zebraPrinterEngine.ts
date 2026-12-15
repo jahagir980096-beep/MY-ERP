@@ -26,8 +26,8 @@ export interface ZebraRenderableLabelItem {
  * Hindi & Nepali (Devanagari).
  */
 export function resolveEnglishLabelFontStack(family?: string): string {
-  const primary = family && family.trim() ? `'${family.trim()}'` : "'Arial'";
-  return `${primary}, 'Arial', 'Tahoma', 'Noto Sans', 'Noto Sans Devanagari', 'Nirmala UI', 'Noto Sans Arabic', sans-serif`;
+  const primary = family && family.trim() ? `'${family.trim()}'` : "'Tahoma'";
+  return `${primary}, 'Tahoma', 'Arial', 'Noto Sans', 'Noto Sans Devanagari', 'Nirmala UI', 'Noto Sans Arabic', sans-serif`;
 }
 
 export function resolveArabicLabelFontStack(family?: string): string {

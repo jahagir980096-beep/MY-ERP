@@ -2059,7 +2059,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               {shopArabicName && shopArabicName.trim() !== receiptShopName.trim() && (
                                 <div
                                   className="text-base sm:text-lg font-semibold text-[#781239] leading-snug text-right sm:text-left break-words whitespace-normal"
-                                  style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+                                  style={{ fontFamily: 'Verdana, Tahoma, Arial, sans-serif' }}
                                   dir="rtl"
                                 >
                                   {shopArabicName}
@@ -2660,7 +2660,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       {shopArabicName && shopArabicName.trim() !== receiptShopName.trim() && (
                         <div
                           className="font-semibold text-[1.08em] leading-snug break-words whitespace-normal"
-                          style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+                          style={{ fontFamily: 'Verdana, Tahoma, Arial, sans-serif' }}
                           dir="rtl"
                         >
                           {shopArabicName}

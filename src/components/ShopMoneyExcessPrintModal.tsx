@@ -183,7 +183,7 @@ function renderSingleReceiptSheet(
     const pad = compact58 ? '6px 4px' : '10px 6px';
 
     return `
-      <div dir="${dir}" style="font-family: Arial, Helvetica, sans-serif; color: #000000; width: 100%; box-sizing: border-box; padding: ${pad}; font-size: ${baseFont}px; line-height: 1.4;">
+      <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #000000; width: 100%; box-sizing: border-box; padding: ${pad}; font-size: ${baseFont}px; line-height: 1.4;">
         ${commonHeaderHtml}
 
         <table style="width: 100%; border-collapse: collapse; font-size: ${Math.max(10, baseFont - 0.5)}px; margin-bottom: 8px;">
@@ -243,7 +243,7 @@ function renderSingleReceiptSheet(
   // A4 / A5 Unified Sales Invoice Layout (Matches Sales Invoice Maroon Masthead, 2-Col Meta Box, Maroon Table & Right Totals Box)
   const isA5 = paperSize === 'A5';
   return `
-    <div dir="${dir}" style="font-family: Arial, Helvetica, sans-serif; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '16px' : '24px'}; border: 1.5px solid #781239; background: #ffffff;">
+    <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '16px' : '24px'}; border: 1.5px solid #781239; background: #ffffff;">
       ${commonHeaderHtml}
 
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; font-size: ${isA5 ? 11.5 : 12.5}px;">
@@ -379,7 +379,7 @@ function renderRegisterStatementSheet(
         return `
           <div style="border-bottom: 1px dotted #94a3b8; padding: 5px 0;">
             <div style="display: flex; justify-content: space-between; font-weight: 800;">
-              <span style="font-family: Arial, Helvetica, sans-serif; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</span>
+              <span style="font-family: Verdana, Tahoma, Arial, sans-serif; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</span>
               <span style="direction: ltr;">QAR ${escapeHtml(formatQar(rec.amount))}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: ${Math.max(8.5, baseFont - 1.5)}px; color: #334155;">
@@ -392,7 +392,7 @@ function renderRegisterStatementSheet(
       .join('');
 
     return `
-      <div dir="${dir}" style="font-family: Arial, Helvetica, sans-serif; color: #000000; width: 100%; box-sizing: border-box; padding: 6px; font-size: ${baseFont}px; line-height: 1.4;">
+      <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #000000; width: 100%; box-sizing: border-box; padding: 6px; font-size: ${baseFont}px; line-height: 1.4;">
         ${commonHeaderHtml}
 
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; border-bottom: 1.5px dashed #000000;">
@@ -429,7 +429,7 @@ function renderRegisterStatementSheet(
         : t('shopMoneyExcess.pendingBadge');
       return `
         <tr style="background: ${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};">
-          <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-family: Arial, Helvetica, sans-serif; font-weight: 700; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</td>
+          <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-family: Verdana, Tahoma, Arial, sans-serif; font-weight: 700; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</td>
           <td style="padding: 6px 8px; border: 1px solid #cbd5e1; direction: ltr;">${escapeHtml(formatDisplayDate(rec.date))}</td>
           <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-weight: 600;">${escapeHtml(rec.branchName)}</td>
           <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: ${valueAlign}; font-weight: 800; direction: ltr;">${escapeHtml(formatQar(rec.amount))}</td>
@@ -440,7 +440,7 @@ function renderRegisterStatementSheet(
     .join('');
 
   return `
-    <div dir="${dir}" style="font-family: Arial, Helvetica, sans-serif; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '14px' : '20px'}; background: #ffffff;">
+    <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '14px' : '20px'}; background: #ffffff;">
       ${commonHeaderHtml}
 
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">

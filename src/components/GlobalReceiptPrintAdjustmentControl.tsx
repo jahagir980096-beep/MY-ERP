@@ -9,7 +9,6 @@ import {
 } from '../services/unifiedPrintStyleService';
 import { Check, Globe, RotateCcw, Sliders } from 'lucide-react';
 import { EmployeeUser } from '../types/erp';
-import { isAdminRole } from '../services/security';
 import {
   DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT,
   GlobalReceiptPrintAdjustment,
@@ -42,7 +41,8 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
   const { t } = useLanguage();
   const { adjustment, saveLocalAdjustment, saveGlobalAdjustment, resetGlobalAdjustment } =
     useGlobalReceiptPrintAdjustment();
-  const canEdit = !currentUser || isAdminRole(currentUser.role);
+  // All logged-in staff can adjust receipt print settings (no Admin-only restriction)
+  const canEdit = true;
 
   const [draft, setDraft] = useState<GlobalReceiptPrintAdjustment>(adjustment);
   const [saving, setSaving] = useState(false);
@@ -73,7 +73,8 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
     draft.marginLeftMm !== adjustment.marginLeftMm ||
     draft.offsetXmm !== adjustment.offsetXmm ||
     draft.offsetYmm !== adjustment.offsetYmm ||
-    draft.rightSafetyPadMm !== adjustment.rightSafetyPadMm;
+    draft.rightSafetyPadMm !== adjustment.rightSafetyPadMm ||
+    draft.fontFamily !== adjustment.fontFamily;
 
   const handleSave = async () => {
     if (!canEdit || saving) return;
@@ -90,6 +91,30 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
       window.setTimeout(() => setFeedback(null), 3500);
     } catch (err: any) {
       setFeedback({ type: 'err', text: err?.message || t('Failed to save print adjustment') });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // One-click Auto Fix: keeps chosen font, restores safe centered fit (no side shift/clipping) and saves for all branches
+  const handleAutoFix = async () => {
+    if (!canEdit || saving) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const fixed = { ...DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT, fontFamily: draft.fontFamily || 'Verdana' };
+      setDraft(fixed);
+      if (onDraftChange) onDraftChange(fixed);
+      const res = await saveGlobalAdjustment(fixed, currentUser);
+      if (res.savedToCloud) setHasPendingCloudSync(false);
+      const msg = res.savedToCloud
+        ? t('Auto Fix applied: bill centered & saved for all branches')
+        : res.warning || t('Auto Fix applied locally');
+      setFeedback({ type: 'ok', text: msg });
+      if (onSaved) onSaved(msg);
+      window.setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      setFeedback({ type: 'err', text: err?.message || t('Failed to auto fix') });
     } finally {
       setSaving(false);
     }
@@ -154,6 +179,25 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
           )}
           {canEdit && (
             <>
+              <select
+                aria-label={t('Bill Font')}
+                value={draft.fontFamily || 'Verdana'}
+                onChange={(e) => updateDraft({ fontFamily: e.target.value as 'Verdana' | 'Tahoma' | 'Arial' })}
+                className="px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold text-[11px]"
+              >
+                <option value="Verdana">Verdana</option>
+                <option value="Tahoma">Tahoma</option>
+                <option value="Arial">Arial</option>
+              </select>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleAutoFix}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-bold text-[11px] disabled:opacity-50"
+                title={t('Auto Fix: center bill, remove side shift & clipping, save for all branches')}
+              >
+                <Check className="w-3 h-3" /> {t('Auto Fix')}
+              </button>
               <button
                 type="button"
                 disabled={saving}

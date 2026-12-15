@@ -1242,7 +1242,7 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
                       data-erp-print-surface="true"
                       className="erp-common-print-thermal bg-white text-black p-2.5 space-y-1.5 rounded-lg shadow border border-slate-200"
                       style={{
-                        fontFamily: 'Arial, Helvetica, sans-serif',
+                        fontFamily: 'Verdana, Tahoma, Arial, sans-serif',
                         width: handoverPrintFormat === '58mm' ? '54mm' : '68mm',
                         maxWidth: handoverPrintFormat === '58mm' ? '54mm' : '68mm',
                         fontSize: handoverPrintFormat === '58mm' ? '10px' : '11px',

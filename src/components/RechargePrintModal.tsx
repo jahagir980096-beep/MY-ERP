@@ -67,12 +67,12 @@ export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({ payload,
       pageCss: isThermal ? 'size: 76mm auto; margin: 2mm;' : 'size: A4 portrait; margin: 10mm;',
       extraCss: isThermal
         ? `
-          body { width: 72mm !important; background: #FFFFFF !important; font-family: Arial, Helvetica, sans-serif !important; font-size: 11px !important; }
-          .print-sheet { width: 72mm !important; padding: 2mm !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; font-family: Arial, Helvetica, sans-serif !important; }
+          body { width: 72mm !important; background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; font-size: 11px !important; }
+          .print-sheet { width: 72mm !important; padding: 2mm !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; }
         `
         : `
-          body { background: #FFFFFF !important; font-family: Arial, Helvetica, sans-serif !important; }
-          .print-sheet { width: 100% !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; font-family: Arial, Helvetica, sans-serif !important; }
+          body { background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; }
+          .print-sheet { width: 100% !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; }
         `,
     });
   };
@@ -159,7 +159,7 @@ export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({ payload,
                 ? 'w-[300px] border border-dashed border-slate-400 p-3 text-[11px]'
                 : 'w-full max-w-[780px] border border-slate-300 p-6 text-xs'
             }`}
-            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+            style={{ fontFamily: 'Verdana, Tahoma, Arial, sans-serif' }}
           >
             {payload.type === 'monthly_invoice' && (
               <div>
