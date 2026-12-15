@@ -19897,7 +19897,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'daily_cash_closing',
       title: `Daily Cash Closing Ready: ${brName} (${closingRefNumber})`,
-      message: `${brName} Branch का Daily Cash Closing पूरा हो गया है। कृपया QAR ${countedCash.toFixed(2)} Cash Collect करें। (Salesman: ${operator} • Sale: QAR ${totalSale.toFixed(2)} • Diff: QAR ${diff.toFixed(2)})`,
+      message: `${brName} Branch Daily Cash Closing is complete. Please collect QAR ${countedCash.toFixed(2)} cash. (Salesman: ${operator} • Sale: QAR ${totalSale.toFixed(2)} • Diff: QAR ${diff.toFixed(2)})`,
       activityName: 'Daily Cash Closing -> Driver Collection',
       transactionNumber: `${closingRefNumber} · ${record.date}`,
       amount: countedCash,
@@ -33533,7 +33533,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'daily_cash_closing',
       title: `New Cash Collection Pending: ${brName}`,
-      message: `${brName} Branch के लिए QAR ${amt.toFixed(2)} Cash Collection (${closingRefNumber}) दर्ज की गई है।`,
+      message: `${brName} Branch: cash collection of QAR ${amt.toFixed(2)} (${closingRefNumber}) has been recorded.`,
       branchId: col.branchId,
       branchName: brName,
       amount: amt,
@@ -33640,7 +33640,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'driver_cash_collected',
       title: `Driver Collected Cash: ${col.branchName} (${receiptRef})`,
-      message: `Driver ${params.driverUser.name} ने ${col.branchName} से QAR ${amt.toFixed(2)} Cash Collect किया। ${newRemaining > 0 ? `शेष बकाया: QAR ${newRemaining.toFixed(2)}।` : 'पूरा कैश प्राप्त हो गया।'}`,
+      message: `Driver ${params.driverUser.name} collected QAR ${amt.toFixed(2)} cash from ${col.branchName}. ${newRemaining > 0 ? `Remaining due: QAR ${newRemaining.toFixed(2)}.` : 'Full cash received.'}`,
       activityName: `Driver Collected Cash (${col.branchName})`,
       transactionNumber: receiptRef,
       branchId: col.branchId,
@@ -33741,7 +33741,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'driver_cash_submitted',
       title: `Cash Handover Pending Confirmation: ${col.branchName}`,
-      message: `Driver ${params.driverUser.name} ने ${col.branchName} का QAR ${unconfirmedAmount.toFixed(2)} Cash Handover के लिए भेजा है। कृपया गिनती करके Confirm करें।`,
+      message: `Driver ${params.driverUser.name} submitted QAR ${unconfirmedAmount.toFixed(2)} of ${col.branchName} for cash handover. Please count and confirm.`,
       branchId: col.branchId,
       branchName: col.branchName,
       amount: unconfirmedAmount,
@@ -33980,7 +33980,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'supervisor_cash_confirmed',
       title: `Cash Confirmed & Voucher #${voucher.voucherNumber} Issued`,
-      message: `Supervisor ${params.supervisorUser.name} ने ${col.branchName} का QAR ${received.toFixed(2)} कैश प्राप्त कर लिया है। Automatic Cash Voucher #${voucher.voucherNumber} बन गया है।${remainingUncollectedAtBranch > 0.009 ? ` शेष ब्रांच बकाया: QAR ${remainingUncollectedAtBranch.toFixed(2)}।` : ''}`,
+      message: `Supervisor ${params.supervisorUser.name} received QAR ${received.toFixed(2)} cash of ${col.branchName}. Automatic Cash Voucher #${voucher.voucherNumber} has been created.${remainingUncollectedAtBranch > 0.009 ? ` Remaining branch due: QAR ${remainingUncollectedAtBranch.toFixed(2)}.` : ''}`,
       activityName: `Cash Confirmed & Voucher Issued (${col.branchName})`,
       transactionNumber: voucher.voucherNumber,
       branchId: col.branchId,
@@ -34170,7 +34170,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'supervisor_cash_confirmed',
       title: `Cash Received: ${col.branchName} (${receiveRefNumber})`,
-      message: `Supervisor ${params.supervisorUser.name} ने ${col.branchName} का QAR ${received.toFixed(2)} कैश रिसीव किया (${receiveRefNumber})। ब्रांच क्लोज़िंग के बाद वाउचर बनाया जाएगा।`,
+      message: `Supervisor ${params.supervisorUser.name} received QAR ${received.toFixed(2)} cash of ${col.branchName} (${receiveRefNumber}). The voucher will be created after branch closing.`,
       activityName: `Cash Approved / Received (${col.branchName})`,
       transactionNumber: receiveRefNumber,
       branchId: col.branchId,
@@ -34457,7 +34457,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'supervisor_cash_confirmed',
       title: `Branch Cash Voucher #${voucher.voucherNumber} Created (${voucher.branchName})`,
-      message: `${voucher.branchName} की ${matchedPairs.length} कैश एंट्री क्लोज़ करके कुल QAR ${totalReceived.toFixed(2)} का वाउचर #${voucher.voucherNumber} बना दिया गया है।`,
+      message: `${voucher.branchName} closed ${matchedPairs.length} cash entries; voucher #${voucher.voucherNumber} created for total QAR ${totalReceived.toFixed(2)}.`,
       activityName: `Branch Cash Voucher Created (${voucher.branchName})`,
       transactionNumber: voucher.voucherNumber,
       branchId: voucher.branchId,
@@ -34829,7 +34829,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'store_payment',
       title: `Store Payment Recorded (${paymentNumber})`,
-      message: `${storeAcc.storeName} को QAR ${amt.toFixed(2)} का Store Payment (${params.paymentMethod.toUpperCase()}) ${params.actorUser.name} द्वारा दर्ज किया गया।`,
+      message: `${storeAcc.storeName} Store Payment of QAR ${amt.toFixed(2)} (${params.paymentMethod.toUpperCase()}) recorded by ${params.actorUser.name}.`,
       branchId: entry.branchId,
       branchName: brName,
       amount: amt,
@@ -35014,7 +35014,7 @@ class ErpDataStore {
     this.emitRichNotification({
       type: 'store_purchase',
       title: `Store Purchase Added: ${bill.invoiceNumber}`,
-      message: `${storeAcc.storeName} का Purchase Bill #${bill.invoiceNumber} (QAR ${billAmount.toFixed(2)}) दर्ज किया गया।`,
+      message: `${storeAcc.storeName} Purchase Bill #${bill.invoiceNumber} (QAR ${billAmount.toFixed(2)}) recorded.`,
       branchId: bill.branchId,
       branchName: brName,
       amount: billAmount,
