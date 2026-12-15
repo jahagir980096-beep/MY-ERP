@@ -16,13 +16,7 @@ on:
         type: boolean
         required: false
         default: false
-  push:
-    branches:
-      - main
-    paths:
-      - 'firebase.json'
-      - '.firebaserc'
-      - 'firebase-updates/updates/**'
+  # Auto-run on push disabled: requires a published GitHub Release. Run manually via workflow_dispatch.
 
 permissions:
   contents: read

@@ -774,26 +774,68 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   };
 
   const triggerIframePrint = (html: string) => {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (doc) {
+    // Robust print: works on Web, mobile browsers and Electron. Falls back to a new tab if iframe print is blocked.
+    const fallbackWindow = () => {
+      try {
+        const w = window.open('', '_blank');
+        if (w) {
+          w.document.open();
+          w.document.write(html);
+          w.document.close();
+          w.focus();
+          setTimeout(() => {
+            try { w.print(); } catch { /* user can print manually */ }
+          }, 400);
+          return;
+        }
+      } catch { /* ignore */ }
+      setCopiedMsg('Print blocked by browser — please allow pop-ups and try again.');
+      setTimeout(() => setCopiedMsg(''), 4000);
+    };
+    try {
+      const old = document.getElementById('__voucher_print_iframe');
+      if (old?.parentNode) old.parentNode.removeChild(old);
+      const iframe = document.createElement('iframe');
+      iframe.id = '__voucher_print_iframe';
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.position = 'fixed';
+      iframe.style.left = '-10000px';
+      iframe.style.top = '0';
+      iframe.style.width = '1100px';
+      iframe.style.height = '800px';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+      const win = iframe.contentWindow;
+      const doc = win?.document;
+      if (!win || !doc) {
+        fallbackWindow();
+        return;
+      }
+      let printed = false;
+      const cleanup = () => {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 60000);
+      };
+      const doPrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+          win.focus();
+          win.print();
+          cleanup();
+        } catch {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+          fallbackWindow();
+        }
+      };
       doc.open();
       doc.write(html);
       doc.close();
-      setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-        setTimeout(() => {
-          document.body.removeChild(iframe);
-        }, 1200);
-      }, 220);
+      iframe.onload = () => setTimeout(doPrint, 150);
+      setTimeout(doPrint, 900);
+    } catch {
+      fallbackWindow();
     }
   };
 
