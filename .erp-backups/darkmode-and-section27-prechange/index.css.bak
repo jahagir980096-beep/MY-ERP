@@ -1,0 +1,992 @@
+@import "tailwindcss";
+@custom-variant dark (&:is(.dark, .dark *));
+@theme {
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-size: 14px;
+  }
+  html.dark {
+    color-scheme: dark;
+    background-color: #0b1220;
+    color: #f1f5f9;
+    /* Keep dark mode surfaces rich deep-slate instead of pitch-black blackout on PC monitors */
+    --color-slate-950: #0b1220;
+    --color-slate-900: #111b2e;
+    --color-slate-800: #1e293b;
+  }
+  body {
+    background-color: #edf2f9;
+    background-image:
+      radial-gradient(920px circle at 8% -4%, rgba(14, 165, 233, 0.11), transparent 55%),
+      radial-gradient(760px circle at 92% 4%, rgba(99, 102, 241, 0.08), transparent 52%),
+      linear-gradient(180deg, #f4f7fc 0%, #edf2f9 100%);
+    background-attachment: fixed;
+    color: #0f172a;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+  html.dark body {
+    background-color: #070d19;
+    background-image:
+      radial-gradient(900px circle at 12% -6%, rgba(14, 165, 233, 0.12), transparent 55%),
+      radial-gradient(780px circle at 88% 6%, rgba(99, 102, 241, 0.10), transparent 52%),
+      linear-gradient(180deg, #091121 0%, #070d19 100%);
+    background-attachment: fixed;
+    color: #f1f5f9;
+  }
+  html[data-liquid-glass="off"] body {
+    background-image: none;
+    background-color: #f8fafc;
+  }
+  html.dark[data-liquid-glass="off"] body {
+    background-image: none;
+    background-color: #0b1220;
+  }
+  /* Guarantee readable native PC dropdowns (<select>/<option>) in both Light & Dark modes */
+  html:not(.dark) select option,
+  html:not(.dark) select optgroup {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+  html.dark select option,
+  html.dark select optgroup {
+    background-color: #111b2e;
+    color: #f1f5f9;
+  }
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #94a3b8;
+  }
+
+  /* Compact, crisp label & table cell weight discipline (bold reserved for headings, key totals & highlights) */
+  label {
+    font-weight: 400;
+  }
+  table {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  table thead th {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  table tbody td {
+    font-weight: 400;
+  }
+
+  /* Consistent mouse hover highlight across all table rows, list rows, and buttons */
+  table tbody tr {
+    transition: background-color 110ms ease;
+  }
+  table tbody tr:hover {
+    background-color: rgba(6, 182, 212, 0.08);
+  }
+  html.dark table tbody tr:hover {
+    background-color: rgba(34, 211, 238, 0.10);
+  }
+  table tbody tr:focus-visible,
+  [data-erp-nav-row="true"]:focus-visible {
+    outline: 2px solid #0891b2;
+    outline-offset: -2px;
+    background-color: rgba(6, 182, 212, 0.12);
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  /* User Appearance Font Size Preferences */
+  html[data-font-size="sm"] {
+    font-size: 13px;
+  }
+  html[data-font-size="md"] {
+    font-size: 14px;
+  }
+  html[data-font-size="lg"] {
+    font-size: 15.5px;
+  }
+
+  /* User Table Density Preferences */
+  html[data-density="compact"] table th,
+  html[data-density="compact"] table td {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  /* Smooth Mobile Touch Scrolling & Input Responsiveness */
+  html, body {
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  [role="button"],
+  a,
+  input,
+  textarea,
+  select,
+  label {
+    touch-action: manipulation;
+  }
+  .overflow-y-auto,
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom on mobile/touch when focusing form fields smaller than 16px */
+@media screen and (max-width: 767px), screen and (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Preserve readable LTR formatting for numbers, dates, currency codes, IMEIs, and barcodes in RTL (Arabic) mode */
+[dir="rtl"] .font-mono,
+[dir="rtl"] .tabular-nums,
+[dir="rtl"] input[type="number"],
+[dir="rtl"] input[type="date"],
+[dir="rtl"] input[type="time"],
+[dir="rtl"] input[type="tel"],
+[dir="rtl"] input[inputmode="numeric"],
+[dir="rtl"] input[inputmode="decimal"],
+[dir="rtl"] svg.barcode-svg,
+[dir="rtl"] .ltr-keep {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Single-level horizontal totals & price alignment bar */
+.erp-totals-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.erp-totals-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.erp-totals-item .erp-totals-label {
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1;
+}
+.erp-totals-item .erp-totals-value {
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* Sales POS auto-fit single-screen layout */
+.sales-workspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  gap: 5px;
+}
+
+#erp-html5-qrcode-reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+  border-radius: 0.75rem;
+}
+
+/* Purchase Screen Responsive Auto-Scaling & Fixed Flex Viewport */
+.purchase-workspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 520px;
+  overflow: hidden;
+  gap: 4px;
+}
+
+.purchase-workspace--fullscreen {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 520px;
+}
+
+.purchase-toolbar {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  gap: 4px;
+}
+
+.purchase-top-card {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  gap: 4px;
+}
+
+.purchase-top-label {
+  font-size: 11px;
+  line-height: 1.15;
+  margin-bottom: 2px;
+}
+
+.purchase-top-input {
+  height: 28px;
+  min-height: 28px;
+  max-height: 32px;
+  padding: 2px 8px;
+  line-height: 1.2;
+}
+
+@media (min-width: 768px) {
+  .purchase-top-input {
+    font-size: 12px;
+  }
+}
+
+.purchase-grid-card {
+  flex: 1 1 0%;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.purchase-grid-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.purchase-bottom-bar {
+  flex-shrink: 0;
+  padding: 5px 8px;
+}
+
+.purchase-bottom-label {
+  font-size: 10.5px;
+  line-height: 1.15;
+  margin-bottom: 2px;
+}
+
+.purchase-bottom-input {
+  height: 28px;
+  min-height: 28px;
+  max-height: 32px;
+  padding: 2px 8px;
+  line-height: 1.2;
+}
+
+@media (min-width: 768px) {
+  .purchase-bottom-input {
+    font-size: 12px;
+  }
+}
+
+/* Smaller laptop / compact window scaling */
+@media (max-width: 1279px), (max-height: 740px) {
+  .purchase-workspace {
+    gap: 3px;
+  }
+  .purchase-toolbar {
+    padding: 3px 6px;
+    gap: 3px;
+  }
+  .purchase-top-card {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .purchase-top-label {
+    font-size: 10.5px;
+    margin-bottom: 1px;
+  }
+  .purchase-top-input {
+    height: 26px;
+    min-height: 26px;
+    padding: 1px 6px;
+  }
+  .purchase-bottom-bar {
+    padding: 4px 6px;
+  }
+  .purchase-bottom-input {
+    height: 26px;
+    min-height: 26px;
+    padding: 1px 6px;
+  }
+}
+
+@media (min-width: 768px) and ((max-width: 1279px) or (max-height: 740px)) {
+  .purchase-top-input,
+  .purchase-bottom-input {
+    font-size: 11px;
+  }
+}
+
+/* Very short screens / mobile: keep min-height 520px and allow outer scroll instead of clipping */
+@media (max-height: 580px), (max-width: 767px) {
+  .purchase-workspace:not(.purchase-workspace--fullscreen) {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+  .purchase-workspace--fullscreen {
+    overflow-y: auto;
+  }
+}
+
+/* Large monitors: subtle comfortable scaling while keeping header compact */
+@media (min-width: 1536px) and (min-height: 900px) {
+  .purchase-workspace {
+    gap: 6px;
+  }
+  .purchase-top-card {
+    padding: 5px 10px;
+    gap: 5px;
+  }
+  .purchase-top-label {
+    font-size: 11.5px;
+    margin-bottom: 2px;
+  }
+  .purchase-top-input {
+    height: 30px;
+    min-height: 30px;
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+  .purchase-bottom-bar {
+    padding: 6px 10px;
+  }
+  .purchase-bottom-label {
+    font-size: 11px;
+  }
+  .purchase-bottom-input {
+    height: 30px;
+    min-height: 30px;
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+}
+
+/* Balanced compact sizing strictly scoped to Add Category / Add New Item workspace */
+.add-category-compact input:not([type="checkbox"]):not([type="radio"]),
+.add-category-compact select {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  padding-left: 0.65rem;
+  padding-right: 0.65rem;
+  line-height: 1.3;
+  border-radius: 0.625rem;
+}
+
+.add-category-compact label {
+  margin-bottom: 0.2rem;
+  line-height: 1.25;
+}
+
+.add-category-compact .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.65rem;
+}
+
+.add-category-compact .space-y-3 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.55rem;
+}
+
+.add-category-compact .p-3\.5 {
+  padding: 0.65rem 0.75rem;
+}
+
+.add-category-compact .p-3 {
+  padding: 0.6rem 0.75rem;
+}
+
+.add-category-compact .gap-3 {
+  gap: 0.6rem;
+}
+
+/* ============================================================================
+   APPLE iOS 26 LIQUID GLASS DESIGN SYSTEM & ULTRA-FAST GPU ANIMATIONS
+   - Pure CSS3 (zero external libraries), GPU compositor-only (transform/opacity)
+   - Duration budget: 120ms–185ms (snappy, business-grade ERP responsiveness)
+   - Supports Full Liquid Glass, Light Blur (low-spec PC), and Off (classic solid)
+   ============================================================================ */
+
+:root {
+  --lg-surface-bg: rgba(255, 255, 255, 0.72);
+  --lg-surface-bg-strong: rgba(255, 255, 255, 0.84);
+  --lg-subcard-bg: rgba(248, 250, 252, 0.76);
+  --lg-sidebar-bg: rgba(255, 255, 255, 0.76);
+  --lg-topbar-bg: rgba(255, 255, 255, 0.78);
+  --lg-control-bg: rgba(255, 255, 255, 0.68);
+  --lg-control-hover-bg: rgba(255, 255, 255, 0.92);
+  --lg-dropdown-bg: rgba(255, 255, 255, 0.88);
+  --lg-modal-bg: rgba(255, 255, 255, 0.90);
+  --lg-border: rgba(255, 255, 255, 0.78);
+  --lg-border-outer: rgba(148, 163, 184, 0.28);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+  --lg-shadow-sm: 0 4px 16px -4px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --lg-shadow-md: 0 10px 28px -8px rgba(15, 23, 42, 0.11), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --lg-shadow-lg: 0 20px 44px -12px rgba(15, 23, 42, 0.20), 0 4px 14px rgba(15, 23, 42, 0.08);
+  --lg-blur-sm: blur(10px) saturate(155%);
+  --lg-blur-md: blur(16px) saturate(170%);
+  --lg-blur-lg: blur(20px) saturate(180%);
+  --lg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark {
+  --lg-surface-bg: rgba(17, 27, 46, 0.66);
+  --lg-surface-bg-strong: rgba(17, 27, 46, 0.80);
+  --lg-subcard-bg: rgba(15, 23, 42, 0.62);
+  --lg-sidebar-bg: rgba(13, 22, 39, 0.74);
+  --lg-topbar-bg: rgba(13, 22, 39, 0.78);
+  --lg-control-bg: rgba(30, 41, 59, 0.62);
+  --lg-control-hover-bg: rgba(30, 41, 59, 0.86);
+  --lg-dropdown-bg: rgba(15, 24, 42, 0.88);
+  --lg-modal-bg: rgba(15, 24, 42, 0.90);
+  --lg-border: rgba(255, 255, 255, 0.11);
+  --lg-border-outer: rgba(148, 163, 184, 0.18);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.24);
+  --lg-shadow-sm: 0 6px 18px -4px rgba(2, 6, 23, 0.38), 0 1px 3px rgba(2, 6, 23, 0.25);
+  --lg-shadow-md: 0 12px 30px -8px rgba(2, 6, 23, 0.50), 0 2px 8px rgba(2, 6, 23, 0.30);
+  --lg-shadow-lg: 0 24px 48px -12px rgba(2, 6, 23, 0.68), 0 6px 18px rgba(2, 6, 23, 0.40);
+}
+
+/* Low-Spec PC Mode: Light Blur reduces GPU fill cost while keeping glass elegance */
+html[data-liquid-glass="reduced"] {
+  --lg-blur-sm: blur(4px) saturate(125%);
+  --lg-blur-md: blur(6px) saturate(130%);
+  --lg-blur-lg: blur(8px) saturate(135%);
+  --lg-surface-bg: rgba(255, 255, 255, 0.88);
+  --lg-sidebar-bg: rgba(255, 255, 255, 0.90);
+  --lg-topbar-bg: rgba(255, 255, 255, 0.92);
+}
+
+html.dark[data-liquid-glass="reduced"] {
+  --lg-surface-bg: rgba(17, 27, 46, 0.86);
+  --lg-sidebar-bg: rgba(15, 23, 42, 0.90);
+  --lg-topbar-bg: rgba(15, 23, 42, 0.92);
+}
+
+/* Classic Solid Mode: Zero backdrop blur for maximum speed on older hardware */
+html[data-liquid-glass="off"] {
+  --lg-blur-sm: none;
+  --lg-blur-md: none;
+  --lg-blur-lg: none;
+  --lg-surface-bg: #ffffff;
+  --lg-surface-bg-strong: #ffffff;
+  --lg-subcard-bg: #f8fafc;
+  --lg-sidebar-bg: #ffffff;
+  --lg-topbar-bg: #ffffff;
+  --lg-control-bg: #f8fafc;
+  --lg-control-hover-bg: #f1f5f9;
+  --lg-dropdown-bg: #ffffff;
+  --lg-modal-bg: #ffffff;
+  --lg-specular: none;
+}
+
+html.dark[data-liquid-glass="off"] {
+  --lg-surface-bg: #111b2e;
+  --lg-surface-bg-strong: #111b2e;
+  --lg-subcard-bg: #0b1220;
+  --lg-sidebar-bg: #111b2e;
+  --lg-topbar-bg: #111b2e;
+  --lg-control-bg: #1e293b;
+  --lg-control-hover-bg: #334155;
+  --lg-dropdown-bg: #111b2e;
+  --lg-modal-bg: #111b2e;
+  --lg-specular: none;
+}
+
+/* Translucent Liquid Glass Surfaces */
+.liquid-glass-surface {
+  background-color: var(--lg-surface-bg);
+  -webkit-backdrop-filter: var(--lg-blur-md);
+  backdrop-filter: var(--lg-blur-md);
+  border-color: var(--lg-border-outer);
+  box-shadow: var(--lg-specular), var(--lg-shadow-sm);
+}
+
+.liquid-glass-card {
+  background-color: var(--lg-surface-bg);
+  -webkit-backdrop-filter: var(--lg-blur-sm);
+  backdrop-filter: var(--lg-blur-sm);
+  border-color: var(--lg-border-outer);
+  box-shadow: var(--lg-specular), var(--lg-shadow-sm);
+  transition: transform 145ms var(--lg-ease), box-shadow 145ms var(--lg-ease), border-color 145ms ease, background-color 145ms ease;
+}
+
+.liquid-glass-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--lg-specular), var(--lg-shadow-md);
+}
+
+/* Nested sub-cards inside a blurred container skip double backdrop-filter for 60fps performance */
+.liquid-glass-subcard {
+  background-color: var(--lg-subcard-bg);
+  border-color: var(--lg-border-outer);
+  box-shadow: var(--lg-specular);
+  transition: transform 135ms var(--lg-ease), border-color 135ms ease, background-color 135ms ease;
+}
+
+.liquid-glass-subcard:hover {
+  transform: translateY(-1px);
+}
+
+.liquid-glass-sidebar {
+  background-color: var(--lg-sidebar-bg);
+  -webkit-backdrop-filter: var(--lg-blur-lg);
+  backdrop-filter: var(--lg-blur-lg);
+  box-shadow: var(--lg-specular), 4px 0 24px -10px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .liquid-glass-sidebar {
+  box-shadow: var(--lg-specular), 4px 0 28px -8px rgba(2, 6, 23, 0.45);
+}
+
+.liquid-glass-topbar {
+  background-color: var(--lg-topbar-bg);
+  -webkit-backdrop-filter: var(--lg-blur-lg);
+  backdrop-filter: var(--lg-blur-lg);
+  box-shadow: var(--lg-specular), 0 4px 18px -6px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .liquid-glass-topbar {
+  box-shadow: var(--lg-specular), 0 6px 22px -6px rgba(2, 6, 23, 0.45);
+}
+
+.liquid-glass-control {
+  background-color: var(--lg-control-bg);
+  border-color: var(--lg-border-outer);
+  box-shadow: var(--lg-specular);
+  transition: transform 120ms var(--lg-ease), background-color 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.liquid-glass-control:hover:not(:disabled) {
+  background-color: var(--lg-control-hover-bg);
+}
+
+.liquid-glass-btn-press {
+  transition: transform 120ms var(--lg-ease), background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+
+.liquid-glass-btn-press:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.liquid-glass-nav-item {
+  transition: transform 125ms var(--lg-ease), background-color 125ms ease, color 125ms ease, box-shadow 125ms ease, border-color 125ms ease;
+}
+
+.liquid-glass-nav-item:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.liquid-glass-nav-active {
+  background-image: linear-gradient(135deg, rgba(8, 145, 178, 0.96) 0%, rgba(37, 99, 235, 0.95) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px -4px rgba(8, 145, 178, 0.42);
+}
+
+.liquid-glass-dropdown {
+  background-color: var(--lg-dropdown-bg);
+  -webkit-backdrop-filter: var(--lg-blur-lg);
+  backdrop-filter: var(--lg-blur-lg);
+  box-shadow: var(--lg-specular), var(--lg-shadow-lg);
+  animation: liquidDropdownIn 145ms var(--lg-ease) both;
+  transform-origin: top center;
+}
+
+.liquid-glass-backdrop {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: liquidBackdropFade 140ms var(--lg-ease) both;
+}
+
+html[data-liquid-glass="reduced"] .liquid-glass-backdrop {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+html[data-liquid-glass="off"] .liquid-glass-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.liquid-glass-modal {
+  background-color: var(--lg-modal-bg);
+  -webkit-backdrop-filter: var(--lg-blur-lg);
+  backdrop-filter: var(--lg-blur-lg);
+  box-shadow: var(--lg-specular), var(--lg-shadow-lg);
+  animation: liquidModalPop 165ms var(--lg-ease) both;
+}
+
+.liquid-glass-toast {
+  -webkit-backdrop-filter: var(--lg-blur-md);
+  backdrop-filter: var(--lg-blur-md);
+  box-shadow: var(--lg-specular), var(--lg-shadow-md);
+  animation: liquidToastIn 160ms var(--lg-ease) both;
+}
+
+.liquid-glass-fab {
+  -webkit-backdrop-filter: var(--lg-blur-md);
+  backdrop-filter: var(--lg-blur-md);
+  box-shadow: var(--lg-specular), var(--lg-shadow-md);
+  transition: transform 130ms var(--lg-ease), box-shadow 130ms var(--lg-ease), background-color 130ms ease;
+}
+
+.liquid-glass-fab:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--lg-specular), var(--lg-shadow-lg);
+}
+
+.liquid-glass-fab:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Ultra-Fast Compositor Animations (Strictly <= 190ms) */
+.liquid-sidebar-drawer {
+  transition: transform 165ms var(--lg-ease);
+}
+
+.liquid-page-enter {
+  animation: liquidPageEnter 155ms var(--lg-ease) both;
+}
+
+.liquid-card-reveal {
+  animation: liquidCardReveal 175ms var(--lg-ease) both;
+}
+
+.liquid-stagger-1 { animation-delay: 20ms; }
+.liquid-stagger-2 { animation-delay: 40ms; }
+.liquid-stagger-3 { animation-delay: 60ms; }
+.liquid-stagger-4 { animation-delay: 80ms; }
+
+@keyframes liquidPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes liquidCardReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes liquidModalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes liquidBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes liquidDropdownIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes liquidToastIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Reduced Motion & User Animation Off Toggle (Instant 0ms for low-spec PCs & accessibility) */
+html[data-ui-animations="off"] .liquid-page-enter,
+html[data-ui-animations="off"] .liquid-card-reveal,
+html[data-ui-animations="off"] .liquid-glass-modal,
+html[data-ui-animations="off"] .liquid-glass-backdrop,
+html[data-ui-animations="off"] .liquid-glass-dropdown,
+html[data-ui-animations="off"] .liquid-glass-toast {
+  animation: none !important;
+}
+
+html[data-ui-animations="off"] .liquid-sidebar-drawer,
+html[data-ui-animations="off"] .liquid-glass-card,
+html[data-ui-animations="off"] .liquid-glass-subcard,
+html[data-ui-animations="off"] .liquid-glass-control,
+html[data-ui-animations="off"] .liquid-glass-btn-press,
+html[data-ui-animations="off"] .liquid-glass-nav-item,
+html[data-ui-animations="off"] .liquid-glass-fab {
+  transition: none !important;
+}
+
+html[data-ui-animations="off"] .liquid-glass-card:hover,
+html[data-ui-animations="off"] .liquid-glass-subcard:hover,
+html[data-ui-animations="off"] .liquid-glass-fab:hover,
+html[data-ui-animations="off"] .liquid-glass-btn-press:active,
+html[data-ui-animations="off"] .liquid-glass-nav-item:active {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-page-enter,
+  .liquid-card-reveal,
+  .liquid-glass-modal,
+  .liquid-glass-backdrop,
+  .liquid-glass-dropdown,
+  .liquid-glass-toast {
+    animation: none !important;
+  }
+  .liquid-sidebar-drawer,
+  .liquid-glass-card,
+  .liquid-glass-subcard,
+  .liquid-glass-control,
+  .liquid-glass-btn-press,
+  .liquid-glass-nav-item,
+  .liquid-glass-fab {
+    transition: none !important;
+  }
+  .liquid-glass-card:hover,
+  .liquid-glass-subcard:hover,
+  .liquid-glass-fab:hover {
+    transform: none !important;
+  }
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+  html, body, #root {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+  body:has(.print-overlay-wrapper) > :not(.print-overlay-wrapper) {
+    display: none !important;
+  }
+  .print-overlay-wrapper {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    background: white !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  .print-overlay-card {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: white !important;
+    overflow: visible !important;
+  }
+  .print-overlay-body {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-invoice-a4 {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 2mm 3mm !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    background: white !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  .print-invoice-half {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 2.5mm 3.5mm !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    background: white !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  .print-invoice-a4 table,
+  .print-invoice-half table,
+  .a4-warranty-sheet table {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  .print-invoice-a4 td,
+  .print-invoice-a4 th,
+  .print-invoice-half td,
+  .print-invoice-half th,
+  .a4-warranty-sheet td,
+  .a4-warranty-sheet th {
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+  .print-receipt-80mm,
+  .print-receipt-76mm,
+  .print-receipt-58mm {
+    box-sizing: border-box !important;
+    background: white !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  .break-inside-avoid {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .break-after-page {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .a4-warranty-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 285mm !important;
+    margin: 0 auto !important;
+    padding: 2mm 3mm !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    background: white !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    gap: 3mm !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .a4-warranty-half {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 132mm !important;
+    padding: 3mm 4mm !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    border: 1.5px solid #1e293b !important;
+    background: white !important;
+    color: #0f172a !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .print-a4-report {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+  .print-a4-report .print-a4-table-wrap {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .print-a4-report table {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  .print-a4-report thead {
+    display: table-header-group !important;
+    position: static !important;
+  }
+  .print-a4-report tfoot {
+    display: table-row-group !important;
+  }
+  .print-a4-report tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .print-a4-report th,
+  .print-a4-report td {
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+}

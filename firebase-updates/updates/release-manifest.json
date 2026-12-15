@@ -1,0 +1,19 @@
+{
+  "version": "1.0.6",
+  "buildNumber": "20261206.106",
+  "releaseNotes": "ATM/Card Tips (Driver/Staff/Other/Custom) with unchanged Customer Copy, Daily Cash Closing TOTAL ATM PAYMENT & Print Summary, Product Category Wise ATM Reporting, Monthly Income/Profit Final Net accuracy, Warranty Diary module, Shop Money Access, and dependency updates.",
+  "firestoreDocId": "v1_0_6",
+  "fileName": "MY-ERP-SHOP-Setup-1.0.6-x64.exe",
+  "sha512": "2Zys1bPdT72bNxHEvjxJ3vDcW/eYcqfjt/KUpsmDK8Ir0qM50rz8CZzqpupppf/MB60c0i2wH8LJHaE4EtN8Hg==",
+  "sizeBytes": 146186376,
+  "blockmapFile": "MY-ERP-SHOP-Setup-1.0.6-x64.exe.blockmap",
+  "feedUrl": "https://my-erp-shop-updates.web.app/updates",
+  "downloadUrl": "https://github.com/jahagir8525-beep/Myerp/releases/download/v1.0.6/MY-ERP-SHOP-Setup-1.0.6-x64.exe",
+  "zipFileName": "MY-ERP-SHOP-Update-v1.0.6-build-20261206.106.zip",
+  "zipSha256": "8b8d36a003067fab48270d8791d541369f4962f7d8b2e80c1671e02cbe5e3ec1",
+  "zipSizeBytes": 2634766,
+  "zipDownloadUrl": "https://my-erp-shop-updates.web.app/updates/MY-ERP-SHOP-Update-v1.0.6-build-20261206.106.zip",
+  "signingMode": "unsigned-sha512",
+  "sha512Verified": true,
+  "verifiedAt": "2026-12-06T22:58:40.224Z"
+}

@@ -1,0 +1,14 @@
+{
+  "buildNumber": "20261201.102",
+  "releaseDate": "2026-12-01",
+  "releaseNotes": "Complete Online, Offline ZIP, and Offline EXE update system with pre-update safety backups, integrity verification, and automatic rollback protection.",
+  "channel": "stable",
+  "history": [
+    {
+      "version": "1.0.2",
+      "buildNumber": "20261201.102",
+      "releaseDate": "2026-12-01",
+      "notes": "Complete Online, Offline ZIP, and Offline EXE update system with pre-update safety backups, integrity verification, and automatic rollback protection."
+    }
+  ]
+}

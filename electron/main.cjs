@@ -1,0 +1,1183 @@
+'use strict';
+
+/**
+ * MY ERP SHOP — Electron Desktop Main Process (Month 1, Phase 1 Development Shell)
+ *
+ * Security & Compatibility Guarantees:
+ * - contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true
+ * - Preserves existing Firebase production config & Firestore database ID unchanged
+ * - Preserves existing Web PWA Service Worker while clearing/bypassing SW in Desktop mode
+ * - Preserves ERP global keyboard shortcuts (including F11 Cost Passcode toggle)
+ * - No automatic updates or production publishing in Phase 1
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, screen, session, shell } = require('electron');
+const { startDesktopLocalServer } = require('./localServer.cjs');
+const { createDesktopUpdater } = require('./updater.cjs');
+const {
+  validateOfflineZipPackage,
+  installOfflineZipPackage,
+  validateOfflineExePackage,
+  installOfflineExePackage,
+  recordOnlineInstallAttempt,
+  recordOnlineInstallFailureAndRollback,
+  resolveActiveDistDir,
+  getInstalledUpdateState,
+  markRestartCompleted,
+  rollbackFromBackup,
+} = require('./offlineUpdater.cjs');
+const {
+  testTcpPrinterConnection,
+  sendRawTcpPrintJob,
+} = require('./networkPrinter.cjs');
+const {
+  saveDailyExcelAtomic,
+  verifyDailyExcelFileOnDisk,
+  scanAndListDailyExcelHistory,
+} = require('./dailyExcelBackupDisk.cjs');
+
+const APP_ID = 'com.myshoperp.desktop';
+const APP_DISPLAY_NAME = 'MY ERP SHOP';
+
+/**
+ * Reads centralized release metadata directly from root version-meta.json & package.json
+ * (Single Source of Truth — zero hardcoded version or build strings in Electron main).
+ */
+function readCentralizedVersionMeta() {
+  let pkgVersion = '';
+  try {
+    const pkgPath = path.join(__dirname, '..', 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      pkgVersion = String(pkg?.version || '').trim();
+    }
+  } catch {
+    // fallback handled by app.getVersion()
+  }
+
+  let meta = {};
+  try {
+    const metaPath = path.join(__dirname, '..', 'version-meta.json');
+    if (fs.existsSync(metaPath)) {
+      meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) || {};
+    }
+  } catch {
+    meta = {};
+  }
+
+  const resolvedVersion = (typeof app?.getVersion === 'function' && app.getVersion()) || pkgVersion || '1.0.0';
+  return {
+    version: resolvedVersion,
+    buildNumber: String(meta.buildNumber || resolvedVersion.replace(/\./g, '')).trim(),
+    releaseDate: String(meta.releaseDate || '').trim(),
+    releaseNotes: String(meta.releaseNotes || '').trim(),
+  };
+}
+
+// Lock Windows AppUserModelId permanently so %APPDATA% & taskbar identity stay stable
+if (process.platform === 'win32') {
+  app.setAppUserModelId(APP_ID);
+}
+
+/** @type {import('electron').BrowserWindow | null} */
+let mainWindow = null;
+
+/** @type {{ server: import('node:http').Server, url: string, port: number, close: () => Promise<void> } | null} */
+let localServerHandle = null;
+
+/** @type {string} */
+let allowedAppOrigin = '';
+
+/** @type {ReturnType<typeof createDesktopUpdater> | null} */
+let desktopUpdater = null;
+
+/** Tracks whether user manually zoomed via View menu so auto display-fit respects explicit zoom */
+let manualZoomOverride = false;
+
+/**
+ * Computes optimal desktop UI zoom factor for small laptops (including 1366x768 at 125%/150% DPI)
+ * as well as standard 1080p/1440p and large 4K displays so the full ERP fits cleanly without clipping.
+ * @param {number} workWidth
+ * @param {number} workHeight
+ * @returns {number}
+ */
+function computeAutoZoomFactor(workWidth, workHeight) {
+  const w = Number(workWidth) || 1366;
+  const h = Number(workHeight) || 768;
+  if (w < 1120 || h < 620) return 0.84;
+  if (w < 1260 || h < 690) return 0.90;
+  if (w < 1380 || h < 740) return 0.95;
+  if (w >= 2200 && h >= 1200) return 1.05;
+  return 1.0;
+}
+
+/**
+ * Applies auto-fit zoom factor based on the display currently hosting mainWindow.
+ * @param {import('electron').BrowserWindow | null} win
+ * @param {boolean} [force]
+ */
+function applyAutoDisplayFit(win, force = false) {
+  if (!win || win.isDestroyed() || !win.webContents || win.webContents.isDestroyed()) return;
+  if (manualZoomOverride && !force) return;
+  try {
+    const display = screen.getDisplayMatching(win.getBounds()) || screen.getPrimaryDisplay();
+    const wa = display?.workArea || { width: 1366, height: 768 };
+    const zoom = computeAutoZoomFactor(wa.width, wa.height);
+    win.webContents.setZoomFactor(zoom);
+  } catch {
+    // ignore display query errors
+  }
+}
+
+// Prevent multiple instances from racing on IndexedDB / local offline queue
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
+/**
+ * Closes the local loopback dist server safely without touching any user data.
+ */
+async function closeLocalServerSafely() {
+  if (localServerHandle) {
+    const handle = localServerHandle;
+    localServerHandle = null;
+    await handle.close().catch(() => {});
+  }
+}
+
+/**
+ * Determines whether a popup window should be allowed (e.g. Firebase Google Sign-In popup
+ * or internal print preview iframe) vs opened externally in the OS browser.
+ * @param {string} rawUrl
+ * @returns {'allow' | 'external' | 'deny'}
+ */
+function classifyWindowOpenUrl(rawUrl) {
+  if (!rawUrl || rawUrl === 'about:blank') {
+    return 'allow';
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (allowedAppOrigin && parsed.origin === allowedAppOrigin) {
+      return 'allow';
+    }
+    const host = parsed.hostname.toLowerCase();
+    // Allow Firebase Auth / Google Sign-In OAuth popups to complete cleanly
+    if (
+      parsed.protocol === 'https:' &&
+      (host === 'accounts.google.com' ||
+        host.endsWith('.firebaseapp.com') ||
+        host.endsWith('.google.com') ||
+        host === 'apis.google.com')
+    ) {
+      return 'allow';
+    }
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return 'external';
+    }
+  } catch {
+    return 'deny';
+  }
+  return 'deny';
+}
+
+/**
+ * Builds a minimal desktop menu that does NOT steal F11 (used by MY SHOP ERP for
+ * global Purchase Cost Passcode toggle) or other POS function keys (F2, F3, F5, F9, F10).
+ */
+function installDesktopApplicationMenu() {
+  const isDevToolsAllowed = !app.isPackaged || process.env.MY_ERP_DEVTOOLS === '1';
+  const viewSubmenu = [
+    { role: 'reload', label: 'Reload Window' },
+    { role: 'forceReload', label: 'Force Reload' },
+    { type: 'separator' },
+    {
+      label: 'Auto-Fit Display Size',
+      click: () => {
+        manualZoomOverride = false;
+        applyAutoDisplayFit(mainWindow, true);
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMaximized()) {
+          mainWindow.maximize();
+        }
+      },
+    },
+    {
+      role: 'resetZoom',
+      click: () => {
+        manualZoomOverride = true;
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setZoomFactor(1.0);
+      },
+    },
+    {
+      role: 'zoomIn',
+      click: () => {
+        manualZoomOverride = true;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          const next = Math.min(1.5, Number((mainWindow.webContents.getZoomFactor() + 0.05).toFixed(2)));
+          mainWindow.webContents.setZoomFactor(next);
+        }
+      },
+    },
+    {
+      role: 'zoomOut',
+      click: () => {
+        manualZoomOverride = true;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          const next = Math.max(0.7, Number((mainWindow.webContents.getZoomFactor() - 0.05).toFixed(2)));
+          mainWindow.webContents.setZoomFactor(next);
+        }
+      },
+    },
+  ];
+  if (isDevToolsAllowed) {
+    viewSubmenu.push({ type: 'separator' }, { role: 'toggleDevTools', label: 'Developer Tools' });
+  }
+
+  const template = [
+    {
+      label: 'File',
+      submenu: [{ role: 'quit', label: 'Exit MY ERP SHOP' }],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: viewSubmenu,
+    },
+    {
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'close' }],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'Check for Updates...',
+          click: () => {
+            if (desktopUpdater) {
+              void desktopUpdater.checkForUpdates();
+            }
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('erp:open-updates-panel');
+            }
+          },
+        },
+        { type: 'separator' },
+        {
+          label: `Version ${app.getVersion()}`,
+          enabled: false,
+        },
+      ],
+    },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function getOfflineFallbackInfo() {
+  const meta = readCentralizedVersionMeta();
+  return {
+    version: app.getVersion() || meta.version,
+    buildNumber: meta.buildNumber,
+    releaseDate: meta.releaseDate,
+    releaseNotes: meta.releaseNotes,
+    existingInstallPath: app.getPath('exe'),
+  };
+}
+
+function broadcastOfflineProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send('erp:updater-offline-progress', payload);
+  }
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('erp:ping', () => ({
+    ok: true,
+    timestamp: new Date().toISOString(),
+  }));
+
+  ipcMain.handle('erp:get-app-info', () => {
+    const userDataDir = app.getPath('userData');
+    const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
+    return {
+      appName: APP_DISPLAY_NAME,
+      appId: APP_ID,
+      version: state.installedVersion || app.getVersion(),
+      packagedVersion: app.getVersion(),
+      buildNumber: state.buildNumber,
+      releaseDate: state.releaseDate,
+      releaseNotes: state.releaseNotes,
+      activeBundleMode: state.activeBundleMode,
+      installPath: state.existingInstallPath,
+      userDataPath: userDataDir,
+      isPackaged: app.isPackaged,
+      platform: process.platform,
+      arch: process.arch,
+    };
+  });
+
+  ipcMain.handle('erp:open-external', async (_event, targetUrl) => {
+    if (typeof targetUrl !== 'string' || !targetUrl.trim()) {
+      return { ok: false, error: 'Invalid URL' };
+    }
+    try {
+      const parsed = new URL(targetUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return { ok: false, error: 'Only http/https URLs are permitted.' };
+      }
+      await shell.openExternal(parsed.toString());
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Failed to open URL' };
+    }
+  });
+
+  ipcMain.handle('erp:updater:get-status', () => {
+    return desktopUpdater ? desktopUpdater.getStatus() : null;
+  });
+
+  ipcMain.handle('erp:updater:get-logs', () => {
+    return desktopUpdater ? desktopUpdater.getLogs() : { logFilePath: '', entries: [] };
+  });
+
+  ipcMain.handle('erp:updater:check', async (_event, options) => {
+    if (!desktopUpdater) {
+      return { ok: false, error: 'Updater not initialized.' };
+    }
+    const safeOpts = options && typeof options === 'object' ? {
+      feedUrl: typeof options.feedUrl === 'string' ? options.feedUrl : undefined,
+      expectedSha512: typeof options.expectedSha512 === 'string' ? options.expectedSha512 : undefined,
+      silent: Boolean(options.silent),
+    } : {};
+    return desktopUpdater.checkForUpdates(safeOpts);
+  });
+
+  ipcMain.handle('erp:updater:download', async () => {
+    if (!desktopUpdater) {
+      return { ok: false, error: 'Updater not initialized.' };
+    }
+    return desktopUpdater.downloadUpdate();
+  });
+
+  ipcMain.handle('erp:updater:install', async () => {
+    if (!desktopUpdater) {
+      return { ok: false, error: 'Updater not initialized.' };
+    }
+    return desktopUpdater.installAndRestart();
+  });
+
+  ipcMain.handle('erp:updater:download-online-zip', async (_event, options) => {
+    if (!desktopUpdater) {
+      return { ok: false, error: 'Updater not initialized.' };
+    }
+    const safeOpts =
+      options && typeof options === 'object'
+        ? {
+            zipUrl: typeof options.zipUrl === 'string' ? options.zipUrl.trim() : '',
+            expectedSha256:
+              typeof options.expectedSha256 === 'string' ? options.expectedSha256.trim() : '',
+            version: typeof options.version === 'string' ? options.version.trim() : '',
+            buildNumber: typeof options.buildNumber === 'string' ? options.buildNumber.trim() : '',
+          }
+        : {};
+    return desktopUpdater.downloadAndInstallOnlineZip(safeOpts);
+  });
+
+  // --- Offline ZIP & Offline EXE Update IPC Handlers (Zero Internet Required) ---
+  ipcMain.handle('erp:updater:offline-state', () => {
+    const userDataDir = app.getPath('userData');
+    return getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
+  });
+
+  ipcMain.handle('erp:updater:select-file', async (_event, kind) => {
+    const isExe = kind === 'exe';
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: isExe
+        ? 'Select MY ERP SHOP Offline Installer (.exe)'
+        : 'Select MY ERP SHOP Offline Update Package (.zip)',
+      properties: ['openFile'],
+      filters: isExe
+        ? [{ name: 'Windows Installer (.exe)', extensions: ['exe'] }]
+        : [{ name: 'MY ERP SHOP Update Package (.zip)', extensions: ['zip'] }],
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return { ok: false, canceled: true, filePath: '' };
+    }
+    return { ok: true, canceled: false, filePath: result.filePaths[0] };
+  });
+
+  ipcMain.handle('erp:updater:validate-zip', (_event, filePath) => {
+    if (typeof filePath !== 'string' || !filePath.trim()) {
+      return { ok: false, error: 'Please select a .zip update file first.', checks: [], warnings: [] };
+    }
+    const userDataDir = app.getPath('userData');
+    const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
+    return validateOfflineZipPackage(filePath.trim(), {
+      currentVersion: state.installedVersion,
+      currentBuildNumber: state.buildNumber,
+    });
+  });
+
+  ipcMain.handle('erp:updater:install-zip', (_event, filePath) => {
+    if (typeof filePath !== 'string' || !filePath.trim()) {
+      return { ok: false, rolledBack: false, error: 'Please select a valid .zip update file.' };
+    }
+    const userDataDir = app.getPath('userData');
+    return installOfflineZipPackage(filePath.trim(), {
+      appDataDir: userDataDir,
+      fallbackInfo: getOfflineFallbackInfo(),
+      onProgress: (progress) => broadcastOfflineProgress(progress),
+    });
+  });
+
+  ipcMain.handle('erp:updater:validate-exe', (_event, filePath) => {
+    if (typeof filePath !== 'string' || !filePath.trim()) {
+      return { ok: false, error: 'Please select a Windows .exe installer file first.', checks: [], warnings: [] };
+    }
+    const userDataDir = app.getPath('userData');
+    const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
+    return validateOfflineExePackage(filePath.trim(), {
+      currentVersion: state.installedVersion,
+      existingInstallPath: app.getPath('exe'),
+      userDataPath: userDataDir,
+    });
+  });
+
+  ipcMain.handle('erp:updater:install-exe', async (_event, filePath) => {
+    if (typeof filePath !== 'string' || !filePath.trim()) {
+      return { ok: false, launched: false, error: 'Please select a valid .exe installer file.' };
+    }
+    const userDataDir = app.getPath('userData');
+    return installOfflineExePackage(filePath.trim(), {
+      appDataDir: userDataDir,
+      fallbackInfo: getOfflineFallbackInfo(),
+      beforeLaunch: closeLocalServerSafely,
+      onProgress: (progress) => broadcastOfflineProgress(progress),
+      onLaunched: () => {
+        setTimeout(() => {
+          app.exit(0);
+        }, 450);
+      },
+    });
+  });
+
+  ipcMain.handle('erp:updater:rollback', (_event, options) => {
+    const userDataDir = app.getPath('userData');
+    const safeOpts = options && typeof options === 'object' ? options : {};
+    const actorName = typeof safeOpts.actorName === 'string' ? safeOpts.actorName.trim().slice(0, 100) : undefined;
+    const actorRole = typeof safeOpts.actorRole === 'string' ? safeOpts.actorRole.trim().slice(0, 40) : undefined;
+    const branchId = typeof safeOpts.branchId === 'string' ? safeOpts.branchId.trim().slice(0, 80) : undefined;
+    const customReason = typeof safeOpts.reason === 'string' ? safeOpts.reason.trim().slice(0, 240) : '';
+    return rollbackFromBackup(userDataDir, {
+      fallbackInfo: getOfflineFallbackInfo(),
+      actorName,
+      actorRole,
+      branchId,
+      reason:
+        customReason ||
+        (actorName
+          ? `${actorName} (${actorRole || 'staff'}) initiated password-verified manual rollback.`
+          : 'Authorized user initiated password-verified manual rollback to previous verified backup.'),
+    });
+  });
+
+  ipcMain.handle('erp:updater:restart-app', async () => {
+    await closeLocalServerSafely();
+    setImmediate(() => {
+      app.relaunch();
+      app.exit(0);
+    });
+    return { ok: true };
+  });
+
+  // --- Windows / OS Installed Printers, Silent Print & Raw TCP LAN/Wi-Fi Print IPC ---
+  ipcMain.handle('erp:printer:list-system', async () => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.webContents) {
+        return { ok: false, printers: [], error: 'Main window unavailable.' };
+      }
+      const rawList = await mainWindow.webContents.getPrintersAsync();
+      const printers = (Array.isArray(rawList) ? rawList : []).map((p) => ({
+        name: String(p.name || ''),
+        displayName: String(p.displayName || p.name || ''),
+        description: String(p.description || ''),
+        status: typeof p.status === 'number' ? p.status : 0,
+        isDefault: Boolean(p.isDefault),
+      }));
+      return { ok: true, printers };
+    } catch (err) {
+      return {
+        ok: false,
+        printers: [],
+        error: err instanceof Error ? err.message : 'Unable to enumerate installed OS printers.',
+      };
+    }
+  });
+
+  ipcMain.handle('erp:printer:test-tcp', async (_event, options) => {
+    const safeOpts = options && typeof options === 'object' ? options : {};
+    return testTcpPrinterConnection({
+      ipAddress: typeof safeOpts.ipAddress === 'string' ? safeOpts.ipAddress : '',
+      port: safeOpts.port,
+      timeoutMs: safeOpts.timeoutMs,
+    });
+  });
+
+  ipcMain.handle('erp:printer:send-tcp', async (_event, options) => {
+    const safeOpts = options && typeof options === 'object' ? options : {};
+    return sendRawTcpPrintJob({
+      ipAddress: typeof safeOpts.ipAddress === 'string' ? safeOpts.ipAddress : '',
+      port: safeOpts.port,
+      dataBase64: typeof safeOpts.dataBase64 === 'string' ? safeOpts.dataBase64 : undefined,
+      dataText: typeof safeOpts.dataText === 'string' ? safeOpts.dataText : undefined,
+      timeoutMs: safeOpts.timeoutMs,
+    });
+  });
+
+  ipcMain.handle('erp:printer:print-silent', async (_event, options) => {
+    const safeOpts = options && typeof options === 'object' ? options : {};
+    const html = typeof safeOpts.html === 'string' ? safeOpts.html : '';
+    const requestedPrinter = typeof safeOpts.printerName === 'string' ? safeOpts.printerName.trim() : '';
+    const silent = safeOpts.silent !== false;
+    const copies = Math.max(1, Math.min(50, Math.round(Number(safeOpts.copies) || 1)));
+
+    if (!html || html.length > 4 * 1024 * 1024) {
+      return { ok: false, silent, error: 'Invalid or oversized print HTML document.' };
+    }
+
+    // Verify requested printer against actual OS-installed printers before silent dispatch
+    let resolvedDeviceName = '';
+    if (requestedPrinter && mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        const installed = await mainWindow.webContents.getPrintersAsync();
+        const exact = installed.find(
+          (p) =>
+            p.name.toLowerCase() === requestedPrinter.toLowerCase() ||
+            (p.displayName || '').toLowerCase() === requestedPrinter.toLowerCase()
+        );
+        if (exact) {
+          resolvedDeviceName = exact.name;
+        } else if (silent) {
+          return {
+            ok: false,
+            silent,
+            code: 'PRINTER_NOT_FOUND',
+            error: `Installed printer "${requestedPrinter}" was not found on this computer. Choose an installed printer or use Print Dialog.`,
+          };
+        }
+      } catch {
+        // Proceed with OS default if printer list lookup fails
+      }
+    }
+
+    let printWindow = null;
+    try {
+      printWindow = new BrowserWindow({
+        show: false,
+        width: 900,
+        height: 1200,
+        webPreferences: {
+          javascript: false,
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true,
+          webSecurity: true,
+        },
+      });
+
+      const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+      await printWindow.loadURL(dataUrl);
+
+      const printResult = await new Promise((resolve) => {
+        printWindow.webContents.print(
+          {
+            silent,
+            printBackground: true,
+            ...(resolvedDeviceName ? { deviceName: resolvedDeviceName } : {}),
+            copies,
+            margins: { marginType: 'none' },
+          },
+          (success, failureReason) => {
+            resolve({
+              ok: Boolean(success),
+              printerName: resolvedDeviceName || 'OS Default Printer',
+              silent,
+              error: success ? undefined : String(failureReason || 'Print cancelled or failed.'),
+            });
+          }
+        );
+      });
+
+      return printResult;
+    } catch (err) {
+      return {
+        ok: false,
+        silent,
+        error: err instanceof Error ? err.message : 'Silent print execution failed.',
+      };
+    } finally {
+      if (printWindow && !printWindow.isDestroyed()) {
+        try {
+          printWindow.close();
+        } catch {
+          // ignore close errors
+        }
+      }
+    }
+  });
+
+  // Crash-Safe Silent Local Disk Auto-Backup (atomic temp-file + rename so power cuts never corrupt/delete data)
+  ipcMain.handle('erp:auto-backup:save', async (_event, options) => {
+    try {
+      const safeOpts = options && typeof options === 'object' ? options : {};
+      const jsonContent = typeof safeOpts.jsonContent === 'string' ? safeOpts.jsonContent : '';
+      if (!jsonContent || jsonContent.length < 20 || jsonContent.length > 64 * 1024 * 1024) {
+        return { ok: false, error: 'Invalid backup payload size.' };
+      }
+      // Verify JSON parses cleanly before touching disk (never overwrite good backup with corrupt/empty data)
+      JSON.parse(jsonContent);
+
+      const backupDir = path.join(app.getPath('userData'), 'auto-backups');
+      fs.mkdirSync(backupDir, { recursive: true });
+
+      const latestPath = path.join(backupDir, 'latest-auto-backup.json');
+      const tmpPath = `${latestPath}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpPath, jsonContent, 'utf8');
+      fs.renameSync(tmpPath, latestPath);
+
+      const todayYmd = new Date().toISOString().slice(0, 10);
+      const dailyFileName = `MY_ERP_SHOP_Auto_${todayYmd}.json`;
+      const dailyPath = path.join(backupDir, dailyFileName);
+      const dailyTmp = `${dailyPath}.${Date.now()}.tmp`;
+      fs.writeFileSync(dailyTmp, jsonContent, 'utf8');
+      fs.renameSync(dailyTmp, dailyPath);
+
+      // Retain last 14 daily auto-backup snapshots cleanly
+      try {
+        const dailyFiles = fs
+          .readdirSync(backupDir)
+          .filter((f) => /^MY_ERP_SHOP_Auto_\d{4}-\d{2}-\d{2}\.json$/.test(f))
+          .sort();
+        while (dailyFiles.length > 14) {
+          const oldest = dailyFiles.shift();
+          if (oldest) {
+            try {
+              fs.unlinkSync(path.join(backupDir, oldest));
+            } catch {
+              // ignore prune failure
+            }
+          }
+        }
+      } catch {
+        // ignore prune listing error
+      }
+
+      return {
+        ok: true,
+        fileName: dailyFileName,
+        dir: backupDir,
+        savedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to save local disk auto-backup.',
+      };
+    }
+  });
+
+  ipcMain.handle('erp:auto-backup:load-latest', async () => {
+    try {
+      const backupDir = path.join(app.getPath('userData'), 'auto-backups');
+      if (!fs.existsSync(backupDir)) {
+        return { ok: false, error: 'No auto-backups directory found.' };
+      }
+      const latestPath = path.join(backupDir, 'latest-auto-backup.json');
+      if (fs.existsSync(latestPath)) {
+        const raw = fs.readFileSync(latestPath, 'utf8');
+        if (raw && raw.trim().startsWith('{')) {
+          JSON.parse(raw);
+          const stat = fs.statSync(latestPath);
+          return {
+            ok: true,
+            fileName: 'latest-auto-backup.json',
+            jsonContent: raw,
+            savedAt: stat.mtime.toISOString(),
+          };
+        }
+      }
+      const dailyFiles = fs
+        .readdirSync(backupDir)
+        .filter((f) => /^MY_ERP_SHOP_Auto_\d{4}-\d{2}-\d{2}\.json$/.test(f))
+        .sort()
+        .reverse();
+      for (const file of dailyFiles) {
+        try {
+          const full = path.join(backupDir, file);
+          const raw = fs.readFileSync(full, 'utf8');
+          if (raw && raw.trim().startsWith('{')) {
+            JSON.parse(raw);
+            const stat = fs.statSync(full);
+            return { ok: true, fileName: file, jsonContent: raw, savedAt: stat.mtime.toISOString() };
+          }
+        } catch {
+          // try next older daily backup
+        }
+      }
+      return { ok: false, error: 'No valid local disk auto-backup found.' };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to load local disk auto-backup.',
+      };
+    }
+  });
+
+  // Helper to resolve custom user-selected Excel backup folder (defaults to userData/MY_ERP_BACKUPS)
+  const getExcelBackupBaseDir = () => {
+    try {
+      const cfgPath = path.join(app.getPath('userData'), 'excel-backup-config.json');
+      if (fs.existsSync(cfgPath)) {
+        const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        if (parsed && typeof parsed.customBaseDir === 'string' && parsed.customBaseDir.trim() && fs.existsSync(parsed.customBaseDir.trim())) {
+          return parsed.customBaseDir.trim();
+        }
+      }
+    } catch {
+      // Fallback to default userData
+    }
+    return app.getPath('userData');
+  };
+
+  // Automatic Daily Read-Only Excel (.xlsx) Backup IPC handlers (MY_ERP_BACKUPS/ERP_BACKUP_YYYY-MM-DD.xlsx)
+  ipcMain.handle('erp:excel-backup:save', async (_event, payload) => {
+    return saveDailyExcelAtomic(getExcelBackupBaseDir(), payload);
+  });
+
+  ipcMain.handle('erp:excel-backup:list-history', async () => {
+    return scanAndListDailyExcelHistory(getExcelBackupBaseDir());
+  });
+
+  ipcMain.handle('erp:excel-backup:verify-file', async (_event, fileName) => {
+    return verifyDailyExcelFileOnDisk(getExcelBackupBaseDir(), fileName, {
+      autoRecoverFromVault: true,
+    });
+  });
+
+  ipcMain.handle('erp:excel-backup:choose-folder', async () => {
+    try {
+      const picked = await dialog.showOpenDialog(mainWindow || undefined, {
+        title: 'Select MY ERP SHOP Excel Backup Folder',
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+        return { ok: false, canceled: true };
+      }
+      const chosenBase = picked.filePaths[0];
+      const targetFolder = path.join(chosenBase, 'MY_ERP_BACKUPS');
+      fs.mkdirSync(targetFolder, { recursive: true });
+      const cfgPath = path.join(app.getPath('userData'), 'excel-backup-config.json');
+      fs.writeFileSync(cfgPath, JSON.stringify({ customBaseDir: chosenBase, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+      return { ok: true, folderPath: targetFolder };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to select backup folder.',
+      };
+    }
+  });
+
+  ipcMain.handle('erp:excel-backup:open-folder', async () => {
+    try {
+      const folderPath = path.join(getExcelBackupBaseDir(), 'MY_ERP_BACKUPS');
+      fs.mkdirSync(folderPath, { recursive: true });
+      await shell.openPath(folderPath);
+      return { ok: true, folderPath };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to open backup folder.',
+      };
+    }
+  });
+
+  ipcMain.on('erp:lifecycle:final-backup-done', (_event, result) => {
+    if (typeof resolvePendingFinalBackup === 'function') {
+      const done = resolvePendingFinalBackup;
+      resolvePendingFinalBackup = null;
+      done(result || { ok: true });
+    }
+  });
+}
+
+async function resolveStartUrl() {
+  // Optional dev server override (e.g. MY_ERP_DEV_URL=http://127.0.0.1:3000)
+  const devUrlRaw = (process.env.MY_ERP_DEV_URL || '').trim();
+  if (!app.isPackaged && devUrlRaw) {
+    const parsed = new URL(devUrlRaw);
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      allowedAppOrigin = parsed.origin;
+      return parsed.toString();
+    }
+  }
+
+  // Serve verified offline ZIP live-update bundle if active, falling back cleanly to packaged dist/
+  const userDataDir = app.getPath('userData');
+  markRestartCompleted(userDataDir);
+  const packagedDistDir = path.resolve(__dirname, '..', 'dist');
+  const fallbackInfo = getOfflineFallbackInfo();
+  const resolvedBundle = resolveActiveDistDir(
+    userDataDir,
+    packagedDistDir,
+    app.getVersion(),
+    fallbackInfo.buildNumber
+  );
+  const installedState = getInstalledUpdateState(userDataDir, fallbackInfo);
+
+  localServerHandle = await startDesktopLocalServer({
+    distDir: resolvedBundle.distDir,
+    appVersion: installedState.installedVersion || app.getVersion(),
+    buildNumber: installedState.buildNumber,
+    activeBundleMode: resolvedBundle.mode,
+    getDistDir: () =>
+      resolveActiveDistDir(
+        userDataDir,
+        packagedDistDir,
+        app.getVersion(),
+        getOfflineFallbackInfo().buildNumber
+      ).distDir,
+    getRuntimeMeta: () => {
+      const fb = getOfflineFallbackInfo();
+      const rb = resolveActiveDistDir(userDataDir, packagedDistDir, app.getVersion(), fb.buildNumber);
+      const st = getInstalledUpdateState(userDataDir, fb);
+      return {
+        appVersion: st.installedVersion || app.getVersion(),
+        buildNumber: st.buildNumber,
+        activeBundleMode: rb.mode,
+      };
+    },
+  });
+  allowedAppOrigin = new URL(localServerHandle.url).origin;
+  return localServerHandle.url;
+}
+
+async function createMainWindow() {
+  // Safely clear any Service Worker registrations, CacheStorage, and HTTP disk cache in Desktop mode
+  // WITHOUT touching IndexedDB, localStorage, or Firebase Auth cookies/persistence.
+  try {
+    await session.defaultSession.clearStorageData({
+      storages: ['serviceworkers', 'cachestorage'],
+    });
+    await session.defaultSession.clearCache();
+  } catch (err) {
+    console.warn('[MY ERP Desktop] Service Worker / HTTP cache cleanup warning:', err);
+  }
+
+  const startUrl = await resolveStartUrl();
+  const isDevToolsAllowed = !app.isPackaged || process.env.MY_ERP_DEVTOOLS === '1';
+
+  const iconCandidates = process.platform === 'win32'
+    ? [
+        path.resolve(__dirname, '..', 'build', 'icon.ico'),
+        path.resolve(__dirname, '..', 'build', 'icon.png'),
+        path.resolve(__dirname, '..', 'dist', 'brand', 'my-erp-shop-logo.png'),
+      ]
+    : [
+        path.resolve(__dirname, '..', 'build', 'icon.png'),
+        path.resolve(__dirname, '..', 'dist', 'brand', 'my-erp-shop-logo.png'),
+      ];
+  const resolvedWindowIcon = iconCandidates.find((p) => {
+    try {
+      return fs.existsSync(p);
+    } catch {
+      return false;
+    }
+  });
+
+  const primaryWorkArea = screen.getPrimaryDisplay()?.workArea || {
+    x: 0,
+    y: 0,
+    width: 1366,
+    height: 768,
+  };
+  const initialWidth = Math.max(800, primaryWorkArea.width);
+  const initialHeight = Math.max(540, primaryWorkArea.height);
+
+  mainWindow = new BrowserWindow({
+    title: `${APP_DISPLAY_NAME} — Desktop`,
+    ...(resolvedWindowIcon ? { icon: resolvedWindowIcon } : {}),
+    x: primaryWorkArea.x,
+    y: primaryWorkArea.y,
+    width: initialWidth,
+    height: initialHeight,
+    minWidth: Math.min(800, primaryWorkArea.width),
+    minHeight: Math.min(540, primaryWorkArea.height),
+    backgroundColor: '#0b1220',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      spellcheck: true,
+      devTools: isDevToolsAllowed,
+    },
+  });
+
+  // Security guard: control child windows / popups strictly
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const decision = classifyWindowOpenUrl(url);
+    if (decision === 'allow') {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            webSecurity: true,
+          },
+        },
+      };
+    }
+    if (decision === 'external') {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  // Security guard: prevent unexpected top-level navigation away from local app origin
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl);
+      if (allowedAppOrigin && parsed.origin === allowedAppOrigin) {
+        return;
+      }
+      // Allow Firebase Auth redirect flows if initiated
+      const host = parsed.hostname.toLowerCase();
+      if (
+        parsed.protocol === 'https:' &&
+        (host === 'accounts.google.com' || host.endsWith('.firebaseapp.com'))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        void shell.openExternal(targetUrl);
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+
+  const handleDisplayMetricsChange = () => {
+    applyAutoDisplayFit(mainWindow);
+  };
+  screen.on('display-metrics-changed', handleDisplayMetricsChange);
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    applyAutoDisplayFit(mainWindow);
+  });
+
+  // Prevent Windows hidden native menu bar from intercepting Alt+S (Sales Invoice shortcut)
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    if (
+      input.type === 'keyDown' &&
+      input.alt &&
+      !input.control &&
+      !input.meta &&
+      !input.shift &&
+      (input.code === 'KeyS' || String(input.key || '').toLowerCase() === 's')
+    ) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setMenuBarVisibility(false);
+      }
+    }
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (!mainWindow) return;
+    mainWindow.maximize();
+    applyAutoDisplayFit(mainWindow);
+    mainWindow.show();
+  });
+
+  let finalBackupCompletedForClose = false;
+  mainWindow.on('close', (event) => {
+    if (finalBackupCompletedForClose || !mainWindow || mainWindow.isDestroyed()) {
+      return;
+    }
+    event.preventDefault();
+    finalBackupCompletedForClose = true;
+    void requestRendererFinalBackup('app_close', 4500).finally(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.destroy();
+      }
+    });
+  });
+
+  mainWindow.on('closed', () => {
+    screen.removeListener('display-metrics-changed', handleDisplayMetricsChange);
+    mainWindow = null;
+  });
+
+  await mainWindow.loadURL(startUrl);
+}
+
+let resolvePendingFinalBackup = null;
+
+function requestRendererFinalBackup(reason, timeoutMs = 4500) {
+  return new Promise((resolve) => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.webContents) {
+      resolve({ ok: false, error: 'Main window unavailable' });
+      return;
+    }
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolvePendingFinalBackup = null;
+      resolve(result || { ok: true });
+    };
+    const timer = setTimeout(() => {
+      finish({ ok: false, error: `Final backup timeout (${reason})` });
+    }, timeoutMs);
+    resolvePendingFinalBackup = finish;
+    try {
+      mainWindow.webContents.send('erp:lifecycle:request-final-backup', { reason });
+    } catch {
+      finish({ ok: false, error: 'Failed to notify renderer for final backup' });
+    }
+  });
+}
+
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.focus();
+});
+
+app.whenReady().then(async () => {
+  // Startup power-failure scan: clean orphaned *.tmp files & auto-recover any corrupt .xlsx from .vault/
+  try {
+    scanAndListDailyExcelHistory(app.getPath('userData'));
+  } catch {
+    // Non-fatal startup scan
+  }
+
+  desktopUpdater = createDesktopUpdater({
+    app,
+    getMainWindow: () => mainWindow,
+    beforeQuitAndInstall: closeLocalServerSafely,
+    createPreUpdateBackup: ({ availableVersion, downloadedFile }) => {
+      const userDataDir = app.getPath('userData');
+      const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
+      return recordOnlineInstallAttempt(userDataDir, {
+        fromVersion: state.installedVersion,
+        fromBuildNumber: state.buildNumber,
+        toVersion: availableVersion || 'latest',
+        fileName: downloadedFile ? path.basename(downloadedFile) : undefined,
+        requireBackup: true,
+      });
+    },
+    onInstallFailureRollback: async ({ reason, availableVersion }) => {
+      const userDataDir = app.getPath('userData');
+      recordOnlineInstallFailureAndRollback(userDataDir, {
+        fallbackInfo: getOfflineFallbackInfo(),
+        toVersion: availableVersion || 'latest',
+        reason,
+      });
+      // Ensure local embedded server is running again if closeLocalServerSafely already stopped it
+      if (!localServerHandle) {
+        try {
+          await resolveStartUrl();
+        } catch {
+          // Non-fatal recovery attempt
+        }
+      }
+    },
+    installOnlineZipFile: (zipFilePath) => {
+      const userDataDir = app.getPath('userData');
+      return installOfflineZipPackage(zipFilePath, {
+        appDataDir: userDataDir,
+        fallbackInfo: getOfflineFallbackInfo(),
+        method: 'online-zip',
+        onProgress: (progress) => broadcastOfflineProgress({ ...progress, method: 'online' }),
+      });
+    },
+    getEffectiveVersion: () => {
+      try {
+        const userDataDir = app.getPath('userData');
+        return getInstalledUpdateState(userDataDir, getOfflineFallbackInfo()).installedVersion;
+      } catch {
+        return app.getVersion();
+      }
+    },
+  });
+
+  installDesktopApplicationMenu();
+  registerIpcHandlers();
+
+  // Windows Shutdown / Restart final backup protection
+  try {
+    powerMonitor.on('shutdown', (event) => {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      void requestRendererFinalBackup('os_shutdown', 3500).finally(() => {
+        app.quit();
+      });
+    });
+  } catch {
+    // Ignore on platforms where powerMonitor.shutdown is unsupported
+  }
+
+  try {
+    await createMainWindow();
+    desktopUpdater.startBackgroundSchedule();
+  } catch (err) {
+    console.error('[MY ERP Desktop] Failed to initialize window:', err);
+    app.quit();
+  }
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createMainWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('before-quit', async () => {
+  if (desktopUpdater) {
+    desktopUpdater.stopBackgroundSchedule();
+  }
+  await closeLocalServerSafely();
+});

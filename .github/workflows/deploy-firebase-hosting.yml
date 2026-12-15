@@ -1,0 +1,238 @@
+name: Deploy MY ERP SHOP Updates to Firebase Hosting
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: 'Firebase Hosting Project ID (default: my-erp-shop-updates or FIREBASE_HOSTING_PROJECT_ID variable)'
+        required: false
+        default: ''
+      site_id:
+        description: 'Optional Firebase Hosting Site ID (defaults to Project ID)'
+        required: false
+        default: ''
+      verify_live_only:
+        description: 'Only verify live HTTPS endpoints without deploying'
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches:
+      - main
+    paths:
+      - 'firebase.json'
+      - '.firebaserc'
+      - 'firebase-updates/updates/**'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-hosting-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-hosting:
+    name: Verify & Deploy Firebase Hosting (Spark Free Plan)
+    runs-on: ubuntu-latest
+    env:
+      RAW_PROJECT_ID: ${{ github.event.inputs.project_id || vars.FIREBASE_HOSTING_PROJECT_ID || 'my-erp-shop-updates' }}
+      RAW_SITE_ID: ${{ github.event.inputs.site_id || vars.FIREBASE_HOSTING_SITE_ID || '' }}
+      HAS_WIF: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
+      HAS_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY != '' }}
+      HAS_NAMED_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MY_ERP_SHOP_UPDATES != '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve Firebase Project ID & Site ID (Hosting-Only, Spark Free Plan)
+        id: resolve
+        run: |
+          set -euo pipefail
+          PROJECT_ID=$(echo "${RAW_PROJECT_ID}" | tr '[:upper:]' '[:lower:]' | xargs)
+          if [ -z "${PROJECT_ID}" ]; then
+            PROJECT_ID="my-erp-shop-updates"
+          fi
+          SITE_ID=$(echo "${RAW_SITE_ID}" | tr '[:upper:]' '[:lower:]' | xargs)
+          if [ -z "${SITE_ID}" ]; then
+            SITE_ID="${PROJECT_ID}"
+          fi
+          echo "project_id=${PROJECT_ID}" >> "$GITHUB_OUTPUT"
+          echo "site_id=${SITE_ID}" >> "$GITHUB_OUTPUT"
+          echo "Firebase Hosting Project ID : ${PROJECT_ID}"
+          echo "Firebase Hosting Site ID    : ${SITE_ID}"
+          echo "Firestore / Auth Project    : intricate-hull-0kpm1 (untouched)"
+
+      - name: Sync exact verified GitHub Release artifacts into firebase-updates/updates/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
+          TAG="v${VERSION}"
+          ZIP_NAME="MY-ERP-SHOP-Update-v${VERSION}-build-${BUILD_NUM}.zip"
+          echo "Downloading exact verified GitHub Release ${TAG} artifacts (${ZIP_NAME})..."
+          rm -rf firebase-updates/updates
+          mkdir -p firebase-updates/updates
+          gh release download "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --dir firebase-updates/updates \
+            --clobber \
+            --pattern "latest.yml" \
+            --pattern "release-manifest.json" \
+            --pattern "${ZIP_NAME}" \
+            --pattern "${ZIP_NAME}.sha256"
+          ls -lh firebase-updates/updates/
+
+      - name: Verify firebase-updates/updates/ files & SHA-256 / SHA-512 integrity
+        id: verify-files
+        run: |
+          set -euo pipefail
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const updatesDir = path.resolve("firebase-updates", "updates");
+            if (!fs.existsSync(updatesDir)) {
+              throw new Error("firebase-updates/updates directory is missing.");
+            }
+            const latestPath = path.join(updatesDir, "latest.yml");
+            const manifestPath = path.join(updatesDir, "release-manifest.json");
+            if (!fs.existsSync(latestPath)) throw new Error("Missing firebase-updates/updates/latest.yml");
+            if (!fs.existsSync(manifestPath)) throw new Error("Missing firebase-updates/updates/release-manifest.json");
+
+            const latestYml = fs.readFileSync(latestPath, "utf8");
+            const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
+            const ymlVersion = (latestYml.match(/^version:\s*([^\r\n]+)/m) || [])[1]?.trim();
+            const ymlSha512 = (latestYml.match(/^sha512:\s*([^\r\n]+)/m) || [])[1]?.trim();
+            if (!ymlVersion || ymlVersion !== manifest.version) {
+              throw new Error(`Version mismatch: latest.yml (${ymlVersion}) !== release-manifest.json (${manifest.version})`);
+            }
+            if (!ymlSha512 || ymlSha512 !== manifest.sha512) {
+              throw new Error("SHA-512 mismatch between latest.yml and release-manifest.json");
+            }
+
+            if (manifest.zipFileName) {
+              const zipPath = path.join(updatesDir, manifest.zipFileName);
+              const shaPath = `${zipPath}.sha256`;
+              if (!fs.existsSync(zipPath)) throw new Error(`Missing ZIP: ${manifest.zipFileName}`);
+              if (!fs.existsSync(shaPath)) throw new Error(`Missing SHA-256 file: ${manifest.zipFileName}.sha256`);
+
+              const actualSha256 = crypto.createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex");
+              const recordedSha256 = fs.readFileSync(shaPath, "utf8").trim().split(/\s+/)[0].toLowerCase();
+              if (actualSha256 !== recordedSha256 || actualSha256 !== String(manifest.zipSha256 || "").toLowerCase()) {
+                throw new Error(`ZIP SHA-256 mismatch! actual=${actualSha256}, file=${recordedSha256}, manifest=${manifest.zipSha256}`);
+              }
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `zip_file=${manifest.zipFileName}\n`);
+              console.log(`ZIP Verified OK: ${manifest.zipFileName} (${actualSha256})`);
+            }
+            console.log(`Manifest Verified OK: v${manifest.version} (Build ${manifest.buildNumber || "n/a"})`);
+          '
+
+      - name: Verify live Hosting endpoints only (dry-run)
+        if: ${{ github.event.inputs.verify_live_only == 'true' }}
+        run: |
+          set -euo pipefail
+          BASE="https://${{ steps.resolve.outputs.site_id }}.web.app/updates"
+          for file in latest.yml release-manifest.json "${{ steps.verify-files.outputs.zip_file }}" "${{ steps.verify-files.outputs.zip_file }}.sha256"; do
+            if [ -n "$file" ]; then
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${BASE}/${file}")
+              echo "GET ${BASE}/${file} -> HTTP ${STATUS}"
+              [ "${STATUS}" = "200" ]
+            fi
+          done
+
+      - name: Check GitHub Secrets / OIDC authentication
+        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY != 'true' && env.HAS_NAMED_SA_KEY != 'true' }}
+        run: |
+          echo "::error::Firebase Hosting authentication secret is not configured in GitHub Repository Settings yet."
+          echo "To authorize deployment safely from iPhone (no terminal required):"
+          echo "  1. Open Google Cloud Console -> IAM & Admin -> Service Accounts for project '${{ steps.resolve.outputs.project_id }}'"
+          echo "  2. Create a Service Account with ONLY the 'Firebase Hosting Admin' role and download its JSON key."
+          echo "  3. Open https://github.com/${GITHUB_REPOSITORY}/settings/secrets/actions"
+          echo "  4. Add secret: FIREBASE_SERVICE_ACCOUNT_KEY (or use Workload Identity Federation variables GCP_WORKLOAD_IDENTITY_PROVIDER + GCP_SERVICE_ACCOUNT)."
+          exit 1
+
+      # Method 1 (Safest — Keyless OIDC via Google Cloud Workload Identity Federation)
+      - name: Authenticate via Google Cloud Workload Identity Federation (Keyless OIDC)
+        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF == 'true' }}
+        id: gcp-auth-wif
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      # Method 2 (Mobile-Friendly — Scoped Service Account JSON in GitHub Encrypted Secret)
+      - name: Authenticate via Scoped Service Account Secret (FIREBASE_SERVICE_ACCOUNT_KEY)
+        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY == 'true' }}
+        id: gcp-auth-sa
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+          create_credentials_file: true
+
+      # Method 2b (Alternate Secret Name — FIREBASE_SERVICE_ACCOUNT_MY_ERP_SHOP_UPDATES)
+      - name: Authenticate via Named Service Account Secret (FIREBASE_SERVICE_ACCOUNT_MY_ERP_SHOP_UPDATES)
+        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY != 'true' && env.HAS_NAMED_SA_KEY == 'true' }}
+        id: gcp-auth-sa-named
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MY_ERP_SHOP_UPDATES }}
+          create_credentials_file: true
+
+      - name: Install Firebase CLI cleanly
+        if: ${{ github.event.inputs.verify_live_only != 'true' }}
+        run: |
+          set -euo pipefail
+          npm install -g firebase-tools@latest
+          firebase --version
+
+      - name: Deploy ONLY firebase-updates/updates/ to Firebase Hosting (Spark Free Plan)
+        if: ${{ github.event.inputs.verify_live_only != 'true' }}
+        run: |
+          set -euo pipefail
+          PROJECT_ID="${{ steps.resolve.outputs.project_id }}"
+          SITE_ID="${{ steps.resolve.outputs.site_id }}"
+          if [ "${SITE_ID}" != "${PROJECT_ID}" ]; then
+            firebase target:apply hosting updates "${SITE_ID}" --project "${PROJECT_ID}" --non-interactive
+          fi
+          firebase deploy \
+            --only hosting \
+            --project "${PROJECT_ID}" \
+            --non-interactive \
+            --message "MY ERP SHOP Hosting Update (${GITHUB_SHA::7})"
+
+      - name: Verify live HTTP 200 on all deployed update URLs
+        if: ${{ github.event.inputs.verify_live_only != 'true' }}
+        run: |
+          set -euo pipefail
+          BASE="https://${{ steps.resolve.outputs.site_id }}.web.app/updates"
+          echo "Verifying live Firebase Hosting URLs at ${BASE} ..."
+          for file in latest.yml release-manifest.json "${{ steps.verify-files.outputs.zip_file }}" "${{ steps.verify-files.outputs.zip_file }}.sha256"; do
+            if [ -n "$file" ]; then
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${BASE}/${file}")
+              echo "GET ${BASE}/${file} -> HTTP ${STATUS}"
+              if [ "${STATUS}" != "200" ]; then
+                echo "::error::Expected HTTP 200 for ${BASE}/${file} but got HTTP ${STATUS}"
+                exit 1
+              fi
+            fi
+          done
+          echo "All Firebase Hosting update endpoints verified HTTP 200!"
+          LIVE_MANIFEST=$(curl -sS "${BASE}/release-manifest.json")
+          echo "Live release-manifest.json:"
+          echo "${LIVE_MANIFEST}"
+          LIVE_LATEST=$(curl -sS "${BASE}/latest.yml")
+          echo "Live latest.yml:"
+          echo "${LIVE_LATEST}"

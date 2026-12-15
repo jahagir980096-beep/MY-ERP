@@ -1,0 +1,67 @@
+{
+  "appName": "MY ERP SHOP",
+  "appId": "com.myshoperp.desktop",
+  "version": "1.0.4",
+  "previousVersion": "1.0.3",
+  "buildNumber": "20261202.104",
+  "releaseDate": "2026-12-02",
+  "releaseNotes": "Fix duplicate Invoice Cancel confirmation popup and enforce compact centered content-fitted Liquid Glass dialog sizing",
+  "channel": "stable",
+  "generatedAt": "2026-12-02T15:59:06.543Z",
+  "windowsInstallerExpectedFile": "MY-ERP-SHOP-Setup-1.0.4-x64.exe",
+  "offlineZip": {
+    "fileName": "MY-ERP-SHOP-Update-v1.0.4-build-20261202.104.zip",
+    "zipPath": "/app/applet/release/MY-ERP-SHOP-Update-v1.0.4-build-20261202.104.zip",
+    "sha256Path": "/app/applet/release/MY-ERP-SHOP-Update-v1.0.4-build-20261202.104.zip.sha256",
+    "sha256": "22fadf8cb6b16ec05f6c56be39998f935d9ae2e130429bd6423824ae94fa8acd",
+    "sizeBytes": 2518293,
+    "fileCount": 13
+  },
+  "verifiedChecks": [
+    {
+      "surface": "package.json",
+      "passed": true,
+      "detail": "Single Source of Truth = v1.0.4"
+    },
+    {
+      "surface": "package-lock.json",
+      "passed": true,
+      "detail": "Synced at v1.0.4"
+    },
+    {
+      "surface": "version-meta.json",
+      "passed": true,
+      "detail": "Build 20261202.104 (2026-12-02), no duplicate top-level version"
+    },
+    {
+      "surface": "public/manifest.json",
+      "passed": true,
+      "detail": "PWA Manifest synced at v1.0.4"
+    },
+    {
+      "surface": "src/config/appVersion.ts",
+      "passed": true,
+      "detail": "Reads APP_VERSION dynamically from package.json (v1.0.4)"
+    },
+    {
+      "surface": "electron/main.cjs",
+      "passed": true,
+      "detail": "Reads version from app.getVersion() (package.json) & metadata from version-meta.json"
+    },
+    {
+      "surface": "electron/offlineUpdater.cjs",
+      "passed": true,
+      "detail": "Reads default version dynamically from root package.json & version-meta.json"
+    },
+    {
+      "surface": "electron/electron-builder.yml",
+      "passed": true,
+      "detail": "EXE/NSIS/latest.yml dynamically inherit v1.0.4 via ${version} + package.json + version-meta.json"
+    },
+    {
+      "surface": "electron/updater.cjs",
+      "passed": true,
+      "detail": "Auto-updater reads live installed version from Electron app.getVersion()"
+    }
+  ]
+}

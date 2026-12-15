@@ -1,0 +1,667 @@
+'use strict';
+
+/**
+ * MY ERP SHOP — Production Electron Auto-Updater Controller
+ *
+ * Security & Reliability Guarantees:
+ * - Uses `electron-updater` with Generic HTTPS provider (Firebase Hosting by default)
+ * - Enforces HTTPS-only update feed URLs & blocks loopback/private/metadata hosts
+ * - Verifies Windows Authenticode digital signature (`verifyUpdateCodeSignature: true` in builder config)
+ *   and cross-checks SHA-512 hash against Firestore release metadata when provided
+ * - Zero data loss: NEVER deletes or resets `%APPDATA%\MY ERP SHOP`, IndexedDB, localStorage, or Firestore
+ * - Safe failure fallback: any network/hash/signature/install error leaves the running version untouched
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULT_UPDATE_FEED_URL = 'https://intricate-hull-0kpm1.web.app/updates';
+const INITIAL_CHECK_DELAY_MS = 15_000;
+const PERIODIC_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
+const MAX_LOG_BYTES = 512 * 1024; // 512 KB cap per log file
+const MAX_MEMORY_LOG_ENTRIES = 120;
+
+const BLOCKED_HOST_PATTERNS = [
+  /^localhost$/i,
+  /\.local$/i,
+  /\.internal$/i,
+  /^127\./,
+  /^10\./,
+  /^0\./,
+  /^169\.254\./,
+  /^192\.168\./,
+  /^172\.(1[6-9]|2\d|3[0-1])\./,
+  /^\[?::1\]?$/,
+  /^\[?fe80:/i,
+  /^\[?fc00:/i,
+  /^\[?fd/i,
+];
+
+const TRANSIENT_OFFLINE_ERROR_RE =
+  /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK_CHANGED|net::|404|Not Found/i;
+
+/**
+ * Strictly validates that the update feed URL is a public HTTPS endpoint.
+ * @param {string} rawUrl
+ * @returns {{ ok: true, url: string } | { ok: false, error: string }}
+ */
+function validateUpdateFeedUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || trimmed.length > 500) {
+    return { ok: false, error: 'Invalid or empty update feed URL.' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Malformed update feed URL.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Update server must use HTTPS.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Update feed URL must not include credentials.' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !host.includes('.')) {
+    return { ok: false, error: 'Update feed host must be a valid public domain.' };
+  }
+  for (const pattern of BLOCKED_HOST_PATTERNS) {
+    if (pattern.test(host)) {
+      return { ok: false, error: 'Blocked private or loopback update host.' };
+    }
+  }
+  return { ok: true, url: parsed.toString().replace(/\/+$/, '') };
+}
+
+/**
+ * Safely formats release notes from electron-updater UpdateInfo.
+ * @param {unknown} rawNotes
+ * @returns {string}
+ */
+function normalizeReleaseNotes(rawNotes) {
+  if (!rawNotes) return '';
+  if (typeof rawNotes === 'string') {
+    return rawNotes.replace(/<[^>]+>/g, '').trim().slice(0, 4000);
+  }
+  if (Array.isArray(rawNotes)) {
+    return rawNotes
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return '';
+        const ver = typeof entry.version === 'string' ? `v${entry.version}: ` : '';
+        const note = typeof entry.note === 'string' ? entry.note.replace(/<[^>]+>/g, '').trim() : '';
+        return `${ver}${note}`;
+      })
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 4000);
+  }
+  return '';
+}
+
+/**
+ * Creates a bounded append-only logger writing to `%APPDATA%\MY ERP SHOP\logs\updater.log`.
+ * Never throws or disrupts POS operations if disk logging is unavailable.
+ * @param {string} logFilePath
+ */
+function createUpdaterLogger(logFilePath) {
+  /** @type {Array<{ timestamp: string, level: 'info' | 'warn' | 'error', message: string }>} */
+  const entries = [];
+
+  function record(level, ...args) {
+    const message = args
+      .map((item) => {
+        if (item instanceof Error) return item.message;
+        if (typeof item === 'string') return item;
+        try {
+          return JSON.stringify(item);
+        } catch {
+          return String(item);
+        }
+      })
+      .join(' ')
+      .replace(/[\r\n]+/g, ' ')
+      .trim()
+      .slice(0, 800);
+
+    const entry = {
+      timestamp: new Date().toISOString(),
+      level,
+      message,
+    };
+    entries.push(entry);
+    if (entries.length > MAX_MEMORY_LOG_ENTRIES) {
+      entries.splice(0, entries.length - MAX_MEMORY_LOG_ENTRIES);
+    }
+
+    if (logFilePath) {
+      try {
+        const dir = path.dirname(logFilePath);
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
+        if (fs.existsSync(logFilePath)) {
+          const stat = fs.statSync(logFilePath);
+          if (stat.size > MAX_LOG_BYTES) {
+            const prevPath = `${logFilePath}.1`;
+            try {
+              if (fs.existsSync(prevPath)) fs.unlinkSync(prevPath);
+              fs.renameSync(logFilePath, prevPath);
+            } catch {
+              // Ignore rotation failure
+            }
+          }
+        }
+        fs.appendFileSync(
+          logFilePath,
+          `[${entry.timestamp}] [${level.toUpperCase()}] ${entry.message}\n`,
+          'utf8'
+        );
+      } catch {
+        // Logging must never break ERP execution
+      }
+    }
+  }
+
+  return {
+    logFilePath,
+    info: (...args) => record('info', ...args),
+    warn: (...args) => record('warn', ...args),
+    error: (...args) => record('error', ...args),
+    debug: () => {},
+    getEntries: () => entries.slice(),
+  };
+}
+
+/**
+ * Creates and wires the Electron auto-updater controller.
+ *
+ * @param {object} deps
+ * @param {import('electron').App} deps.app
+ * @param {() => import('electron').BrowserWindow | null} deps.getMainWindow
+ * @param {() => Promise<void>} deps.beforeQuitAndInstall
+ * @param {any} [deps.autoUpdaterOverride] Optional mock/test autoUpdater instance
+ * @param {string} [deps.logDir] Optional override directory for updater.log
+ */
+function createDesktopUpdater({
+  app,
+  getMainWindow,
+  beforeQuitAndInstall,
+  autoUpdaterOverride,
+  logDir,
+}) {
+  let resolvedLogFile = '';
+  try {
+    const baseLogDir =
+      typeof logDir === 'string' && logDir.trim()
+        ? logDir.trim()
+        : typeof app?.getPath === 'function'
+          ? path.join(app.getPath('userData'), 'logs')
+          : '';
+    if (baseLogDir) {
+      resolvedLogFile = path.join(baseLogDir, 'updater.log');
+    }
+  } catch {
+    resolvedLogFile = '';
+  }
+
+  const logger = createUpdaterLogger(resolvedLogFile);
+
+  /** @type {any} */
+  let autoUpdater = autoUpdaterOverride || null;
+  let updaterModuleError = '';
+
+  if (!autoUpdater) {
+    try {
+      ({ autoUpdater } = require('electron-updater'));
+    } catch (err) {
+      updaterModuleError =
+        err instanceof Error
+          ? err.message
+          : 'electron-updater package is not installed in this development shell.';
+      logger.warn('electron-updater unavailable:', updaterModuleError);
+    }
+  }
+
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let initialTimer = null;
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let periodicTimer = null;
+
+  /** @type {string} */
+  let expectedSha512FromCloud = '';
+  /** @type {string} */
+  let activeFeedUrl = DEFAULT_UPDATE_FEED_URL;
+  /** @type {boolean} */
+  let isCheckingOrDownloading = false;
+  /** @type {boolean} */
+  let activeCheckIsSilent = false;
+
+  const status = {
+    state: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'installing' | 'error'
+    currentVersion: app.getVersion(),
+    availableVersion: '',
+    releaseDate: '',
+    releaseNotes: '',
+    feedUrl: activeFeedUrl,
+    progressPercent: 0,
+    bytesPerSecond: 0,
+    transferredBytes: 0,
+    totalBytes: 0,
+    lastCheckedAt: '',
+    downloadedFile: '',
+    verifiedSha512: '',
+    signatureVerified: false,
+    isPackaged: app.isPackaged,
+    updaterReady: Boolean(autoUpdater && app.isPackaged),
+    errorMessage: '',
+    logFilePath: resolvedLogFile,
+  };
+
+  function broadcastStatus() {
+    const win = getMainWindow();
+    if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+      win.webContents.send('erp:updater-event', { ...status });
+    }
+  }
+
+  function updateStatus(patch) {
+    Object.assign(status, patch);
+    broadcastStatus();
+  }
+
+  function formatFriendlyError(rawMessage) {
+    if (/signature|sign|publisher|authenticode/i.test(rawMessage)) {
+      return 'Digital signature verification failed. Only authorized, digitally signed MY ERP SHOP updates can be installed. Current version continues safely.';
+    }
+    if (/sha512|checksum|integrity|hash/i.test(rawMessage)) {
+      return 'Update file integrity (SHA-512) check failed. Download was rejected and your current version remains active.';
+    }
+    if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|net::/i.test(rawMessage)) {
+      return 'Unable to reach the update server right now. Check your internet connection — your current version continues working normally.';
+    }
+    if (/404|Not Found/i.test(rawMessage)) {
+      return 'No published Windows release manifest (latest.yml) was found on the update server yet.';
+    }
+    return rawMessage;
+  }
+
+  if (autoUpdater) {
+    // Explicit employee/admin confirmation before download & install (never interrupt a live POS sale or auto-restart other PCs!)
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+    autoUpdater.allowPrerelease = false;
+    autoUpdater.allowDowngrade = false;
+    autoUpdater.fullChangelog = false;
+    autoUpdater.logger = logger;
+
+    try {
+      autoUpdater.setFeedURL({
+        provider: 'generic',
+        url: activeFeedUrl,
+        useMultipleRangeRequest: false,
+      });
+      logger.info(`Updater initialized (v${status.currentVersion}, packaged=${status.isPackaged}, feed=${activeFeedUrl})`);
+    } catch (err) {
+      logger.warn('Initial feed URL warning:', err);
+    }
+
+    autoUpdater.on('checking-for-update', () => {
+      isCheckingOrDownloading = true;
+      logger.info(`Checking for updates at ${activeFeedUrl} (silent=${activeCheckIsSilent})`);
+      if (!activeCheckIsSilent) {
+        updateStatus({
+          state: 'checking',
+          errorMessage: '',
+          lastCheckedAt: new Date().toISOString(),
+        });
+      }
+    });
+
+    autoUpdater.on('update-available', (info) => {
+      isCheckingOrDownloading = false;
+      activeCheckIsSilent = false;
+      const primaryFile = Array.isArray(info?.files) && info.files.length > 0 ? info.files[0] : null;
+      const reportedSha512 = String(primaryFile?.sha512 || info?.sha512 || '').trim();
+
+      // Cross-verify SHA-512 against Firestore authoritative release metadata when provided
+      if (expectedSha512FromCloud && reportedSha512 && expectedSha512FromCloud !== reportedSha512) {
+        logger.error(
+          `SHA-512 mismatch on update-available! Expected=${expectedSha512FromCloud.slice(0, 16)}... Reported=${reportedSha512.slice(0, 16)}...`
+        );
+        updateStatus({
+          state: 'error',
+          availableVersion: '',
+          errorMessage:
+            'Security check failed: update SHA-512 hash does not match the authorized Admin release record. Current version remains active.',
+        });
+        return;
+      }
+
+      logger.info(`Update available: v${String(info?.version || '')} (size=${Number(primaryFile?.size || 0)} bytes)`);
+      updateStatus({
+        state: 'available',
+        availableVersion: String(info?.version || ''),
+        releaseDate: String(info?.releaseDate || ''),
+        releaseNotes: normalizeReleaseNotes(info?.releaseNotes),
+        verifiedSha512: reportedSha512,
+        progressPercent: 0,
+        bytesPerSecond: 0,
+        transferredBytes: 0,
+        totalBytes: Number(primaryFile?.size || 0),
+        lastCheckedAt: new Date().toISOString(),
+        errorMessage: '',
+      });
+    });
+
+    autoUpdater.on('update-not-available', () => {
+      isCheckingOrDownloading = false;
+      activeCheckIsSilent = false;
+      logger.info(`Up to date on v${status.currentVersion}`);
+      updateStatus({
+        state: 'not-available',
+        availableVersion: '',
+        releaseNotes: '',
+        progressPercent: 0,
+        errorMessage: '',
+        lastCheckedAt: new Date().toISOString(),
+      });
+    });
+
+    autoUpdater.on('download-progress', (progressObj) => {
+      isCheckingOrDownloading = true;
+      updateStatus({
+        state: 'downloading',
+        progressPercent: Math.min(100, Math.max(0, Number((progressObj?.percent || 0).toFixed(1)))),
+        bytesPerSecond: Math.max(0, Math.round(Number(progressObj?.bytesPerSecond || 0))),
+        transferredBytes: Math.max(0, Math.round(Number(progressObj?.transferred || 0))),
+        totalBytes: Math.max(0, Math.round(Number(progressObj?.total || 0))),
+        errorMessage: '',
+      });
+    });
+
+    autoUpdater.on('update-downloaded', (event) => {
+      isCheckingOrDownloading = false;
+      const downloadedSha512 = String(event?.sha512 || status.verifiedSha512 || '').trim();
+      if (expectedSha512FromCloud && downloadedSha512 && expectedSha512FromCloud !== downloadedSha512) {
+        logger.error('Downloaded update failed SHA-512 verification against authorized release metadata.');
+        updateStatus({
+          state: 'error',
+          progressPercent: 0,
+          downloadedFile: '',
+          errorMessage:
+            'Downloaded installer failed SHA-512 integrity verification and was blocked. Your current version continues safely.',
+        });
+        return;
+      }
+
+      logger.info(`Update v${String(event?.version || status.availableVersion || '')} downloaded and verified.`);
+      updateStatus({
+        state: 'downloaded',
+        availableVersion: String(event?.version || status.availableVersion || ''),
+        releaseNotes: normalizeReleaseNotes(event?.releaseNotes) || status.releaseNotes,
+        progressPercent: 100,
+        downloadedFile: String(event?.downloadedFile || ''),
+        verifiedSha512: downloadedSha512,
+        // On Windows packaged builds, electron-updater enforces Authenticode verification when signed
+        signatureVerified: process.platform === 'win32' && app.isPackaged,
+        errorMessage: '',
+      });
+    });
+
+    autoUpdater.on('error', (err) => {
+      isCheckingOrDownloading = false;
+      const wasSilent = activeCheckIsSilent;
+      activeCheckIsSilent = false;
+      const rawMessage = err instanceof Error ? err.message : String(err || 'Unknown update error');
+      const friendly = formatFriendlyError(rawMessage);
+      logger.error(`Updater error (silent=${wasSilent}): ${rawMessage}`);
+
+      // During silent background checks, offline/network errors must NEVER interrupt POS staff with a red error banner
+      if (wasSilent && TRANSIENT_OFFLINE_ERROR_RE.test(rawMessage)) {
+        updateStatus({
+          state: status.availableVersion ? 'available' : 'idle',
+          progressPercent: 0,
+          errorMessage: '',
+          lastCheckedAt: new Date().toISOString(),
+        });
+        return;
+      }
+
+      updateStatus({
+        state: 'error',
+        progressPercent: 0,
+        errorMessage: friendly.slice(0, 600),
+      });
+    });
+  }
+
+  /**
+   * Checks for updates against the configured HTTPS Firebase Hosting update channel.
+   * @param {{ feedUrl?: string, expectedSha512?: string, silent?: boolean }} [options]
+   */
+  async function checkForUpdates(options = {}) {
+    const isSilent = Boolean(options && options.silent);
+    if (options && typeof options.expectedSha512 === 'string') {
+      expectedSha512FromCloud = options.expectedSha512.trim();
+    }
+
+    if (options && typeof options.feedUrl === 'string' && options.feedUrl.trim()) {
+      const validation = validateUpdateFeedUrl(options.feedUrl);
+      if (!validation.ok) {
+        logger.warn(`Blocked update feed URL: ${validation.error}`);
+        if (!isSilent) {
+          updateStatus({
+            state: 'error',
+            errorMessage: validation.error,
+          });
+        }
+        return { ok: false, error: validation.error, status: { ...status } };
+      }
+      activeFeedUrl = validation.url;
+      status.feedUrl = activeFeedUrl;
+      if (autoUpdater) {
+        autoUpdater.setFeedURL({
+          provider: 'generic',
+          url: activeFeedUrl,
+          useMultipleRangeRequest: false,
+        });
+      }
+    }
+
+    if (!autoUpdater) {
+      updateStatus({
+        state: 'idle',
+        lastCheckedAt: new Date().toISOString(),
+        errorMessage: '',
+      });
+      return {
+        ok: false,
+        error: updaterModuleError || 'electron-updater is not available in this build.',
+        status: { ...status },
+      };
+    }
+
+    if (!app.isPackaged) {
+      updateStatus({
+        state: 'not-available',
+        lastCheckedAt: new Date().toISOString(),
+        errorMessage: '',
+      });
+      return {
+        ok: true,
+        devMode: true,
+        message: 'Running unpackaged development build; binary auto-install activates in packaged Windows .exe builds.',
+        status: { ...status },
+      };
+    }
+
+    if (isCheckingOrDownloading) {
+      return { ok: true, status: { ...status } };
+    }
+
+    activeCheckIsSilent = isSilent;
+    try {
+      await autoUpdater.checkForUpdates();
+      activeCheckIsSilent = false;
+      return { ok: true, status: { ...status } };
+    } catch (err) {
+      isCheckingOrDownloading = false;
+      activeCheckIsSilent = false;
+      const rawMsg = err instanceof Error ? err.message : 'Failed to check for updates.';
+      logger.error(`checkForUpdates threw (silent=${isSilent}): ${rawMsg}`);
+      if (isSilent && TRANSIENT_OFFLINE_ERROR_RE.test(rawMsg)) {
+        updateStatus({
+          state: status.availableVersion ? 'available' : 'idle',
+          errorMessage: '',
+          lastCheckedAt: new Date().toISOString(),
+        });
+        return { ok: true, offline: true, status: { ...status } };
+      }
+      const friendly = formatFriendlyError(rawMsg);
+      updateStatus({
+        state: 'error',
+        errorMessage: `${friendly} — Current version continues safely.`,
+      });
+      return { ok: false, error: status.errorMessage, status: { ...status } };
+    }
+  }
+
+  async function downloadUpdate() {
+    if (!autoUpdater || !app.isPackaged) {
+      const msg = !app.isPackaged
+        ? 'Binary update download is only available inside the installed Windows Desktop application.'
+        : 'Updater engine is unavailable.';
+      return { ok: false, error: msg, status: { ...status } };
+    }
+
+    if (status.state === 'downloading') {
+      return { ok: true, status: { ...status } };
+    }
+    if (status.state === 'downloaded') {
+      return { ok: true, status: { ...status } };
+    }
+
+    try {
+      logger.info(`Starting user-confirmed download for v${status.availableVersion || 'latest'}`);
+      activeCheckIsSilent = false;
+      updateStatus({
+        state: 'downloading',
+        progressPercent: 0,
+        errorMessage: '',
+      });
+      await autoUpdater.downloadUpdate();
+      return { ok: true, status: { ...status } };
+    } catch (err) {
+      isCheckingOrDownloading = false;
+      const rawMsg = err instanceof Error ? err.message : 'Update download failed.';
+      logger.error(`downloadUpdate failed: ${rawMsg}`);
+      const friendly = formatFriendlyError(rawMsg);
+      updateStatus({
+        state: 'error',
+        progressPercent: 0,
+        errorMessage: `${friendly} — Your current version remains active and all data is safe.`,
+      });
+      return { ok: false, error: status.errorMessage, status: { ...status } };
+    }
+  }
+
+  async function installAndRestart() {
+    if (!autoUpdater || !app.isPackaged) {
+      return {
+        ok: false,
+        error: 'Install & Restart is available only in packaged Windows desktop builds.',
+        status: { ...status },
+      };
+    }
+    if (status.state !== 'downloaded') {
+      return {
+        ok: false,
+        error: 'Please download and verify the update before installing.',
+        status: { ...status },
+      };
+    }
+
+    try {
+      logger.info(`User initiated Install & Restart for v${status.availableVersion || 'latest'}`);
+      updateStatus({
+        state: 'installing',
+        errorMessage: '',
+      });
+      // Gracefully close local HTTP server so no files or sockets block NSIS installer.
+      // NEVER clears %APPDATA%, IndexedDB, localStorage, or Firestore data.
+      if (typeof beforeQuitAndInstall === 'function') {
+        await beforeQuitAndInstall().catch((e) => {
+          logger.warn('Local server shutdown warning before install:', e);
+        });
+      }
+      setImmediate(() => {
+        try {
+          autoUpdater.quitAndInstall(false, true);
+        } catch (installErr) {
+          const rawMsg = installErr instanceof Error ? installErr.message : 'Installation could not start.';
+          logger.error(`quitAndInstall failed: ${rawMsg}`);
+          updateStatus({
+            state: 'error',
+            errorMessage: `${rawMsg} — Your existing version continues running safely.`,
+          });
+        }
+      });
+      return { ok: true, status: { ...status } };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Installation could not start.';
+      logger.error(`installAndRestart error: ${msg}`);
+      updateStatus({
+        state: 'error',
+        errorMessage: `${msg} — Your existing version continues running safely.`,
+      });
+      return { ok: false, error: status.errorMessage, status: { ...status } };
+    }
+  }
+
+  function startBackgroundSchedule() {
+    if (!autoUpdater || !app.isPackaged) return;
+    stopBackgroundSchedule();
+    initialTimer = setTimeout(() => {
+      void checkForUpdates({ silent: true });
+    }, INITIAL_CHECK_DELAY_MS);
+    periodicTimer = setInterval(() => {
+      void checkForUpdates({ silent: true });
+    }, PERIODIC_CHECK_INTERVAL_MS);
+  }
+
+  function stopBackgroundSchedule() {
+    if (initialTimer) {
+      clearTimeout(initialTimer);
+      initialTimer = null;
+    }
+    if (periodicTimer) {
+      clearInterval(periodicTimer);
+      periodicTimer = null;
+    }
+  }
+
+  function getLogs() {
+    return {
+      logFilePath: resolvedLogFile,
+      entries: logger.getEntries(),
+    };
+  }
+
+  return {
+    getStatus: () => ({ ...status }),
+    getLogs,
+    checkForUpdates,
+    downloadUpdate,
+    installAndRestart,
+    startBackgroundSchedule,
+    stopBackgroundSchedule,
+  };
+}
+
+module.exports = {
+  createDesktopUpdater,
+  validateUpdateFeedUrl,
+  normalizeReleaseNotes,
+  DEFAULT_UPDATE_FEED_URL,
+};

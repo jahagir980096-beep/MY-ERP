@@ -1,0 +1,1225 @@
+import { useEffect, useState } from 'react';
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import {
+  auth,
+  classifyFirestoreFailure,
+  db,
+  ensureCloudSession,
+  handleFirestoreError,
+  isFirestoreQuotaCircuitOpen,
+  OperationType,
+} from '../firebase';
+import {
+  APP_BUILD_NUMBER,
+  APP_RELEASE_DATE,
+  APP_RELEASE_NOTES,
+  APP_VERSION,
+  DEFAULT_UPDATE_FEED_URL,
+  OfflineBackupStatus,
+  OfflineExeValidationResult,
+  OfflineInstallProgress,
+  OfflineUpdateHistoryEntry,
+  OfflineUpdaterStateSnapshot,
+  OfflineZipValidationResult,
+  UpdateInstallMethod,
+  compareSemver,
+  formatReleaseDocId,
+  isValidSemver,
+  normalizeSemver,
+  validateSecureUpdateUrl,
+} from '../config/appVersion';
+import { AppReleaseRecord, AppReleaseStatus, EmployeeUser } from '../types/erp';
+import type { DesktopUpdaterLogsResult, DesktopUpdaterStatus } from '../../electron/types';
+
+export { formatReleaseDocId };
+
+export type UnifiedUpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'installing'
+  | 'error';
+
+export interface UnifiedUpdaterSnapshot {
+  phase: UnifiedUpdatePhase;
+  isDesktopApp: boolean;
+  isPackagedDesktop: boolean;
+  currentVersion: string;
+  buildNumber: string;
+  installedReleaseDate: string;
+  installedReleaseNotes: string;
+  availableVersion: string;
+  latestRelease: AppReleaseRecord | null;
+  desktopStatus: DesktopUpdaterStatus | null;
+  hasNewerVersion: boolean;
+  progressPercent: number;
+  bytesPerSecond: number;
+  transferredBytes: number;
+  totalBytes: number;
+  lastCheckedAt: string;
+  lastUpdateDate: string;
+  lastUpdateMethod: UpdateInstallMethod | '';
+  backupStatus: OfflineBackupStatus;
+  lastBackupAt: string;
+  lastBackupPath: string;
+  backupCount: number;
+  activeBundleMode: 'live-update' | 'packaged';
+  existingInstallPath: string;
+  userDataPath: string;
+  restartRequired: boolean;
+  updateHistory: OfflineUpdateHistoryEntry[];
+  offlineProgress: OfflineInstallProgress;
+  offlineZipValidation: OfflineZipValidationResult | null;
+  offlineExeValidation: OfflineExeValidationResult | null;
+  errorMessage: string;
+  cloudCheckError: string;
+  infoMessage: string;
+  bannerDismissedVersion: string;
+}
+
+export interface PublishReleaseInput {
+  version: string;
+  title: string;
+  releaseNotes: string;
+  feedUrl?: string;
+  downloadUrl: string;
+  sha512: string;
+  fileSizeBytes?: number;
+  mandatory?: boolean;
+  signatureRequired?: boolean;
+  publisherName?: string;
+  minSupportedVersion?: string;
+  channel?: 'stable' | 'beta';
+}
+
+const APP_RELEASES_COLLECTION = 'app_releases';
+const CURRENT_RELEASE_DOC_ID = 'current';
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min cache to protect Firestore daily read quota
+
+function getDesktopBridge() {
+  if (typeof window === 'undefined') return undefined;
+  return window.myErpDesktop;
+}
+
+const IDLE_OFFLINE_PROGRESS: OfflineInstallProgress = {
+  method: 'offline-zip',
+  stage: 'idle',
+  percent: 0,
+  message: '',
+};
+
+function getInitialSnapshot(): UnifiedUpdaterSnapshot {
+  const bridge = getDesktopBridge();
+  return {
+    phase: 'idle',
+    isDesktopApp: Boolean(bridge?.isDesktop),
+    isPackagedDesktop: false,
+    currentVersion: APP_VERSION,
+    buildNumber: APP_BUILD_NUMBER,
+    installedReleaseDate: APP_RELEASE_DATE,
+    installedReleaseNotes: APP_RELEASE_NOTES,
+    availableVersion: '',
+    latestRelease: null,
+    desktopStatus: null,
+    hasNewerVersion: false,
+    progressPercent: 0,
+    bytesPerSecond: 0,
+    transferredBytes: 0,
+    totalBytes: 0,
+    lastCheckedAt: '',
+    lastUpdateDate: '',
+    lastUpdateMethod: '',
+    backupStatus: 'none',
+    lastBackupAt: '',
+    lastBackupPath: '',
+    backupCount: 0,
+    activeBundleMode: 'packaged',
+    existingInstallPath: '',
+    userDataPath: '',
+    restartRequired: false,
+    updateHistory: [],
+    offlineProgress: { ...IDLE_OFFLINE_PROGRESS },
+    offlineZipValidation: null,
+    offlineExeValidation: null,
+    errorMessage: '',
+    cloudCheckError: '',
+    infoMessage: '',
+    bannerDismissedVersion: '',
+  };
+}
+
+let state: UnifiedUpdaterSnapshot = getInitialSnapshot();
+let lastCloudFetchMs = 0;
+let lastCloudFetchError = '';
+let ipcWired = false;
+const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+}
+
+function setState(patch: Partial<UnifiedUpdaterSnapshot>) {
+  state = { ...state, ...patch };
+  emit();
+}
+
+function recomputeCombinedState(
+  cloudRelease: AppReleaseRecord | null,
+  desktopStatus: DesktopUpdaterStatus | null,
+  options?: { cloudError?: string; silent?: boolean }
+) {
+  const currentVersion = normalizeSemver(desktopStatus?.currentVersion || state.currentVersion || APP_VERSION);
+  const isPackagedDesktop = Boolean(desktopStatus?.isPackaged);
+  const activeCloud = cloudRelease && cloudRelease.status === 'active' ? cloudRelease : null;
+  const cloudError = options?.cloudError !== undefined ? options.cloudError : state.cloudCheckError;
+  const silent = Boolean(options?.silent);
+
+  const cloudHasNewer = Boolean(
+    activeCloud &&
+      isValidSemver(activeCloud.version) &&
+      compareSemver(activeCloud.version, currentVersion) > 0
+  );
+  const desktopAvailableClean = desktopStatus?.availableVersion
+    ? normalizeSemver(desktopStatus.availableVersion)
+    : '';
+  const desktopHasNewer = Boolean(
+    desktopAvailableClean &&
+      isValidSemver(desktopAvailableClean) &&
+      compareSemver(desktopAvailableClean, currentVersion) > 0
+  );
+  const hasNewerVersion = cloudHasNewer || desktopHasNewer;
+
+  let availableVersion = '';
+  if (cloudHasNewer && desktopHasNewer) {
+    availableVersion =
+      compareSemver(desktopAvailableClean, activeCloud!.version) >= 0
+        ? desktopAvailableClean
+        : activeCloud!.version;
+  } else if (desktopHasNewer) {
+    availableVersion = desktopAvailableClean;
+  } else if (cloudHasNewer) {
+    availableVersion = activeCloud!.version;
+  }
+
+  let phase: UnifiedUpdatePhase = state.phase;
+  let errorMessage = '';
+  let infoMessage = state.infoMessage;
+
+  if (desktopStatus) {
+    if (desktopStatus.state === 'installing') {
+      phase = 'installing';
+    } else if (desktopStatus.state === 'downloaded') {
+      phase = 'downloaded';
+    } else if (desktopStatus.state === 'downloading') {
+      phase = 'downloading';
+    } else if (desktopStatus.state === 'error') {
+      errorMessage =
+        desktopStatus.errorMessage ||
+        'Update check or installation encountered an error. Your current version continues safely.';
+      phase = cloudHasNewer ? 'available' : 'error';
+    } else if (desktopStatus.state === 'checking') {
+      phase = 'checking';
+    } else if (hasNewerVersion || desktopStatus.state === 'available') {
+      phase = 'available';
+    } else if (!silent && cloudError && !isPackagedDesktop) {
+      phase = 'error';
+      errorMessage = cloudError;
+    } else if (desktopStatus.state === 'not-available' || state.lastCheckedAt) {
+      phase = 'up-to-date';
+    }
+  } else if (hasNewerVersion) {
+    phase = 'available';
+  } else if (!silent && cloudError) {
+    phase = 'error';
+    errorMessage = cloudError;
+  } else if (state.lastCheckedAt) {
+    phase = 'up-to-date';
+  }
+
+  if (cloudRelease && cloudRelease.status === 'paused' && !desktopHasNewer) {
+    infoMessage = `Version v${cloudRelease.version} rollout is currently paused by Admin.`;
+  } else if (hasNewerVersion) {
+    infoMessage = '';
+  }
+
+  setState({
+    currentVersion,
+    availableVersion,
+    isPackagedDesktop,
+    latestRelease: cloudRelease,
+    desktopStatus,
+    hasNewerVersion,
+    phase,
+    progressPercent: desktopStatus?.progressPercent ?? state.progressPercent,
+    bytesPerSecond: desktopStatus?.bytesPerSecond ?? state.bytesPerSecond,
+    transferredBytes: desktopStatus?.transferredBytes ?? state.transferredBytes,
+    totalBytes: desktopStatus?.totalBytes ?? state.totalBytes,
+    lastCheckedAt: desktopStatus?.lastCheckedAt || state.lastCheckedAt,
+    errorMessage,
+    cloudCheckError: cloudError,
+    infoMessage,
+  });
+}
+
+function applyOfflineStateSnapshot(offline: OfflineUpdaterStateSnapshot | null | undefined) {
+  if (!offline || typeof offline !== 'object') return;
+  const effectiveVersion = normalizeSemver(offline.installedVersion || state.currentVersion || APP_VERSION);
+  setState({
+    currentVersion: effectiveVersion || APP_VERSION,
+    buildNumber: offline.buildNumber || state.buildNumber || APP_BUILD_NUMBER,
+    installedReleaseDate: offline.releaseDate || state.installedReleaseDate || APP_RELEASE_DATE,
+    installedReleaseNotes: offline.releaseNotes || state.installedReleaseNotes || APP_RELEASE_NOTES,
+    lastUpdateDate: offline.lastUpdateDate || '',
+    lastUpdateMethod: offline.lastUpdateMethod || '',
+    backupStatus: offline.backupStatus || 'none',
+    lastBackupAt: offline.lastBackupAt || '',
+    lastBackupPath: offline.lastBackupPath || '',
+    backupCount: Number(offline.backupCount || 0),
+    activeBundleMode: offline.activeBundleMode === 'live-update' ? 'live-update' : 'packaged',
+    existingInstallPath: offline.existingInstallPath || state.existingInstallPath,
+    userDataPath: offline.userDataPath || state.userDataPath,
+    restartRequired: Boolean(offline.restartRequired),
+    updateHistory: Array.isArray(offline.history) ? offline.history : state.updateHistory,
+  });
+}
+
+function wireElectronUpdaterEvents() {
+  if (ipcWired) return;
+  const bridge = getDesktopBridge();
+  if (!bridge?.isDesktop) {
+    ipcWired = true;
+    // Best-effort hydration from local server if running under server.ts (completely non-fatal if static/offline)
+    void refreshOfflineUpdateState().catch(() => {});
+    return;
+  }
+  ipcWired = true;
+
+  void bridge
+    .getAppInfo()
+    .then((info) => {
+      if (info?.version) {
+        setState({
+          isDesktopApp: true,
+          isPackagedDesktop: Boolean(info.isPackaged),
+          currentVersion: normalizeSemver(info.version),
+          buildNumber: info.buildNumber || state.buildNumber,
+          installedReleaseDate: info.releaseDate || state.installedReleaseDate,
+          installedReleaseNotes: info.releaseNotes || state.installedReleaseNotes,
+          activeBundleMode: info.activeBundleMode || state.activeBundleMode,
+          existingInstallPath: info.installPath || state.existingInstallPath,
+          userDataPath: info.userDataPath || state.userDataPath,
+        });
+      }
+    })
+    .catch(() => {});
+
+  if (bridge.updater) {
+    void bridge.updater
+      .getStatus()
+      .then((initialStatus) => {
+        if (initialStatus) {
+          recomputeCombinedState(state.latestRelease, initialStatus);
+        }
+      })
+      .catch(() => {});
+
+    if (typeof bridge.updater.getOfflineState === 'function') {
+      void bridge.updater
+        .getOfflineState()
+        .then((offlineState) => applyOfflineStateSnapshot(offlineState))
+        .catch(() => {});
+    }
+
+    if (typeof bridge.updater.onOfflineProgress === 'function') {
+      bridge.updater.onOfflineProgress((progress) => {
+        setState({ offlineProgress: progress });
+      });
+    }
+
+    bridge.updater.onStatusChange((nextStatus) => {
+      recomputeCombinedState(state.latestRelease, nextStatus);
+    });
+  }
+}
+
+function normalizeReleaseDoc(id: string, raw: Record<string, unknown>): AppReleaseRecord | null {
+  const version = normalizeSemver(String(raw.version || ''));
+  if (!isValidSemver(version)) return null;
+  const feedUrl = String(raw.feedUrl || DEFAULT_UPDATE_FEED_URL).trim();
+  const downloadUrl = String(raw.downloadUrl || '').trim();
+  const statusRaw = String(raw.status || 'active').trim();
+  const status: AppReleaseStatus =
+    statusRaw === 'paused' || statusRaw === 'archived' ? statusRaw : 'active';
+
+  return {
+    id,
+    version,
+    channel: raw.channel === 'beta' ? 'beta' : 'stable',
+    status,
+    title: String(raw.title || `MY ERP SHOP v${version}`),
+    releaseNotes: String(raw.releaseNotes || ''),
+    feedUrl,
+    downloadUrl,
+    sha512: String(raw.sha512 || ''),
+    fileSizeBytes: Number(raw.fileSizeBytes || 0),
+    mandatory: Boolean(raw.mandatory),
+    signatureRequired: raw.signatureRequired !== false,
+    publisherName: String(raw.publisherName || 'MY ERP SHOP'),
+    minSupportedVersion: normalizeSemver(String(raw.minSupportedVersion || '1.0.0')),
+    publishedBy: String(raw.publishedBy || 'Admin'),
+    publishedByRole: (raw.publishedByRole as EmployeeUser['role']) || 'super_admin',
+    publishedAt: String(raw.publishedAt || ''),
+    updatedAt: String(raw.updatedAt || raw.publishedAt || ''),
+  };
+}
+
+/**
+ * Fetches ONLY the single `app_releases/current` pointer document (1 read total!).
+ */
+export async function fetchCurrentCloudRelease(force = false): Promise<AppReleaseRecord | null> {
+  if (isFirestoreQuotaCircuitOpen()) {
+    lastCloudFetchError =
+      'Cloud update metadata check paused temporarily due to Firestore quota limit. Desktop feed check still works.';
+    return state.latestRelease;
+  }
+  const now = Date.now();
+  if (!force && lastCloudFetchMs > 0 && now - lastCloudFetchMs < CACHE_TTL_MS) {
+    return state.latestRelease;
+  }
+
+  try {
+    await ensureCloudSession();
+    const snap = await getDoc(doc(db, APP_RELEASES_COLLECTION, CURRENT_RELEASE_DOC_ID));
+    lastCloudFetchMs = Date.now();
+    lastCloudFetchError = '';
+    if (!snap.exists()) {
+      return null;
+    }
+    return normalizeReleaseDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch (err) {
+    classifyFirestoreFailure(err, { collection: APP_RELEASES_COLLECTION });
+    const rawMsg = err instanceof Error ? err.message : String(err || 'Cloud update check failed');
+    lastCloudFetchError = `Cloud release metadata check failed: ${rawMsg}`;
+    // Non-fatal: offline or Firestore quota limits must NEVER break ERP or existing version
+    console.warn('[AutoUpdate] Unable to read cloud release metadata:', err);
+    return state.latestRelease;
+  }
+}
+
+/**
+ * Fetches full release history on demand (only when Software Updates panel is open).
+ */
+export async function fetchReleaseHistory(): Promise<AppReleaseRecord[]> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return [];
+  }
+  if (isFirestoreQuotaCircuitOpen()) {
+    return [];
+  }
+  try {
+    await ensureCloudSession();
+    const snap = await getDocs(collection(db, APP_RELEASES_COLLECTION));
+    const list: AppReleaseRecord[] = [];
+    snap.forEach((docSnap) => {
+      if (docSnap.id === CURRENT_RELEASE_DOC_ID) return;
+      const parsed = normalizeReleaseDoc(docSnap.id, docSnap.data() as Record<string, unknown>);
+      if (parsed) list.push(parsed);
+    });
+    return list.sort((a, b) => compareSemver(b.version, a.version));
+  } catch (err) {
+    classifyFirestoreFailure(err, { collection: APP_RELEASES_COLLECTION });
+    console.warn('[AutoUpdate] Unable to load release history:', err);
+    return [];
+  }
+}
+
+/**
+ * Runs a full update check across Firestore version metadata AND Electron autoUpdater.
+ */
+export async function checkForAppUpdates(options?: {
+  force?: boolean;
+  silent?: boolean;
+}): Promise<UnifiedUpdaterSnapshot> {
+  wireElectronUpdaterEvents();
+  const force = Boolean(options?.force);
+  const silent = Boolean(options?.silent);
+
+  // Silent background checks must NEVER interrupt offline POS terminals
+  if (silent && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return state;
+  }
+
+  if (!silent) {
+    lastCloudFetchError = '';
+    setState({ phase: 'checking', errorMessage: '', cloudCheckError: '', infoMessage: '' });
+  }
+
+  const cloudRelease = await fetchCurrentCloudRelease(force);
+  const cloudError = lastCloudFetchError;
+  const checkedAt = new Date().toISOString();
+  setState({ lastCheckedAt: checkedAt, cloudCheckError: cloudError });
+
+  const bridge = getDesktopBridge();
+  if (bridge?.isDesktop && bridge.updater) {
+    const targetFeed =
+      cloudRelease?.status === 'active' && cloudRelease.feedUrl
+        ? cloudRelease.feedUrl
+        : DEFAULT_UPDATE_FEED_URL;
+    const feedCheck = validateSecureUpdateUrl(targetFeed);
+
+    if (!feedCheck.ok) {
+      if (!silent) {
+        setState({
+          phase: 'error',
+          latestRelease: cloudRelease,
+          errorMessage: `Blocked insecure update URL: ${feedCheck.error}`,
+        });
+      }
+      return state;
+    }
+
+    const res = await bridge.updater.checkForUpdates({
+      feedUrl: feedCheck.url,
+      expectedSha512: cloudRelease?.status === 'active' ? cloudRelease.sha512 : undefined,
+      silent,
+    });
+
+    if (res?.offline && silent) {
+      recomputeCombinedState(cloudRelease, state.desktopStatus, { cloudError, silent });
+      return state;
+    }
+
+    if (res?.status) {
+      recomputeCombinedState(cloudRelease, res.status, { cloudError, silent });
+    } else if (!res?.ok && res?.error && !silent) {
+      const cloudNewer = Boolean(
+        cloudRelease &&
+          cloudRelease.status === 'active' &&
+          compareSemver(cloudRelease.version, state.currentVersion) > 0
+      );
+      setState({
+        phase: cloudNewer ? 'available' : 'error',
+        latestRelease: cloudRelease,
+        hasNewerVersion: cloudNewer,
+        availableVersion: cloudNewer ? cloudRelease!.version : '',
+        errorMessage: res.error,
+      });
+    } else {
+      recomputeCombinedState(cloudRelease, state.desktopStatus, { cloudError, silent });
+    }
+    return state;
+  }
+
+  // Web browser mode: still checks Firestore release metadata so branch staff & admins see new releases
+  recomputeCombinedState(cloudRelease, null, { cloudError, silent });
+  return state;
+}
+
+/**
+ * Starts secure download of the verified Windows desktop update.
+ */
+export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string }> {
+  wireElectronUpdaterEvents();
+  const bridge = getDesktopBridge();
+
+  if (bridge?.isDesktop && bridge.updater && state.isPackagedDesktop) {
+    // Ensure feed URL & expected SHA-512 are locked before downloading
+    if (state.latestRelease && state.latestRelease.status === 'active') {
+      const checkFeed = validateSecureUpdateUrl(state.latestRelease.feedUrl || DEFAULT_UPDATE_FEED_URL);
+      if (!checkFeed.ok) {
+        setState({ phase: 'error', errorMessage: checkFeed.error });
+        return { ok: false, error: checkFeed.error };
+      }
+      if (!state.desktopStatus || state.desktopStatus.state !== 'available') {
+        await bridge.updater.checkForUpdates({
+          feedUrl: checkFeed.url,
+          expectedSha512: state.latestRelease.sha512,
+        });
+      }
+    }
+
+    const res = await bridge.updater.downloadUpdate();
+    if (res?.status) {
+      recomputeCombinedState(state.latestRelease, res.status);
+    }
+    if (!res?.ok) {
+      setState({
+        phase: 'error',
+        errorMessage:
+          res?.error ||
+          'Download failed. Your current ERP version continues working safely.',
+      });
+      return { ok: false, error: res?.error };
+    }
+    return { ok: true };
+  }
+
+  // Fallback for unpackaged dev or Web Browser: open the verified HTTPS installer download URL
+  const dlUrl = state.latestRelease?.downloadUrl;
+  if (dlUrl) {
+    const urlCheck = validateSecureUpdateUrl(dlUrl);
+    if (!urlCheck.ok) {
+      setState({ phase: 'error', errorMessage: urlCheck.error });
+      return { ok: false, error: urlCheck.error };
+    }
+    if (bridge?.isDesktop) {
+      const openRes = await bridge.openExternalUrl(urlCheck.url);
+      if (!openRes.ok) {
+        return { ok: false, error: openRes.error };
+      }
+      setState({
+        infoMessage:
+          'Opened verified HTTPS installer in browser. Run the setup — all your local and Firestore data will be preserved.',
+      });
+      return { ok: true };
+    }
+    const anchor = document.createElement('a');
+    anchor.href = urlCheck.url;
+    anchor.rel = 'noopener noreferrer';
+    anchor.download = '';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    setState({
+      infoMessage:
+        'Started verified HTTPS installer download. Existing ERP data in Firestore and local storage remains untouched.',
+    });
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    error: 'No verified Windows installer download URL is published yet.',
+  };
+}
+
+/**
+ * Installs the downloaded, verified update and restarts the Desktop app safely.
+ */
+export async function installAppUpdateAndRestart(): Promise<{ ok: boolean; error?: string }> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.isDesktop || !bridge.updater) {
+    return {
+      ok: false,
+      error: 'Automatic Install & Restart runs inside the installed MY ERP SHOP Windows Desktop App.',
+    };
+  }
+  const res = await bridge.updater.installAndRestart();
+  if (res?.status) {
+    recomputeCombinedState(state.latestRelease, res.status);
+  }
+  if (!res?.ok) {
+    setState({
+      phase: 'error',
+      errorMessage:
+        res?.error ||
+        'Installation could not start. Your existing version continues running safely.',
+    });
+    return { ok: false, error: res?.error };
+  }
+  return { ok: true };
+}
+
+export function dismissUpdateBanner(version: string) {
+  setState({ bannerDismissedVersion: version });
+}
+
+/**
+ * Admin-only: Publishes a new verified release record to Firestore (`app_releases/vX_Y_Z` + `app_releases/current`).
+ * Uses underscore-separated doc IDs (`v1_0_2`) so they strictly pass firestore.rules `isValidId` (`^[a-zA-Z0-9_-]+$`).
+ */
+export async function publishAppRelease(
+  input: PublishReleaseInput,
+  adminUser: EmployeeUser
+): Promise<AppReleaseRecord> {
+  const cleanVersion = normalizeSemver(input.version);
+  if (!isValidSemver(cleanVersion)) {
+    throw new Error('Version must follow semantic format X.Y.Z (for example: 1.0.2).');
+  }
+
+  const title = String(input.title || `MY ERP SHOP v${cleanVersion}`).trim().slice(0, 120);
+  const releaseNotes = String(input.releaseNotes || '').trim().slice(0, 4000);
+  if (!releaseNotes) {
+    throw new Error('Release notes are required so branch computers see what changed.');
+  }
+
+  const feedCheck = validateSecureUpdateUrl(input.feedUrl || DEFAULT_UPDATE_FEED_URL);
+  if (!feedCheck.ok) {
+    throw new Error(`Feed URL error: ${feedCheck.error}`);
+  }
+
+  const downloadCheck = validateSecureUpdateUrl(input.downloadUrl);
+  if (!downloadCheck.ok) {
+    throw new Error(`Installer Download URL error: ${downloadCheck.error}`);
+  }
+
+  const sha512 = String(input.sha512 || '').trim();
+  if (sha512 && (sha512.length < 32 || sha512.length > 200)) {
+    throw new Error('SHA-512 hash must be a valid base64/hex checksum from latest.yml.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const versionDocId = formatReleaseDocId(cleanVersion);
+  const record: AppReleaseRecord = {
+    id: versionDocId,
+    version: cleanVersion,
+    channel: input.channel === 'beta' ? 'beta' : 'stable',
+    status: 'active',
+    title,
+    releaseNotes,
+    feedUrl: feedCheck.url,
+    downloadUrl: downloadCheck.url,
+    sha512,
+    fileSizeBytes: Math.max(0, Math.round(Number(input.fileSizeBytes || 0))),
+    mandatory: Boolean(input.mandatory),
+    signatureRequired: input.signatureRequired !== false,
+    publisherName: String(input.publisherName || 'MY ERP SHOP').trim().slice(0, 120),
+    minSupportedVersion: isValidSemver(input.minSupportedVersion || '1.0.0')
+      ? normalizeSemver(input.minSupportedVersion || '1.0.0')
+      : '1.0.0',
+    publishedBy: adminUser.name,
+    publishedByRole: adminUser.role,
+    publishedAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await ensureCloudSession();
+
+  try {
+    await setDoc(doc(db, APP_RELEASES_COLLECTION, versionDocId), record);
+    await setDoc(doc(db, APP_RELEASES_COLLECTION, CURRENT_RELEASE_DOC_ID), {
+      ...record,
+      id: CURRENT_RELEASE_DOC_ID,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `${APP_RELEASES_COLLECTION}/${versionDocId}`);
+    throw err;
+  }
+
+  lastCloudFetchMs = Date.now();
+  recomputeCombinedState({ ...record, id: CURRENT_RELEASE_DOC_ID }, state.desktopStatus);
+  return record;
+}
+
+/**
+ * Admin-only: Pauses or resumes the active rollout without deleting history.
+ */
+export async function setCurrentReleaseRolloutStatus(
+  targetRelease: AppReleaseRecord,
+  nextStatus: AppReleaseStatus,
+  adminUser: EmployeeUser
+): Promise<AppReleaseRecord> {
+  await ensureCloudSession();
+  const nowIso = new Date().toISOString();
+  const updated: AppReleaseRecord = {
+    ...targetRelease,
+    status: nextStatus,
+    updatedAt: nowIso,
+    publishedBy: adminUser.name,
+    publishedByRole: adminUser.role,
+  };
+
+  const versionDocId = formatReleaseDocId(updated.version);
+  try {
+    await setDoc(doc(db, APP_RELEASES_COLLECTION, versionDocId), {
+      ...updated,
+      id: versionDocId,
+    });
+    await setDoc(doc(db, APP_RELEASES_COLLECTION, CURRENT_RELEASE_DOC_ID), {
+      ...updated,
+      id: CURRENT_RELEASE_DOC_ID,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `${APP_RELEASES_COLLECTION}/${CURRENT_RELEASE_DOC_ID}`);
+    throw err;
+  }
+
+  lastCloudFetchMs = Date.now();
+  lastCloudFetchError = '';
+  recomputeCombinedState({ ...updated, id: CURRENT_RELEASE_DOC_ID }, state.desktopStatus, {
+    cloudError: '',
+  });
+  return updated;
+}
+
+export async function getDesktopUpdaterLogs(): Promise<DesktopUpdaterLogsResult | null> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.isDesktop || !bridge.updater?.getLogs) {
+    return null;
+  }
+  try {
+    return await bridge.updater.getLogs();
+  } catch {
+    return null;
+  }
+}
+
+async function getServerAdminAuthHeaders(adminRole?: string): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (adminRole) {
+    headers['x-erp-role'] = adminRole;
+  }
+  try {
+    const token = await auth.currentUser?.getIdToken?.();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Offline or no active Firebase token
+  }
+  return headers;
+}
+
+/**
+ * Refreshes installed version, build number, backup status, and unified online/offline
+ * update history. Works 100% offline in Electron Desktop (IPC) and in Local Server mode.
+ */
+export async function refreshOfflineUpdateState(): Promise<OfflineUpdaterStateSnapshot | null> {
+  const bridge = getDesktopBridge();
+  if (bridge?.isDesktop && typeof bridge.updater?.getOfflineState === 'function') {
+    const offlineState = await bridge.updater.getOfflineState();
+    applyOfflineStateSnapshot(offlineState);
+    return offlineState;
+  }
+  if (typeof fetch === 'function') {
+    try {
+      const resp = await fetch('/api/updates/state', { method: 'GET', cache: 'no-store' });
+      if (resp.ok) {
+        const data = (await resp.json()) as { ok?: boolean; state?: OfflineUpdaterStateSnapshot };
+        if (data?.ok && data.state) {
+          applyOfflineStateSnapshot(data.state);
+          return data.state;
+        }
+      }
+    } catch {
+      // Static web or offline browser — keep built-in version metadata cleanly
+    }
+  }
+  return null;
+}
+
+/**
+ * Opens native file picker in Electron Desktop for `.zip` or `.exe` update packages (zero internet).
+ */
+export async function selectOfflineUpdateFile(
+  kind: 'zip' | 'exe'
+): Promise<{ ok: boolean; canceled?: boolean; filePath: string; error?: string }> {
+  const bridge = getDesktopBridge();
+  if (bridge?.isDesktop && typeof bridge.updater?.selectUpdateFile === 'function') {
+    return bridge.updater.selectUpdateFile(kind);
+  }
+  return {
+    ok: false,
+    canceled: false,
+    filePath: '',
+    error: 'Use the file picker button to choose an update package from your computer.',
+  };
+}
+
+export function clearOfflineValidation(kind?: 'zip' | 'exe') {
+  if (kind === 'zip') {
+    setState({ offlineZipValidation: null, offlineProgress: { ...IDLE_OFFLINE_PROGRESS } });
+  } else if (kind === 'exe') {
+    setState({ offlineExeValidation: null, offlineProgress: { ...IDLE_OFFLINE_PROGRESS } });
+  } else {
+    setState({
+      offlineZipValidation: null,
+      offlineExeValidation: null,
+      offlineProgress: { ...IDLE_OFFLINE_PROGRESS },
+    });
+  }
+}
+
+/**
+ * Validates an Offline ZIP Update Package without any internet or Firebase connection.
+ */
+export async function validateOfflineZipUpdate(
+  fileOrPath: string | File,
+  adminRole?: string
+): Promise<OfflineZipValidationResult> {
+  setState({
+    offlineProgress: {
+      method: 'offline-zip',
+      stage: 'validating',
+      percent: 25,
+      message: 'Validating Offline ZIP package structure, manifest, and SHA-256 hashes...',
+    },
+  });
+
+  const bridge = getDesktopBridge();
+  if (typeof fileOrPath === 'string' && bridge?.isDesktop && typeof bridge.updater?.validateOfflineZip === 'function') {
+    const result = await bridge.updater.validateOfflineZip(fileOrPath);
+    setState({
+      offlineZipValidation: result,
+      offlineProgress: {
+        method: 'offline-zip',
+        stage: result.ok ? 'idle' : 'error',
+        percent: result.ok ? 100 : 0,
+        message: result.ok
+          ? `Verified v${result.manifest?.version} (Build ${result.manifest?.buildNumber}) — ready for safe offline installation.`
+          : result.error || 'Offline ZIP validation failed.',
+      },
+    });
+    return result;
+  }
+
+  if (typeof File !== 'undefined' && fileOrPath instanceof File) {
+    try {
+      const buf = await fileOrPath.arrayBuffer();
+      const headers = await getServerAdminAuthHeaders(adminRole);
+      headers['Content-Type'] = 'application/octet-stream';
+      headers['x-file-name'] = fileOrPath.name;
+      const resp = await fetch('/api/updates/validate-zip', {
+        method: 'POST',
+        headers,
+        body: buf,
+      });
+      const result = (await resp.json()) as OfflineZipValidationResult;
+      setState({
+        offlineZipValidation: result,
+        offlineProgress: {
+          method: 'offline-zip',
+          stage: result.ok ? 'idle' : 'error',
+          percent: result.ok ? 100 : 0,
+          message: result.ok
+            ? `Verified v${result.manifest?.version} (Build ${result.manifest?.buildNumber}) — ready to install.`
+            : result.error || 'Offline ZIP validation failed.',
+        },
+      });
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach local server for ZIP validation.';
+      const failResult: OfflineZipValidationResult = {
+        ok: false,
+        error: msg,
+        filePath: fileOrPath.name,
+        fileName: fileOrPath.name,
+        sizeBytes: fileOrPath.size,
+        packageSha256: '',
+        checks: [{ key: 'server', label: 'ZIP Package Validation', passed: false, detail: msg }],
+        warnings: [],
+      };
+      setState({
+        offlineZipValidation: failResult,
+        offlineProgress: { method: 'offline-zip', stage: 'error', percent: 0, message: msg },
+      });
+      return failResult;
+    }
+  }
+
+  const fallbackError: OfflineZipValidationResult = {
+    ok: false,
+    error: 'Please select a valid .zip update package.',
+    filePath: typeof fileOrPath === 'string' ? fileOrPath : '',
+    fileName: typeof fileOrPath === 'string' ? fileOrPath : '',
+    sizeBytes: 0,
+    packageSha256: '',
+    checks: [],
+    warnings: [],
+  };
+  setState({ offlineZipValidation: fallbackError });
+  return fallbackError;
+}
+
+/**
+ * Installs a verified Offline ZIP Update Package with automatic pre-update backup
+ * and automatic rollback on failure. Zero internet or Firebase required.
+ */
+export async function installOfflineZipUpdate(
+  fileOrPath: string | File,
+  adminRole?: string
+): Promise<{
+  ok: boolean;
+  rolledBack?: boolean;
+  version?: string;
+  buildNumber?: string;
+  backupPath?: string;
+  restartRequired?: boolean;
+  error?: string;
+}> {
+  setState({
+    offlineProgress: {
+      method: 'offline-zip',
+      stage: 'backing-up',
+      percent: 20,
+      message: 'Creating safety backup and preparing Offline ZIP installation...',
+    },
+  });
+
+  const bridge = getDesktopBridge();
+  if (typeof fileOrPath === 'string' && bridge?.isDesktop && typeof bridge.updater?.installOfflineZip === 'function') {
+    const res = await bridge.updater.installOfflineZip(fileOrPath);
+    if (res.state) {
+      applyOfflineStateSnapshot(res.state);
+    }
+    if (res.validation) {
+      setState({ offlineZipValidation: res.validation });
+    }
+    setState({
+      offlineProgress: {
+        method: 'offline-zip',
+        stage: res.ok ? 'completed' : 'error',
+        percent: res.ok ? 100 : 0,
+        message: res.ok
+          ? `Installed v${res.version} (Build ${res.buildNumber}) safely. Click Restart Application to load the update.`
+          : res.rolledBack
+            ? `Update failed and automatically rolled back to v${state.currentVersion}. All business data is safe.`
+            : res.error || 'Offline ZIP installation failed.',
+      },
+    });
+    return res;
+  }
+
+  if (typeof File !== 'undefined' && fileOrPath instanceof File) {
+    try {
+      const buf = await fileOrPath.arrayBuffer();
+      const headers = await getServerAdminAuthHeaders(adminRole);
+      headers['Content-Type'] = 'application/octet-stream';
+      headers['x-file-name'] = fileOrPath.name;
+      const resp = await fetch('/api/updates/install-zip', {
+        method: 'POST',
+        headers,
+        body: buf,
+      });
+      const res = (await resp.json()) as {
+        ok: boolean;
+        rolledBack?: boolean;
+        version?: string;
+        buildNumber?: string;
+        backupPath?: string;
+        restartRequired?: boolean;
+        error?: string;
+        validation?: OfflineZipValidationResult;
+        state?: OfflineUpdaterStateSnapshot;
+      };
+      if (res.state) {
+        applyOfflineStateSnapshot(res.state);
+      }
+      if (res.validation) {
+        setState({ offlineZipValidation: res.validation });
+      }
+      setState({
+        offlineProgress: {
+          method: 'offline-zip',
+          stage: res.ok ? 'completed' : 'error',
+          percent: res.ok ? 100 : 0,
+          message: res.ok
+            ? `Installed v${res.version} (Build ${res.buildNumber}) safely. Restart application to load the new build.`
+            : res.error || 'Offline ZIP installation failed.',
+        },
+      });
+      return res;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Offline ZIP installation failed.';
+      setState({
+        offlineProgress: { method: 'offline-zip', stage: 'error', percent: 0, message: msg },
+      });
+      return { ok: false, error: msg };
+    }
+  }
+
+  return { ok: false, error: 'Please select a valid .zip update package.' };
+}
+
+/**
+ * Validates a local Windows `.exe` installer completely offline (zero internet).
+ */
+export async function validateOfflineExeUpdate(filePath: string): Promise<OfflineExeValidationResult> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.isDesktop || typeof bridge.updater?.validateOfflineExe !== 'function') {
+    const webRes: OfflineExeValidationResult = {
+      ok: false,
+      error:
+        'Offline .EXE installation runs inside the installed MY ERP SHOP Windows Desktop App. Copy the .exe installer to your Windows PC and open Admin Settings -> Software Updates.',
+      filePath,
+      fileName: filePath,
+      sizeBytes: 0,
+      sha256: '',
+      sha512: '',
+      detectedVersion: '',
+      detectedBuildNumber: '',
+      existingInstallPath: '',
+      userDataPath: '',
+      appDataPreserved: true,
+      companionYmlFound: false,
+      companionChecksumVerified: null,
+      checks: [],
+      warnings: [],
+    };
+    setState({ offlineExeValidation: webRes });
+    return webRes;
+  }
+
+  setState({
+    offlineProgress: {
+      method: 'offline-exe',
+      stage: 'validating',
+      percent: 30,
+      message: 'Verifying Windows .exe header, file size, checksums, and installation path...',
+    },
+  });
+
+  const result = await bridge.updater.validateOfflineExe(filePath);
+  setState({
+    offlineExeValidation: result,
+    offlineProgress: {
+      method: 'offline-exe',
+      stage: result.ok ? 'idle' : 'error',
+      percent: result.ok ? 100 : 0,
+      message: result.ok
+        ? `Verified Windows installer (${result.fileName}) — existing ERP database & settings will be preserved.`
+        : result.error || 'Offline EXE validation failed.',
+    },
+  });
+  return result;
+}
+
+/**
+ * Creates a pre-update backup and safely launches the verified Offline `.exe` installer.
+ */
+export async function installOfflineExeUpdate(filePath: string): Promise<{
+  ok: boolean;
+  launched?: boolean;
+  backupPath?: string;
+  error?: string;
+}> {
+  const bridge = getDesktopBridge();
+  if (!bridge?.isDesktop || typeof bridge.updater?.installOfflineExe !== 'function') {
+    return {
+      ok: false,
+      launched: false,
+      error: 'Offline .EXE installer launch requires the MY ERP SHOP Windows Desktop App.',
+    };
+  }
+
+  setState({
+    offlineProgress: {
+      method: 'offline-exe',
+      stage: 'backing-up',
+      percent: 40,
+      message: 'Creating pre-update backup and launching verified Windows installer...',
+    },
+  });
+
+  const res = await bridge.updater.installOfflineExe(filePath);
+  if (res.state) {
+    applyOfflineStateSnapshot(res.state);
+  }
+  if (res.validation) {
+    setState({ offlineExeValidation: res.validation });
+  }
+  setState({
+    offlineProgress: {
+      method: 'offline-exe',
+      stage: res.ok ? 'completed' : 'error',
+      percent: res.ok ? 100 : 0,
+      message: res.ok
+        ? 'Offline EXE installer started safely. Complete the setup wizard — your version updates automatically upon restart.'
+        : res.error || 'Failed to launch Offline EXE installer.',
+    },
+  });
+  return res;
+}
+
+/**
+ * Rolls back to the most recent verified pre-update backup without touching any ERP business data.
+ */
+export async function rollbackLastOfflineUpdate(adminRole?: string): Promise<{
+  ok: boolean;
+  restoredVersion?: string;
+  restoredBuildNumber?: string;
+  error?: string;
+}> {
+  const bridge = getDesktopBridge();
+  if (bridge?.isDesktop && typeof bridge.updater?.rollbackLastUpdate === 'function') {
+    const res = await bridge.updater.rollbackLastUpdate();
+    if (res.state) {
+      applyOfflineStateSnapshot(res.state);
+    }
+    setState({
+      offlineProgress: {
+        method: 'offline-zip',
+        stage: res.ok ? 'completed' : 'error',
+        percent: res.ok ? 100 : 0,
+        message: res.ok
+          ? `Rolled back safely to v${res.restoredVersion} (Build ${res.restoredBuildNumber}). Restart application to apply.`
+          : res.error || 'Rollback failed.',
+      },
+    });
+    return res;
+  }
+
+  try {
+    const headers = await getServerAdminAuthHeaders(adminRole);
+    const resp = await fetch('/api/updates/rollback', { method: 'POST', headers });
+    const res = (await resp.json()) as {
+      ok: boolean;
+      restoredVersion?: string;
+      restoredBuildNumber?: string;
+      error?: string;
+      state?: OfflineUpdaterStateSnapshot;
+    };
+    if (res.state) {
+      applyOfflineStateSnapshot(res.state);
+    }
+    return res;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Rollback request failed.',
+    };
+  }
+}
+
+/**
+ * Safely restarts MY ERP SHOP after an offline or rollback update.
+ */
+export async function restartApplication(): Promise<{ ok: boolean }> {
+  const bridge = getDesktopBridge();
+  if (bridge?.isDesktop && typeof bridge.updater?.restartApp === 'function') {
+    return bridge.updater.restartApp();
+  }
+  if (typeof window !== 'undefined' && window.location) {
+    window.location.reload();
+  }
+  return { ok: true };
+}
+
+export function __resetAppUpdateServiceForTests() {
+  state = getInitialSnapshot();
+  lastCloudFetchMs = 0;
+  lastCloudFetchError = '';
+  ipcWired = false;
+  listeners.clear();
+}
+
+/**
+ * React hook subscribed to the unified Desktop + Cloud Auto-Update controller.
+ */
+export function useDesktopUpdater(): UnifiedUpdaterSnapshot {
+  const [snap, setSnap] = useState<UnifiedUpdaterSnapshot>(() => {
+    wireElectronUpdaterEvents();
+    return state;
+  });
+
+  useEffect(() => {
+    wireElectronUpdaterEvents();
+    const onChange = () => setSnap(state);
+    listeners.add(onChange);
+    setSnap(state);
+    return () => {
+      listeners.delete(onChange);
+    };
+  }, []);
+
+  return snap;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "My Shop ERP",
+  "description": "Complete Online Billing and ERP Management Software for Mobile Phones, Watches, Electronics, Accessories and Repair Services.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

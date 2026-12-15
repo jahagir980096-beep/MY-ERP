@@ -1,0 +1,63 @@
+# MY ERP SHOP — Electron Builder Production Configuration (Windows 64-bit Auto-Update)
+#
+# CRITICAL DATA-SAFETY & SECURITY GUARANTEES:
+# 1. appId is PERMANENTLY LOCKED (`com.myshoperp.desktop`) so Windows %APPDATA%\MY ERP SHOP
+#    (IndexedDB, localStorage, offline queue, Firebase Auth persistence) is NEVER reset across updates.
+# 2. nsis.deleteAppDataOnUninstall: false guarantees upgrades/reinstalls NEVER wipe local ERP data.
+# 3. win.verifyUpdateCodeSignature: true ensures ONLY digitally signed updates are accepted.
+# 4. Generic HTTPS publish points to Firebase Hosting (`https://intricate-hull-0kpm1.web.app/updates`).
+
+appId: com.myshoperp.desktop
+productName: MY ERP SHOP
+copyright: Copyright © 2026 MY ERP SHOP
+asar: true
+generateUpdatesFilesForAllChannels: true
+
+directories:
+  output: release
+
+extraMetadata:
+  main: electron/main.cjs
+
+files:
+  - dist/**/*
+  - electron/**/*.cjs
+  - firebase-applet-config.json
+  - metadata.json
+  - package.json
+  - "!**/*.map"
+  - "!electron/README.md"
+  - "!src/**/*"
+  - "!.erp-data/**/*"
+  - "!release/**/*"
+  - "!release-dev/**/*"
+  - "!firebase-updates/**/*"
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: "MY-ERP-SHOP-Setup-${version}-${arch}.${ext}"
+  # Enforces Windows Authenticode signature verification before installing any downloaded update.
+  # Sign builds by supplying CSC_LINK (PFX cert path/base64) and CSC_KEY_PASSWORD in your build machine env.
+  verifyUpdateCodeSignature: true
+  # Set publisherName to match your Windows Code Signing Certificate CN (e.g. "MY SHOP ERP W.L.L")
+  # when signing production releases:
+  # publisherName:
+  #   - MY SHOP ERP
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MY ERP SHOP
+  # CRITICAL: Never delete user/branch %APPDATA% (IndexedDB / local offline DB / settings) on upgrade!
+  deleteAppDataOnUninstall: false
+
+publish:
+  - provider: generic
+    url: https://intricate-hull-0kpm1.web.app/updates
+    channel: latest

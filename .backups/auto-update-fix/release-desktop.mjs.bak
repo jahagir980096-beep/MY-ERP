@@ -1,0 +1,342 @@
+#!/usr/bin/env node
+/**
+ * MY ERP SHOP — Automated Desktop Release Builder, Verifier & Firebase Hosting Stager
+ *
+ * Usage (on your Windows build machine):
+ *   node scripts/release-desktop.mjs --version 1.0.1
+ *   node scripts/release-desktop.mjs --version 1.0.1 --deploy
+ *   node scripts/release-desktop.mjs --verify-only
+ *
+ * What this script does:
+ * 1. Validates strict semantic version (X.Y.Z)
+ * 2. Syncs version into package.json and src/config/appVersion.ts
+ * 3. Runs `npm run build` (Vite production bundle)
+ * 4. Runs `electron-builder --win nsis --x64 --config electron/electron-builder.yml --publish never`
+ *    (automatically code-signs when CSC_LINK + CSC_KEY_PASSWORD env vars are set)
+ * 5. Verifies `release/latest.yml`, recomputes SHA-512 base64 of the `.exe`, and asserts exact match
+ * 6. Stages `latest.yml`, `.exe`, `.blockmap`, and `release-manifest.json` into `firebase-updates/updates/`
+ *    WITHOUT deleting any previous versions/installers
+ * 7. Optionally deploys update files to Firebase Hosting when `--deploy` is passed (uses global `firebase`
+ *    if available, otherwise falls back cleanly to `npx --yes firebase-tools`)
+ */
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+
+const ROOT = process.cwd();
+const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+const IS_WIN = process.platform === 'win32';
+const DEFAULT_FEED_URL = 'https://intricate-hull-0kpm1.web.app/updates';
+
+export function parseArgs(argv) {
+  let version = '';
+  let deploy = false;
+  let skipBuild = false;
+  let verifyOnly = false;
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--version' && argv[i + 1]) {
+      version = String(argv[i + 1]).trim().replace(/^v/i, '');
+      i += 1;
+    } else if (arg.startsWith('--version=')) {
+      version = arg.slice('--version='.length).trim().replace(/^v/i, '');
+    } else if (arg === '--deploy') {
+      deploy = true;
+    } else if (arg === '--skip-build') {
+      skipBuild = true;
+    } else if (arg === '--verify-only') {
+      verifyOnly = true;
+    }
+  }
+  return { version, deploy, skipBuild, verifyOnly };
+}
+
+function resolveExecutable(cmd) {
+  return IS_WIN && (cmd === 'npm' || cmd === 'npx' || cmd === 'firebase')
+    ? `${cmd}.cmd`
+    : cmd;
+}
+
+function hasCommand(cmd) {
+  const executable = resolveExecutable(cmd);
+  const res = spawnSync(executable, ['--version'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+    shell: false,
+  });
+  return !res.error && res.status === 0;
+}
+
+function runCommand(cmd, args) {
+  const executable = resolveExecutable(cmd);
+  console.log(`\n> ${executable} ${args.join(' ')}`);
+  execFileSync(executable, args, {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+}
+
+export function parseLatestYml(content) {
+  const sha512Match = content.match(/^sha512:\s*([^\r\n]+)/m);
+  const pathMatch = content.match(/^path:\s*([^\r\n]+)/m);
+  const sizeMatch = content.match(/^\s*size:\s*(\d+)/m);
+  const versionMatch = content.match(/^version:\s*([^\r\n]+)/m);
+  const releaseDateMatch = content.match(/^releaseDate:\s*([^\r\n]+)/m);
+  return {
+    version: versionMatch ? versionMatch[1].trim().replace(/^['"]|['"]$/g, '') : '',
+    fileName: pathMatch ? pathMatch[1].trim().replace(/^['"]|['"]$/g, '') : '',
+    sha512: sha512Match ? sha512Match[1].trim().replace(/^['"]|['"]$/g, '') : '',
+    sizeBytes: sizeMatch ? Number.parseInt(sizeMatch[1], 10) : 0,
+    releaseDate: releaseDateMatch ? releaseDateMatch[1].trim().replace(/^['"]|['"]$/g, '') : '',
+  };
+}
+
+export function computeFileSha512Base64(filePath) {
+  const hash = crypto.createHash('sha512');
+  const buf = fs.readFileSync(filePath);
+  hash.update(buf);
+  return {
+    sha512: hash.digest('base64'),
+    sizeBytes: buf.length,
+  };
+}
+
+export function checkVersionSync(rootDir = ROOT) {
+  const pkgPath = path.join(rootDir, 'package.json');
+  const appVerPath = path.join(rootDir, 'src', 'config', 'appVersion.ts');
+
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const pkgVersion = String(pkg.version || '').trim();
+
+  let appVersion = '';
+  if (fs.existsSync(appVerPath)) {
+    const src = fs.readFileSync(appVerPath, 'utf8');
+    const m = src.match(/export const APP_VERSION = '([^']+)';/);
+    appVersion = m ? m[1].trim() : '';
+  }
+
+  if (!SEMVER_RE.test(pkgVersion)) {
+    throw new Error(`Invalid package.json version: "${pkgVersion}". Expected X.Y.Z.`);
+  }
+  if (appVersion && appVersion !== pkgVersion) {
+    throw new Error(
+      `Version mismatch: package.json (${pkgVersion}) !== src/config/appVersion.ts (${appVersion}).`
+    );
+  }
+  return { pkgVersion, appVersion: appVersion || pkgVersion };
+}
+
+export function verifyReleaseArtifacts(releaseDir, expectedVersion = '') {
+  const latestYmlPath = path.join(releaseDir, 'latest.yml');
+  if (!fs.existsSync(latestYmlPath)) {
+    throw new Error(`latest.yml not found at ${latestYmlPath}. Run electron-builder first.`);
+  }
+
+  const latestContent = fs.readFileSync(latestYmlPath, 'utf8');
+  const meta = parseLatestYml(latestContent);
+  if (!meta.version || !SEMVER_RE.test(meta.version)) {
+    throw new Error(`Invalid or missing version in latest.yml: "${meta.version}"`);
+  }
+  if (expectedVersion && meta.version !== expectedVersion) {
+    throw new Error(
+      `latest.yml version (${meta.version}) does not match expected version (${expectedVersion}).`
+    );
+  }
+  if (!meta.fileName) {
+    throw new Error('Could not read installer filename (`path:`) from latest.yml.');
+  }
+  if (!meta.sha512) {
+    throw new Error('Could not read `sha512:` checksum from latest.yml.');
+  }
+
+  const exePath = path.join(releaseDir, meta.fileName);
+  const blockmapPath = path.join(releaseDir, `${meta.fileName}.blockmap`);
+  if (!fs.existsSync(exePath)) {
+    throw new Error(`Installer binary missing at ${exePath}`);
+  }
+
+  const computed = computeFileSha512Base64(exePath);
+  if (computed.sha512 !== meta.sha512) {
+    throw new Error(
+      `SHA-512 integrity check FAILED for ${meta.fileName}!\n  latest.yml: ${meta.sha512}\n  computed  : ${computed.sha512}`
+    );
+  }
+  if (meta.sizeBytes > 0 && computed.sizeBytes !== meta.sizeBytes) {
+    throw new Error(
+      `File size mismatch for ${meta.fileName}: latest.yml=${meta.sizeBytes}, actual=${computed.sizeBytes}`
+    );
+  }
+
+  const hasBlockmap = fs.existsSync(blockmapPath);
+  return {
+    latestYmlPath,
+    exePath,
+    blockmapPath: hasBlockmap ? blockmapPath : null,
+    meta: {
+      ...meta,
+      sizeBytes: computed.sizeBytes,
+    },
+  };
+}
+
+export function stageReleaseArtifacts(verified, hostingUpdatesDir) {
+  fs.mkdirSync(hostingUpdatesDir, { recursive: true });
+
+  // Non-destructive staging: NEVER deletes older installer binaries or previous blockmaps
+  fs.copyFileSync(verified.latestYmlPath, path.join(hostingUpdatesDir, 'latest.yml'));
+  fs.copyFileSync(verified.exePath, path.join(hostingUpdatesDir, verified.meta.fileName));
+  if (verified.blockmapPath) {
+    fs.copyFileSync(
+      verified.blockmapPath,
+      path.join(hostingUpdatesDir, `${verified.meta.fileName}.blockmap`)
+    );
+  }
+
+  const manifest = {
+    version: verified.meta.version,
+    fileName: verified.meta.fileName,
+    sha512: verified.meta.sha512,
+    sizeBytes: verified.meta.sizeBytes,
+    blockmapFile: verified.blockmapPath ? `${verified.meta.fileName}.blockmap` : null,
+    feedUrl: DEFAULT_FEED_URL,
+    downloadUrl: `${DEFAULT_FEED_URL}/${verified.meta.fileName}`,
+    verifiedAt: new Date().toISOString(),
+  };
+
+  fs.writeFileSync(
+    path.join(hostingUpdatesDir, 'release-manifest.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    'utf8'
+  );
+
+  return manifest;
+}
+
+function deployFirebaseHosting() {
+  if (hasCommand('firebase')) {
+    runCommand('firebase', ['deploy', '--only', 'hosting']);
+    return;
+  }
+  console.log('\n[INFO] Global `firebase` CLI not found in PATH — falling back to `npx --yes firebase-tools`.');
+  runCommand('npx', ['--yes', 'firebase-tools', 'deploy', '--only', 'hosting']);
+}
+
+function main() {
+  const { version: argVersion, deploy, skipBuild, verifyOnly } = parseArgs(process.argv.slice(2));
+  const releaseDir = path.join(ROOT, 'release');
+  const hostingUpdatesDir = path.join(ROOT, 'firebase-updates', 'updates');
+
+  if (verifyOnly) {
+    const { pkgVersion } = checkVersionSync(ROOT);
+    const verified = verifyReleaseArtifacts(releaseDir, argVersion || pkgVersion);
+    const manifest = stageReleaseArtifacts(verified, hostingUpdatesDir);
+
+    console.log('\n============================================================');
+    console.log('MY ERP SHOP — Release Verification PASSED (SHA-512 Verified)');
+    console.log('============================================================');
+    console.log(`Version      : ${manifest.version}`);
+    console.log(`Installer    : ${manifest.fileName}`);
+    console.log(`Blockmap     : ${manifest.blockmapFile || 'NOT FOUND (full download fallback)'}`);
+    console.log(`Size (bytes) : ${manifest.sizeBytes}`);
+    console.log(`SHA-512      : ${manifest.sha512}`);
+    console.log(`Staged Dir   : ${hostingUpdatesDir}`);
+    console.log(`Feed URL     : ${manifest.feedUrl}`);
+    console.log(`Download URL : ${manifest.downloadUrl}`);
+    console.log('============================================================\n');
+    return;
+  }
+
+  const version = argVersion;
+  if (!version || !SEMVER_RE.test(version)) {
+    console.error(
+      'Error: Please provide a valid semantic version, e.g. --version 1.0.1 (or use --verify-only).'
+    );
+    process.exit(1);
+  }
+
+  // 1. Update package.json version
+  const pkgPath = path.join(ROOT, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  pkg.version = version;
+  fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+  console.log(`Updated package.json -> version ${version}`);
+
+  // 2. Sync src/config/appVersion.ts
+  const appVerPath = path.join(ROOT, 'src', 'config', 'appVersion.ts');
+  if (fs.existsSync(appVerPath)) {
+    const src = fs.readFileSync(appVerPath, 'utf8');
+    const updated = src.replace(
+      /export const APP_VERSION = '[^']+';/,
+      `export const APP_VERSION = '${version}';`
+    );
+    fs.writeFileSync(appVerPath, updated, 'utf8');
+    console.log(`Updated src/config/appVersion.ts -> APP_VERSION = '${version}'`);
+  }
+
+  // 3. Build web bundle + Windows NSIS installer (--publish never prevents accidental publish)
+  if (!skipBuild) {
+    if (!process.env.CSC_LINK) {
+      console.warn(
+        '\n[NOTICE] CSC_LINK is not set. For production code-signed auto-updates, set CSC_LINK (PFX cert) and CSC_KEY_PASSWORD before building.\n'
+      );
+    }
+    runCommand('npm', ['run', 'build']);
+    runCommand('npx', [
+      'electron-builder',
+      '--win',
+      'nsis',
+      '--x64',
+      '--config',
+      'electron/electron-builder.yml',
+      '--publish',
+      'never',
+    ]);
+  }
+
+  // 4. Verify SHA-512 integrity & stage release artifacts for Firebase Hosting
+  const verified = verifyReleaseArtifacts(releaseDir, version);
+  const manifest = stageReleaseArtifacts(verified, hostingUpdatesDir);
+
+  console.log('\n============================================================');
+  console.log('MY ERP SHOP — Release Artifacts Verified & Ready for Hosting');
+  console.log('============================================================');
+  console.log(`Version      : ${manifest.version}`);
+  console.log(`Installer    : ${manifest.fileName}`);
+  console.log(`Blockmap     : ${manifest.blockmapFile || 'NOT FOUND'}`);
+  console.log(`Size (bytes) : ${manifest.sizeBytes}`);
+  console.log(`SHA-512      : ${manifest.sha512}`);
+  console.log(`Staged Dir   : ${hostingUpdatesDir}`);
+  console.log(`Feed URL     : ${manifest.feedUrl}`);
+  console.log(`Download URL : ${manifest.downloadUrl}`);
+  console.log('============================================================\n');
+
+  if (deploy) {
+    deployFirebaseHosting();
+    console.log(
+      '\nFirebase Hosting deployed! Now publish this version inside ERP -> Settings -> Software Updates (Admin).'
+    );
+  } else {
+    console.log(
+      'Next Step 1: Run `firebase deploy --only hosting` (or `npx --yes firebase-tools deploy --only hosting`).'
+    );
+    console.log(
+      'Next Step 2: Open MY SHOP ERP as Admin -> Settings -> Software Updates -> Publish New Release.'
+    );
+  }
+}
+
+const isDirectEntry =
+  process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectEntry) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`\n[RELEASE ERROR] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}

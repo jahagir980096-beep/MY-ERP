@@ -1,0 +1,1660 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Camera,
+  Plus,
+  Trash2,
+  Search,
+  Truck,
+  UserCheck,
+  Building2,
+  CheckCircle2,
+  XCircle,
+  DollarSign,
+  Printer,
+  Download,
+  ArrowLeft,
+  X,
+  PackageCheck,
+} from 'lucide-react';
+import { erpStore } from '../services/erpStore';
+import {
+  BranchStockTransfer,
+  EmployeeUser,
+  PaymentMethod,
+  TransferDeliveryMethod,
+  TransferLineItem,
+  TransferServiceCharge,
+} from '../types/erp';
+import { canViewCostPolicy, isReadOnlySupervisor, isSuperAdmin } from '../services/security';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { formatProductDisplayName, formatRamStorage, parseRamStorage } from '../utils/productSpecFormat';
+import { NumericInput } from './NumericInput';
+import { formatQatarDateTime, getQatarTodayYmd } from '../utils/qatarDate';
+import { useLanguage } from '../i18n/LanguageContext';
+import { InvoiceModal } from './InvoiceModal';
+import { useCostVisibility, MASKED_COST_TEXT } from '../contexts/CostVisibilityContext';
+import { CostVisibilityToggleButton } from './CostVisibilityControls';
+
+interface BranchTransferViewProps {
+  currentUser: EmployeeUser;
+  onBack?: () => void;
+}
+
+export const BranchTransferView: React.FC<BranchTransferViewProps> = ({ currentUser, onBack }) => {
+  const { t, dir, isRtl } = useLanguage();
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const unsub = erpStore.subscribe(() => setTick((prev) => prev + 1));
+    return () => unsub();
+  }, []);
+
+  const isAdmin = isSuperAdmin(currentUser.role);
+  const isSupervisor = isReadOnlySupervisor(currentUser.role);
+  const { isCostRevealed } = useCostVisibility();
+  const canSeeCost = isCostRevealed;
+  const canViewPricePoints = erpStore.canViewPricePoints(currentUser);
+
+  const [activeTab, setActiveTab] = useState<'new' | 'transfers' | 'charges' | 'history'>('transfers');
+
+  // Create Transfer Form State
+  const initialFrom = isAdmin
+    ? erpStore.activeBranchId !== 'ALL'
+      ? erpStore.activeBranchId
+      : erpStore.getDefaultBranchId()
+    : erpStore.getDefaultBranchId(currentUser.branchId);
+  const [fromBranchId, setFromBranchId] = useState(initialFrom);
+  const [toBranchId, setToBranchId] = useState(() => {
+    const other = erpStore.branches.find((b) => !b.isDeleted && b.id !== initialFrom);
+    return other?.id || '';
+  });
+
+  useEffect(() => {
+    if (!isAdmin) {
+      const own = erpStore.getDefaultBranchId(currentUser.branchId);
+      if (fromBranchId !== own) setFromBranchId(own);
+      return;
+    }
+    if (erpStore.activeBranchId !== 'ALL' && fromBranchId !== erpStore.activeBranchId) {
+      setFromBranchId(erpStore.activeBranchId);
+      if (toBranchId === erpStore.activeBranchId) {
+        const other = erpStore.branches.find((b) => !b.isDeleted && b.id !== erpStore.activeBranchId);
+        if (other) setToBranchId(other.id);
+      }
+    }
+  }, [erpStore.activeBranchId, isAdmin, currentUser.branchId, fromBranchId, toBranchId]);
+  const [deliveryMethod, setDeliveryMethod] = useState<TransferDeliveryMethod | ''>('');
+  const [carrierUserId, setCarrierUserId] = useState('');
+  const [cartLines, setCartLines] = useState<Omit<TransferLineItem, 'qtyReceived' | 'totalValue'>[]>([]);
+  const [notes, setNotes] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Action Modals
+  const [receiveModal, setReceiveModal] = useState<{
+    transfer: BranchStockTransfer;
+    counts: Record<string, number>;
+    modes: Record<string, 'merge' | 'create_new'>;
+    targets: Record<string, string>;
+    searchTerms: Record<string, string>;
+    notes: string;
+  } | null>(null);
+  const [rejectModal, setRejectModal] = useState<{ transfer: BranchStockTransfer; reason: string } | null>(null);
+  const [payModal, setPayModal] = useState<{
+    charge: TransferServiceCharge;
+    amount: number;
+    method: PaymentMethod;
+    notes: string;
+  } | null>(null);
+  const [printChallan, setPrintChallan] = useState<BranchStockTransfer | null>(null);
+  const [printDocType, setPrintDocType] = useState<'stock_transfer' | 'stock_issue' | 'stock_received'>('stock_transfer');
+
+  // History Filters
+  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [filterMethod, setFilterMethod] = useState('ALL');
+  const [filterSearch, setFilterSearch] = useState('');
+
+  // Consume deep-link from Notification Bell / Toast
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('branch_transfers');
+    if (!link?.recordId) return;
+    const tr = erpStore.branchTransfers.find((trItem) => trItem.id === link.recordId);
+    if (tr) {
+      setActiveTab('transfers');
+      setFilterSearch(tr.transferNumber);
+      return;
+    }
+    const ch = erpStore.transferServiceCharges.find((c) => c.id === link.recordId);
+    if (ch) {
+      setActiveTab('charges');
+    }
+  }, []);
+
+  const availableProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list: {
+      module: 'mobile' | 'watch' | 'accessory';
+      itemId: string;
+      itemLabel: string;
+      nameEn: string;
+      localName?: string;
+      barcode: string;
+      itemCode?: string;
+      imei1?: string;
+      ram?: string;
+      storage?: string;
+      color?: string;
+      warrantyPeriod?: string;
+      priceCode?: string;
+      batchId?: string;
+      batchNumber?: string;
+      availableQty: number;
+      costPrice: number;
+      sellingPrice: number;
+    }[] = [];
+
+    erpStore.mobilePhones
+      .filter((m) => !m.isDeleted && m.status === 'in_stock' && erpStore.isSameBranch(m.branchId, fromBranchId))
+      .forEach((m) => {
+        const spec = parseRamStorage(m.ram, m.storage, m.storageRam);
+        const formatted = formatProductDisplayName(m.nameEn || `${m.brand} ${m.model}`, spec.ram, spec.storage, m.storageRam);
+        list.push({
+          module: 'mobile',
+          itemId: m.id,
+          itemLabel: formatted,
+          nameEn: formatted,
+          localName: m.localName,
+          barcode: m.barcode && !erpStore.isLikelyImei(m.barcode, m.imei1, m.imei2, true) ? m.barcode : '',
+          itemCode: m.productCode || '',
+          imei1: m.imei1,
+          ram: spec.ram || undefined,
+          storage: spec.storage || undefined,
+          color: m.color,
+          warrantyPeriod: m.warrantyPeriod,
+          priceCode: m.priceCode || m.costCode,
+          batchId: m.batchId,
+          availableQty: 1,
+          costPrice: m.purchasePrice,
+          sellingPrice: m.sellingPrice || 0,
+        });
+      });
+
+    erpStore.watches
+      .filter((w) => !w.isDeleted && w.stock > 0 && erpStore.isSameBranch(w.branchId, fromBranchId))
+      .forEach((w) => {
+        const spec = parseRamStorage(w.ram, w.storage);
+        const formatted = formatProductDisplayName(w.nameEn || `${w.brand} ${w.model}`, spec.ram, spec.storage);
+        list.push({
+          module: 'watch',
+          itemId: w.id,
+          itemLabel: formatted,
+          nameEn: formatted,
+          localName: w.localName,
+          barcode: w.barcode,
+          itemCode: w.itemCode,
+          ram: spec.ram || undefined,
+          storage: spec.storage || undefined,
+          color: w.color,
+          warrantyPeriod: w.warrantyPeriod,
+          priceCode: w.priceCode || w.costCode,
+          availableQty: w.stock,
+          costPrice: w.purchasePrice,
+          sellingPrice: w.sellingPrice || 0,
+        });
+      });
+
+    erpStore.accessories
+      .filter((a) => !a.isDeleted && a.stock > 0 && erpStore.isSameBranch(a.branchId, fromBranchId))
+      .forEach((a) => {
+        const spec = parseRamStorage(a.ram, a.storage);
+        const formatted = formatProductDisplayName(a.nameEn, spec.ram, spec.storage);
+        list.push({
+          module: 'accessory',
+          itemId: a.id,
+          itemLabel: formatted,
+          nameEn: formatted,
+          localName: a.localName,
+          barcode: a.barcode,
+          itemCode: a.itemCode || a.sku,
+          ram: spec.ram || undefined,
+          storage: spec.storage || undefined,
+          color: a.color,
+          warrantyPeriod: a.warrantyPeriod,
+          priceCode: a.priceCode || a.costCode,
+          availableQty: a.stock,
+          costPrice: a.purchasePrice,
+          sellingPrice: a.sellingPrice || 0,
+        });
+      });
+
+    if (!q) return list.slice(0, 25);
+    return list
+      .filter(
+        (p) =>
+          p.itemLabel.toLowerCase().includes(q) ||
+          (p.localName || '').toLowerCase().includes(q) ||
+          p.barcode.toLowerCase().includes(q) ||
+          (p.itemCode || '').toLowerCase().includes(q) ||
+          (p.imei1 || '').toLowerCase().includes(q)
+      )
+      .slice(0, 25);
+  }, [erpStore.storeVersion, fromBranchId, searchQuery, erpStore.mobilePhones, erpStore.watches, erpStore.accessories]);
+
+  const eligibleCarriers = useMemo(() => {
+    const active = erpStore.employees.filter((e) => !e.isDeleted && e.status === 'active');
+    if (deliveryMethod === 'driver') {
+      return active.filter((e) => e.role === 'driver');
+    }
+    if (deliveryMethod === 'salesman') {
+      return active.filter((e) => e.role === 'salesman' || e.role === 'super_admin');
+    }
+    return active.filter((e) => e.role !== 'supervisor');
+  }, [erpStore.storeVersion, deliveryMethod, erpStore.employees]);
+
+  const serviceChargePreview = useMemo(
+    () =>
+      erpStore.calculateTransferServiceChargePreview(
+        fromBranchId,
+        toBranchId,
+        cartLines.map((l) => ({ qtySent: l.qtySent, costPrice: l.costPrice, totalValue: l.qtySent * l.costPrice }))
+      ),
+    [fromBranchId, toBranchId, cartLines]
+  );
+
+  const addProductLine = (p: (typeof availableProducts)[number]) => {
+    setBanner(null);
+    const existing = cartLines.find((l) => l.module === p.module && l.itemId === p.itemId);
+    if (existing) {
+      if (p.module === 'mobile' || existing.qtySent + 1 > p.availableQty) {
+        setBanner({ type: 'err', text: `Maximum available stock in sending branch is ${p.availableQty}.` });
+        return;
+      }
+      setCartLines((prev) =>
+        prev.map((l) => (l.module === p.module && l.itemId === p.itemId ? { ...l, qtySent: l.qtySent + 1 } : l))
+      );
+    } else {
+      setCartLines((prev) => [
+        ...prev,
+        {
+          module: p.module,
+          itemId: p.itemId,
+          itemCode: p.itemCode,
+          barcode: p.barcode,
+          imei1: p.imei1,
+          itemLabel: p.itemLabel,
+          nameEn: p.nameEn,
+          localName: p.localName,
+          ram: p.ram,
+          storage: p.storage,
+          color: p.color,
+          warrantyPeriod: p.warrantyPeriod,
+          priceCode: p.priceCode,
+          batchId: p.batchId,
+          batchNumber: p.batchNumber,
+          qtySent: 1,
+          costPrice: p.costPrice,
+        },
+      ]);
+    }
+    setSearchQuery('');
+  };
+
+  const handleCameraDetectedCode = (code: string) => {
+    const clean = code.trim().toLowerCase();
+    const resolved = erpStore.resolveBarcodeScan(code.trim(), fromBranchId, 'all', { includeZeroStock: false });
+    if (resolved) {
+      const mod: 'mobile' | 'watch' | 'accessory' =
+        resolved.product.itemType === 'mobile' ? 'mobile' : resolved.product.itemType === 'watch' ? 'watch' : 'accessory';
+      const batch = resolved.matchedBatch || resolved.batches[0];
+      addProductLine({
+        module: mod,
+        itemId: resolved.product.id,
+        itemLabel: resolved.product.nameEn,
+        nameEn: resolved.product.nameEn,
+        localName: resolved.product.localName,
+        barcode: batch?.batchBarcode || resolved.product.barcode,
+        itemCode: resolved.product.productCode,
+        imei1: resolved.exactImeiUnit?.imei1,
+        ram: resolved.product.ram,
+        storage: resolved.product.storage,
+        color: resolved.product.color,
+        warrantyPeriod: batch?.warrantyPeriod || resolved.product.warrantyPeriod,
+        priceCode: batch?.priceCode || resolved.product.priceCode,
+        batchId: batch?.id,
+        batchNumber: batch?.batchNumber,
+        availableQty: batch ? batch.remainingQty : resolved.product.availableStock,
+        costPrice: batch ? batch.purchasePrice : resolved.product.purchasePrice,
+        sellingPrice: batch ? batch.sellingPrice : resolved.product.sellingPrice || 0,
+      });
+      return;
+    }
+    const fullPool = [
+      ...erpStore.mobilePhones
+        .filter((m) => !m.isDeleted && m.status === 'in_stock' && erpStore.isSameBranch(m.branchId, fromBranchId))
+        .map((m) => {
+          const spec = parseRamStorage(m.ram, m.storage, m.storageRam);
+          const formatted = formatProductDisplayName(m.nameEn || `${m.brand} ${m.model}`, spec.ram, spec.storage, m.storageRam);
+          return {
+            module: 'mobile' as const,
+            itemId: m.id,
+            itemLabel: formatted,
+            nameEn: formatted,
+            localName: m.localName,
+            barcode: m.barcode && !erpStore.isLikelyImei(m.barcode, m.imei1, m.imei2, true) ? m.barcode : '',
+            itemCode: m.productCode || '',
+            imei1: m.imei1,
+            ram: spec.ram || undefined,
+            storage: spec.storage || undefined,
+            color: m.color,
+            warrantyPeriod: m.warrantyPeriod,
+            priceCode: m.priceCode || m.costCode,
+            batchId: m.batchId,
+            availableQty: 1,
+            costPrice: m.purchasePrice,
+            sellingPrice: m.sellingPrice || 0,
+          };
+        }),
+      ...erpStore.watches
+        .filter((w) => !w.isDeleted && w.stock > 0 && erpStore.isSameBranch(w.branchId, fromBranchId))
+        .map((w) => {
+          const spec = parseRamStorage(w.ram, w.storage);
+          const formatted = formatProductDisplayName(w.nameEn || `${w.brand} ${w.model}`, spec.ram, spec.storage);
+          return {
+            module: 'watch' as const,
+            itemId: w.id,
+            itemLabel: formatted,
+            nameEn: formatted,
+            localName: w.localName,
+            barcode: w.barcode,
+            itemCode: w.itemCode,
+            ram: spec.ram || undefined,
+            storage: spec.storage || undefined,
+            color: w.color,
+            warrantyPeriod: w.warrantyPeriod,
+            priceCode: w.priceCode || w.costCode,
+            availableQty: w.stock,
+            costPrice: w.purchasePrice,
+            sellingPrice: w.sellingPrice || 0,
+          };
+        }),
+      ...erpStore.accessories
+        .filter((a) => !a.isDeleted && a.stock > 0 && erpStore.isSameBranch(a.branchId, fromBranchId))
+        .map((a) => {
+          const spec = parseRamStorage(a.ram, a.storage);
+          const formatted = formatProductDisplayName(a.nameEn, spec.ram, spec.storage);
+          return {
+            module: 'accessory' as const,
+            itemId: a.id,
+            itemLabel: formatted,
+            nameEn: formatted,
+            localName: a.localName,
+            barcode: a.barcode,
+            itemCode: a.itemCode || a.sku,
+            ram: spec.ram || undefined,
+            storage: spec.storage || undefined,
+            color: a.color,
+            warrantyPeriod: a.warrantyPeriod,
+            priceCode: a.priceCode || a.costCode,
+            availableQty: a.stock,
+            costPrice: a.purchasePrice,
+            sellingPrice: a.sellingPrice || 0,
+          };
+        }),
+    ];
+    const match = fullPool.find(
+      (p) =>
+        p.barcode.toLowerCase() === clean ||
+        (p.itemCode && p.itemCode.toLowerCase() === clean) ||
+        ('imei1' in p && typeof p.imei1 === 'string' && p.imei1.toLowerCase() === clean)
+    );
+    if (!match) {
+      setBanner({ type: 'err', text: `No available item in ${erpStore.getBranchName(fromBranchId)} for "${code}".` });
+      return;
+    }
+    addProductLine(match);
+  };
+
+  const handleSubmitTransfer = async (mode: 'draft' | 'submit' | 'handover_now') => {
+    setBanner(null);
+    if (!deliveryMethod) {
+      setBanner({ type: 'err', text: 'Select a Delivery Method (Driver Delivery, Salesman-to-Salesman, or Direct Handover).' });
+      return;
+    }
+    if (!carrierUserId) {
+      setBanner({ type: 'err', text: 'Select the Carrier Person responsible for transporting & paying any Transfer Service Charge.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const tr = await erpStore.createEnhancedBranchTransfer(
+        {
+          fromBranchId,
+          toBranchId,
+          deliveryMethod,
+          carrierUserId,
+          items: cartLines,
+          notes,
+          mode,
+        },
+        currentUser
+      );
+      setCartLines([]);
+      setNotes('');
+      setDeliveryMethod('');
+      setCarrierUserId('');
+      setActiveTab('transfers');
+      setBanner({ type: 'ok', text: `Transfer ${tr.transferNumber} created (${tr.status}).` });
+    } catch (err: any) {
+      setBanner({ type: 'err', text: err?.message || 'Failed to create transfer.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const visibleTransfers = useMemo(() => {
+    const authorizedBranchIds = erpStore.getAuthorizedBranches(currentUser).map((b) => b.id);
+    const activeBr = erpStore.activeBranchId;
+    return erpStore.branchTransfers
+      .filter((trItem) => {
+        if (currentUser.role === 'driver') return trItem.carrierUserId === currentUser.id;
+        if (isAdmin) {
+          if (activeBr !== 'ALL') {
+            return (
+              erpStore.isSameBranch(trItem.fromBranchId, activeBr) ||
+              erpStore.isSameBranch(trItem.toBranchId, activeBr)
+            );
+          }
+          return true;
+        }
+        if (activeBr !== 'ALL') {
+          return (
+            erpStore.isSameBranch(trItem.fromBranchId, activeBr) ||
+            erpStore.isSameBranch(trItem.toBranchId, activeBr) ||
+            trItem.carrierUserId === currentUser.id
+          );
+        }
+        return (
+          authorizedBranchIds.some(
+            (bId) => erpStore.isSameBranch(trItem.fromBranchId, bId) || erpStore.isSameBranch(trItem.toBranchId, bId)
+          ) || trItem.carrierUserId === currentUser.id
+        );
+      })
+      .filter((trItem) => (filterStatus === 'ALL' ? true : trItem.status === filterStatus))
+      .filter((trItem) => (filterMethod === 'ALL' ? true : trItem.deliveryMethod === filterMethod))
+      .filter((trItem) => {
+        const q = filterSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          trItem.transferNumber.toLowerCase().includes(q) ||
+          trItem.fromBranchName.toLowerCase().includes(q) ||
+          trItem.toBranchName.toLowerCase().includes(q) ||
+          (trItem.carrierName || '').toLowerCase().includes(q) ||
+          trItem.itemLabel.toLowerCase().includes(q)
+        );
+      });
+  }, [erpStore.storeVersion, erpStore.branchTransfers, erpStore.activeBranchId, isAdmin, currentUser, filterStatus, filterMethod, filterSearch]);
+
+  const visibleCharges = useMemo(() => {
+    const authorizedBranchIds = erpStore.getAuthorizedBranches(currentUser).map((b) => b.id);
+    const activeBr = erpStore.activeBranchId;
+    return erpStore.transferServiceCharges.filter((c) => {
+      if (currentUser.role === 'driver') return c.carrierUserId === currentUser.id;
+      if (isAdmin) {
+        if (activeBr !== 'ALL') {
+          return erpStore.isSameBranch(c.fromBranchId, activeBr) || erpStore.isSameBranch(c.toBranchId, activeBr);
+        }
+        return true;
+      }
+      if (activeBr !== 'ALL') {
+        return (
+          erpStore.isSameBranch(c.fromBranchId, activeBr) ||
+          erpStore.isSameBranch(c.toBranchId, activeBr) ||
+          c.carrierUserId === currentUser.id
+        );
+      }
+      return (
+        authorizedBranchIds.some(
+          (bId) => erpStore.isSameBranch(c.fromBranchId, bId) || erpStore.isSameBranch(c.toBranchId, bId)
+        ) || c.carrierUserId === currentUser.id
+      );
+    });
+  }, [erpStore.storeVersion, erpStore.transferServiceCharges, erpStore.activeBranchId, isAdmin, currentUser]);
+
+  const statusBadge = (status: string) => {
+    if (status === 'RECEIVED' || status === 'completed' || status === 'PAID')
+      return 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300';
+    if (status === 'PARTIALLY RECEIVED' || status === 'PARTIALLY PAID' || status === 'IN TRANSIT')
+      return 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300';
+    if (status === 'REJECTED' || status === 'CANCELLED' || status === 'cancelled')
+      return 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300';
+    return 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300';
+  };
+
+  // Zero file downloads: transfer history prints directly via InvoiceModal
+
+  return (
+    <div dir={dir} className="space-y-4 sm:space-y-6">
+      {/* Compact Header */}
+      <div className="p-2.5 sm:p-3 bg-white dark:bg-slate-800/70 rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="flex items-center gap-1 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-medium border border-slate-300 dark:border-slate-700"
+              >
+                <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} /> {t('Back')}
+              </button>
+            )}
+            <span className="w-6 h-6 rounded bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+            </span>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+              {t('Branch Stock Transfers & Mandatory Service Charges')}
+            </h2>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <CostVisibilityToggleButton compact />
+          {!isSupervisor && currentUser.role !== 'driver' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('new')}
+              className={`px-3 py-1.5 rounded text-[11px] font-semibold flex items-center gap-1 ${
+                activeTab === 'new' ? 'bg-cyan-600 text-white' : 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" /> {t('New Transfer')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setActiveTab('transfers')}
+            className={`px-3 py-1.5 rounded text-[11px] font-semibold ${
+              activeTab === 'transfers' ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            {t('Transfers & Handovers')} (<span dir="ltr">{visibleTransfers.length}</span>)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('charges')}
+            className={`px-3 py-1.5 rounded text-[11px] font-semibold ${
+              activeTab === 'charges' ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            {t('Service Charges')} (<span dir="ltr">{visibleCharges.length}</span>)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('history')}
+            className={`px-3 py-1.5 rounded text-[11px] font-semibold ${
+              activeTab === 'history' ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            {t('History & Reports')}
+          </button>
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+            banner.type === 'ok'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300'
+              : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-300'
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button type="button" onClick={() => setBanner(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* TAB 1: NEW TRANSFER */}
+      {activeTab === 'new' && !isSupervisor && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="p-4 sm:p-5 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t('Sending Branch *')}
+                  </label>
+                  <select
+                    disabled={!isAdmin}
+                    value={fromBranchId}
+                    onChange={(e) => {
+                      const nextFrom = e.target.value;
+                      setFromBranchId(nextFrom);
+                      setCartLines([]);
+                      if (toBranchId === nextFrom) {
+                        const other = erpStore.branches.find((b) => !b.isDeleted && b.id !== nextFrom);
+                        setToBranchId(other?.id || '');
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs font-bold"
+                  >
+                    {erpStore.branches
+                      .filter((b) => !b.isDeleted)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} ({b.branchCode})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t('Receiving Branch *')}
+                  </label>
+                  <select
+                    value={toBranchId}
+                    onChange={(e) => setToBranchId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs font-bold"
+                  >
+                    {erpStore.branches
+                      .filter((b) => !b.isDeleted && b.id !== fromBranchId)
+                      .map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} ({b.branchCode})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Search & Scan Products */}
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && searchQuery.trim()) {
+                        e.preventDefault();
+                        handleCameraDetectedCode(searchQuery);
+                      }
+                    }}
+                    placeholder={t('Scan Barcode + Enter, or Search Name, Arabic Name, Model, Item Code...')}
+                    className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Camera className="w-4 h-4" /> {t('Camera')}
+                </button>
+              </div>
+
+              {/* Product Picker List */}
+              {searchQuery.trim().length > 0 && (
+                <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-800">
+                  {availableProducts.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-400">{t('No matching in-stock items in sending branch.')}</div>
+                  ) : (
+                    availableProducts.map((p) => {
+                      const autoCode =
+                        p.priceCode ||
+                        (p.costPrice > 0 ? erpStore.generatePriceCodeForCost(p.costPrice).priceCode : '');
+                      return (
+                      <button
+                        key={`${p.module}-${p.itemId}`}
+                        type="button"
+                        onClick={() => addProductLine(p)}
+                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-start hover:bg-cyan-50 dark:hover:bg-slate-800 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 dark:text-white truncate">{p.itemLabel}</div>
+                          <div className="text-[10px] text-slate-500 font-mono truncate" dir="ltr">
+                            {p.barcode} {p.itemCode ? `• ${p.itemCode}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right font-mono tabular-nums leading-tight ltr-keep">
+                            <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                              {t('Cost')}: {canSeeCost ? `QR ${p.costPrice.toFixed(2)}` : MASKED_COST_TEXT}
+                              {canViewPricePoints && autoCode ? ` (${autoCode})` : ''}
+                            </div>
+                            <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              {t('Sell')}: {p.sellingPrice > 0 ? `QR ${p.sellingPrice.toFixed(0)}` : '—'}
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[11px]">
+                            {t('Avail')}: <span dir="ltr">{p.availableQty}</span>
+                          </span>
+                        </div>
+                      </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {/* Compact Box-Grid Transfer Cart Table */}
+              <div className="overflow-auto max-h-[380px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <table className="w-full border-collapse text-[11px] leading-tight text-start">
+                  <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                    <tr>
+                      <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 w-8 text-center">#</th>
+                      <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5">{t('Product')}</th>
+                      <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 whitespace-nowrap">{t('Barcode / Code')}</th>
+                      <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-right whitespace-nowrap">{t('Cost / Code')}</th>
+                      <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-center w-20">{t('Qty')}</th>
+                      <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-center w-12">{t('Del')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cartLines.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="border border-slate-300 dark:border-slate-700 px-4 py-6 text-center text-slate-400">
+                          {t('Scan a barcode or search products above to add items to this Transfer Bill.')}
+                        </td>
+                      </tr>
+                    ) : (
+                      cartLines.map((line, idx) => {
+                        const lineCode =
+                          line.priceCode ||
+                          (line.costPrice > 0 ? erpStore.generatePriceCodeForCost(line.costPrice).priceCode : '');
+                        return (
+                        <tr
+                          key={`${line.module}-${line.itemId}-${idx}`}
+                          tabIndex={0}
+                          data-erp-nav-row="true"
+                          className="odd:bg-white even:bg-slate-50/50 dark:odd:bg-slate-900 dark:even:bg-slate-900/60 hover:bg-cyan-50/70 dark:hover:bg-slate-800/70"
+                        >
+                          <td className="border border-slate-300 dark:border-slate-700 px-1.5 py-1 font-mono text-center text-slate-500">{idx + 1}</td>
+                          <td className="border border-slate-300 dark:border-slate-700 px-2 py-1">
+                            <div className="flex items-baseline gap-1.5 truncate">
+                              <span className="font-medium text-slate-900 dark:text-white truncate">{line.itemLabel}</span>
+                              {(line.warrantyPeriod || line.batchNumber || line.color) && (
+                                <span className="text-[10px] text-slate-500 font-mono ltr-keep shrink-0">
+                                  {[line.color, line.warrantyPeriod, line.batchNumber].filter(Boolean).join(' · ')}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-mono whitespace-nowrap" dir="ltr">{line.barcode}</td>
+                          <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-mono tabular-nums text-right text-amber-800 dark:text-amber-300 whitespace-nowrap ltr-keep">
+                            {canSeeCost ? line.costPrice.toFixed(2) : MASKED_COST_TEXT}
+                            {canViewPricePoints && lineCode ? <span className="ms-1 text-[9.5px] opacity-85">({lineCode})</span> : null}
+                          </td>
+                          <td className="border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-center">
+                            <NumericInput
+                              mode="integer"
+                              min={1}
+                              disabled={line.module === 'mobile'}
+                              value={line.qtySent}
+                              onChangeValue={(val) =>
+                                setCartLines((prev) => prev.map((l, i) => (i === idx ? { ...l, qtySent: val } : l)))
+                              }
+                              className="w-14 text-center py-0.5 rounded border border-slate-300 dark:border-slate-700 font-mono font-medium text-[11px]"
+                            />
+                          </td>
+                          <td className="border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setCartLines((prev) => prev.filter((_, i) => i !== idx))}
+                              className="p-1 rounded text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Panel: Delivery Method, Single Carrier Person & Mandatory Service Charge */}
+          <div className="space-y-4">
+            <div className="p-4 sm:p-5 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                {t('Delivery Method & Carrier Responsibility')}
+              </h3>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  {t('Explicitly Select Delivery Method *')}
+                </label>
+                <div className="grid grid-cols-1 gap-2">
+                  {[
+                    { id: 'driver', label: t('Driver Delivery'), icon: Truck },
+                    { id: 'salesman', label: t('Salesman-to-Salesman Delivery'), icon: UserCheck },
+                    { id: 'direct', label: t('Direct Branch Handover'), icon: Building2 },
+                  ].map((m) => {
+                    const Icon = m.icon;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setDeliveryMethod(m.id as TransferDeliveryMethod);
+                          setCarrierUserId('');
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-bold text-start transition ${
+                          deliveryMethod === m.id
+                            ? 'bg-cyan-600 text-white border-cyan-600 shadow'
+                            : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  {t('Responsible Carrier Person *')}
+                </label>
+                <select
+                  value={carrierUserId}
+                  onChange={(e) => setCarrierUserId(e.target.value)}
+                  disabled={!deliveryMethod}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs font-bold"
+                >
+                  <option value="">{t('-- Select Carrier Person --')}</option>
+                  {eligibleCarriers.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} ({emp.role.toUpperCase()} · {erpStore.getBranchName(emp.branchId)})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-500 mt-1">
+                  {t('Only the carrying person above is billed the Transfer Service Charge (never double-charged).')}
+                </p>
+              </div>
+
+              {/* Mandatory Service Charge Box */}
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 space-y-1">
+                <div className="flex items-center justify-between text-xs font-black text-amber-900 dark:text-amber-200">
+                  <span>{t('Transfer Service Charge')}</span>
+                  <span className="font-mono" dir="ltr">
+                    {serviceChargePreview.enabled ? `QAR ${serviceChargePreview.chargeAmount.toFixed(2)}` : t('DISABLED')}
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  {t('Mode')}: {serviceChargePreview.mode} ({serviceChargePreview.scope.replace('_', ' ')}) • {t('Applies equally to all delivery methods.')}
+                </p>
+              </div>
+
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                placeholder={t('Transfer notes / handover remarks...')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs"
+              />
+
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  disabled={busy || cartLines.length === 0}
+                  onClick={() => handleSubmitTransfer('handover_now')}
+                  className="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white text-xs font-black shadow"
+                >
+                  {isAdmin ? t('Create & Handover to Carrier') : t('Submit Transfer Request')}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || cartLines.length === 0}
+                  onClick={() => handleSubmitTransfer('draft')}
+                  className="w-full py-2 rounded-xl bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-white text-xs font-bold"
+                >
+                  {t('Save as Draft')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: TRANSFERS & PENDING HANDOVERS — Compact Box-Grid Table (10-15 Rows Visible) */}
+      {activeTab === 'transfers' && (
+        <div className="space-y-2.5">
+          <div className="p-2.5 bg-white dark:bg-slate-800/60 rounded-lg border border-slate-300 dark:border-slate-700 flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={filterSearch}
+              onChange={(e) => setFilterSearch(e.target.value)}
+              placeholder={t('Search Transfer #, Branch, Carrier, Product...')}
+              className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs"
+            />
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs font-medium"
+            >
+              <option value="ALL">{t('All Statuses')}</option>
+              {[
+                'DRAFT',
+                'PENDING APPROVAL',
+                'APPROVED',
+                'READY FOR HANDOVER',
+                'HANDED OVER',
+                'IN TRANSIT',
+                'DELIVERED',
+                'PARTIALLY RECEIVED',
+                'RECEIVED',
+                'REJECTED',
+                'CANCELLED',
+              ].map((s) => (
+                <option key={s} value={s}>
+                  {t(s)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 overflow-auto max-h-[calc(100vh-235px)] min-h-[340px]">
+            <table className="w-full border-collapse text-[11px] leading-tight text-start">
+              <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                <tr>
+                  <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 w-8 text-center">#</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 whitespace-nowrap">{t('Transfer #')}</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 whitespace-nowrap">{t('Status')}</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 whitespace-nowrap">{t('Route')}</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5">{t('Item / Qty')}</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 whitespace-nowrap">{t('Carrier & Charge')}</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 whitespace-nowrap">{t('Date / By')}</th>
+                  <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-end whitespace-nowrap">{t('Actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleTransfers.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="border border-slate-300 dark:border-slate-700 px-4 py-8 text-center text-slate-400">
+                      {t('No branch transfers match your filter criteria.')}
+                    </td>
+                  </tr>
+                ) : (
+                  visibleTransfers.map((tr, idx) => {
+                    const isCarrier = tr.carrierUserId === currentUser.id;
+                    const isReceiverBranch = tr.toBranchId === currentUser.branchId || isAdmin;
+                    return (
+                      <tr
+                        key={tr.id}
+                        tabIndex={0}
+                        data-erp-nav-row="true"
+                        className="odd:bg-white even:bg-slate-50/50 dark:odd:bg-slate-900 dark:even:bg-slate-900/60 hover:bg-cyan-50/70 dark:hover:bg-slate-800/70"
+                      >
+                        <td className="border border-slate-300 dark:border-slate-700 px-1.5 py-1 font-mono text-center text-slate-500">{idx + 1}</td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-mono font-semibold text-cyan-700 dark:text-cyan-400 whitespace-nowrap" dir="ltr">
+                          {tr.transferNumber}
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${statusBadge(tr.status)}`}>
+                            {t(tr.status)}
+                          </span>
+                          {tr.deliveryMethod && (
+                            <span className="ms-1 text-[10px] text-slate-500 uppercase">({t(tr.deliveryMethod)})</span>
+                          )}
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap text-slate-800 dark:text-slate-200">
+                          {tr.fromBranchName} → {tr.toBranchName}
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 max-w-[230px]">
+                          <div className="truncate font-medium text-slate-900 dark:text-white" title={tr.itemLabel}>
+                            <span className="font-mono text-cyan-700 dark:text-cyan-400 me-1" dir="ltr">{tr.quantity}×</span>
+                            {tr.itemLabel}
+                          </div>
+                          {tr.handoverDiscrepancyReason && (
+                            <div className="text-[10px] text-rose-600 truncate">{t('Discrepancy')}: {tr.handoverDiscrepancyReason}</div>
+                          )}
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap">
+                          <span>{tr.carrierName || '-'}</span>
+                          <span className="ms-1.5 font-mono text-slate-500" dir="ltr">QAR {(tr.serviceChargeAmount || 0).toFixed(2)}</span>
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap text-slate-600 dark:text-slate-400">
+                          <span className="font-mono" dir="ltr">{new Date(tr.createdAt).toLocaleDateString()}</span>
+                          <span className="ms-1 text-[10px]">· {tr.transferredBy}</span>
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPrintDocType('stock_transfer');
+                                setPrintChallan(tr);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-slate-900 dark:bg-cyan-600 hover:bg-slate-800 dark:hover:bg-cyan-500 text-white text-[11px] font-bold inline-flex items-center gap-1 transition"
+                              title={t('Open Print Preview & Select Transfer / Issue / Received Format')}
+                            >
+                              <Printer className="w-3 h-3" /> {t('Print')}
+                            </button>
+
+                            {!isSupervisor && isAdmin && (tr.status === 'PENDING APPROVAL' || tr.status === 'DRAFT') && (
+                              <button
+                                type="button"
+                                onClick={() => erpStore.approveTransferByAdmin(tr.id, currentUser)}
+                                className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold"
+                              >
+                                {t('Approve')}
+                              </button>
+                            )}
+
+                            {!isSupervisor && (tr.status === 'READY FOR HANDOVER' || tr.status === 'APPROVED') && (
+                              <button
+                                type="button"
+                                onClick={() => erpStore.handoverTransferToCarrier(tr.id, currentUser)}
+                                className="px-2 py-0.5 rounded bg-cyan-600 text-white text-[10px] font-semibold"
+                              >
+                                {t('Handover')}
+                              </button>
+                            )}
+
+                            {!isSupervisor && tr.status === 'HANDED OVER' && (isCarrier || isAdmin) && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => erpStore.respondTransferHandover(tr.id, 'accept', '', currentUser)}
+                                  className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold inline-flex items-center gap-0.5"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" /> {t('Accept')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRejectModal({ transfer: tr, reason: '' })}
+                                  className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold inline-flex items-center gap-0.5"
+                                >
+                                  <XCircle className="w-3 h-3" /> {t('Issue')}
+                                </button>
+                              </>
+                            )}
+
+                            {!isSupervisor && tr.status === 'IN TRANSIT' && (isCarrier || isAdmin) && (
+                              <button
+                                type="button"
+                                onClick={() => erpStore.deliverTransferAtBranch(tr.id, currentUser)}
+                                className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold"
+                              >
+                                {t('Delivered')}
+                              </button>
+                            )}
+
+                            {!isSupervisor &&
+                              ['DELIVERED', 'IN TRANSIT', 'HANDED OVER', 'dispatched'].includes(tr.status) &&
+                              isReceiverBranch && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const counts: Record<string, number> = {};
+                                    const modes: Record<string, 'merge' | 'create_new'> = {};
+                                    const targets: Record<string, string> = {};
+                                    const searchTerms: Record<string, string> = {};
+                                    (tr.items || []).forEach((l) => {
+                                      counts[l.itemId] = l.qtySent;
+                                      const bestMatch = erpStore.findBestExistingTransferMatch(l, tr.toBranchId);
+                                      if (bestMatch) {
+                                        modes[l.itemId] = 'merge';
+                                        targets[l.itemId] = bestMatch.id;
+                                      } else {
+                                        modes[l.itemId] = 'create_new';
+                                        targets[l.itemId] = '';
+                                      }
+                                      searchTerms[l.itemId] = '';
+                                    });
+                                    setReceiveModal({ transfer: tr, counts, modes, targets, searchTerms, notes: '' });
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-semibold inline-flex items-center gap-0.5"
+                                >
+                                  <PackageCheck className="w-3 h-3" /> {t('Receive')}
+                                </button>
+                              )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: TRANSFER SERVICE CHARGES LEDGER — Compact Box-Grid Table */}
+      {activeTab === 'charges' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 overflow-auto max-h-[calc(100vh-220px)]">
+          <table className="w-full border-collapse text-[11px] leading-tight text-start">
+            <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <tr>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold">{t('Charge #')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold">{t('Transfer #')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold">{t('Route')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold">{t('Carrier (Liable Person)')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold text-end">{t('Total')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold text-end">{t('Paid')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold text-end">{t('Remaining')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold">{t('Status')}</th>
+                <th className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 font-semibold text-end">{t('Action')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleCharges.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="border border-slate-300 dark:border-slate-700 px-4 py-8 text-center text-slate-400">
+                    {t('No Transfer Service Charges recorded yet.')}
+                  </td>
+                </tr>
+              ) : (
+                visibleCharges.map((ch) => (
+                  <tr
+                    key={ch.id}
+                    tabIndex={0}
+                    data-erp-nav-row="true"
+                    className="odd:bg-white even:bg-slate-50/50 dark:odd:bg-slate-900 dark:even:bg-slate-900/60 hover:bg-cyan-50/70 dark:hover:bg-slate-800/70"
+                  >
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-mono font-semibold text-cyan-700 dark:text-cyan-400 whitespace-nowrap" dir="ltr">{ch.chargeNumber}</td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-mono whitespace-nowrap" dir="ltr">{ch.transferNumber}</td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap">{ch.fromBranchName} → {ch.toBranchName}</td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap font-medium">
+                      {ch.carrierName} <span className="text-[10px] text-slate-400 uppercase">({t(ch.deliveryMethod)})</span>
+                    </td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 text-end font-mono tabular-nums font-semibold whitespace-nowrap" dir="ltr">QAR {ch.chargeAmount.toFixed(2)}</td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 text-end font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap" dir="ltr">
+                      QAR {ch.paidAmount.toFixed(2)}
+                    </td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 text-end font-mono tabular-nums font-semibold text-rose-600 whitespace-nowrap" dir="ltr">
+                      QAR {ch.balanceDue.toFixed(2)}
+                    </td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${statusBadge(ch.status)}`}>
+                        {t(ch.status)}
+                      </span>
+                    </td>
+                    <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 text-end whitespace-nowrap">
+                      {!isSupervisor && ch.balanceDue > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPayModal({ charge: ch, amount: ch.balanceDue, method: 'cash', notes: '' })
+                          }
+                          className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-semibold inline-flex items-center gap-0.5"
+                        >
+                          <DollarSign className="w-3 h-3" /> {t('Pay')}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* TAB 4: HISTORY & REPORTS */}
+      {activeTab === 'history' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">{t('Total Transfers')}</span>
+              <span className="text-xl font-black font-mono" dir="ltr">{visibleTransfers.length}</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">{t('Total Service Charges')}</span>
+              <span className="text-xl font-black font-mono text-cyan-600" dir="ltr">
+                QAR {visibleCharges.reduce((s, c) => s + c.chargeAmount, 0).toFixed(2)}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">{t('Paid Charges')}</span>
+              <span className="text-xl font-black font-mono text-emerald-600" dir="ltr">
+                QAR {visibleCharges.reduce((s, c) => s + c.paidAmount, 0).toFixed(2)}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">{t('Outstanding Charges')}</span>
+              <span className="text-xl font-black font-mono text-rose-600" dir="ltr">
+                QAR {visibleCharges.reduce((s, c) => s + c.balanceDue, 0).toFixed(2)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 p-4 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <select
+              value={filterMethod}
+              onChange={(e) => setFilterMethod(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-base md:text-xs font-bold"
+            >
+              <option value="ALL">{t('All Delivery Methods')}</option>
+              <option value="driver">{t('Driver Delivery')}</option>
+              <option value="salesman">{t('Salesman-to-Salesman')}</option>
+              <option value="direct">{t('Direct Handover')}</option>
+            </select>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (visibleTransfers.length > 0) {
+                    setPrintDocType('stock_transfer');
+                    setPrintChallan(visibleTransfers[0]);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" /> {t('Print Report')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Receive Verification Modal (Option A Merge vs Option B Create New) */}
+      {receiveModal && (
+        <div dir={dir} className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col p-5 space-y-4 shadow-2xl">
+            <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              {t('Verify Physical Receipt')} — <span dir="ltr">{receiveModal.transfer.transferNumber}</span> ({receiveModal.transfer.toBranchName})
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t('Choose per product: Option A (Add to Existing Item) adds stock directly to your existing item while keeping its own barcode untouched (sender barcode is NEVER imported), or Option B (Add as New Item) creates a new item with a fresh unique locked barcode ready for 52x25 mm Zebra GC420t printing.')}
+            </p>
+            <div className="space-y-3 overflow-y-auto pe-1 flex-1">
+              {(receiveModal.transfer.items || []).map((line) => {
+                const mode = receiveModal.modes[line.itemId] || 'merge';
+                const searchStr = (receiveModal.searchTerms[line.itemId] || '').trim().toLowerCase();
+                const branchPool =
+                  line.module === 'watch'
+                    ? erpStore.watches
+                        .filter((w) => !w.isDeleted && erpStore.isSameBranch(w.branchId, receiveModal.transfer.toBranchId))
+                        .map((w) => ({
+                          id: w.id,
+                          name: w.nameEn || `${w.brand} ${w.model}`,
+                          code: w.itemCode || '-',
+                          barcode: w.barcode || '',
+                          spec: w.color || '',
+                          stock: w.stock,
+                        }))
+                    : line.module === 'accessory'
+                    ? erpStore.accessories
+                        .filter((a) => !a.isDeleted && erpStore.isSameBranch(a.branchId, receiveModal.transfer.toBranchId))
+                        .map((a) => ({
+                          id: a.id,
+                          name: a.nameEn,
+                          code: a.itemCode || a.sku || '-',
+                          barcode: a.barcode || '',
+                          spec: [a.ram, a.storage, a.color].filter(Boolean).join(' / '),
+                          stock: a.stock,
+                        }))
+                    : (() => {
+                        const seenMobBc = new Set<string>();
+                        return erpStore.mobilePhones
+                          .filter((m) => !m.isDeleted && m.id !== line.itemId && erpStore.isSameBranch(m.branchId, receiveModal.transfer.toBranchId))
+                          .reduce<{ id: string; name: string; code: string; barcode: string; spec: string; stock: number }[]>((acc, m) => {
+                            const key = m.barcode || m.id;
+                            if (seenMobBc.has(key)) return acc;
+                            seenMobBc.add(key);
+                            const cnt = erpStore.mobilePhones.filter(
+                              (x) => !x.isDeleted && x.status === 'in_stock' && erpStore.isSameBranch(x.branchId, receiveModal.transfer.toBranchId) && x.barcode === m.barcode
+                            ).length;
+                            acc.push({
+                              id: m.id,
+                              name: m.nameEn || `${m.brand} ${m.model}`,
+                              code: m.productCode || '-',
+                              barcode: m.barcode || '',
+                              spec: [m.ram, m.storage, m.color].filter(Boolean).join(' / '),
+                              stock: cnt,
+                            });
+                            return acc;
+                          }, []);
+                      })();
+                const filteredPool = branchPool.filter(
+                  (p) =>
+                    !searchStr ||
+                    p.name.toLowerCase().includes(searchStr) ||
+                    p.barcode.toLowerCase().includes(searchStr) ||
+                    p.code.toLowerCase().includes(searchStr)
+                );
+                const selectedTargetId = receiveModal.targets[line.itemId] || '';
+                const matchedExisting =
+                  mode === 'merge'
+                    ? erpStore.findBestExistingTransferMatch(line, receiveModal.transfer.toBranchId, selectedTargetId || undefined)
+                    : undefined;
+                const recQtyVal = receiveModal.counts[line.itemId] ?? line.qtySent;
+
+                return (
+                  <div key={line.itemId} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">
+                          {formatProductDisplayName(line.itemLabel, line.ram, line.storage)}
+                        </div>
+                        <div className="text-[10px] text-slate-500 font-mono" dir="ltr">
+                          {t('Sent')}: {line.qtySent} • {t('Sender BC (Not Imported)')}: {line.barcode || '-'}
+                          {line.imei1 && <span> • IMEI: {line.imei1}</span>}
+                          {(formatRamStorage(line.ram, line.storage) || line.color) && (
+                            <span> • {[formatRamStorage(line.ram, line.storage), line.color].filter(Boolean).join(' / ')}</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-bold text-slate-500">{t('Rec Qty')}:</span>
+                        <NumericInput
+                          mode="integer"
+                          min={0}
+                          max={line.qtySent}
+                          value={recQtyVal}
+                          onChangeValue={(val) =>
+                            setReceiveModal((prev) =>
+                              prev ? { ...prev, counts: { ...prev.counts, [line.itemId]: val } } : null
+                            )
+                          }
+                          className="w-16 text-center py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono font-bold text-base md:text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReceiveModal((prev) => {
+                            if (!prev) return null;
+                            const auto = prev.targets[line.itemId] || erpStore.findBestExistingTransferMatch(line, prev.transfer.toBranchId)?.id || '';
+                            return {
+                              ...prev,
+                              modes: { ...prev.modes, [line.itemId]: 'merge' },
+                              targets: { ...prev.targets, [line.itemId]: auto },
+                            };
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-lg font-bold border ${
+                          mode === 'merge'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {t('Option A: Add to Existing Item')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReceiveModal((prev) =>
+                            prev ? { ...prev, modes: { ...prev.modes, [line.itemId]: 'create_new' } } : null
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg font-bold border ${
+                          mode === 'create_new'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {t('Option B: Add as New Item (New Barcode)')}
+                      </button>
+                    </div>
+
+                    {mode === 'merge' ? (
+                      <div className="space-y-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={receiveModal.searchTerms[line.itemId] || ''}
+                          onChange={(e) =>
+                            setReceiveModal((prev) =>
+                              prev ? { ...prev, searchTerms: { ...prev.searchTerms, [line.itemId]: e.target.value } } : null
+                            )
+                          }
+                          placeholder={t('Search existing item in receiving branch...')}
+                          className="w-full px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-base md:text-[11px]"
+                        />
+                        <select
+                          value={selectedTargetId}
+                          onChange={(e) =>
+                            setReceiveModal((prev) =>
+                              prev ? { ...prev, targets: { ...prev.targets, [line.itemId]: e.target.value } } : null
+                            )
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-base md:text-[11px] font-semibold"
+                        >
+                          <option value="">{t('Auto-Match Existing Item in')} {receiveModal.transfer.toBranchName}</option>
+                          {filteredPool.slice(0, 60).map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} {p.spec ? `(${p.spec})` : ''} · BC: {p.barcode || '-'} · {t('Stock')}: {p.stock}
+                            </option>
+                          ))}
+                        </select>
+                        {matchedExisting ? (
+                          <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-300">
+                            <strong>{t('Matched Existing Item')}:</strong> {matchedExisting.name} · {t('Stock')}:{' '}
+                            <span className="font-mono font-bold" dir="ltr">{matchedExisting.stock} → {matchedExisting.stock + recQtyVal}</span> ·{' '}
+                            {t('Existing Barcode Kept')}: <span className="font-mono font-bold" dir="ltr">{matchedExisting.barcode || '-'}</span> ({t('sender barcode NOT copied')})
+                            {line.module === 'mobile' && line.imei1 && (
+                              <span> · {t('IMEI warranty kept separate')}: <span className="font-mono" dir="ltr">{line.imei1}</span></span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-[11px] text-amber-800 dark:text-amber-300">
+                            {t('No existing item matched in')} <strong>{receiveModal.transfer.toBranchName}</strong>.{' '}
+                            {t('Select an existing item from the dropdown above, or switch to "Option B: Add as New Item" to create a new item with its own unique barcode.')}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-[11px] text-indigo-800 dark:text-indigo-300">
+                        {t('Will create a brand-new item in')} <strong>{receiveModal.transfer.toBranchName}</strong> {t('with a new unique locked barcode (ready for 52x25 mm Zebra GC420t print). Sender barcode will NOT be copied.')}
+                        {line.module === 'mobile' && line.imei1 && (
+                          <span> · {t('IMEI warranty kept separate')}: <span className="font-mono" dir="ltr">{line.imei1}</span></span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              value={receiveModal.notes}
+              onChange={(e) => setReceiveModal((prev) => (prev ? { ...prev, notes: e.target.value } : null))}
+              placeholder={t('Receiving discrepancy notes (optional)...')}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base md:text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReceiveModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setBanner(null);
+                  try {
+                    const arr = Object.entries(receiveModal.counts).map(([itemId, qtyReceived]) => ({
+                      itemId,
+                      qtyReceived,
+                      receiveMode: receiveModal.modes[itemId] || 'merge',
+                      targetItemId: receiveModal.targets[itemId] || undefined,
+                    }));
+                    const updated = await erpStore.receiveEnhancedBranchTransfer(
+                      receiveModal.transfer.id,
+                      arr,
+                      currentUser.name,
+                      receiveModal.notes,
+                      currentUser
+                    );
+                    const newItemsSummary = (updated.items || [])
+                      .filter((it) => it.receiveMode === 'create_new' && it.receivedBarcode)
+                      .map((it) => `${it.itemLabel} → BC ${it.receivedBarcode}`)
+                      .join(' | ');
+                    setBanner({
+                      type: 'ok',
+                      text: newItemsSummary
+                        ? `Received ${updated.transferNumber} in ${updated.toBranchName}. New Locked Barcodes (Zebra 52x25mm ready): ${newItemsSummary}`
+                        : `Received ${updated.transferNumber} in ${updated.toBranchName} (${updated.status}). Existing barcodes preserved.`,
+                    });
+                    setReceiveModal(null);
+                  } catch (err: any) {
+                    setBanner({ type: 'err', text: err?.message || t('Failed to confirm physical receipt.') });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold"
+              >
+                {busy ? t('Processing...') : t('Confirm Physical Receipt')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject / Discrepancy Modal */}
+      {rejectModal && (
+        <div dir={dir} className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md p-5 space-y-3 border border-slate-200 dark:border-slate-700">
+            <h3 className="text-sm font-black text-rose-600">
+              {t('Report Discrepancy / Reject Handover')} — <span dir="ltr">{rejectModal.transfer.transferNumber}</span>
+            </h3>
+            <textarea
+              value={rejectModal.reason}
+              onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
+              rows={3}
+              placeholder={t('Enter mandatory discrepancy or rejection reason...')}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base md:text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await erpStore.respondTransferHandover(
+                    rejectModal.transfer.id,
+                    'reject',
+                    rejectModal.reason,
+                    currentUser
+                  );
+                  setRejectModal(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold"
+              >
+                {t('Confirm Reject')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Service Charge Payment Modal */}
+      {payModal && (
+        <div dir={dir} className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md p-5 space-y-3 border border-slate-200 dark:border-slate-700">
+            <h3 className="text-sm font-black">
+              {t('Pay Transfer Service Charge')} — <span dir="ltr">{payModal.charge.chargeNumber}</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              {t('Responsible Carrier')}: <strong>{payModal.charge.carrierName}</strong> • {t('Remaining')}: <span dir="ltr">QAR {payModal.charge.balanceDue.toFixed(2)}</span>
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">{t('Amount (QAR)')}</label>
+                <NumericInput
+                  value={payModal.amount}
+                  max={payModal.charge.balanceDue}
+                  onChangeValue={(v) => setPayModal({ ...payModal, amount: v })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-mono font-bold text-base md:text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">{t('Payment Method')}</label>
+                <select
+                  value={payModal.method}
+                  onChange={(e) => setPayModal({ ...payModal, method: e.target.value as PaymentMethod })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base md:text-xs font-bold"
+                >
+                  <option value="cash">{t('Cash')}</option>
+                  <option value="card">{t('Card')}</option>
+                  <option value="bank_transfer">{t('Bank Transfer')}</option>
+                </select>
+              </div>
+            </div>
+            <input
+              type="text"
+              value={payModal.notes}
+              onChange={(e) => setPayModal({ ...payModal, notes: e.target.value })}
+              placeholder={t('Receipt remark (optional)...')}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base md:text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPayModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await erpStore.recordTransferServiceChargePayment(
+                    payModal.charge.id,
+                    payModal.amount,
+                    payModal.method,
+                    payModal.notes,
+                    currentUser
+                  );
+                  setPayModal(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+              >
+                {t('Confirm Payment & Receipt')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Shared Global Print Modal for STOCK TRANSFER / STOCK ISSUE / STOCK RECEIVED (A4 / A5 / Thermal Selector) */}
+      {printChallan && (
+        <InvoiceModal
+          invoice={printChallan}
+          type={printDocType}
+          initialPrintFormat="a4"
+          currentUser={currentUser}
+          onChangeDocumentType={(nextType) => setPrintDocType(nextType)}
+          allowStockReceivedSwitch={['RECEIVED', 'PARTIALLY RECEIVED', 'DELIVERED', 'received'].includes(
+            printChallan.status
+          )}
+          onClose={() => setPrintChallan(null)}
+        />
+      )}
+
+      <BarcodeScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        continuousMode={true}
+        scanTitle={t('Scan Product for Branch Transfer')}
+        onRawCodeDetected={(code) => handleCameraDetectedCode(code)}
+        onItemDetected={(item) => handleCameraDetectedCode(item.code)}
+      />
+    </div>
+  );
+};

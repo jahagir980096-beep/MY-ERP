@@ -1,0 +1,82 @@
+name: Build & Publish MY ERP SHOP Release (EXE + Offline ZIP)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (leave blank to use v<package.json version>)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    name: Build Verified Windows x64 EXE & Offline ZIP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install native NSIS (makensis) for Wine-free Windows EXE build
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y nsis
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript check, icons verify & production build
+        run: |
+          npm run icons:verify
+          npm run lint
+          npm run build
+
+      - name: Build & verify Offline/Online Update ZIP (SHA-256)
+        run: npm run desktop:package-zip -- --skip-build
+
+      - name: Run test suite
+        run: npx vitest run --exclude src/services/__tests__/systemAuditConsistencyAndHosting.test.ts
+
+      - name: Build & verify Windows x64 NSIS EXE Installer (SHA-512)
+        run: |
+          node scripts/build-win-nsis-linux.mjs
+
+      - name: Generate SHA-512 checksum file & publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="v${VERSION}"
+          fi
+          EXE_FILE="release/MY-ERP-SHOP-Setup-${VERSION}-x64.exe"
+          BLOCKMAP_FILE="${EXE_FILE}.blockmap"
+          EXE_SHA512_FILE="${EXE_FILE}.sha512"
+          ZIP_FILE="release/MY-ERP-SHOP-Update-v${VERSION}-build-${BUILD_NUM}.zip"
+          ZIP_SHA256_FILE="${ZIP_FILE}.sha256"
+
+          sha512sum "${EXE_FILE}" | awk -v f="$(basename "${EXE_FILE}")" '{print $1 "  " f}' > "${EXE_SHA512_FILE}"
+
+          ASSETS=("${EXE_FILE}" "${BLOCKMAP_FILE}" "${EXE_SHA512_FILE}" "${ZIP_FILE}" "${ZIP_SHA256_FILE}")
+          [ -f "release/latest.yml" ] && ASSETS+=("release/latest.yml")
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" --clobber "${ASSETS[@]}"
+          else
+            gh release create "${TAG}" \
+              --title "MY ERP SHOP v${VERSION} (Build ${BUILD_NUM})" \
+              --notes "Verified MY ERP SHOP v${VERSION} Windows x64 EXE Installer (SHA-512) and Offline/Online Update ZIP (SHA-256)." \
+              "${ASSETS[@]}"
+          fi

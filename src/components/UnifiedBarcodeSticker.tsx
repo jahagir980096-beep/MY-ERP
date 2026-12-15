@@ -1,0 +1,2268 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Printer,
+  CheckCircle2,
+  AlertTriangle,
+  Lock,
+  RefreshCw,
+  Save,
+  Sliders,
+  X,
+  Wifi,
+  WifiOff,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { BarcodeSvg, UNIFIED_LABEL_FONT_FAMILY } from './BarcodeSvg';
+import { cleanBarcodeSpecPart, sanitizeEnglishShopName } from '../utils/qrCode';
+import { CurrencyCode, BranchBarcodePrinterConfig, EmployeeUser } from '../types/erp';
+import { erpStore } from '../services/erpStore';
+import { resolveTranslatedName } from '../services/autoTranslate';
+import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, normalizeDisplayedPriceCode } from '../services/security';
+import { printHtmlInHiddenIframe } from '../utils/directPrint';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatRamStorage,
+  parseRamStorage,
+  stripVariantSpecFromTitle,
+} from '../utils/productSpecFormat';
+import {
+  BarcodeStickerPreset,
+  DEFAULT_ZEBRA_GC420T_CONFIG,
+  ZebraCutterMode,
+  ZebraGC420tConfig,
+  ZebraMediaType,
+  ZebraPrintMethod,
+  ZebraTearDivisionMode,
+  useZebraGC420tConfig,
+  zebraConfigStore,
+} from '../services/zebraConfigService';
+import {
+  buildZebraConfigZpl,
+  executeZebraCalibrate,
+  renderBatchToZplGfa,
+  renderLabelToZplGfa,
+  resolveArabicLabelFontStack,
+  resolveEnglishLabelFontStack,
+  zebraPrinterTransport,
+  ZebraRenderableLabelItem,
+} from '../services/zebraPrinterEngine';
+import {
+  BarcodePrinterProfile,
+  mergeBarcodeProfileIntoZebraConfig,
+  printerProfileStore,
+  usePrinterProfiles,
+} from '../services/printerProfileService';
+import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+
+export type { BarcodeStickerPreset };
+
+export interface BarcodeStickerSettings {
+  preset: BarcodeStickerPreset;
+  widthMm: number;
+  heightMm: number;
+  fontSizePx: number;
+  barcodeHeightPx: number;
+  showSellingPrice: boolean;
+  showPriceCode: boolean;
+  showItemCode: boolean;
+  showSecondaryName?: boolean;
+  showDistributorName?: boolean;
+  englishFontFamily?: ZebraGC420tConfig['englishFontFamily'];
+  englishFontSizePx?: number;
+  arabicFontFamily?: ZebraGC420tConfig['arabicFontFamily'];
+  arabicFontSizePx?: number;
+  productNameFontWeight?: number;
+  distributorFontSizePx?: number;
+  priceFontSizePx?: number;
+  textAlignment?: ZebraGC420tConfig['textAlignment'];
+  textOffsetYmm?: number;
+  darkness?: number;
+  printDensity?: number;
+  marginTopMm?: number;
+  marginBottomMm?: number;
+  marginLeftMm?: number;
+  marginRightMm?: number;
+  printScale?: number;
+  barcodeWidthScale?: number;
+}
+
+export interface UnifiedStickerItem {
+  id?: string;
+  branchId?: string;
+  branchName?: string;
+  nameEn: string;
+  arabicName?: string;
+  ram?: string;
+  storage?: string;
+  priceCode?: string;
+  sellingPrice?: number;
+  mrp?: number;
+  distributorName?: string;
+  barcode: string;
+  itemCode?: string;
+  color?: string;
+  warrantyPeriod?: string;
+  currency?: CurrencyCode;
+}
+
+function isConcreteBranchLabel(value?: string | null): boolean {
+  const clean = (value || '').trim();
+  if (!clean) return false;
+  const lower = clean.toLowerCase();
+  return (
+    lower !== 'all' &&
+    lower !== 'all branches' &&
+    lower !== 'all branches (consolidated)' &&
+    lower !== 'my erp' &&
+    lower !== 'my erp shop' &&
+    lower !== 'my shop erp' &&
+    lower !== 'shop' &&
+    lower !== 'undefined' &&
+    lower !== 'null'
+  );
+}
+
+/**
+ * Dynamically resolves the active/item branch Shop Name (or Branch Name) strictly in ENGLISH ONLY
+ * directly from live Firestore-synced erpStore branch state (works for all existing & future branches
+ * across Mobile, Watch, Perfume, Accessories — never Arabic, never hardcoded to a single shop).
+ */
+export function resolveDynamicBarcodeBranchName(
+  preferredBranchId?: string | null,
+  preferredBranchName?: string | null
+): string {
+  const branches = Array.isArray(erpStore.branches) ? erpStore.branches : [];
+  const pickEnglishLabel = (...candidates: (string | null | undefined)[]): string => {
+    for (const raw of candidates) {
+      const en = sanitizeEnglishShopName(raw);
+      if (isConcreteBranchLabel(en)) return en;
+    }
+    return '';
+  };
+
+  const lookupBranchHeaderById = (rawId?: string | null): string => {
+    const id = (rawId || '').trim();
+    if (!id || id.toUpperCase() === 'ALL') return '';
+    const match = branches.find(
+      (b) => b.id === id || (b.branchCode && b.branchCode.toUpperCase() === id.toUpperCase())
+    );
+    if (!match) return '';
+    return pickEnglishLabel(match.shopName, match.name, match.branchCode);
+  };
+
+  // 1. Live lookup by item/explicit branchId (stays up-to-date even if branch is renamed or newly created)
+  const byPreferredId = lookupBranchHeaderById(preferredBranchId);
+  if (byPreferredId) return byPreferredId;
+
+  // 2. Currently opened branch workspace (Super Admin / active branch session)
+  const byOpened = lookupBranchHeaderById(erpStore.openedBranchId);
+  if (byOpened) return byOpened;
+
+  // 3. Currently active / logged-in branch
+  const byActive = lookupBranchHeaderById(erpStore.activeBranchId);
+  if (byActive) return byActive;
+
+  // 4. Explicit non-placeholder English branchName passed by caller
+  const byExplicit = pickEnglishLabel(preferredBranchName);
+  if (byExplicit) return byExplicit;
+
+  // 5. First active non-deleted branch in live branch list
+  const fallbackBranch =
+    branches.find((b) => !b.isDeleted && b.isActive !== false && Boolean(pickEnglishLabel(b.shopName, b.name, b.branchCode))) ||
+    branches.find((b) => !b.isDeleted && Boolean(pickEnglishLabel(b.shopName, b.name, b.branchCode))) ||
+    branches.find((b) => Boolean(pickEnglishLabel(b.shopName, b.name, b.branchCode)));
+  if (fallbackBranch) {
+    const fb = pickEnglishLabel(fallbackBranch.shopName, fallbackBranch.name, fallbackBranch.branchCode);
+    if (fb) return fb;
+  }
+
+  // 6. Final non-empty English fallback from shop settings
+  const globalEn = pickEnglishLabel(erpStore.settings?.shopNameEn);
+  return globalEn || 'SHOP BRANCH';
+}
+
+export const BARCODE_PRESETS: {
+  id: Exclude<BarcodeStickerPreset, 'custom'>;
+  label: string;
+  widthMm: number;
+  heightMm: number;
+}[] = [
+  { id: '52x25', label: '52×25mm', widthMm: 52, heightMm: 25 },
+  { id: '50x25', label: '50×25mm', widthMm: 50, heightMm: 25 },
+  { id: '38x25', label: '38×25mm', widthMm: 38, heightMm: 25 },
+  { id: '40x30', label: '40×30mm', widthMm: 40, heightMm: 30 },
+];
+
+export function zebraConfigToStickerSettings(cfg: ZebraGC420tConfig): BarcodeStickerSettings {
+  return {
+    preset: cfg.preset,
+    widthMm: cfg.widthMm,
+    heightMm: cfg.heightMm,
+    fontSizePx: cfg.fontSizePx,
+    barcodeHeightPx: cfg.barcodeHeightPx,
+    showSellingPrice: cfg.showSellingPrice,
+    showPriceCode: cfg.showPriceCode,
+    showItemCode: cfg.showItemCode,
+    showSecondaryName: cfg.showSecondaryName,
+    showDistributorName: cfg.showDistributorName,
+    englishFontFamily: cfg.englishFontFamily,
+    englishFontSizePx: cfg.englishFontSizePx,
+    arabicFontFamily: cfg.arabicFontFamily,
+    arabicFontSizePx: cfg.arabicFontSizePx,
+    productNameFontWeight: cfg.productNameFontWeight,
+    distributorFontSizePx: cfg.distributorFontSizePx,
+    priceFontSizePx: cfg.priceFontSizePx,
+    textAlignment: cfg.textAlignment,
+    textOffsetYmm: cfg.textOffsetYmm,
+    darkness: cfg.darkness,
+    printDensity: cfg.printDensity,
+    marginTopMm: cfg.marginTopMm,
+    marginBottomMm: cfg.marginBottomMm,
+    marginLeftMm: cfg.marginLeftMm,
+    marginRightMm: cfg.marginRightMm,
+    printScale: cfg.printScale,
+    barcodeWidthScale: cfg.barcodeWidthScale,
+  };
+}
+
+export function loadBarcodeStickerSettings(
+  _branchCfg?: Partial<BranchBarcodePrinterConfig>
+): BarcodeStickerSettings {
+  return zebraConfigToStickerSettings(zebraConfigStore.getSnapshot());
+}
+
+function stickerSettingsToZebraPatch(cfg: BarcodeStickerSettings): Partial<ZebraGC420tConfig> {
+  return {
+    preset: cfg.preset,
+    widthMm: cfg.widthMm,
+    heightMm: cfg.heightMm,
+    fontSizePx: cfg.fontSizePx,
+    barcodeHeightPx: cfg.barcodeHeightPx,
+    showSellingPrice: cfg.showSellingPrice,
+    showPriceCode: cfg.showPriceCode,
+    showItemCode: cfg.showItemCode,
+    showSecondaryName: cfg.showSecondaryName !== false,
+    ...(cfg.showDistributorName !== undefined ? { showDistributorName: cfg.showDistributorName } : {}),
+    ...(cfg.englishFontFamily !== undefined ? { englishFontFamily: cfg.englishFontFamily } : {}),
+    ...(cfg.englishFontSizePx !== undefined ? { englishFontSizePx: cfg.englishFontSizePx } : {}),
+    ...(cfg.arabicFontFamily !== undefined ? { arabicFontFamily: cfg.arabicFontFamily } : {}),
+    ...(cfg.arabicFontSizePx !== undefined ? { arabicFontSizePx: cfg.arabicFontSizePx } : {}),
+    ...(cfg.productNameFontWeight !== undefined ? { productNameFontWeight: cfg.productNameFontWeight } : {}),
+    ...(cfg.distributorFontSizePx !== undefined ? { distributorFontSizePx: cfg.distributorFontSizePx } : {}),
+    ...(cfg.priceFontSizePx !== undefined ? { priceFontSizePx: cfg.priceFontSizePx } : {}),
+    ...(cfg.textAlignment !== undefined ? { textAlignment: cfg.textAlignment } : {}),
+    ...(cfg.textOffsetYmm !== undefined ? { textOffsetYmm: cfg.textOffsetYmm } : {}),
+    ...(cfg.darkness !== undefined ? { darkness: cfg.darkness } : {}),
+    ...(cfg.printDensity !== undefined ? { printDensity: cfg.printDensity } : {}),
+    ...(cfg.marginTopMm !== undefined ? { marginTopMm: cfg.marginTopMm } : {}),
+    ...(cfg.marginBottomMm !== undefined ? { marginBottomMm: cfg.marginBottomMm } : {}),
+    ...(cfg.marginLeftMm !== undefined ? { marginLeftMm: cfg.marginLeftMm } : {}),
+    ...(cfg.marginRightMm !== undefined ? { marginRightMm: cfg.marginRightMm } : {}),
+    ...(cfg.printScale !== undefined ? { printScale: cfg.printScale } : {}),
+    ...(cfg.barcodeWidthScale !== undefined ? { barcodeWidthScale: cfg.barcodeWidthScale } : {}),
+  };
+}
+
+export function saveBarcodeStickerSettings(cfg: BarcodeStickerSettings): void {
+  zebraConfigStore.setLocalPreview(stickerSettingsToZebraPatch(cfg));
+}
+
+/**
+ * Live-synced unified sticker settings hook backed by Firestore `system_settings/zebra_gc420t_config`.
+ * Guarantees identical 52x25mm layout across ALL branches, screens, modals, and roles.
+ */
+export function useBarcodeStickerSettings(_branchCfg?: Partial<BranchBarcodePrinterConfig>) {
+  const { config, setLocalPreview } = useZebraGC420tConfig();
+  const cfg = zebraConfigToStickerSettings(config);
+
+  const setCfg = (
+    updater: BarcodeStickerSettings | ((prev: BarcodeStickerSettings) => BarcodeStickerSettings)
+  ) => {
+    const next = typeof updater === 'function' ? updater(cfg) : updater;
+    setLocalPreview(stickerSettingsToZebraPatch(next));
+  };
+
+  return [cfg, setCfg] as const;
+}
+
+export function formatRamStorageSpec(ram?: string, storage?: string): string {
+  return formatRamStorage(cleanBarcodeSpecPart(ram), cleanBarcodeSpecPart(storage), undefined, ' / ');
+}
+
+/**
+ * Strictly guards sellingPrice against IMEI (14–16 digits), barcode numbers, or product codes.
+ * Only allows valid positive numeric prices (< 10,000,000) that do not equal any identifier string.
+ */
+export function sanitizeNumericSellingPrice(
+  value: unknown,
+  forbiddenCodes: (string | undefined | null)[] = []
+): number {
+  if (value === null || value === undefined || value === '') return 0;
+  const rawStr = String(value).trim();
+  if (!rawStr) return 0;
+
+  // Reject 14–16 digit IMEI strings or pure long barcode numbers
+  const digitsOnly = rawStr.replace(/[^\d]/g, '');
+  if (digitsOnly.length >= 10 && !rawStr.includes('.')) return 0;
+
+  // Reject if value matches any barcode, IMEI, or product code
+  const normalizedRaw = rawStr.toLowerCase();
+  for (const code of forbiddenCodes) {
+    const c = (code || '').trim().toLowerCase();
+    if (c && c.length >= 4 && normalizedRaw === c) {
+      return 0;
+    }
+  }
+
+  const num = Number(rawStr.replace(/,/g, ''));
+  if (!Number.isFinite(num) || num <= 0 || num >= 10_000_000) return 0;
+  return Math.round(num * 100) / 100;
+}
+
+export function formatStrictStickerPrice(amount: number, currency: CurrencyCode = 'QAR'): string {
+  if (!Number.isFinite(amount) || amount <= 0) return '';
+  const converted = erpStore.convertFromBaseQar(amount, currency);
+  const formatted = converted.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${currency} ${formatted}`;
+}
+
+export function stripSpecFromTitle(nameEn: string, spec: string): string {
+  if (!spec || !nameEn) return nameEn;
+  return stripVariantSpecFromTitle(nameEn, undefined, undefined, spec);
+}
+
+/**
+ * Ensures the bottom-left fallback slot NEVER repeats the product name (e.g. "Samsung A17 5g")
+ * or duplicates the barcode number already printed beneath the bars.
+ * Only genuine compact item/SKU codes are permitted when no numeric price is present.
+ */
+export function sanitizeStickerFallbackItemCode(
+  itemCode?: string | null,
+  nameEn?: string | null,
+  displayNameEn?: string | null,
+  canonicalBarcode?: string | null
+): string {
+  const clean = (itemCode || '').trim();
+  if (!clean) return '';
+  const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+  const normName = (nameEn || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normDisplay = (displayNameEn || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normBarcode = (canonicalBarcode || '').trim().toLowerCase();
+
+  // Never repeat the product title or the barcode digits in the bottom-left price/code slot
+  if (norm === normName || norm === normDisplay || norm === normBarcode) return '';
+  if (normName && norm.length >= 4 && (normName.includes(norm) || norm.includes(normName))) return '';
+  if (normDisplay && norm.length >= 4 && (normDisplay.includes(norm) || norm.includes(normDisplay))) return '';
+  // Reject multi-word descriptive product names (real item codes/SKUs are compact tokens without spaces)
+  if (/\s/.test(clean) && /[a-zA-Z]/.test(clean)) return '';
+  return clean;
+}
+
+export function buildUnifiedStickerItem(
+  raw: {
+    id?: string;
+    branchId?: string;
+    branchName?: string;
+    nameEn?: string;
+    productName?: string;
+    description?: string;
+    localName?: string;
+    nameSecondary?: string;
+    translations?: Record<string, string>;
+    ram?: string;
+    storage?: string;
+    storageRam?: string;
+    priceCode?: string;
+    costCode?: string;
+    purchasePrice?: number;
+    costPrice?: number;
+    sellingPrice?: number;
+    unitPrice?: number;
+    mrp?: number;
+    barcodePrintPrice?: number;
+    barcode?: string;
+    imei1?: string;
+    itemCode?: string;
+    productCode?: string;
+    sku?: string;
+    color?: string;
+    warrantyPeriod?: string;
+    distributorName?: string;
+    currency?: CurrencyCode;
+  },
+  priceMap: Record<string, string> = erpStore.settings.priceCodeMapping || DEFAULT_PRICE_CODE_MAPPING,
+  currency: CurrencyCode = erpStore.settings.currency || 'QAR'
+): UnifiedStickerItem {
+  const nameEn = (raw.nameEn || raw.productName || raw.description || 'Product').trim();
+  const arabicName = resolveTranslatedName(
+    nameEn,
+    'ar',
+    raw.translations,
+    raw.localName || raw.nameSecondary
+  );
+  let rawRam = (raw.ram || '').trim();
+  let rawStorage = (raw.storage || '').trim();
+  let rawStorageRam = (raw.storageRam || '').trim();
+  const costVal = Number(raw.purchasePrice ?? raw.costPrice ?? 0) || 0;
+  const priceCode = normalizeDisplayedPriceCode(
+    raw.priceCode || raw.costCode,
+    costVal,
+    priceMap,
+    erpStore.settings.previousPriceCodeMappings
+  );
+
+  const resolvedBranchId =
+    raw.branchId && raw.branchId !== 'ALL'
+      ? raw.branchId
+      : erpStore.openedBranchId && erpStore.openedBranchId !== 'ALL'
+      ? erpStore.openedBranchId
+      : erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL'
+      ? erpStore.activeBranchId
+      : undefined;
+  const resolvedBranchName = resolveDynamicBarcodeBranchName(resolvedBranchId, raw.branchName);
+
+  // Strict single canonical product barcode (NEVER print a 14-16 digit IMEI on a product barcode label)
+  const itemCode = (raw.itemCode || raw.productCode || raw.sku || '').trim();
+  const rawBarcode = (raw.barcode || '').trim();
+  const isRawImei = erpStore.isLikelyImei(rawBarcode, raw.imei1, undefined, Boolean(raw.imei1));
+  let explicitBarcode = isRawImei ? '' : rawBarcode;
+  const liveMob = raw.id ? erpStore.mobilePhones.find((m) => m.id === raw.id) : undefined;
+  const liveWat = raw.id && !liveMob ? erpStore.watches.find((w) => w.id === raw.id) : undefined;
+  const liveAcc = raw.id && !liveMob && !liveWat ? erpStore.accessories.find((a) => a.id === raw.id) : undefined;
+  if (liveMob || liveWat || liveAcc) {
+    if (!explicitBarcode) {
+      const liveCode = (liveMob?.barcode || liveWat?.barcode || liveAcc?.barcode || '').trim();
+      if (liveCode && !erpStore.isLikelyImei(liveCode, liveMob?.imei1, liveMob?.imei2, Boolean(liveMob))) {
+        explicitBarcode = liveCode;
+      }
+    }
+    if (!rawRam) {
+      rawRam = (liveMob?.ram || liveWat?.ram || liveAcc?.ram || '').trim();
+    }
+    if (!rawStorage) {
+      rawStorage = (liveMob?.storage || liveWat?.storage || liveAcc?.storage || '').trim();
+    }
+    if (!rawStorageRam && liveMob?.storageRam) {
+      rawStorageRam = liveMob.storageRam.trim();
+    }
+  }
+  const parsedSpec = parseRamStorage(rawRam, rawStorage, rawStorageRam);
+  const ram = parsedSpec.ram;
+  const storage = parsedSpec.storage;
+  const safeItemCode = erpStore.isLikelyImei(itemCode, raw.imei1, undefined, Boolean(raw.imei1)) ? '' : itemCode;
+  const canonicalBarcode = (
+    explicitBarcode ||
+    safeItemCode ||
+    erpStore.generateUniqueBranchBarcode(resolvedBranchId)
+  ).trim();
+
+  const forbiddenForPrice = [canonicalBarcode, itemCode, raw.barcode, raw.imei1, raw.productCode, raw.sku];
+  const pickFirstPositivePrice = (...candidates: unknown[]): number => {
+    for (const c of candidates) {
+      const valid = sanitizeNumericSellingPrice(c, forbiddenForPrice);
+      if (valid > 0) return valid;
+    }
+    return 0;
+  };
+  const liveItemAny = (liveMob || liveWat || liveAcc) as
+    | { sellingPrice?: number; barcodePrintPrice?: number; mrp?: number; unitPrice?: number }
+    | undefined;
+  const sellingPrice = pickFirstPositivePrice(
+    raw.sellingPrice,
+    raw.unitPrice,
+    raw.barcodePrintPrice,
+    raw.mrp,
+    liveItemAny?.sellingPrice,
+    liveItemAny?.barcodePrintPrice,
+    liveItemAny?.mrp
+  );
+  const mrpVal = pickFirstPositivePrice(
+    raw.barcodePrintPrice,
+    raw.mrp,
+    liveItemAny?.barcodePrintPrice,
+    liveItemAny?.mrp
+  );
+
+  const liveDist = (liveMob?.distributorName || liveWat?.distributorName || liveAcc?.distributorName || '').trim();
+  const rawDist = String((raw as { distributorName?: string }).distributorName || '').trim();
+  const batchDist =
+    !rawDist && !liveDist
+      ? (
+          erpStore.stockBatches.find(
+            (b) =>
+              !b.isDeleted &&
+              Boolean(b.distributorName?.trim()) &&
+              ((raw.id && b.itemId === raw.id) || (canonicalBarcode && b.barcode === canonicalBarcode))
+          )?.distributorName || ''
+        ).trim()
+      : '';
+  const resolvedDistributorName = rawDist || liveDist || batchDist || undefined;
+
+  return {
+    id: raw.id,
+    branchId: resolvedBranchId,
+    branchName: resolvedBranchName,
+    nameEn,
+    arabicName,
+    ram,
+    storage,
+    priceCode,
+    sellingPrice,
+    mrp: mrpVal > 0 ? mrpVal : undefined,
+    distributorName: resolvedDistributorName,
+    barcode: canonicalBarcode,
+    itemCode,
+    color: raw.color,
+    warrantyPeriod: raw.warrantyPeriod,
+    currency: raw.currency || currency,
+  };
+}
+
+export function toZebraRenderableItem(
+  item: UnifiedStickerItem,
+  canViewPricePoints = true
+): ZebraRenderableLabelItem {
+  const effectivePrice =
+    item.sellingPrice && item.sellingPrice > 0
+      ? item.sellingPrice
+      : item.mrp && item.mrp > 0
+      ? item.mrp
+      : 0;
+  const branchName = resolveDynamicBarcodeBranchName(item.branchId, item.branchName);
+  const strippedNameEn = stripVariantSpecFromTitle(item.nameEn, item.ram, item.storage);
+  const safeFallbackItemCode = sanitizeStickerFallbackItemCode(
+    item.itemCode,
+    item.nameEn,
+    strippedNameEn,
+    item.barcode
+  );
+  return {
+    branchName,
+    nameEn: strippedNameEn,
+    arabicName: item.arabicName,
+    ram: item.ram,
+    storage: item.storage,
+    priceCode: canViewPricePoints ? item.priceCode : undefined,
+    sellingPriceText: effectivePrice > 0 ? formatStrictStickerPrice(effectivePrice, item.currency || 'QAR') : '',
+    distributorName: item.distributorName?.trim() || undefined,
+    barcode: item.barcode,
+    itemCode: safeFallbackItemCode || undefined,
+  };
+}
+
+interface BarcodeSizeControlsBarProps {
+  cfg: BarcodeStickerSettings;
+  onChange: (next: BarcodeStickerSettings) => void;
+  canViewPricePoints?: boolean;
+  readOnly?: boolean;
+}
+
+export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
+  cfg,
+  onChange,
+  canViewPricePoints = true,
+  readOnly = false,
+}) => {
+  const { t } = useLanguage();
+
+  return (
+    <div className="no-print p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+          {readOnly && <Lock className="w-3 h-3 text-slate-400" />}
+          {t('Zebra GC420t Unified Label Layout')}
+        </span>
+        <span className="font-mono text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 tabular-nums ltr-keep">
+          {cfg.widthMm} × {cfg.heightMm} mm · 203 DPI · {cfg.fontSizePx}px
+        </span>
+      </div>
+
+      {readOnly ? (
+        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{t('Synced from Admin global config')}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {t('Selling Price')}: {cfg.showSellingPrice ? t('Shown') : t('Hidden')}
+          </span>
+          {canViewPricePoints && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t('Price Code')}: {cfg.showPriceCode ? t('Shown') : t('Hidden')}
+              </span>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {BARCODE_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...cfg,
+                    preset: p.id,
+                    widthMm: p.widthMm,
+                    heightMm: p.heightMm,
+                  })
+                }
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold font-mono transition ${
+                  cfg.preset === p.id
+                    ? 'bg-cyan-600 border-cyan-600 text-white'
+                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => onChange({ ...cfg, preset: 'custom' })}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                cfg.preset === 'custom'
+                  ? 'bg-cyan-600 border-cyan-600 text-white'
+                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500'
+              }`}
+            >
+              {t('Custom Size')}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Width (mm)')}</label>
+              <input
+                type="number"
+                min={20}
+                max={120}
+                value={cfg.widthMm}
+                onChange={(e) =>
+                  onChange({
+                    ...cfg,
+                    preset: 'custom',
+                    widthMm: Math.max(20, Math.min(120, Number(e.target.value) || 52)),
+                  })
+                }
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Height (mm)')}</label>
+              <input
+                type="number"
+                min={15}
+                max={100}
+                value={cfg.heightMm}
+                onChange={(e) =>
+                  onChange({
+                    ...cfg,
+                    preset: 'custom',
+                    heightMm: Math.max(15, Math.min(100, Number(e.target.value) || 25)),
+                  })
+                }
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Font Size (px)')}</label>
+              <input
+                type="number"
+                min={7}
+                max={14}
+                step={0.5}
+                value={cfg.fontSizePx}
+                onChange={(e) =>
+                  onChange({
+                    ...cfg,
+                    fontSizePx: Math.max(7, Math.min(14, Number(e.target.value) || 9)),
+                  })
+                }
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Bar Height (px)')}</label>
+              <input
+                type="number"
+                min={14}
+                max={42}
+                value={cfg.barcodeHeightPx}
+                onChange={(e) =>
+                  onChange({
+                    ...cfg,
+                    barcodeHeightPx: Math.max(14, Math.min(42, Number(e.target.value) || 24)),
+                  })
+                }
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 text-[11px] pt-0.5">
+            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.showSellingPrice}
+                onChange={(e) => onChange({ ...cfg, showSellingPrice: e.target.checked })}
+                className="accent-cyan-600"
+              />
+              {t('Selling Price')}
+            </label>
+            {canViewPricePoints && (
+              <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cfg.showPriceCode}
+                  onChange={(e) => onChange({ ...cfg, showPriceCode: e.target.checked })}
+                  className="accent-cyan-600"
+                />
+                {t('Price Code')}
+              </label>
+            )}
+            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.showSecondaryName !== false}
+                onChange={(e) => onChange({ ...cfg, showSecondaryName: e.target.checked })}
+                className="accent-cyan-600"
+              />
+              {t('Secondary / Arabic Name')}
+            </label>
+            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.showItemCode}
+                onChange={(e) => onChange({ ...cfg, showItemCode: e.target.checked })}
+                className="accent-cyan-600"
+              />
+              {t('Item Code')}
+            </label>
+            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.showDistributorName !== false}
+                onChange={(e) => onChange({ ...cfg, showDistributorName: e.target.checked })}
+                className="accent-cyan-600"
+              />
+              {t('Distributor Name')}
+            </label>
+          </div>
+
+          {/* Real Zebra GC420t Print Clarity & Calibration Controls (affects BOTH live preview & real printer output) */}
+          <details className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 p-2.5">
+            <summary className="cursor-pointer text-[11px] font-bold text-[#7D1747] dark:text-[#F8B4CB] flex items-center gap-1.5 select-none">
+              <Sliders className="w-3.5 h-3.5" />
+              {t('Print Clarity & Calibration (English / Arabic Fonts, Darkness, Density, Margins, Scale)')}
+            </summary>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pt-2.5 text-[11px]">
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Font')}</label>
+                <select
+                  value={cfg.englishFontFamily || 'Arial'}
+                  onChange={(e) =>
+                    onChange({ ...cfg, englishFontFamily: e.target.value as ZebraGC420tConfig['englishFontFamily'] })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+                >
+                  <option value="Arial">Arial (Crisp)</option>
+                  <option value="Tahoma">Tahoma</option>
+                  <option value="Noto Sans">Noto Sans</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Roboto">Roboto</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Size (px)')}</label>
+                <input
+                  type="number"
+                  min={6.5}
+                  max={13}
+                  step={0.2}
+                  value={cfg.englishFontSizePx ?? 8.2}
+                  onChange={(e) =>
+                    onChange({ ...cfg, englishFontSizePx: Math.max(6.5, Math.min(13, Number(e.target.value) || 8.2)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Font (RTL)')}</label>
+                <select
+                  value={cfg.arabicFontFamily || 'Tahoma'}
+                  onChange={(e) =>
+                    onChange({ ...cfg, arabicFontFamily: e.target.value as ZebraGC420tConfig['arabicFontFamily'] })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+                >
+                  <option value="Tahoma">Tahoma (Sharp Arabic)</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Noto Sans Arabic">Noto Sans Arabic</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Size (px)')}</label>
+                <input
+                  type="number"
+                  min={6.5}
+                  max={13}
+                  step={0.2}
+                  value={cfg.arabicFontSizePx ?? 7.6}
+                  onChange={(e) =>
+                    onChange({ ...cfg, arabicFontSizePx: Math.max(6.5, Math.min(13, Number(e.target.value) || 7.6)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Product Weight')}</label>
+                <select
+                  value={cfg.productNameFontWeight ?? 700}
+                  onChange={(e) => onChange({ ...cfg, productNameFontWeight: Number(e.target.value) || 700 })}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+                >
+                  <option value={500}>Medium (500)</option>
+                  <option value={600}>SemiBold (600)</option>
+                  <option value={700}>Bold (700 · Clear)</option>
+                  <option value={800}>ExtraBold (800)</option>
+                  <option value={900}>Black (900)</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Price Size (px)')}</label>
+                <input
+                  type="number"
+                  min={7}
+                  max={13}
+                  step={0.2}
+                  value={cfg.priceFontSizePx ?? 9.0}
+                  onChange={(e) =>
+                    onChange({ ...cfg, priceFontSizePx: Math.max(7, Math.min(13, Number(e.target.value) || 9.0)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Distributor Size (px)')}</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={10}
+                  step={0.2}
+                  value={cfg.distributorFontSizePx ?? 6.2}
+                  onChange={(e) =>
+                    onChange({ ...cfg, distributorFontSizePx: Math.max(5, Math.min(10, Number(e.target.value) || 6.2)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Text Alignment')}</label>
+                <select
+                  value={cfg.textAlignment || 'center'}
+                  onChange={(e) =>
+                    onChange({ ...cfg, textAlignment: e.target.value as ZebraGC420tConfig['textAlignment'] })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+                >
+                  <option value="center">{t('Center')}</option>
+                  <option value="left">{t('Left')}</option>
+                  <option value="right">{t('Right')}</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Darkness (0-30)')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={cfg.darkness ?? 20}
+                  onChange={(e) =>
+                    onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 20))) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Density (1-5)')}</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={cfg.printDensity ?? 3}
+                  onChange={(e) =>
+                    onChange({ ...cfg, printDensity: Math.max(1, Math.min(5, Math.round(Number(e.target.value) || 3))) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Text Y-Offset (mm)')}</label>
+                <input
+                  type="number"
+                  min={-3}
+                  max={3}
+                  step={0.25}
+                  value={cfg.textOffsetYmm ?? 0}
+                  onChange={(e) =>
+                    onChange({ ...cfg, textOffsetYmm: Math.max(-3, Math.min(3, Number(e.target.value) || 0)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Scale')}</label>
+                <input
+                  type="number"
+                  min={0.85}
+                  max={1.15}
+                  step={0.02}
+                  value={cfg.printScale ?? 1.0}
+                  onChange={(e) =>
+                    onChange({ ...cfg, printScale: Math.max(0.85, Math.min(1.15, Number(e.target.value) || 1.0)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Barcode Width Scale')}</label>
+                <input
+                  type="number"
+                  min={0.8}
+                  max={1.5}
+                  step={0.05}
+                  value={cfg.barcodeWidthScale ?? 1.0}
+                  onChange={(e) =>
+                    onChange({ ...cfg, barcodeWidthScale: Math.max(0.8, Math.min(1.5, Number(e.target.value) || 1.0)) })
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Margin L/R (mm)')}</label>
+                <input
+                  type="number"
+                  min={0.5}
+                  max={8}
+                  step={0.2}
+                  value={cfg.marginLeftMm ?? 2.2}
+                  onChange={(e) => {
+                    const m = Math.max(0.5, Math.min(8, Number(e.target.value) || 2.2));
+                    onChange({ ...cfg, marginLeftMm: m, marginRightMm: m });
+                  }}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Margin T/B (mm)')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={5}
+                  step={0.15}
+                  value={cfg.marginTopMm ?? 0.55}
+                  onChange={(e) => {
+                    const m = Math.max(0, Math.min(5, Number(e.target.value) || 0.55));
+                    onChange({ ...cfg, marginTopMm: m, marginBottomMm: m });
+                  }}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                />
+              </div>
+            </div>
+          </details>
+        </>
+      )}
+    </div>
+  );
+};
+
+interface ZebraMediaSettingsPanelProps {
+  currentUser?: EmployeeUser;
+  compact?: boolean;
+  onNotice?: (notice: { type: 'ok' | 'err'; text: string }) => void;
+}
+
+export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = ({
+  currentUser,
+  compact = false,
+  onNotice,
+}) => {
+  const { t } = useLanguage();
+  const { config: zebraCfg, saveConfig } = useZebraGC420tConfig();
+  const canEdit = !currentUser || isAdminRole(currentUser.role);
+  const [draft, setDraft] = useState(() => ({
+    printMethod: zebraCfg.printMethod || DEFAULT_ZEBRA_GC420T_CONFIG.printMethod,
+    mediaType: zebraCfg.mediaType || DEFAULT_ZEBRA_GC420T_CONFIG.mediaType,
+    tearDivisionMode: zebraCfg.tearDivisionMode || DEFAULT_ZEBRA_GC420T_CONFIG.tearDivisionMode,
+    gapMarkHeight:
+      typeof zebraCfg.gapMarkHeight === 'number'
+        ? zebraCfg.gapMarkHeight
+        : DEFAULT_ZEBRA_GC420T_CONFIG.gapMarkHeight,
+    cutterMode: zebraCfg.cutterMode || DEFAULT_ZEBRA_GC420T_CONFIG.cutterMode,
+  }));
+  const [busy, setBusy] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
+  const [localMsg, setLocalMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    setDraft({
+      printMethod: zebraCfg.printMethod || DEFAULT_ZEBRA_GC420T_CONFIG.printMethod,
+      mediaType: zebraCfg.mediaType || DEFAULT_ZEBRA_GC420T_CONFIG.mediaType,
+      tearDivisionMode: zebraCfg.tearDivisionMode || DEFAULT_ZEBRA_GC420T_CONFIG.tearDivisionMode,
+      gapMarkHeight:
+        typeof zebraCfg.gapMarkHeight === 'number'
+          ? zebraCfg.gapMarkHeight
+          : DEFAULT_ZEBRA_GC420T_CONFIG.gapMarkHeight,
+      cutterMode: zebraCfg.cutterMode || DEFAULT_ZEBRA_GC420T_CONFIG.cutterMode,
+    });
+  }, [
+    zebraCfg.printMethod,
+    zebraCfg.mediaType,
+    zebraCfg.tearDivisionMode,
+    zebraCfg.gapMarkHeight,
+    zebraCfg.cutterMode,
+  ]);
+
+  const emitMsg = (notice: { type: 'ok' | 'err'; text: string }) => {
+    setLocalMsg(notice);
+    onNotice?.(notice);
+  };
+
+  const handleSave = async (override?: typeof draft) => {
+    const nextVals = override || draft;
+    setBusy(true);
+    setLocalMsg(null);
+    try {
+      const mergedPatch: Partial<ZebraGC420tConfig> = {
+        printMethod: nextVals.printMethod,
+        mediaType: nextVals.mediaType,
+        tearDivisionMode: nextVals.tearDivisionMode,
+        gapMarkHeight: Math.max(0.01, Math.min(1, Number(nextVals.gapMarkHeight) || 0.12)),
+        cutterMode: nextVals.cutterMode,
+      };
+      if (canEdit) {
+        const res = await saveConfig(mergedPatch, currentUser);
+        const nvramZpl = buildZebraConfigZpl(res.config, true);
+        const sendRes = await zebraPrinterTransport.sendRawZpl(nvramZpl, res.config);
+        emitMsg({
+          type: 'ok',
+          text: sendRes.sent
+            ? t('Zebra GC420t media settings saved & written to printer NVRAM (^JUS).')
+            : t('Zebra GC420t media settings saved (Direct Thermal · Label with Gaps · 0.12 · Cutter Never).'),
+        });
+      } else {
+        zebraConfigStore.setLocalPreview(mergedPatch);
+        emitMsg({ type: 'ok', text: t('Applied printer media settings for this session.') });
+      }
+    } catch (err: any) {
+      emitMsg({ type: 'err', text: err?.message || t('Failed to save Zebra GC420t media settings.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCalibrate = async () => {
+    setCalibrating(true);
+    setLocalMsg(null);
+    try {
+      const targetCfg: ZebraGC420tConfig = {
+        ...zebraCfg,
+        printMethod: draft.printMethod,
+        mediaType: draft.mediaType,
+        tearDivisionMode: draft.tearDivisionMode,
+        gapMarkHeight: Math.max(0.01, Math.min(1, Number(draft.gapMarkHeight) || 0.12)),
+        cutterMode: draft.cutterMode,
+      };
+      const res = await executeZebraCalibrate(targetCfg);
+      if (res.sent) {
+        emitMsg({
+          type: 'ok',
+          text: t('Zebra GC420t label gap calibration (~JC + ^JUS) sent via {transport}.', {
+            transport: res.transport,
+          }),
+        });
+      } else {
+        emitMsg({
+          type: 'ok',
+          text: t('Copied Zebra GC420t calibration ZPL (~JC) to clipboard. Paste into Zebra Setup Utilities or hold the printer FEED button for 2 flashes to clear Red LED gap errors.'),
+        });
+      }
+    } catch (err: any) {
+      emitMsg({ type: 'err', text: err?.message || t('Failed to calibrate Zebra GC420t.') });
+    } finally {
+      setCalibrating(false);
+    }
+  };
+
+  const handleApplyRecommendedDefaults = async () => {
+    const defaults = {
+      printMethod: 'DIRECT_THERMAL' as ZebraPrintMethod,
+      mediaType: 'GAP_NOTCH' as ZebraMediaType,
+      tearDivisionMode: 'NONE' as ZebraTearDivisionMode,
+      gapMarkHeight: 0.12,
+      cutterMode: 'NEVER' as ZebraCutterMode,
+    };
+    setDraft(defaults);
+    await handleSave(defaults);
+  };
+
+  return (
+    <div className="no-print p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+          <Sliders className="w-3.5 h-3.5 text-cyan-600" />
+          {t('Zebra GC420t Manual Print & Media Settings')}
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleApplyRecommendedDefaults}
+            className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[10.5px] font-bold transition"
+          >
+            {t('GC420t Defaults')}
+          </button>
+          <button
+            type="button"
+            disabled={calibrating}
+            onClick={handleCalibrate}
+            className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-[10.5px] font-bold flex items-center gap-1 transition"
+          >
+            <RefreshCw className={`w-3 h-3 ${calibrating ? 'animate-spin' : ''}`} />
+            {calibrating ? t('Calibrating...') : t('Calibrate (~JC)')}
+          </button>
+        </div>
+      </div>
+
+      <div className={`grid gap-2 ${compact ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-5'}`}>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Mode')}</label>
+          <select
+            disabled={!canEdit}
+            value={draft.printMethod}
+            onChange={(e) => setDraft({ ...draft, printMethod: e.target.value as ZebraPrintMethod })}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
+          >
+            <option value="DIRECT_THERMAL">{t('Direct Thermal')}</option>
+            <option value="THERMAL_TRANSFER">{t('Thermal Transfer')}</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Media Type')}</label>
+          <select
+            disabled={!canEdit}
+            value={draft.mediaType}
+            onChange={(e) => setDraft({ ...draft, mediaType: e.target.value as ZebraMediaType })}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
+          >
+            <option value="GAP_NOTCH">{t('Label with Gaps')}</option>
+            <option value="BLACK_MARK">{t('Black Mark')}</option>
+            <option value="CONTINUOUS">{t('Continuous')}</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Tear / Division Mode')}</label>
+          <select
+            disabled={!canEdit}
+            value={draft.tearDivisionMode}
+            onChange={(e) => setDraft({ ...draft, tearDivisionMode: e.target.value as ZebraTearDivisionMode })}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
+          >
+            <option value="NONE">{t('None')}</option>
+            <option value="TEAR_OFF">{t('Tear Off')}</option>
+            <option value="PEEL_OFF">{t('Peel Off')}</option>
+            <option value="CUTTER">{t('Cutter')}</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Gap / Mark Height')}</label>
+          <input
+            type="number"
+            min={0.01}
+            max={1}
+            step={0.01}
+            disabled={!canEdit}
+            value={draft.gapMarkHeight}
+            onChange={(e) => setDraft({ ...draft, gapMarkHeight: Number(e.target.value) || 0.12 })}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-mono font-semibold tabular-nums text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Cutter')}</label>
+          <select
+            disabled={!canEdit}
+            value={draft.cutterMode}
+            onChange={(e) => setDraft({ ...draft, cutterMode: e.target.value as ZebraCutterMode })}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
+          >
+            <option value="NEVER">{t('Never')}</option>
+            <option value="AFTER_EACH_LABEL">{t('After Each Label')}</option>
+            <option value="AFTER_BATCH">{t('After Batch')}</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 ltr-keep">
+          {draft.printMethod === 'DIRECT_THERMAL' ? '^MTD' : '^MTT'} ·{' '}
+          {draft.mediaType === 'GAP_NOTCH' ? '^MNY' : draft.mediaType === 'BLACK_MARK' ? '^MNM' : '^MNN'} ·{' '}
+          Gap {Number(draft.gapMarkHeight || 0.12).toFixed(2)} in · Cutter {draft.cutterMode === 'NEVER' ? 'OFF' : draft.cutterMode}
+        </span>
+        {canEdit && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleSave()}
+            className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-[10.5px] font-bold flex items-center gap-1 transition"
+          >
+            <Save className="w-3 h-3" />
+            {busy ? t('Saving...') : t('Save Media Settings')}
+          </button>
+        )}
+      </div>
+
+      {!onNotice && localMsg && (
+        <div
+          className={`px-2.5 py-1.5 rounded-lg border text-[10.5px] font-semibold ${
+            localMsg.type === 'ok'
+              ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+          }`}
+        >
+          {localMsg.text}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface UnifiedBarcodeStickerCardProps {
+  item: UnifiedStickerItem;
+  cfg: BarcodeStickerSettings;
+  canViewPricePoints?: boolean;
+  showBorder?: boolean;
+}
+
+/**
+ * UNIFIED 52x25MM ZEBRA GC420t BARCODE LABEL CARD (IDENTICAL ACROSS ALL SCREENS, MODALS, BRANCHES & ROLES)
+ * Exact Vertical Hierarchy (strictly bounded within 52x25mm — Code 128 Zebra barcode ONLY, NO QR code):
+ *   1. Shop Name (English ONLY, dynamically from active branch/session, bold) + horizontal separator line
+ *   2. English Product Name — Regular/Thin (400) with subtle letter-spacing (0.04em)
+ *   3. Arabic Name — own line (RTL, auto-hidden if empty)
+ *   4. RAM/Storage — separate line directly below Arabic in noticeably larger, clearly readable font (auto-hidden if empty/N/A)
+ *   5. Bottom Section: Horizontally centered Zebra Code 128 barcode + barcode/item # below it,
+ *      with dynamic Currency & Price (left) and dynamic Price Code (right) pulled slightly inward from outer edges
+ */
+export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps> = ({
+  item,
+  cfg,
+  canViewPricePoints = true,
+  showBorder = true,
+}) => {
+  const branchHeaderText = resolveDynamicBarcodeBranchName(item.branchId, item.branchName);
+  const ramStorage = formatRamStorageSpec(item.ram, item.storage);
+  const displayNameEn = stripVariantSpecFromTitle(item.nameEn, item.ram, item.storage);
+  const effectivePrice =
+    item.sellingPrice && item.sellingPrice > 0
+      ? item.sellingPrice
+      : item.mrp && item.mrp > 0
+      ? item.mrp
+      : 0;
+  const priceText =
+    cfg.showSellingPrice && effectivePrice > 0
+      ? formatStrictStickerPrice(effectivePrice, item.currency || 'QAR')
+      : '';
+  const showCodeValue = cfg.showPriceCode && canViewPricePoints && Boolean(item.priceCode);
+  const canonicalBarcode = (item.barcode || item.itemCode || '000001').trim();
+  const safeFallbackItemCode = sanitizeStickerFallbackItemCode(
+    item.itemCode,
+    item.nameEn,
+    displayNameEn,
+    canonicalBarcode
+  );
+  const showItemCodeFallback = Boolean(cfg.showItemCode && safeFallbackItemCode && !priceText);
+  const primaryPriceLabel = priceText || (showItemCodeFallback ? safeFallbackItemCode : '');
+  const showSecondary = cfg.showSecondaryName !== false && Boolean(item.arabicName?.trim());
+  const isArabicSecondary = Boolean(item.arabicName && /[\u0600-\u06FF]/.test(item.arabicName));
+  const isArabicTitle = /[\u0600-\u06FF]/.test(displayNameEn);
+  const distributorLabel =
+    cfg.showDistributorName !== false && item.distributorName?.trim()
+      ? `DIST: ${item.distributorName.trim().toUpperCase()}`
+      : '';
+
+  const englishFontStack = resolveEnglishLabelFontStack(cfg.englishFontFamily);
+  const arabicFontStack = resolveArabicLabelFontStack(cfg.arabicFontFamily);
+  const printScale = Math.max(0.85, Math.min(1.15, Number(cfg.printScale) || 1.0));
+  const scaleFactor = Math.max(0.85, Math.min(1.2, (cfg.fontSizePx / 9) * printScale));
+  const textAlign = cfg.textAlignment || 'center';
+  const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight ?? 700)));
+
+  const branchTextSize = Number((9.0 * scaleFactor).toFixed(1));
+  const titleTextSize = Number(((cfg.englishFontSizePx ?? 8.2) * printScale).toFixed(1));
+  const arabicTextSize = Number(((cfg.arabicFontSizePx ?? 7.6) * printScale).toFixed(1));
+  const specTextSize = Number((8.0 * scaleFactor).toFixed(1));
+  const priceTextSize = Number(((cfg.priceFontSizePx ?? 9.0) * printScale).toFixed(1));
+  const priceCodeSize = Number(((cfg.priceFontSizePx ?? 9.0) * 0.94 * printScale).toFixed(1));
+  const distTextSize = Number(((cfg.distributorFontSizePx ?? 6.2) * printScale).toFixed(1));
+  const subCodeSize = Number((7.4 * scaleFactor).toFixed(1));
+
+  const mTop = cfg.marginTopMm ?? 0.55;
+  const mBottom = cfg.marginBottomMm ?? 0.55;
+  const mLeft = cfg.marginLeftMm ?? 2.2;
+  const mRight = cfg.marginRightMm ?? 2.2;
+  const offsetYmm = cfg.textOffsetYmm ?? 0;
+
+  // Dynamically fit centered Code 128 barcode height strictly inside remaining 52x25mm vertical budget
+  const cardInnerHeightPx = Math.max(54, Math.round((cfg.heightMm - mTop - mBottom) * 3.78));
+  const topUsedPx =
+    (branchHeaderText ? Math.round(branchTextSize * 1.12) + 4 : 0) +
+    Math.round(titleTextSize * 1.1) +
+    (showSecondary ? Math.round(arabicTextSize * 1.14) : 0) +
+    (ramStorage ? Math.round(specTextSize * 1.12) : 0);
+  const hasFooter = Boolean(primaryPriceLabel || showCodeValue);
+  const footerUsedPx =
+    Math.round(subCodeSize * 1.1) +
+    (hasFooter ? Math.round(Math.max(priceTextSize, priceCodeSize) * 1.12) + 2 : 0) +
+    (distributorLabel ? Math.round(distTextSize * 1.15) + 1 : 0) +
+    2;
+  const maxFitBarcodePx = Math.max(14, cardInnerHeightPx - topUsedPx - footerUsedPx);
+  const barcodeHeightPx = Math.max(14, Math.min(28, Math.round(cfg.barcodeHeightPx || 24), maxFitBarcodePx));
+  const baseBarWidth = canonicalBarcode.length > 16 ? 0.9 : canonicalBarcode.length > 12 ? 1.05 : 1.2;
+  const barWidth = Number((baseBarWidth * (cfg.barcodeWidthScale ?? 1.0)).toFixed(2));
+
+  return (
+    <div
+      dir="ltr"
+      className={`unified-sticker-card bg-white text-black flex flex-col justify-between overflow-hidden select-none shrink-0 ${
+        showBorder ? 'border border-slate-300 rounded-sm shadow-xs' : ''
+      }`}
+      style={{
+        width: `${cfg.widthMm}mm`,
+        height: `${cfg.heightMm}mm`,
+        padding: `${mTop}mm ${mRight}mm ${mBottom}mm ${mLeft}mm`,
+        boxSizing: 'border-box',
+        fontFamily: englishFontStack,
+        fontSize: `${cfg.fontSizePx}px`,
+        lineHeight: 1.04,
+        WebkitFontSmoothing: 'none',
+        textRendering: 'geometricPrecision',
+      }}
+    >
+      {/* Top Block: 1. Shop Name + Separator, 2. Crisp Bold English/Unicode Product Name, 3. Sharp RTL Arabic Name, 4. RAM/Storage */}
+      <div
+        className="w-full min-w-0 shrink-0"
+        style={{
+          textAlign,
+          transform: offsetYmm ? `translateY(${offsetYmm}mm)` : undefined,
+        }}
+      >
+        {branchHeaderText && (
+          <div
+            dir="ltr"
+            className="unified-sticker-shop-header text-black truncate w-full border-b border-black pb-[1.5px] mb-[1.5px] ltr-keep"
+            style={{
+              fontFamily: englishFontStack,
+              fontWeight: 900,
+              fontSize: `${branchTextSize}px`,
+              lineHeight: 1.06,
+              textAlign,
+              letterSpacing: '0.05em',
+              textTransform: 'uppercase',
+              color: '#000000',
+              borderBottom: '1.5px solid #000000',
+            }}
+          >
+            {branchHeaderText}
+          </div>
+        )}
+
+        <div
+          dir={isArabicTitle ? 'rtl' : 'ltr'}
+          className="unified-sticker-product-name text-black truncate w-full"
+          style={{
+            fontFamily: isArabicTitle ? arabicFontStack : englishFontStack,
+            fontWeight: titleWeight,
+            letterSpacing: '0px',
+            fontSize: `${titleTextSize}px`,
+            lineHeight: 1.08,
+            textAlign,
+            color: '#000000',
+            unicodeBidi: 'isolate',
+          }}
+        >
+          {displayNameEn}
+        </div>
+
+        {showSecondary && (
+          <div
+            dir={isArabicSecondary ? 'rtl' : 'ltr'}
+            className="unified-sticker-arabic-name text-black truncate w-full"
+            style={{
+              fontFamily: isArabicSecondary ? arabicFontStack : englishFontStack,
+              fontWeight: 700,
+              letterSpacing: '0px',
+              fontSize: `${arabicTextSize}px`,
+              lineHeight: 1.12,
+              textAlign,
+              color: '#000000',
+              unicodeBidi: 'isolate',
+            }}
+          >
+            {item.arabicName}
+          </div>
+        )}
+
+        {ramStorage && (
+          <div
+            className="text-black truncate w-full ltr-keep"
+            style={{
+              fontFamily: englishFontStack,
+              fontWeight: 700,
+              fontSize: `${specTextSize}px`,
+              lineHeight: 1.08,
+              textAlign,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {ramStorage}
+          </div>
+        )}
+      </div>
+
+      {/* 5. Bottom Section: Centered Code 128 Barcode + Barcode # + Price (Left) & Price Code (Right) + Optional DIST: Line */}
+      <div className="w-full min-w-0 flex flex-col justify-end flex-1 overflow-hidden pt-[1px]">
+        <div className="w-full min-w-0 flex flex-col items-center overflow-hidden">
+          <BarcodeSvg
+            value={canonicalBarcode}
+            format="CODE128"
+            width={barWidth}
+            height={barcodeHeightPx}
+            margin={0}
+            align="center"
+            displayValue={false}
+          />
+          <div
+            className="text-black truncate max-w-full ltr-keep mt-[1px] leading-none text-center"
+            style={{
+              fontFamily: englishFontStack,
+              fontWeight: 700,
+              fontSize: `${subCodeSize}px`,
+              lineHeight: 1.06,
+              fontVariantNumeric: 'tabular-nums',
+              letterSpacing: '0.02em',
+            }}
+          >
+            {canonicalBarcode}
+          </div>
+        </div>
+
+        {hasFooter && (
+          <div className="w-full min-w-0 flex items-baseline justify-between gap-1 mt-[1px] px-0.5 overflow-hidden shrink-0">
+            <div
+              className="text-black truncate ltr-keep leading-none text-left flex-1 min-w-0"
+              style={{
+                fontFamily: englishFontStack,
+                fontWeight: 800,
+                fontSize: `${priceTextSize}px`,
+                lineHeight: 1.05,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {primaryPriceLabel}
+            </div>
+
+            {showCodeValue && (
+              <div
+                className="text-black shrink-0 ltr-keep text-right tracking-[0.02em] pl-1 leading-none"
+                style={{
+                  fontFamily: englishFontStack,
+                  fontWeight: 800,
+                  fontSize: `${priceCodeSize}px`,
+                  lineHeight: 1.05,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {item.priceCode}
+              </div>
+            )}
+          </div>
+        )}
+
+        {distributorLabel && (
+          <div
+            data-erp-sticker-distributor="true"
+            className="text-black truncate w-full ltr-keep leading-none px-0.5 mt-[1px] shrink-0"
+            style={{
+              fontFamily: englishFontStack,
+              fontWeight: 700,
+              fontSize: `${distTextSize}px`,
+              lineHeight: 1.06,
+              textAlign,
+              color: '#000000',
+            }}
+          >
+            {distributorLabel}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export function printUnifiedBarcodeStickers(
+  containerEl: HTMLElement | null,
+  cfg: Pick<BarcodeStickerSettings, 'widthMm' | 'heightMm'>,
+  title = 'Barcode Stickers',
+  printerName?: string,
+  extraOpts?: {
+    silent?: boolean;
+    strictSilentPrinter?: boolean;
+    onSilentPrintError?: (err: { code?: string; error?: string; printerName?: string }) => void;
+  }
+): void {
+  if (!containerEl) return;
+  const w = Math.max(20, cfg.widthMm);
+  const h = Math.max(15, cfg.heightMm);
+  // 0.4mm width & 0.5mm height safety buffers prevent Chromium sub-pixel rounding from feeding blank gap pages (Zebra GC420t Red LED error)
+  const safeW = Math.max(19, Number((w - 0.4).toFixed(1)));
+  const safeH = Math.max(14, Number((h - 0.5).toFixed(1)));
+  const stickerNodes = Array.from(containerEl.querySelectorAll('.unified-sticker-card'));
+  const pagesHtml =
+    stickerNodes.length > 0
+      ? stickerNodes
+          .map(
+            (node, idx) =>
+              `<div class="barcode-label unified-sticker-page${idx === stickerNodes.length - 1 ? ' last-sticker' : ''}">${node.outerHTML}</div>`
+          )
+          .join('')
+      : `<div class="barcode-label unified-sticker-page last-sticker">${containerEl.innerHTML}</div>`;
+
+  printHtmlInHiddenIframe(pagesHtml, {
+    title,
+    printerName,
+    dir: 'ltr',
+    pageCss: `size: ${w}mm ${h}mm; margin: 0mm !important;`,
+    excludeGlobalStyles: true,
+    silent: extraOpts?.silent,
+    strictSilentPrinter: extraOpts?.strictSilentPrinter,
+    onSilentPrintError: extraOpts?.onSilentPrintError,
+    extraCss: `
+      *, *::before, *::after {
+        box-sizing: border-box;
+        font-family: ${UNIFIED_LABEL_FONT_FAMILY};
+      }
+      html, body {
+        width: ${w}mm !important;
+        max-width: ${w}mm !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow-x: hidden !important;
+        overflow-y: visible !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .barcode-label,
+      .unified-sticker-page {
+        width: ${safeW}mm !important;
+        max-width: ${safeW}mm !important;
+        height: ${safeH}mm !important;
+        max-height: ${safeH}mm !important;
+        overflow: hidden !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        background: #ffffff !important;
+      }
+      .barcode-label:last-child,
+      .unified-sticker-page:last-child,
+      .unified-sticker-page.last-sticker {
+        page-break-after: auto !important;
+        break-after: auto !important;
+      }
+      .unified-sticker-card {
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        width: ${safeW}mm !important;
+        max-width: ${safeW}mm !important;
+        height: ${safeH}mm !important;
+        max-height: ${safeH}mm !important;
+        padding: 0.55mm 2.35mm 0.55mm 2.35mm !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        text-rendering: geometricPrecision !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        overflow: hidden !important;
+      }
+      .unified-sticker-card .w-full { width: 100% !important; }
+      .unified-sticker-card .min-w-0 { min-width: 0 !important; }
+      .unified-sticker-card .max-w-full { max-width: 100% !important; }
+      .unified-sticker-card .shrink-0 { flex-shrink: 0 !important; }
+      .unified-sticker-card .flex-1 { flex: 1 1 0% !important; }
+      .unified-sticker-card .flex { display: flex !important; }
+      .unified-sticker-card .inline-flex { display: inline-flex !important; }
+      .unified-sticker-card .flex-col { flex-direction: column !important; }
+      .unified-sticker-card .items-start { align-items: flex-start !important; }
+      .unified-sticker-card .items-center { align-items: center !important; }
+      .unified-sticker-card .items-baseline { align-items: baseline !important; }
+      .unified-sticker-card .justify-between { justify-content: space-between !important; }
+      .unified-sticker-card .justify-center { justify-content: center !important; }
+      .unified-sticker-card .justify-end { justify-content: flex-end !important; }
+      .unified-sticker-card .text-center { text-align: center !important; }
+      .unified-sticker-card .text-left { text-align: left !important; }
+      .unified-sticker-card .text-right { text-align: right !important; }
+      .unified-sticker-card .gap-1 { gap: 0.25rem !important; }
+      .unified-sticker-card .gap-1\\.5 { gap: 0.375rem !important; }
+      .unified-sticker-card .px-0\\.5 { padding-left: 0.125rem !important; padding-right: 0.125rem !important; }
+      .unified-sticker-card .pl-1 { padding-left: 0.25rem !important; }
+      .unified-sticker-card .pt-\\[1px\\] { padding-top: 1px !important; }
+      .unified-sticker-card .pb-\\[1px\\] { padding-bottom: 1px !important; }
+      .unified-sticker-card .pb-\\[1\\.5px\\] { padding-bottom: 1.5px !important; }
+      .unified-sticker-card .mb-\\[1\\.5px\\] { margin-bottom: 1.5px !important; }
+      .unified-sticker-card .mb-\\[2px\\] { margin-bottom: 2px !important; }
+      .unified-sticker-card .mt-\\[1px\\] { margin-top: 1px !important; }
+      .unified-sticker-card .mt-\\[1\\.5px\\] { margin-top: 1.5px !important; }
+      .unified-sticker-card .border-b { border-bottom: 1px solid #000000 !important; }
+      .unified-sticker-card .border-black { border-color: #000000 !important; }
+      .unified-sticker-card .overflow-hidden { overflow: hidden !important; }
+      .unified-sticker-card .truncate {
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+      .unified-sticker-card .text-black { color: #000000 !important; }
+      .unified-sticker-card .bg-white { background-color: #ffffff !important; }
+      .unified-sticker-card .leading-none { line-height: 1 !important; }
+      .unified-sticker-card .tracking-\\[0\\.03em\\] { letter-spacing: 0.03em !important; }
+      .unified-sticker-card .tracking-\\[0\\.04em\\] { letter-spacing: 0.04em !important; }
+      .unified-sticker-card .tracking-\\[0\\.06em\\] { letter-spacing: 0.06em !important; }
+      .unified-sticker-card .unified-sticker-shop-header {
+        font-weight: 900 !important;
+        letter-spacing: 0.07em !important;
+        text-transform: uppercase !important;
+        color: #000000 !important;
+        border-bottom: 1.5px solid #000000 !important;
+      }
+      .unified-sticker-card .font-normal { font-weight: 400 !important; }
+      .unified-sticker-card .unified-sticker-product-name {
+        font-weight: 400 !important;
+        letter-spacing: 0.04em !important;
+        color: #000000 !important;
+      }
+      .unified-sticker-card .ltr-keep { direction: ltr !important; unicode-bidi: isolate !important; }
+      .unified-sticker-card .block { display: block !important; }
+      .unified-sticker-card svg.barcode-svg {
+        max-width: 100% !important;
+        display: block !important;
+        shape-rendering: crispEdges !important;
+      }
+    `,
+  });
+}
+
+export interface ZebraBatchPrintResult {
+  mode: 'zebra_zpl' | 'browser_fallback' | 'network_error';
+  transport: string;
+  deviceName?: string;
+  totalLabels: number;
+  zpl: string;
+  error?: string;
+}
+
+/**
+ * Single-job Zebra GC420t batch print pipeline:
+ * 1. Combines all barcode labels & copies into ONE batched ZPL job (52x25mm Direct Thermal / Label with Gaps)
+ *    to prevent GC420t gap-sensor / buffer red LED stalls.
+ * 2. Routes LAN/Wi-Fi TCP Port 9100 directly to Zebra ZPL TCP and STRICTLY BLOCKS browser fallback on network failure
+ *    so labels are NEVER sent to the wrong OS/Bill printer.
+ * 3. For local USB/OS Driver mode, uses Zebra Browser Print / WebUSB / Electron Native Silent Print cleanly.
+ */
+export async function printBarcodeBatchWithZebraFallback(params: {
+  entries: { item: UnifiedStickerItem; copies: number }[];
+  cfg?: ZebraGC420tConfig;
+  branchId?: string;
+  canViewPricePoints?: boolean;
+  fallbackContainerEl: HTMLElement | null;
+  jobTitle: string;
+  printerName?: string;
+  silent?: boolean;
+  onSilentPrintError?: (err: { code?: string; error?: string; printerName?: string }) => void;
+  onFallbackPrint?: () => void;
+}): Promise<ZebraBatchPrintResult> {
+  const {
+    entries,
+    canViewPricePoints = true,
+    fallbackContainerEl,
+    jobTitle,
+    printerName,
+    onFallbackPrint,
+  } = params;
+  const resolvedProfile = printerProfileStore.resolveBarcodeProfile(
+    params.branchId || erpStore.openedBranchId || erpStore.activeBranchId
+  );
+  const activeCfg: ZebraGC420tConfig = params.cfg
+    ? params.cfg
+    : mergeBarcodeProfileIntoZebraConfig(
+        zebraConfigStore.getSnapshot(),
+        resolvedProfile.profile,
+        resolvedProfile.source
+      );
+  const effectivePrinterName = printerName || resolvedProfile.profile.printerName;
+  const effectiveSilent = Boolean(params.silent ?? activeCfg.silentPrint);
+
+  const normalizedEntries = entries
+    .filter((e) => e.item && Math.max(0, Math.round(e.copies)) > 0)
+    .map((e) => ({
+      item: toZebraRenderableItem(e.item, canViewPricePoints),
+      copies: Math.max(1, Math.min(500, Math.round(e.copies))),
+    }));
+  const totalLabels = normalizedEntries.reduce((sum, e) => sum + e.copies, 0);
+  if (normalizedEntries.length === 0) {
+    return { mode: 'browser_fallback', transport: 'none', totalLabels: 0, zpl: '' };
+  }
+
+  const zpl = await renderBatchToZplGfa(normalizedEntries, activeCfg);
+  const sendRes = await zebraPrinterTransport.sendRawZpl(zpl, activeCfg);
+  if (sendRes.sent) {
+    const st = zebraPrinterTransport.getStatus();
+    return {
+      mode: 'zebra_zpl',
+      transport: sendRes.transport,
+      deviceName: st.deviceName || effectivePrinterName || 'Zebra GC420t',
+      totalLabels,
+      zpl,
+    };
+  }
+
+  // STRICT NETWORK SAFETY: When LAN or Wi-Fi TCP is selected and fails (wrong IP / offline printer / timeout),
+  // NEVER auto-open Browser Print or OS Print Dialog so barcode labels cannot accidentally go to the Bill/A4 printer.
+  if (activeCfg.connectionType === 'lan_tcp' || activeCfg.connectionType === 'wifi_tcp') {
+    const targetDesc = activeCfg.ipAddress
+      ? `${activeCfg.ipAddress}:${activeCfg.port || 9100}`
+      : 'Zebra Network Printer';
+    return {
+      mode: 'network_error',
+      transport: sendRes.transport || activeCfg.connectionType,
+      deviceName: targetDesc,
+      totalLabels,
+      zpl,
+      error:
+        sendRes.error ||
+        `Unable to reach Zebra printer at ${targetDesc}. Print cancelled so barcode labels are not sent to another printer.`,
+    };
+  }
+
+  // Local USB / OS Driver mode -> use Electron Native Silent Print (if enabled) or Browser Print Dialog
+  if (onFallbackPrint) {
+    onFallbackPrint();
+  } else if (fallbackContainerEl) {
+    printUnifiedBarcodeStickers(
+      fallbackContainerEl,
+      zebraConfigToStickerSettings(activeCfg),
+      jobTitle,
+      effectivePrinterName,
+      {
+        silent: effectiveSilent,
+        strictSilentPrinter: effectiveSilent,
+        onSilentPrintError: params.onSilentPrintError,
+      }
+    );
+  } else if (typeof window !== 'undefined') {
+    window.print();
+  }
+
+  return {
+    mode: 'browser_fallback',
+    transport: 'browser_direct',
+    deviceName: effectivePrinterName || 'Browser Print',
+    totalLabels,
+    zpl,
+  };
+}
+
+interface ZebraConnectionStatusStripProps {
+  connectedPrinter: string | null;
+  checking: boolean;
+  onRefresh: () => void;
+  showSettings?: boolean;
+  onToggleSettings?: () => void;
+  sizeSummary?: string;
+}
+
+/**
+ * Compact one-line Zebra Browser Print connection status strip for all Barcode Print modals.
+ * Gives immediate connected / disconnected feedback plus optional collapsed Settings toggle.
+ */
+export const ZebraConnectionStatusStrip: React.FC<ZebraConnectionStatusStripProps> = ({
+  connectedPrinter,
+  checking,
+  onRefresh,
+  showSettings,
+  onToggleSettings,
+  sizeSummary = '52×25mm',
+}) => {
+  const { t } = useLanguage();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] shrink-0">
+      <div className="flex items-center gap-2 min-w-0">
+        {connectedPrinter ? (
+          <>
+            <Wifi className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="font-bold text-emerald-700 dark:text-emerald-300 truncate">
+              {t('Zebra Connected')}: <span className="ltr-keep">{connectedPrinter}</span>
+            </span>
+          </>
+        ) : (
+          <>
+            <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="font-semibold text-amber-800 dark:text-amber-300 truncate">
+              {checking
+                ? t('Checking Zebra Browser Print...')
+                : t('Zebra Browser Print Disconnected (Browser Print Fallback)')}
+            </span>
+          </>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono text-[10px] font-bold ltr-keep">
+          {sizeSummary}
+        </span>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={checking}
+          title={t('Re-check Zebra Browser Print')}
+          className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold flex items-center gap-1 disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
+          {t('Check')}
+        </button>
+        {onToggleSettings && (
+          <button
+            type="button"
+            onClick={onToggleSettings}
+            className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold flex items-center gap-1"
+          >
+            <Sliders className="w-3 h-3" />
+            {t('Settings')}
+            {showSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface QuickBarcodeModalProps {
+  item: UnifiedStickerItem | null;
+  onClose: () => void;
+  canViewPricePoints?: boolean;
+  defaultCopies?: number;
+  currentUser?: EmployeeUser;
+}
+
+export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
+  item,
+  onClose,
+  canViewPricePoints = true,
+  defaultCopies = 1,
+  currentUser,
+}) => {
+  const { t, dir } = useLanguage();
+  const { config: zebraCfg, saveConfig } = useZebraGC420tConfig();
+  const cfg = zebraConfigToStickerSettings(zebraCfg);
+  const canEditGlobal = currentUser ? isAdminRole(currentUser.role) : false;
+  const activeBranchForPrinter =
+    (erpStore.openedBranchId && erpStore.openedBranchId !== 'ALL' ? erpStore.openedBranchId : '') ||
+    (erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL' ? erpStore.activeBranchId : '') ||
+    currentUser?.branchId ||
+    erpStore.activeBranchId;
+  const { barcodeProfile, barcodeSource, recordLastUsedPrinter } = usePrinterProfiles(activeBranchForPrinter);
+  const [copies, setCopies] = useState(Math.max(1, defaultCopies));
+  const [zplNotice, setZplNotice] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+  const [showSettingsDrawer, setShowSettingsDrawer] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [checkingZebra, setCheckingZebra] = useState(false);
+  const [detectedBpPrinter, setDetectedBpPrinter] = useState<string | null>(null);
+  const stackRef = React.useRef<HTMLDivElement>(null);
+
+  const probeZebra = async (forceRefresh: boolean) => {
+    setCheckingZebra(true);
+    try {
+      const det = await zebraPrinterTransport.detectBrowserPrint(forceRefresh);
+      setDetectedBpPrinter(det.available && det.device ? det.device.name || 'Zebra GC420t' : null);
+    } finally {
+      setCheckingZebra(false);
+    }
+  };
+
+  useEffect(() => {
+    setCopies(Math.max(1, defaultCopies));
+    setZplNotice(null);
+    setShowSettingsDrawer(false);
+    if (!item) return;
+    void probeZebra(false);
+  }, [defaultCopies, item?.barcode, item?.id]);
+
+  const printZplRef = useRef<() => Promise<void> | void>(() => {});
+
+  useEffect(() => {
+    if (!item) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    const onF7 = (e: KeyboardEvent) => {
+      if (e.key !== 'F7') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!printing) {
+        void printZplRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onF7, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onF7, true);
+    };
+  }, [item, onClose, printing]);
+
+  if (!item) return null;
+
+  const resolvedItem: UnifiedStickerItem = {
+    ...item,
+    branchId:
+      item.branchId && item.branchId !== 'ALL'
+        ? item.branchId
+        : activeBranchForPrinter && activeBranchForPrinter !== 'ALL'
+        ? activeBranchForPrinter
+        : undefined,
+    branchName: resolveDynamicBarcodeBranchName(
+      item.branchId && item.branchId !== 'ALL' ? item.branchId : activeBranchForPrinter,
+      item.branchName
+    ),
+  };
+
+  const handleAdminSettingChange = (next: BarcodeStickerSettings) => {
+    if (!canEditGlobal) return;
+    void saveConfig(
+      {
+        preset: next.preset,
+        widthMm: next.widthMm,
+        heightMm: next.heightMm,
+        fontSizePx: next.fontSizePx,
+        barcodeHeightPx: next.barcodeHeightPx,
+        showSellingPrice: next.showSellingPrice,
+        showPriceCode: next.showPriceCode,
+        showItemCode: next.showItemCode,
+        showSecondaryName: next.showSecondaryName !== false,
+      },
+      currentUser
+    );
+  };
+
+  const handlePrintDirectZpl = async () => {
+    setPrinting(true);
+    setZplNotice(null);
+    recordLastUsedPrinter('barcode', {
+      printerName: detectedBpPrinter || barcodeProfile.printerName,
+      connectionMode: barcodeProfile.connectionMode,
+    });
+    try {
+      const effectiveCfg: ZebraGC420tConfig = mergeBarcodeProfileIntoZebraConfig(
+        zebraCfg,
+        barcodeProfile,
+        barcodeSource
+      );
+      const res = await printBarcodeBatchWithZebraFallback({
+        entries: [{ item: resolvedItem, copies }],
+        cfg: effectiveCfg,
+        branchId: activeBranchForPrinter,
+        canViewPricePoints,
+        fallbackContainerEl: stackRef.current,
+        jobTitle: `Barcode-${resolvedItem.barcode}`,
+        printerName: detectedBpPrinter || barcodeProfile.printerName,
+        silent: Boolean(effectiveCfg.silentPrint),
+        onSilentPrintError: (err) => {
+          setZplNotice({
+            type: 'err',
+            text:
+              err.error ||
+              t('Configured barcode printer "{name}" was not found on this PC.', {
+                name: barcodeProfile.printerName,
+              }),
+          });
+        },
+      });
+      if (res.mode === 'zebra_zpl') {
+        setDetectedBpPrinter(res.deviceName || 'Zebra GC420t');
+        setZplNotice({
+          type: 'ok',
+          text: t('Sent {count} label(s) to {printer} via {transport}.', {
+            count: res.totalLabels,
+            printer: res.deviceName || barcodeProfile.printerName,
+            transport:
+              res.transport === 'lan_tcp'
+                ? 'LAN TCP (9100)'
+                : res.transport === 'wifi_tcp'
+                ? 'Wi-Fi TCP (9100)'
+                : 'Zebra Browser Print',
+          }),
+        });
+      } else if (res.mode === 'network_error') {
+        setZplNotice({
+          type: 'err',
+          text:
+            res.error ||
+            t('Zebra LAN/Wi-Fi printer unreachable. Print cancelled so labels are not sent to another printer.'),
+        });
+      } else {
+        setDetectedBpPrinter(null);
+        setZplNotice({
+          type: effectiveCfg.silentPrint ? 'ok' : 'warn',
+          text: effectiveCfg.silentPrint
+            ? t('Sent {count} label(s) silently to {printer}.', {
+                count: res.totalLabels,
+                printer: barcodeProfile.printerName,
+              })
+            : t(
+                'Zebra Browser Print is disconnected — opened browser print fallback for {count} label(s). Check Zebra Browser Print service & USB cable to print directly to Zebra GC420t.',
+                { count: res.totalLabels }
+              ),
+        });
+      }
+    } catch (err: any) {
+      setZplNotice({ type: 'err', text: err?.message || t('Failed to render Zebra ZPL label.') });
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  printZplRef.current = handlePrintDirectZpl;
+
+  const modalNode = (
+    <div
+      dir={dir}
+      data-modal-layer="barcode-print"
+      className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-3 sm:p-4 overflow-hidden no-print"
+    >
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-[460px] max-h-[82vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+        {/* Compact Sticky Modal Header with Prominent Close (X) */}
+        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Printer className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              {t('Barcode Label Print')}
+            </h3>
+            <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-[10.5px] font-bold shrink-0 tabular-nums ltr-keep">
+              {copies} {copies === 1 ? t('Label') : t('Labels')}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('Close')}
+            title={t('Close')}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Compact Controls Strip (Zebra Status + Copies Stepper) */}
+        <div className="px-4 pt-3 pb-2 space-y-2 shrink-0">
+          <ZebraConnectionStatusStrip
+            connectedPrinter={detectedBpPrinter}
+            checking={checkingZebra}
+            onRefresh={() => void probeZebra(true)}
+            showSettings={showSettingsDrawer}
+            onToggleSettings={() => setShowSettingsDrawer((v) => !v)}
+            sizeSummary={`${cfg.widthMm}×${cfg.heightMm}mm`}
+          />
+
+          <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <div className="min-w-0">
+              <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px]">
+                {resolvedItem.nameEn}
+              </div>
+              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate ltr-keep">
+                {resolvedItem.branchName} · {resolvedItem.barcode}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mr-1">
+                {t('Qty')}:
+              </span>
+              <button
+                type="button"
+                onClick={() => setCopies((c) => Math.max(1, c - 1))}
+                className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-slate-800 dark:text-slate-200"
+              >
+                -
+              </button>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={copies}
+                onChange={(e) => setCopies(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
+                className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white text-center ltr-keep"
+              />
+              <button
+                type="button"
+                onClick={() => setCopies((c) => Math.min(200, c + 1))}
+                className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-slate-800 dark:text-slate-200"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          {showSettingsDrawer && (
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
+              <PrinterProfileIndicatorBar
+                kind="barcode"
+                branchId={activeBranchForPrinter}
+                currentUser={currentUser}
+                activePaperLabel={`${cfg.widthMm}×${cfg.heightMm}mm`}
+                compact
+                onProfileApplied={(prof) => {
+                  const bp = prof as BarcodePrinterProfile;
+                  setZplNotice({
+                    type: 'ok',
+                    text: t('Active barcode printer set to {name}.', { name: bp.printerName }),
+                  });
+                }}
+              />
+              <BarcodeSizeControlsBar
+                cfg={cfg}
+                onChange={handleAdminSettingChange}
+                canViewPricePoints={canViewPricePoints}
+                readOnly={!canEditGlobal}
+              />
+              <ZebraMediaSettingsPanel compact currentUser={currentUser} onNotice={setZplNotice} />
+            </div>
+          )}
+
+          {zplNotice && (
+            <div
+              className={`px-3 py-1.5 rounded-xl border text-[11px] font-semibold flex items-start gap-2 ${
+                zplNotice.type === 'ok'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                  : zplNotice.type === 'warn'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                  : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+              }`}
+            >
+              {zplNotice.type === 'ok' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              )}
+              <span className="leading-snug">{zplNotice.text}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Barcode List Right Inside the Modal Body */}
+        <div className="px-4 pb-3 flex-1 min-h-0 flex flex-col">
+          <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5 shrink-0">
+            <span>{t('Queued Labels Preview (Scroll to Inspect)')}</span>
+            <span className="font-mono tabular-nums ltr-keep">
+              {copies} × {cfg.widthMm}×{cfg.heightMm}mm
+            </span>
+          </div>
+          <div
+            ref={stackRef}
+            dir="ltr"
+            className="flex-1 min-h-[150px] overflow-y-auto overscroll-contain bg-slate-100 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col items-center gap-2.5 ltr-keep"
+          >
+            {Array.from({ length: copies }).map((_, idx) => (
+              <div key={idx} className="flex flex-col items-center gap-1 shrink-0">
+                {copies > 1 && (
+                  <span className="text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                    #{idx + 1} / {copies}
+                  </span>
+                )}
+                <UnifiedBarcodeStickerCard
+                  item={resolvedItem}
+                  cfg={cfg}
+                  canViewPricePoints={canViewPricePoints}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Compact Fixed Footer */}
+        <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              setZplNotice(null);
+              const res = await executeZebraCalibrate(zebraCfg);
+              setZplNotice({
+                type: 'ok',
+                text: res.sent
+                  ? t('Calibration (~JC) sent to Zebra GC420t.')
+                  : t('Copied Zebra calibration (~JC). Paste in Zebra Setup Utilities or hold FEED 2 flashes.'),
+              });
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold flex items-center gap-1 text-[11px]"
+          >
+            <RefreshCw className="w-3 h-3" /> {t('Calibrate')}
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-1.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs"
+            >
+              {t('Cancel')}
+            </button>
+            <button
+              type="button"
+              disabled={printing}
+              onClick={() => void handlePrintDirectZpl()}
+              className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 text-xs"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              {printing ? t('Printing...') : `${t('Print')} (${copies})`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
+};
