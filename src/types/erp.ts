@@ -464,7 +464,18 @@ export interface ShopSettings {
   shopPhone?: string;
   email: string;
   addressEn: string;
+  // Store & Supervisor Portal Profile (Main Store / Voucher Branding)
+  supervisorStoreNameEn?: string;
+  supervisorStoreNameAr?: string;
+  supervisorStoreSubtitleEn?: string;
+  supervisorStoreSubtitleAr?: string;
+  supervisorStoreDivisionEn?: string;
+  supervisorStoreDivisionAr?: string;
+  supervisorStorePhone?: string;
   supervisorBillAddress?: string;
+  supervisorStoreCrNumber?: string;
+  supervisorStoreLogoUrl?: string;
+  supervisorDefaultName?: string;
   shopAddress?: string;
   crNumber: string; // Commercial Registration
   vatNumber?: string;

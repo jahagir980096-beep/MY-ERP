@@ -824,13 +824,14 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
               <div>
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Product Weight')}</label>
                 <select
-                  value={cfg.productNameFontWeight ?? 700}
-                  onChange={(e) => onChange({ ...cfg, productNameFontWeight: Number(e.target.value) || 700 })}
+                  value={cfg.productNameFontWeight ?? 400}
+                  onChange={(e) => onChange({ ...cfg, productNameFontWeight: Number(e.target.value) || 400 })}
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
                 >
+                  <option value={400}>Normal / Thin (400 · Default)</option>
                   <option value={500}>Medium (500)</option>
                   <option value={600}>SemiBold (600)</option>
-                  <option value={700}>Bold (700 · Clear)</option>
+                  <option value={700}>Bold (700)</option>
                   <option value={800}>ExtraBold (800)</option>
                   <option value={900}>Black (900)</option>
                 </select>
@@ -1321,7 +1322,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   const printScale = Math.max(0.85, Math.min(1.15, Number(cfg.printScale) || 1.0));
   const scaleFactor = Math.max(0.85, Math.min(1.2, (cfg.fontSizePx / 9) * printScale));
   const textAlign = cfg.textAlignment || 'center';
-  const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight ?? 700)));
+  const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight ?? 400)));
 
   const branchTextSize = Number((9.0 * scaleFactor).toFixed(1));
   const titleTextSize = Number(((cfg.englishFontSizePx ?? 8.2) * printScale).toFixed(1));
@@ -1386,12 +1387,12 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
         lineHeight: 1.04,
         color: darknessVis.color,
         opacity: darknessVis.opacity,
-        filter: `contrast(${darknessVis.contrast})`,
+        filter: darknessVis.contrast !== 1 ? `contrast(${darknessVis.contrast})` : undefined,
         WebkitFontSmoothing: 'none',
         textRendering: 'geometricPrecision',
       }}
     >
-      {/* Top Block: 1. Shop Name + Separator, 2. Crisp Bold English/Unicode Product Name, 3. Sharp RTL Arabic Name, 4. RAM/Storage */}
+      {/* Top Block: 1. Bold Shop Name + Separator, 2. Thin/Normal Product Name, 3. Thin Arabic Name, 4. Thin RAM/Storage */}
       <div
         className="w-full min-w-0 shrink-0"
         style={{
@@ -1405,11 +1406,11 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
             className="unified-sticker-shop-header text-black truncate w-full border-b border-black pb-[1.5px] mb-[1.5px] ltr-keep"
             style={{
               fontFamily: englishFontStack,
-              fontWeight: 900,
+              fontWeight: 700,
               fontSize: `${branchTextSize}px`,
               lineHeight: 1.06,
               textAlign,
-              letterSpacing: '0.05em',
+              letterSpacing: '0.04em',
               textTransform: 'uppercase',
               color: darknessVis.color,
               borderBottom: `1.5px solid ${darknessVis.color}`,
@@ -1444,7 +1445,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
             className="unified-sticker-arabic-name text-black truncate w-full"
             style={{
               fontFamily: isArabicSecondary ? arabicFontStack : englishFontStack,
-              fontWeight: 700,
+              fontWeight: 400,
               letterSpacing: '0px',
               fontSize: `${arabicTextSize}px`,
               lineHeight: 1.12,
@@ -1463,7 +1464,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
             className="text-black truncate w-full ltr-keep"
             style={{
               fontFamily: englishFontStack,
-              fontWeight: 700,
+              fontWeight: 400,
               fontSize: `${specTextSize}px`,
               lineHeight: 1.08,
               textAlign,
@@ -1477,14 +1478,14 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
         )}
       </div>
 
-      {/* 5. Bottom Section: Centered Code 128 Barcode + Barcode # + Price (Left) & Price Code (Right) + Optional DIST: Line */}
+      {/* 5. Bottom Section: Centered Code 128 Barcode + Slightly Bold Barcode # + Slightly Bold Price & Price Code + Normal DIST: Line */}
       <div className="w-full min-w-0 flex flex-col justify-end flex-1 overflow-hidden pt-[1px]">
         <div className="w-full min-w-0 flex flex-col items-center overflow-hidden">
           <div
             className="w-full flex justify-center"
             style={{
               opacity: darknessVis.opacity,
-              filter: `contrast(${darknessVis.contrast})`,
+              filter: darknessVis.contrast !== 1 ? `contrast(${darknessVis.contrast})` : undefined,
             }}
           >
             <BarcodeSvg
@@ -1501,7 +1502,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
             className="text-black truncate max-w-full ltr-keep mt-[1px] leading-none text-center"
             style={{
               fontFamily: englishFontStack,
-              fontWeight: 700,
+              fontWeight: 500,
               fontSize: `${subCodeSize}px`,
               lineHeight: 1.06,
               color: darknessVis.color,
@@ -1520,7 +1521,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
               className="text-black truncate ltr-keep leading-none text-left flex-1 min-w-0"
               style={{
                 fontFamily: englishFontStack,
-                fontWeight: 800,
+                fontWeight: 600,
                 fontSize: `${priceTextSize}px`,
                 lineHeight: 1.05,
                 color: darknessVis.color,
@@ -1536,7 +1537,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
                 className="text-black shrink-0 ltr-keep text-right tracking-[0.02em] pl-1 leading-none"
                 style={{
                   fontFamily: englishFontStack,
-                  fontWeight: 800,
+                  fontWeight: 600,
                   fontSize: `${priceCodeSize}px`,
                   lineHeight: 1.05,
                   color: darknessVis.color,
@@ -1556,7 +1557,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
             className="text-black truncate w-full ltr-keep leading-none px-0.5 mt-[1px] shrink-0"
             style={{
               fontFamily: englishFontStack,
-              fontWeight: 700,
+              fontWeight: 400,
               fontSize: `${distTextSize}px`,
               lineHeight: 1.06,
               textAlign,
@@ -1608,8 +1609,8 @@ export function computeBarcodeDarknessVisuals(
     return {
       color: '#000000',
       opacity: 1,
-      contrast: Number((1.08 + ((eff - 12) / 5) * 0.12).toFixed(2)),
-      strokePx: 0.08,
+      contrast: 1.0,
+      strokePx: 0,
       label: 'Normal Dark',
     };
   }
@@ -1617,16 +1618,16 @@ export function computeBarcodeDarknessVisuals(
     return {
       color: '#000000',
       opacity: 1,
-      contrast: Number((1.24 + ((eff - 17) / 6) * 0.16).toFixed(2)),
-      strokePx: 0.25,
+      contrast: Number((1.2 + ((eff - 17) / 6) * 0.14).toFixed(2)),
+      strokePx: 0.14,
       label: 'Extra Dark',
     };
   }
   return {
     color: '#000000',
     opacity: 1,
-    contrast: Number((1.44 + ((eff - 23) / 7) * 0.2).toFixed(2)),
-    strokePx: 0.45,
+    contrast: Number((1.38 + ((eff - 23) / 7) * 0.18).toFixed(2)),
+    strokePx: 0.28,
     label: 'Max Thermal Black',
   };
 }
@@ -1729,7 +1730,7 @@ export function printUnifiedBarcodeStickers(
         background: #ffffff !important;
         color: ${darknessVis.color} !important;
         opacity: ${darknessVis.opacity} !important;
-        filter: contrast(${darknessVis.contrast}) !important;
+        filter: ${darknessVis.contrast !== 1 ? `contrast(${darknessVis.contrast})` : 'none'} !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
         text-rendering: geometricPrecision !important;

@@ -120,7 +120,7 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
     }
   };
 
-  // One-click Auto Fix: keeps chosen font, restores safe centered fit (no side shift/clipping) and saves for all branches
+  // One-click Auto Fix: keeps chosen font, restores safe centered fit (no side shift/clipping) and crisp normal darkness
   const handleAutoFix = async () => {
     if (!canEdit || saving) return;
     setSaving(true);
@@ -128,6 +128,12 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
     try {
       const fixed = { ...DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT, fontFamily: draft.fontFamily || 'Verdana' };
       setDraft(fixed);
+      saveLocalAdjustment(fixed, currentUser);
+      if (getPrintDarknessLevel() > 3) {
+        const crispLevel = setPrintDarknessLevel(3);
+        setDarknessLevel(crispLevel);
+        applyUnifiedPrintStyle(crispLevel, fixed.fontFamily || 'Verdana');
+      }
       if (onDraftChange) onDraftChange(fixed);
       const res = await saveGlobalAdjustment(fixed, currentUser);
       if (res.savedToCloud) setHasPendingCloudSync(false);

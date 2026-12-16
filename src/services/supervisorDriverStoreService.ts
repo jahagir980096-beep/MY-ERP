@@ -968,6 +968,150 @@ export function buildBranchStockCheckRows(params: {
   return rows.sort((a, b) => a.branchName.localeCompare(b.branchName) || a.productName.localeCompare(b.productName));
 }
 
+export interface ResolvedSupervisorStoreHeader {
+  shopEn: string;
+  shopAr: string;
+  subtitleEn: string;
+  subtitleAr: string;
+  divisionEn: string;
+  divisionAr: string;
+  phone: string;
+  address: string;
+  crNumber: string;
+  logoUrl: string;
+  supervisorName: string;
+  fallbackMonogram: string;
+  hasCustomStoreProfile: boolean;
+}
+
+/**
+ * Resolves the Store & Supervisor Portal header branding for Official Cash Vouchers,
+ * Thermal Receipts, Epson TM-U220 direct text, and Portal Header.
+ * Prioritizes dedicated Store Profile settings before falling back to ERP/Branch defaults.
+ */
+export function resolveSupervisorStoreHeader(
+  settings?: ShopSettings | null,
+  voucher?: DailyCashVoucher | null,
+  branch?: {
+    shopName?: string;
+    shopNameAr?: string;
+    phone?: string;
+    address?: string;
+    taxGstNumber?: string;
+    logoUrl?: string;
+  } | null
+): ResolvedSupervisorStoreHeader {
+  const customNameEn = settings?.supervisorStoreNameEn?.trim() || '';
+  const customNameAr = settings?.supervisorStoreNameAr?.trim() || '';
+  const customPhone = settings?.supervisorStorePhone?.trim() || '';
+  const customAddress = settings?.supervisorBillAddress?.trim() || '';
+  const customCr = settings?.supervisorStoreCrNumber?.trim() || '';
+  const customLogo = settings?.supervisorStoreLogoUrl?.trim() || '';
+  const customSupervisor = settings?.supervisorDefaultName?.trim() || '';
+
+  const hasCustomStoreProfile = Boolean(
+    customNameEn ||
+      customNameAr ||
+      customPhone ||
+      customAddress ||
+      customCr ||
+      customLogo ||
+      customSupervisor ||
+      settings?.supervisorStoreSubtitleEn !== undefined ||
+      settings?.supervisorStoreDivisionEn !== undefined
+  );
+
+  const shopEn =
+    customNameEn ||
+    settings?.shopNameEn?.trim() ||
+    voucher?.branchShopName?.trim() ||
+    branch?.shopName?.trim() ||
+    'STORE HEAD OFFICE';
+
+  const shopAr =
+    customNameAr ||
+    settings?.shopNameAr?.trim() ||
+    voucher?.branchShopNameAr?.trim() ||
+    branch?.shopNameAr?.trim() ||
+    '';
+
+  const subtitleEn =
+    settings?.supervisorStoreSubtitleEn !== undefined
+      ? settings.supervisorStoreSubtitleEn.trim()
+      : 'Mobiles, Accessories & Electronics';
+
+  const subtitleAr =
+    settings?.supervisorStoreSubtitleAr !== undefined
+      ? settings.supervisorStoreSubtitleAr.trim()
+      : 'الهواتف النقالة وملحقاتها والإلكترونيات';
+
+  const divisionEn =
+    settings?.supervisorStoreDivisionEn !== undefined
+      ? settings.supervisorStoreDivisionEn.trim()
+      : 'Store & Cash Division';
+
+  const divisionAr =
+    settings?.supervisorStoreDivisionAr !== undefined
+      ? settings.supervisorStoreDivisionAr.trim()
+      : 'قسم المخزن والنقد';
+
+  const phone =
+    customPhone ||
+    settings?.phone?.trim() ||
+    voucher?.branchPhone?.trim() ||
+    branch?.phone?.trim() ||
+    '';
+
+  const address =
+    customAddress ||
+    settings?.addressEn?.trim() ||
+    voucher?.branchAddress?.trim() ||
+    branch?.address?.trim() ||
+    '';
+
+  const crNumber =
+    customCr ||
+    settings?.crNumber?.trim() ||
+    voucher?.branchCrNumber?.trim() ||
+    branch?.taxGstNumber?.trim() ||
+    '';
+
+  const logoUrl =
+    customLogo ||
+    settings?.logoUrl?.trim() ||
+    voucher?.branchLogoUrl?.trim() ||
+    branch?.logoUrl?.trim() ||
+    '';
+
+  const supervisorName = customSupervisor || voucher?.supervisorName?.trim() || '';
+
+  const words = shopEn
+    .replace(/[^A-Za-z0-9\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const fallbackMonogram =
+    words.length >= 2
+      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+      : shopEn.replace(/\s+/g, '').slice(0, 4).toUpperCase() || 'STORE';
+
+  return {
+    shopEn,
+    shopAr,
+    subtitleEn,
+    subtitleAr,
+    divisionEn,
+    divisionAr,
+    phone,
+    address,
+    crNumber,
+    logoUrl,
+    supervisorName,
+    fallbackMonogram,
+    hasCustomStoreProfile,
+  };
+}
+
 /**
  * Generates direct text-only receipt formatted cleanly for Epson TM-U220 (40-char width, zero graphics).
  */
@@ -985,16 +1129,21 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
     return `${k}${' '.repeat(gap)}${v}`.slice(0, w);
   };
 
-  const shop = voucher.branchShopName || settings?.shopNameEn || 'MY ERP SHOP';
-  const phone = voucher.branchPhone || settings?.phone || '';
-  const addr = settings?.supervisorBillAddress?.trim() || voucher.branchAddress || settings?.addressEn || '';
+  const storeHeader = resolveSupervisorStoreHeader(settings, voucher);
+  const shop = storeHeader.shopEn;
+  const phone = storeHeader.phone;
+  const addr = storeHeader.address;
+  const crNo = storeHeader.crNumber;
+  const displaySupervisor = voucher.supervisorName || storeHeader.supervisorName;
 
   const serialNo = resolveVoucherSerialNumber(voucher);
   const rows = [
     dbl,
     center(shop.toUpperCase()),
+    storeHeader.divisionEn ? center(storeHeader.divisionEn) : '',
     addr ? center(addr) : '',
     phone ? center(`Tel: ${phone}`) : '',
+    crNo ? center(`CR No: ${crNo}`) : '',
     dbl,
     center('CASH RECEIPT VOUCHER'),
     line,
@@ -1005,7 +1154,7 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
     voucher.closingRefNumber ? kv('Closing Ref:', voucher.closingRefNumber) : '',
     kv('Salesman:', voucher.salesmanName),
     kv('Driver:', voucher.driverName),
-    kv('Supervisor:', voucher.supervisorName),
+    kv('Supervisor:', displaySupervisor),
     line,
     kv('Cash Closing:', `QAR ${voucher.cashClosingAmount.toFixed(2)}`),
     kv('Driver Recv:', `QAR ${voucher.driverReceivedAmount.toFixed(2)}`),
@@ -1033,7 +1182,7 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
     '',
     'Driver Sign: ________  Sup Sign: _______',
     dbl,
-    center('MY ERP SHOP — VERIFIED RECEIPT'),
+    center(`${shop.slice(0, 20).toUpperCase()} - VERIFIED`),
     '',
     '',
   ];

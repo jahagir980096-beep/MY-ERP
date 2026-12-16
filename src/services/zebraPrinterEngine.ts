@@ -623,12 +623,12 @@ export async function renderLabelToZplGfa(
   const bottomMargin = Math.max(2, Math.round(mmToZebraDots(cfg.marginBottomMm ?? 0.55)));
   let curY = topMargin;
 
-  // 1. TOP HEADER: PROMINENT HIGH-CONTRAST SHOP / BRANCH NAME (ENGLISH ONLY, EXTRA BOLD) + CRISP SEPARATOR LINE
+  // 1. TOP HEADER: PROMINENT BOLD SHOP / BRANCH NAME (ENGLISH ONLY) + CRISP SEPARATOR LINE
   if (branchHeader) {
     const branchUpper = branchHeader.toUpperCase();
     const branchFontSize = Math.max(15, Math.round(19 * baseFontScale * scale));
     ctx.direction = 'ltr';
-    ctx.font = `900 ${branchFontSize}px ${englishFontStack}`;
+    ctx.font = `700 ${branchFontSize}px ${englishFontStack}`;
     ctx.textAlign = textAlign;
     const headerText = truncateText(branchUpper, innerW);
     ctx.fillText(headerText, anchorX, Math.round(curY));
@@ -640,10 +640,10 @@ export async function renderLabelToZplGfa(
     curY += lineThickness + Math.max(2, Math.round(2 * scale));
   }
 
-  // 2. PRODUCT NAME — HIGH-CLARITY BOLD WEIGHT (Default 700 — eliminates thin blurry strokes on 203 DPI Zebra GC420t!)
+  // 2. PRODUCT NAME — CLEAN NORMAL / THIN WEIGHT (Default 400 so only top shop name is heavy bold)
   const engSizeRatio = (cfg.englishFontSizePx || 8.2) / 8.2;
   const titleFontSize = Math.max(13, Math.round(16 * engSizeRatio * scale));
-  const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight || 700)));
+  const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight || 400)));
   const rawTitleText = (item.nameEn || 'Product').trim();
   const titleHasArabic = /[\u0600-\u06FF]/.test(rawTitleText);
   // NEVER apply letterSpacing to Arabic/Devanagari scripts (preserves Arabic RTL letter joining!)
@@ -658,7 +658,7 @@ export async function renderLabelToZplGfa(
   ctx.fillText(titleToDraw, anchorX, Math.round(curY));
   curY += Math.round(titleFontSize * 1.08);
 
-  // 3. ARABIC / SECONDARY NAME — RAZOR-SHARP RTL WITH ZERO LETTER-SPACING SO ARABIC JOINING IS 100% INTACT
+  // 3. ARABIC / SECONDARY NAME — RAZOR-SHARP NORMAL RTL WITH ZERO LETTER-SPACING SO ARABIC JOINING IS 100% INTACT
   const secondaryText = cfg.showSecondaryName ? (item.arabicName || '').trim() : '';
   if (secondaryText) {
     const arSizeRatio = (cfg.arabicFontSizePx || 7.6) / 7.6;
@@ -667,7 +667,7 @@ export async function renderLabelToZplGfa(
     if (typeof ctxSpacing.letterSpacing === 'string') {
       ctxSpacing.letterSpacing = '0px';
     }
-    ctx.font = `700 ${arabicFontSize}px ${isArabic ? arabicFontStack : englishFontStack}`;
+    ctx.font = `400 ${arabicFontSize}px ${isArabic ? arabicFontStack : englishFontStack}`;
     ctx.textAlign = textAlign;
     ctx.direction = isArabic ? 'rtl' : 'ltr';
     const arDraw = isArabic ? `\u2067${truncateText(secondaryText, innerW)}\u2069` : truncateText(secondaryText, innerW);
@@ -675,12 +675,12 @@ export async function renderLabelToZplGfa(
     curY += Math.round(arabicFontSize * 1.1);
   }
 
-  // 4. RAM / STORAGE SPEC — CLEARLY READABLE BOLD LINE (AUTO-HIDDEN IF EMPTY)
+  // 4. RAM / STORAGE SPEC — CLEAN NORMAL LINE (AUTO-HIDDEN IF EMPTY)
   const specText = formatSpec(item.ram, item.storage);
   if (specText) {
     const specFontSize = Math.max(14, Math.round(16.5 * baseFontScale * scale));
     ctx.direction = 'ltr';
-    ctx.font = `700 ${specFontSize}px ${englishFontStack}`;
+    ctx.font = `400 ${specFontSize}px ${englishFontStack}`;
     ctx.textAlign = textAlign;
     ctx.fillText(truncateText(specText, innerW), anchorX, Math.round(curY));
     curY += Math.round(specFontSize * 1.08);
@@ -727,23 +727,23 @@ export async function renderLabelToZplGfa(
   const estimatedBarcodeWidthDots = estimateCode128Modules(safeBarcodePayload) * barcodeModuleDots;
   const barcodeX = Math.max(padLeft, Math.round((widthDots - estimatedBarcodeWidthDots) / 2));
 
-  // Centered barcode number below hardware-native ^BCN Code 128 bars
+  // Centered barcode number below hardware-native ^BCN Code 128 bars (slightly bold 500)
   const subCodeY = Math.round(barcodeTopY + barcodeHeightDots + Math.max(2, Math.round(2 * scale)));
   ctx.direction = 'ltr';
   if (subCodeY + codeSubFontSize <= (hasFooterRow || distText ? footerY + 2 : heightDots - bottomMargin)) {
-    ctx.font = `700 ${codeSubFontSize}px ${englishFontStack}`;
+    ctx.font = `500 ${codeSubFontSize}px ${englishFontStack}`;
     ctx.textAlign = 'center';
     ctx.fillText(truncateText(canonicalBarcode, innerW), Math.round(widthDots / 2), subCodeY);
   }
 
-  // Bottom footer line: Price (left) & Price Code (right)
+  // Bottom footer line: Price (left, slightly bold 600) & Price Code (right, slightly bold 600)
   const footerLeftX = padLeft + 2;
   const footerRightX = widthDots - padRight - 2;
   const footerInnerW = Math.max(80, footerRightX - footerLeftX);
 
   let reservedRightW = 0;
   if (priceCodeText) {
-    ctx.font = `700 ${priceCodeFontSize}px ${englishFontStack}`;
+    ctx.font = `600 ${priceCodeFontSize}px ${englishFontStack}`;
     ctx.textAlign = 'right';
     const maxCodeW = Math.round(footerInnerW * 0.4);
     const renderedCode = truncateText(priceCodeText, maxCodeW);
@@ -754,21 +754,21 @@ export async function renderLabelToZplGfa(
 
   if (primaryPriceLabel) {
     const leftPriceMaxW = Math.max(80, footerInnerW - reservedRightW);
-    ctx.font = `700 ${priceFontSize}px ${englishFontStack}`;
+    ctx.font = `600 ${priceFontSize}px ${englishFontStack}`;
     ctx.textAlign = 'left';
     let chosenSize = priceFontSize;
     while (chosenSize > 12 && ctx.measureText(primaryPriceLabel).width > leftPriceMaxW) {
       chosenSize -= 1;
-      ctx.font = `700 ${chosenSize}px ${englishFontStack}`;
+      ctx.font = `600 ${chosenSize}px ${englishFontStack}`;
     }
     const priceY = Math.round(footerY + Math.max(0, (footerHeight - chosenSize) / 2));
     ctx.fillText(truncateText(primaryPriceLabel, leftPriceMaxW), footerLeftX, priceY);
   }
 
-  // Optional Distributor Name cleanly below Price (auto-hidden when empty)
+  // Optional Distributor Name cleanly below Price (normal 400, auto-hidden when empty)
   if (distText) {
     ctx.direction = 'ltr';
-    ctx.font = `700 ${distFontSize}px ${englishFontStack}`;
+    ctx.font = `400 ${distFontSize}px ${englishFontStack}`;
     ctx.textAlign = textAlign;
     ctx.fillText(truncateText(distText, footerInnerW), anchorX, Math.round(distY));
   }

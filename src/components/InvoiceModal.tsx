@@ -1217,7 +1217,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       }
       ${
         billBold
-          ? `.print-receipt-58mm *, .print-receipt-76mm *, .print-receipt-80mm * { font-weight: 700 !important; }`
+          ? `.print-receipt-58mm *:not(svg):not(svg *):not(img), .print-receipt-76mm *:not(svg):not(svg *):not(img), .print-receipt-80mm *:not(svg):not(svg *):not(img) { font-weight: 700 !important; }`
           : ''
       }
       ${scaledReceiptTextCss}
@@ -1231,6 +1231,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     }
     [data-erp-print-surface="true"]:not(.barcode-sticker) [dir="rtl"] {
       font-family: 'Noto Sans Arabic', ${activePrintFontStack} !important;
+    }
+    [data-erp-bill-bold="true"],
+    [data-erp-bill-bold="true"] *:not(svg):not(svg *):not(img) {
+      font-weight: 700 !important;
     }
   `;
 
@@ -2754,7 +2758,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         </div>
                       )}
                       <div
-                        className={`font-semibold tracking-wide uppercase break-words ${
+                        className={`font-bold tracking-wide uppercase break-words ${
                           epsonCfg.doubleWidth ? 'text-[1.18em] tracking-wider' : 'text-[1.06em]'
                         } ${epsonCfg.doubleHeight ? 'leading-relaxed' : 'leading-tight'}`}
                       >
@@ -2762,7 +2766,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       </div>
                       {shopArabicName && shopArabicName.trim() !== receiptShopName.trim() && (
                         <div
-                          className="font-semibold text-[1.08em] leading-snug break-words whitespace-normal"
+                          className="font-bold text-[1.08em] leading-snug break-words whitespace-normal"
                           style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
                           dir="rtl"
                         >
@@ -2770,7 +2774,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         </div>
                       )}
                       {showBranchSubtitle && (
-                        <div className="text-[0.86em] font-medium leading-tight break-words">{branchTitle}</div>
+                        <div className="text-[0.86em] font-normal leading-tight break-words">{branchTitle}</div>
                       )}
                       {branchAddressLine && (
                         <div className="text-[0.84em] font-normal leading-tight break-words">{branchAddressLine}</div>
@@ -2789,18 +2793,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
                     <div className="text-center space-y-0.5 py-0.5">
                       {secondaryLang !== 'none' && (
-                        <div className="font-medium text-[1.02em]" dir="rtl">
+                        <div className="font-bold text-[1.02em]" dir="rtl">
                           {getHeaderArabicTitle()}
                         </div>
                       )}
-                      <div className="font-semibold text-[1.02em] tracking-wider uppercase">{getHeaderTitle()}</div>
+                      <div className="font-bold text-[1.02em] tracking-wider uppercase">{getHeaderTitle()}</div>
                       {isCustomerCardCopy && (
-                        <div className="font-semibold text-[0.92em] tracking-widest uppercase">
+                        <div className="font-bold text-[0.92em] tracking-widest uppercase">
                           *** CUSTOMER COPY ***
                         </div>
                       )}
                       {isShopCardCopy && (
-                        <div className="font-semibold text-[0.92em] tracking-widest uppercase">
+                        <div className="font-bold text-[0.92em] tracking-widest uppercase">
                           *** SHOP COPY ***
                         </div>
                       )}
@@ -2814,7 +2818,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <span className="shrink-0">
                           No. {secondaryLang !== 'none' && <span dir="rtl">فاتورة</span>}
                         </span>
-                        <span className="font-mono font-medium text-right min-w-0 break-all">: {invoiceNumber}</span>
+                        <span className="font-mono font-bold text-right min-w-0 break-all">: {invoiceNumber}</span>
                       </div>
                       <div className="flex justify-between items-start gap-1 min-w-0">
                         <span className="shrink-0">
@@ -2927,7 +2931,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               key={idx}
                               className="space-y-0.5 text-black text-left pb-1.5 border-b border-dotted border-black/35 last:border-b-0 last:pb-0"
                             >
-                              <div className="font-semibold uppercase leading-snug text-black text-[0.98em] break-words whitespace-normal text-left">
+                              <div className="font-normal uppercase leading-snug text-black text-[0.98em] break-words whitespace-normal text-left">
                                 <span className="mr-1 tabular-nums">{idx + 1}.</span>
                                 {(() => {
                                   if (isStockCheck) return item.nameEn;
@@ -3086,7 +3090,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           </span>
                           <span className="shrink-0 tabular-nums">{discountDisplay.toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between items-baseline gap-2 text-[1.12em] font-semibold pt-0.5">
+                        <div className="flex justify-between items-baseline gap-2 text-[1.12em] font-bold pt-0.5">
                           <span>
                             Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المجموع</span>} :
                           </span>
@@ -3255,13 +3259,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <div
                   ref={printableAreaRef}
                   data-erp-print-surface="true"
+                  data-erp-bill-bold={billBold ? 'true' : 'false'}
                   className={`erp-common-print-thermal ${
                     printFormat === 'thermal76'
                       ? 'print-receipt-76mm'
                       : printFormat === 'thermal80'
                       ? 'print-receipt-80mm'
                       : 'print-receipt-58mm'
-                  } bg-white text-black border border-slate-300 h-fit shrink-0 box-border overflow-x-hidden`}
+                  } mx-auto bg-white text-black border border-slate-300 h-fit shrink-0 box-border overflow-x-hidden`}
                   style={{
                     width: `${thermalMetrics.unscaledWidthMm}mm`,
                     maxWidth: `${thermalMetrics.unscaledWidthMm}mm`,
@@ -3280,10 +3285,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     paddingBottom: '1.5mm',
                     paddingLeft: `${thermalMetrics.padLeftMm}mm`,
                     transform: thermalMetrics.transformCss,
-                    transformOrigin: 'top left',
+                    transformOrigin: 'top center',
                     fontFamily: activePrintFontStack,
                     backgroundColor: '#FFFFFF',
-                    fontWeight: billBold ? 700 : undefined,
+                    fontWeight: billBold ? 700 : 400,
                     textAlign: printerCfg.alignment || epsonCfg.textAlignment || 'left',
                     WebkitPrintColorAdjust: 'exact',
                     printColorAdjust: 'exact',

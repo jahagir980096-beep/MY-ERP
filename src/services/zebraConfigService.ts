@@ -55,6 +55,7 @@ export interface ZebraGC420tConfig {
   arabicFontFamily?: ZebraArabicFont;
   arabicFontSizePx?: number;
   productNameFontWeight?: number;
+  weightPresetVersion?: number;
   distributorFontSizePx?: number;
   priceFontSizePx?: number;
   textAlignment?: ZebraTextAlign;
@@ -107,7 +108,8 @@ export const DEFAULT_ZEBRA_GC420T_CONFIG: ZebraGC420tConfig = {
   englishFontSizePx: 8.2,
   arabicFontFamily: 'Tahoma',
   arabicFontSizePx: 7.6,
-  productNameFontWeight: 700,
+  productNameFontWeight: 400,
+  weightPresetVersion: 2,
   distributorFontSizePx: 6.2,
   priceFontSizePx: 9.0,
   textAlignment: 'center',
@@ -205,9 +207,12 @@ export function sanitizeZebraGC420tConfig(
       : 'Tahoma';
   const textAlignment: ZebraTextAlign =
     src.textAlignment === 'left' || src.textAlignment === 'right' ? src.textAlignment : 'center';
-  const productNameFontWeight = Math.round(
-    clamp(Number(src.productNameFontWeight ?? DEFAULT_ZEBRA_GC420T_CONFIG.productNameFontWeight), 400, 900, 700) / 100
-  ) * 100;
+  const rawWeightVersion = Number(src.weightPresetVersion ?? 1);
+  const rawProdWeight = Number(src.productNameFontWeight ?? DEFAULT_ZEBRA_GC420T_CONFIG.productNameFontWeight);
+  // Migrate legacy pre-v2 saved default (700) to crisp normal (400) automatically
+  const effectiveProdWeight = rawWeightVersion < 2 && rawProdWeight === 700 ? 400 : rawProdWeight;
+  const productNameFontWeight =
+    Math.round(clamp(effectiveProdWeight, 400, 900, 400) / 100) * 100;
 
   return {
     printerModel: 'ZEBRA_GC420t',
@@ -236,6 +241,7 @@ export function sanitizeZebraGC420tConfig(
       clamp(Number(src.arabicFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.arabicFontSizePx), 6.5, 13, 7.6).toFixed(1)
     ),
     productNameFontWeight,
+    weightPresetVersion: 2,
     distributorFontSizePx: Number(
       clamp(Number(src.distributorFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.distributorFontSizePx), 5, 10, 6.2).toFixed(1)
     ),

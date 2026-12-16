@@ -110,7 +110,7 @@ describe('MY ERP SHOP — Bill Font, Print Darkness, Barcode Darkness & Unified 
     expect(indexCss).not.toContain('html:not([data-font-size="lg"])');
   });
 
-  it('generates distinct visual & print CSS for all 5 Bill Print Darkness levels while protecting Zebra stickers & A4 headers', () => {
+  it('generates distinct visual & print CSS for all 5 Bill Print Darkness levels while keeping Epson/thermal prints crisp vector text and powering Bold toggle', () => {
     const cssByLevel = ([1, 2, 3, 4, 5] as const).map((lvl) => {
       setPrintDarknessLevel(lvl);
       expect(getPrintDarknessLevel()).toBe(lvl);
@@ -119,14 +119,35 @@ describe('MY ERP SHOP — Bill Font, Print Darkness, Barcode Darkness & Unified 
 
     // Every darkness level produces genuinely different CSS rules
     expect(new Set(cssByLevel).size).toBe(5);
-    // Light level softens ink; darkest level applies thermal stroke / heavy weight
+    // Light level softens ink; default Level 3 has ZERO text-stroke bloating; Level 5 applies optional stroke
     expect(cssByLevel[0]).toContain('opacity: 0.72');
-    expect(cssByLevel[4]).toContain('-webkit-text-stroke');
-    // Barcode stickers and white table headers remain protected
+    expect(cssByLevel[2]).toContain('-webkit-text-stroke: 0px transparent !important');
+    const withoutExplicitBold = cssByLevel[2].replace(/\[data-erp-bill-bold="true"\][\s\S]*?font-weight:\s*700\s*!important;\s*\}/g, '');
+    expect(withoutExplicitBold).not.toContain('font-weight: 700 !important');
+    // @media print must NEVER rasterize Epson TM-U220 / thermal text with CSS filter: contrast(...)
+    const printBlock = cssByLevel[2].split('@media print')[1] || '';
+    expect(printBlock).toContain('filter: none !important;');
+    expect(printBlock).not.toContain('filter: contrast(');
+    // Bold (B) toggle CSS rule works live & in print
+    expect(cssByLevel[2]).toContain('[data-erp-bill-bold="true"]');
+    expect(cssByLevel[4]).toContain('-webkit-text-stroke: 0.28px');
+    // Barcode stickers remain protected
     expect(cssByLevel[4]).toContain(':not(.barcode-sticker)');
   });
 
-  it('computes distinct visual intensity values across the full 0–30 Barcode Darkness range', () => {
+  it('centers receipts with symmetric margins for Auto Fix and keeps barcode default darkness crisp with thin middle text', () => {
+    const receiptAdjSrc = readSrc('src/services/receiptPrintAdjustmentService.ts');
+    expect(receiptAdjSrc).toContain('margin-left: auto !important;');
+    expect(receiptAdjSrc).toContain('margin-right: auto !important;');
+    expect(receiptAdjSrc).toContain('transform-origin: top center !important;');
+    expect(DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT.marginLeftMm).toBe(
+      DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT.marginRightMm
+    );
+
+    const invoiceSrc = readSrc('src/components/InvoiceModal.tsx');
+    expect(invoiceSrc).toContain('data-erp-bill-bold={billBold');
+    expect(invoiceSrc).toContain("transformOrigin: 'top center'");
+
     const veryLight = computeBarcodeDarknessVisuals(2, 1);
     const medium = computeBarcodeDarknessVisuals(15, 3);
     const maxDark = computeBarcodeDarknessVisuals(30, 5);
@@ -134,9 +155,15 @@ describe('MY ERP SHOP — Bill Font, Print Darkness, Barcode Darkness & Unified 
     expect(veryLight.opacity).toBeLessThan(medium.opacity);
     expect(medium.opacity).toBeLessThanOrEqual(maxDark.opacity);
     expect(veryLight.contrast).toBeLessThan(maxDark.contrast);
-    expect(maxDark.strokePx).toBeGreaterThan(veryLight.strokePx);
+    // Default Normal Dark (15 / 3) must NOT bloat thin barcode text with fake stroke or filter contrast
+    expect(medium.strokePx).toBe(0);
+    expect(medium.contrast).toBe(1);
+    expect(maxDark.strokePx).toBeGreaterThan(medium.strokePx);
     expect(veryLight.label).toBe('Very Light');
     expect(maxDark.label).toBe('Max Thermal Black');
+
+    const zebraCfgSrc = readSrc('src/services/zebraConfigService.ts');
+    expect(zebraCfgSrc).toContain('productNameFontWeight: 400');
   });
 
   it('forwards darkness and printDensity in barcode modals and applies UnifiedPrintModalChrome across all print modals', () => {

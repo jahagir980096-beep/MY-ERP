@@ -137,6 +137,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     return document.documentElement.dataset.uiAnimations === 'off' ? 'off' : 'smooth';
   });
 
+  // Automatic Display Auto-Fit (fits entire Login Portal inside one single desktop screen regardless of monitor height/DPI)
+  const mainViewportRef = useRef<HTMLElement | null>(null);
+  const stageContentRef = useRef<HTMLDivElement | null>(null);
+  const [desktopFitScale, setDesktopFitScale] = useState<number>(1);
+  const [desktopFitHeightPx, setDesktopFitHeightPx] = useState<number | null>(null);
+
   // Forgot Password / Request Change & Super Admin Recovery Modal State
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetTab, setResetTab] = useState<'staff' | 'super_admin'>('staff');
@@ -192,6 +198,48 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  // Recompute automatic single-screen fit on desktop whenever display size, fullscreen, or active form changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const recomputeFit = () => {
+      const isDesktop = window.innerWidth >= 1024;
+      const viewportEl = mainViewportRef.current;
+      const contentEl = stageContentRef.current;
+      if (!isDesktop || !viewportEl || !contentEl) {
+        setDesktopFitScale(1);
+        setDesktopFitHeightPx(null);
+        return;
+      }
+      const availH = viewportEl.clientHeight;
+      const naturalH = contentEl.scrollHeight;
+      if (availH <= 0 || naturalH <= 0) return;
+
+      const safeBudget = Math.max(240, availH - 8);
+      if (naturalH > safeBudget) {
+        const nextScale = Math.max(0.62, Math.min(1, Number((safeBudget / naturalH).toFixed(4))));
+        setDesktopFitScale(nextScale);
+        setDesktopFitHeightPx(Math.ceil(naturalH * nextScale));
+      } else {
+        setDesktopFitScale(1);
+        setDesktopFitHeightPx(null);
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(recomputeFit);
+    window.addEventListener('resize', recomputeFit);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(recomputeFit);
+      if (mainViewportRef.current) ro.observe(mainViewportRef.current);
+      if (stageContentRef.current) ro.observe(stageContentRef.current);
+    }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', recomputeFit);
+      ro?.disconnect();
+    };
+  }, [flow, isFullscreen, errorMsg, sessionNotice, lockoutSeconds, language]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -460,7 +508,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       : flow === 'staff'
       ? t('SALESMAN / STAFF LOGIN')
       : flow === 'supervisor'
-      ? t('SUPERVISOR LOGIN')
+      ? t('STORE & SUPERVISOR PORTAL')
       : t('DRIVER PORTAL');
 
   const portalCapabilities = [
@@ -475,14 +523,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   return (
     <div
       dir={dir}
-      className="login-glass-canvas flex flex-col justify-between transition-colors"
+      data-login-autofit="true"
+      className="login-glass-canvas login-glass-autofit flex flex-col justify-between transition-colors"
     >
       {/* Pure CSS Ambient Light Ribbons */}
       <div aria-hidden="true" className="login-glass-ribbon login-glass-ribbon--top" />
       <div aria-hidden="true" className="login-glass-ribbon login-glass-ribbon--right" />
 
       {/* Top Navigation Header */}
-      <header className="relative z-20 w-full max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
+      <header className="relative z-20 w-full max-w-6xl mx-auto shrink-0 flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/90 dark:bg-white/15 p-0.5 shadow-lg shadow-pink-500/25 ring-1 ring-white/60 flex items-center justify-center shrink-0 overflow-hidden">
             <SoftwareBrandLogo
@@ -682,221 +731,244 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         </div>
       </header>
 
-      {/* Center Hero + Liquid Glass Portal Stage */}
-      <main className="relative z-10 w-full max-w-6xl mx-auto my-auto py-5 sm:py-7 flex flex-col items-center">
-        {/* Hero Brand Lockup */}
-        <div className="text-center flex flex-col items-center space-y-2 mb-7 sm:mb-8 px-2">
-          <div className="w-16 h-16 sm:w-[76px] sm:h-[76px] rounded-[22px] bg-white/90 dark:bg-white/15 p-1 shadow-xl shadow-pink-500/30 ring-2 ring-white/70 dark:ring-pink-200/40 flex items-center justify-center overflow-hidden">
-            <SoftwareBrandLogo
-              size="md"
-              alt="MY ERP SHOP Official Logo"
-              className="w-full h-full rounded-[18px]"
-            />
-          </div>
+      {/* Center Hero + Liquid Glass Portal Stage (Auto-Fits Single Screen on Desktop) */}
+      <main
+        ref={mainViewportRef}
+        className="relative z-10 w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-center py-2.5 sm:py-4 lg:py-2"
+      >
+        <div
+          className="w-full flex flex-col items-center justify-center"
+          style={
+            desktopFitHeightPx !== null
+              ? { height: `${desktopFitHeightPx}px`, overflow: 'visible' }
+              : undefined
+          }
+        >
+          <div
+            ref={stageContentRef}
+            className="w-full flex flex-col items-center"
+            style={
+              desktopFitScale < 1
+                ? {
+                    transform: `scale(${desktopFitScale})`,
+                    transformOrigin: 'center center',
+                  }
+                : undefined
+            }
+          >
+            {/* Hero Brand Lockup */}
+            <div className="text-center flex flex-col items-center space-y-1.5 mb-5 sm:mb-6 lg:mb-5 px-2">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 lg:w-[60px] lg:h-[60px] rounded-[18px] bg-white/90 dark:bg-white/15 p-1 shadow-xl shadow-pink-500/30 ring-2 ring-white/70 dark:ring-pink-200/40 flex items-center justify-center overflow-hidden">
+                <SoftwareBrandLogo
+                  size="md"
+                  alt="MY ERP SHOP Official Logo"
+                  className="w-full h-full rounded-[14px]"
+                />
+              </div>
 
-          <div className="space-y-1">
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white text-balance">
-              {OFFICIAL_SOFTWARE_NAME}
-            </h2>
-            <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-sky-100/85">
-              {t('Business Management System')}
-            </p>
-          </div>
+              <div className="space-y-0.5">
+                <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight text-balance">
+                  {OFFICIAL_SOFTWARE_NAME}
+                </h2>
+                <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-sky-100/85">
+                  {t('Business Management System')}
+                </p>
+              </div>
 
-          {flow === 'select' && (
-            <div className="login-glass-chip inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-medium text-slate-700 dark:text-sky-100/90 mt-1">
-              <span>{t('Multi-Branch')}</span>
-              <span aria-hidden="true" className="opacity-45">|</span>
-              <span>{t('Stock')}</span>
-              <span aria-hidden="true" className="opacity-45">|</span>
-              <span>{t('Sales')}</span>
-              <span aria-hidden="true" className="opacity-45">|</span>
-              <span>{t('Service')}</span>
-              <span aria-hidden="true" className="opacity-45">|</span>
-              <span>{t('Accounts')}</span>
+              {flow === 'select' && (
+                <div className="login-glass-chip inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-medium text-slate-700 dark:text-sky-100/90 mt-0.5">
+                  <span>{t('Multi-Branch')}</span>
+                  <span aria-hidden="true" className="opacity-45">|</span>
+                  <span>{t('Stock')}</span>
+                  <span aria-hidden="true" className="opacity-45">|</span>
+                  <span>{t('Sales')}</span>
+                  <span aria-hidden="true" className="opacity-45">|</span>
+                  <span>{t('Service')}</span>
+                  <span aria-hidden="true" className="opacity-45">|</span>
+                  <span>{t('Accounts')}</span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* Main Frosted Liquid Glass Stage */}
-        <section className="login-glass-stage w-full pt-8 sm:pt-9 pb-5 sm:pb-6 px-4 sm:px-6 lg:px-7">
-          {/* Overlapping Top Crest ("Login Portal" / Active Portal Name) */}
-          <div className="flex justify-center -mt-13 sm:-mt-14 mb-5 sm:mb-6">
-            <div className="login-glass-crest inline-flex items-center gap-2 px-5 sm:px-7 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-              <Lock className="w-4 h-4 text-blue-600 dark:text-sky-200 shrink-0" />
-              <span className="whitespace-nowrap">{crestTitle}</span>
-            </div>
-          </div>
-
-          {/* Alerts & Cloud Diagnostics */}
-          <div className="space-y-3 mb-5 empty:mb-0">
-            {lockoutSeconds > 0 && (
-              <div className="p-3.5 rounded-2xl bg-rose-500/15 dark:bg-rose-500/20 border border-rose-500/40 text-rose-800 dark:text-rose-100 text-xs flex items-center gap-2.5 font-semibold">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-300" />
-                <span>
-                  {t('Security Lockout Active: Please wait {seconds} seconds before trying again.', {
-                    seconds: lockoutSeconds,
-                  })}
-                </span>
+            {/* Main Frosted Liquid Glass Stage */}
+            <section className="login-glass-stage w-full pt-6 sm:pt-7 pb-4 sm:pb-5 px-4 sm:px-6 lg:px-6">
+              {/* Overlapping Top Crest ("Login Portal" / Active Portal Name) */}
+              <div className="flex justify-center -mt-10 sm:-mt-11 mb-4 sm:mb-4">
+                <div className="login-glass-crest inline-flex items-center gap-2 px-5 sm:px-6 py-1.5 rounded-full text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                  <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-sky-200 shrink-0" />
+                  <span className="whitespace-nowrap">{crestTitle}</span>
+                </div>
               </div>
-            )}
 
-            {sessionNotice && (
-              <div className="p-3.5 rounded-2xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/40 text-amber-900 dark:text-amber-100 text-xs flex items-center gap-2.5 font-semibold">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-300" />
-                <span>{sessionNotice}</span>
-              </div>
-            )}
-
-            {errorMsg && !isPopupBlockedError(errorMsg) && (
-              <div className="p-3.5 rounded-2xl bg-rose-500/15 dark:bg-rose-500/20 border border-rose-500/40 text-rose-800 dark:text-rose-100 text-xs flex items-center gap-2.5 font-semibold">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-300" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <CloudLoadDiagnosticBanner compact onConnectCloud={handleConnectCloudFromBanner} />
-          </div>
-
-          {/* STEP 0: FOUR PREMIUM LIQUID GLASS PORTAL CARDS */}
-          {flow === 'select' && (
-            <div key="flow-select" className="login-flow-enter space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
-                {/* CARD 1: ADMIN LOGIN */}
-                <button
-                  type="button"
-                  onClick={() => resetInputs('admin')}
-                  className="login-portal-card login-portal-card--admin group flex flex-col items-center text-center p-5 sm:p-6 min-h-[272px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-                >
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 via-purple-600 to-indigo-600 text-white shadow-lg shadow-violet-600/40 ring-2 ring-white/55 flex items-center justify-center mb-4 transition-transform duration-150 group-hover:scale-105">
-                      <Crown className="w-7 h-7 text-amber-200" />
-                    </div>
-                    <h3 className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white leading-snug">
-                      {t('ADMIN LOGIN')}
-                    </h3>
-                    <p className="text-[11.5px] font-semibold text-violet-700 dark:text-violet-200 mt-1">
-                      {t('Super Admin / Branch Admin')}
-                    </p>
-                    <p className="text-xs text-slate-600 dark:text-slate-200/85 mt-2.5 leading-relaxed max-w-[24ch]">
-                      {t('Full system access and branch management.')}
-                    </p>
-                  </div>
-
-                  <div className="relative z-10 w-full mt-5">
-                    <span className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-violet-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
-                      <LogIn className="w-4 h-4 shrink-0" />
-                      <span className="whitespace-nowrap">{t('Enter Portal')}</span>
-                      <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
+              {/* Alerts & Cloud Diagnostics */}
+              <div className="space-y-2.5 mb-3.5 empty:mb-0">
+                {lockoutSeconds > 0 && (
+                  <div className="p-3 rounded-2xl bg-rose-500/15 dark:bg-rose-500/20 border border-rose-500/40 text-rose-800 dark:text-rose-100 text-xs flex items-center gap-2.5 font-semibold">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-300" />
+                    <span>
+                      {t('Security Lockout Active: Please wait {seconds} seconds before trying again.', {
+                        seconds: lockoutSeconds,
+                      })}
                     </span>
                   </div>
-                </button>
+                )}
 
-                {/* CARD 2: SALESMAN / STAFF LOGIN */}
-                <button
-                  type="button"
-                  onClick={() => resetInputs('staff')}
-                  className="login-portal-card login-portal-card--staff group flex flex-col items-center text-center p-5 sm:p-6 min-h-[272px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                >
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 via-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-600/40 ring-2 ring-white/55 flex items-center justify-center mb-4 transition-transform duration-150 group-hover:scale-105">
-                      <Users className="w-7 h-7 text-white" />
-                    </div>
-                    <h3 className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white leading-snug">
-                      {t('SALESMAN / STAFF LOGIN')}
-                    </h3>
-                    <p className="text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-200 mt-1">
-                      {t('Branch Staff')}
-                    </p>
-                    <p className="text-xs text-slate-600 dark:text-slate-200/85 mt-2.5 leading-relaxed max-w-[24ch]">
-                      {t('Select active branch and login with staff credentials.')}
-                    </p>
+                {sessionNotice && (
+                  <div className="p-3 rounded-2xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/40 text-amber-900 dark:text-amber-100 text-xs flex items-center gap-2.5 font-semibold">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                    <span>{sessionNotice}</span>
                   </div>
+                )}
 
-                  <div className="relative z-10 w-full mt-5">
-                    <span className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-emerald-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
-                      <GitBranch className="w-4 h-4 shrink-0" />
-                      <span className="whitespace-nowrap">{t('Select Branch')}</span>
-                      <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
-                    </span>
+                {errorMsg && !isPopupBlockedError(errorMsg) && (
+                  <div className="p-3 rounded-2xl bg-rose-500/15 dark:bg-rose-500/20 border border-rose-500/40 text-rose-800 dark:text-rose-100 text-xs flex items-center gap-2.5 font-semibold">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-300" />
+                    <span>{errorMsg}</span>
                   </div>
-                </button>
+                )}
 
-                {/* CARD 3: SUPERVISOR LOGIN */}
-                <button
-                  type="button"
-                  onClick={() => resetInputs('supervisor')}
-                  className="login-portal-card login-portal-card--supervisor group flex flex-col items-center text-center p-5 sm:p-6 min-h-[272px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                >
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-amber-600 text-white shadow-lg shadow-amber-600/40 ring-2 ring-white/55 flex items-center justify-center mb-4 transition-transform duration-150 group-hover:scale-105">
-                      <ClipboardCheck className="w-7 h-7 text-white" />
-                    </div>
-                    <h3 className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white leading-snug">
-                      {t('SUPERVISOR LOGIN')}
-                    </h3>
-                    <p className="text-[11.5px] font-semibold text-amber-700 dark:text-amber-200 mt-1">
-                      {t('Supervisor')}
-                    </p>
-                    <p className="text-xs text-slate-600 dark:text-slate-200/85 mt-2.5 leading-relaxed max-w-[24ch]">
-                      {t('Monitoring, verification and cash handover confirmation.')}
-                    </p>
-                  </div>
-
-                  <div className="relative z-10 w-full mt-5">
-                    <span className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-amber-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
-                      <BarChart3 className="w-4 h-4 shrink-0" />
-                      <span className="whitespace-nowrap">{t('Monitor & Confirm')}</span>
-                      <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
-                    </span>
-                  </div>
-                </button>
-
-                {/* CARD 4: DRIVER PORTAL */}
-                <button
-                  type="button"
-                  onClick={() => resetInputs('driver')}
-                  className="login-portal-card login-portal-card--driver group flex flex-col items-center text-center p-5 sm:p-6 min-h-[272px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-                >
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 via-blue-600 to-blue-700 text-white shadow-lg shadow-blue-600/40 ring-2 ring-white/55 flex items-center justify-center mb-4 transition-transform duration-150 group-hover:scale-105">
-                      <Truck className="w-7 h-7 text-white" />
-                    </div>
-                    <h3 className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white leading-snug">
-                      {t('DRIVER PORTAL')}
-                    </h3>
-                    <p className="text-[11.5px] font-semibold text-blue-700 dark:text-sky-200 mt-1">
-                      {t('Delivery / Collection')}
-                    </p>
-                    <p className="text-xs text-slate-600 dark:text-slate-200/85 mt-2.5 leading-relaxed max-w-[24ch]">
-                      {t('Assigned delivery cash pickup and supervisor portal.')}
-                    </p>
-                  </div>
-
-                  <div className="relative z-10 w-full mt-5">
-                    <span className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-blue-700 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-blue-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
-                      <Truck className="w-4 h-4 shrink-0" />
-                      <span className="whitespace-nowrap">{t('Driver Login')}</span>
-                      <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
-                    </span>
-                  </div>
-                </button>
+                <CloudLoadDiagnosticBanner compact onConnectCloud={handleConnectCloudFromBanner} />
               </div>
 
-              {/* Integrated ERP Capabilities Row */}
-              <div className="pt-4 border-t border-slate-900/10 dark:border-white/15 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {portalCapabilities.map(({ icon: Icon, label }) => (
-                  <div
-                    key={label}
-                    className="flex items-center gap-2 text-[11px] font-medium text-slate-700 dark:text-sky-100/85 min-w-0"
-                  >
-                    <Icon className="w-4 h-4 text-blue-600 dark:text-sky-300 shrink-0" />
-                    <span className="leading-snug truncate">{label}</span>
+              {/* STEP 0: FOUR PREMIUM LIQUID GLASS PORTAL CARDS */}
+              {flow === 'select' && (
+                <div key="flow-select" className="login-flow-enter space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 lg:gap-4">
+                    {/* CARD 1: ADMIN LOGIN */}
+                    <button
+                      type="button"
+                      onClick={() => resetInputs('admin')}
+                      className="login-portal-card login-portal-card--admin group flex flex-col items-center text-center p-4 sm:p-5 min-h-[218px] lg:min-h-[224px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                    >
+                      <div className="relative z-10 flex flex-col items-center w-full">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 via-purple-600 to-indigo-600 text-white shadow-lg shadow-violet-600/40 ring-2 ring-white/55 flex items-center justify-center mb-3 transition-transform duration-150 group-hover:scale-105">
+                          <Crown className="w-6 h-6 text-amber-200" />
+                        </div>
+                        <h3 className="text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                          {t('ADMIN LOGIN')}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-200 mt-0.5">
+                          {t('Super Admin / Branch Admin')}
+                        </p>
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-200/85 mt-2 leading-snug max-w-[24ch]">
+                          {t('Full system access and branch management.')}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 w-full mt-3.5">
+                        <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-violet-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
+                          <LogIn className="w-4 h-4 shrink-0" />
+                          <span className="whitespace-nowrap">{t('Enter Portal')}</span>
+                          <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* CARD 2: SALESMAN / STAFF LOGIN */}
+                    <button
+                      type="button"
+                      onClick={() => resetInputs('staff')}
+                      className="login-portal-card login-portal-card--staff group flex flex-col items-center text-center p-4 sm:p-5 min-h-[218px] lg:min-h-[224px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    >
+                      <div className="relative z-10 flex flex-col items-center w-full">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 via-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-600/40 ring-2 ring-white/55 flex items-center justify-center mb-3 transition-transform duration-150 group-hover:scale-105">
+                          <Users className="w-6 h-6 text-white" />
+                        </div>
+                        <h3 className="text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                          {t('SALESMAN / STAFF LOGIN')}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-200 mt-0.5">
+                          {t('Branch Staff')}
+                        </p>
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-200/85 mt-2 leading-snug max-w-[24ch]">
+                          {t('Select active branch and login with staff credentials.')}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 w-full mt-3.5">
+                        <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-emerald-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
+                          <GitBranch className="w-4 h-4 shrink-0" />
+                          <span className="whitespace-nowrap">{t('Select Branch')}</span>
+                          <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* CARD 3: STORE & SUPERVISOR PORTAL */}
+                    <button
+                      type="button"
+                      onClick={() => resetInputs('supervisor')}
+                      className="login-portal-card login-portal-card--supervisor group flex flex-col items-center text-center p-4 sm:p-5 min-h-[218px] lg:min-h-[224px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    >
+                      <div className="relative z-10 flex flex-col items-center w-full">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-amber-600 text-white shadow-lg shadow-amber-600/40 ring-2 ring-white/55 flex items-center justify-center mb-3 transition-transform duration-150 group-hover:scale-105">
+                          <ClipboardCheck className="w-6 h-6 text-white" />
+                        </div>
+                        <h3 className="text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                          {t('STORE & SUPERVISOR PORTAL')}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-200 mt-0.5">
+                          {t('Main Store · Supervisor')}
+                        </p>
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-200/85 mt-2 leading-snug max-w-[24ch]">
+                          {t('Store management, cash handover confirmation and monitoring.')}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 w-full mt-3.5">
+                        <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-amber-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
+                          <BarChart3 className="w-4 h-4 shrink-0" />
+                          <span className="whitespace-nowrap">{t('Supervisor Login')}</span>
+                          <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* CARD 4: DRIVER PORTAL */}
+                    <button
+                      type="button"
+                      onClick={() => resetInputs('driver')}
+                      className="login-portal-card login-portal-card--driver group flex flex-col items-center text-center p-4 sm:p-5 min-h-[218px] lg:min-h-[224px] justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                    >
+                      <div className="relative z-10 flex flex-col items-center w-full">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 via-blue-600 to-blue-700 text-white shadow-lg shadow-blue-600/40 ring-2 ring-white/55 flex items-center justify-center mb-3 transition-transform duration-150 group-hover:scale-105">
+                          <Truck className="w-6 h-6 text-white" />
+                        </div>
+                        <h3 className="text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                          {t('DRIVER PORTAL')}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-blue-700 dark:text-sky-200 mt-0.5">
+                          {t('Delivery / Collection')}
+                        </p>
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-200/85 mt-2 leading-snug max-w-[24ch]">
+                          {t('Assigned delivery cash pickup and supervisor portal.')}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 w-full mt-3.5">
+                        <span className="w-full min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-blue-700 group-hover:brightness-110 text-white font-bold text-xs sm:text-[13px] shadow-lg shadow-blue-700/35 ring-1 ring-white/30 inline-flex items-center justify-center gap-2 transition">
+                          <Truck className="w-4 h-4 shrink-0" />
+                          <span className="whitespace-nowrap">{t('Driver Login')}</span>
+                          <ArrowRight className={`w-4 h-4 shrink-0 ${isRtl ? 'rotate-180' : ''}`} />
+                        </span>
+                      </div>
+                    </button>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
+
+                  {/* Integrated ERP Capabilities Row */}
+                  <div className="pt-3 border-t border-slate-900/10 dark:border-white/15 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    {portalCapabilities.map(({ icon: Icon, label }) => (
+                      <div
+                        key={label}
+                        className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-sky-100/85 min-w-0"
+                      >
+                        <Icon className="w-3.5 h-3.5 text-blue-600 dark:text-sky-300 shrink-0" />
+                        <span className="leading-snug truncate">{label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
           {/* FLOW 1: ADMIN LOGIN */}
           {flow === 'admin' && (
@@ -1158,13 +1230,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <ChevronLeft className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
                   <span>{t('Back to Role Selection')}</span>
                 </button>
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shadow">
-                  <ClipboardCheck className="w-5 h-5" />
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700 dark:text-amber-200">
+                    {t('SUPERVISOR LOGIN')}
+                  </span>
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shadow">
+                    <ClipboardCheck className="w-5 h-5" />
+                  </div>
                 </div>
               </div>
 
               <div className="p-3 rounded-xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/35 text-[11.5px] text-amber-900 dark:text-amber-100 font-medium leading-relaxed">
-                {t('Supervisor accounts enforce strict Read-Only access across all screens. Editing, creating, deleting, and approvals are disabled.')}
+                {t('Store & Supervisor Portal login for Main Store operations, cash handover confirmation, and authorized branch monitoring.')}
               </div>
 
               <div className="space-y-3 text-xs">
@@ -1318,18 +1395,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </form>
           )}
 
-          {/* Forgot Password / Super Admin Recovery Link */}
-          <div className="pt-4 mt-4 border-t border-slate-900/10 dark:border-white/15 flex items-center justify-center">
-            <button
-              type="button"
-              onClick={openRecoveryModal}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-sky-200 hover:text-blue-900 dark:hover:text-white hover:underline min-h-[36px] px-2"
-            >
-              <KeyRound className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('Forgot Password / Super Admin Recovery')}</span>
-            </button>
+              {/* Forgot Password / Super Admin Recovery Link */}
+              <div className="pt-2.5 mt-3 border-t border-slate-900/10 dark:border-white/15 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={openRecoveryModal}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-sky-200 hover:text-blue-900 dark:hover:text-white hover:underline min-h-[32px] px-2"
+                >
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('Forgot Password / Super Admin Recovery')}</span>
+                </button>
+              </div>
+            </section>
           </div>
-        </section>
+        </div>
       </main>
 
       {/* Password Reset Request & Super Admin Recovery Modal */}
@@ -1662,9 +1741,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       )}
 
       {/* Premium Responsive Footer */}
-      <footer className="relative z-10 w-full max-w-6xl mx-auto pt-3 flex flex-col md:flex-row items-center justify-between gap-3 text-[11px] text-slate-700 dark:text-sky-100/80">
+      <footer className="relative z-10 w-full max-w-6xl mx-auto shrink-0 pt-2 flex flex-col md:flex-row items-center justify-between gap-2.5 text-[11px] text-slate-700 dark:text-sky-100/80">
         <div className="flex items-center gap-2.5">
-          <div className="login-glass-chip w-9 h-9 rounded-full flex items-center justify-center text-blue-700 dark:text-sky-200 shrink-0">
+          <div className="login-glass-chip w-8 h-8 rounded-full flex items-center justify-center text-blue-700 dark:text-sky-200 shrink-0">
             <MonitorSmartphone className="w-4 h-4" />
           </div>
           <div className={isRtl ? 'text-right' : 'text-left'}>

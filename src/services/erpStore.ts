@@ -17606,6 +17606,70 @@ class ErpDataStore {
     return newAdj;
   }
 
+  // --- Store & Supervisor Portal Profile Branding (Safe Scoped Update) ---
+  updateSupervisorStoreProfile(
+    profile: Pick<
+      ShopSettings,
+      | 'supervisorStoreNameEn'
+      | 'supervisorStoreNameAr'
+      | 'supervisorStoreSubtitleEn'
+      | 'supervisorStoreSubtitleAr'
+      | 'supervisorStoreDivisionEn'
+      | 'supervisorStoreDivisionAr'
+      | 'supervisorStorePhone'
+      | 'supervisorBillAddress'
+      | 'supervisorStoreCrNumber'
+      | 'supervisorStoreLogoUrl'
+      | 'supervisorDefaultName'
+    >,
+    operator: string,
+    operatorRole?: UserRole
+  ) {
+    const effectiveRole = operatorRole || this.sessionScope.role;
+    if (effectiveRole && effectiveRole !== 'supervisor' && !isAdminRole(effectiveRole)) {
+      throw new Error(`Access Denied: Your role (${effectiveRole}) cannot update Store & Supervisor Profile settings.`);
+    }
+    const cleanText = (v: string | undefined): string | undefined =>
+      v === undefined ? undefined : String(v).trim();
+    const cleanLogo = (v: string | undefined): string | undefined => {
+      if (v === undefined) return undefined;
+      const trimmed = String(v).trim();
+      if (!trimmed) return '';
+      if (/^(data:image\/(png|jpeg|jpg|webp|gif);base64,|https?:\/\/|\/)/i.test(trimmed)) {
+        return trimmed;
+      }
+      return '';
+    };
+
+    const nextPatch: Partial<ShopSettings> = {};
+    if (profile.supervisorStoreNameEn !== undefined) nextPatch.supervisorStoreNameEn = cleanText(profile.supervisorStoreNameEn);
+    if (profile.supervisorStoreNameAr !== undefined) nextPatch.supervisorStoreNameAr = cleanText(profile.supervisorStoreNameAr);
+    if (profile.supervisorStoreSubtitleEn !== undefined) nextPatch.supervisorStoreSubtitleEn = cleanText(profile.supervisorStoreSubtitleEn);
+    if (profile.supervisorStoreSubtitleAr !== undefined) nextPatch.supervisorStoreSubtitleAr = cleanText(profile.supervisorStoreSubtitleAr);
+    if (profile.supervisorStoreDivisionEn !== undefined) nextPatch.supervisorStoreDivisionEn = cleanText(profile.supervisorStoreDivisionEn);
+    if (profile.supervisorStoreDivisionAr !== undefined) nextPatch.supervisorStoreDivisionAr = cleanText(profile.supervisorStoreDivisionAr);
+    if (profile.supervisorStorePhone !== undefined) nextPatch.supervisorStorePhone = cleanText(profile.supervisorStorePhone);
+    if (profile.supervisorBillAddress !== undefined) nextPatch.supervisorBillAddress = cleanText(profile.supervisorBillAddress);
+    if (profile.supervisorStoreCrNumber !== undefined) nextPatch.supervisorStoreCrNumber = cleanText(profile.supervisorStoreCrNumber);
+    if (profile.supervisorStoreLogoUrl !== undefined) nextPatch.supervisorStoreLogoUrl = cleanLogo(profile.supervisorStoreLogoUrl);
+    if (profile.supervisorDefaultName !== undefined) nextPatch.supervisorDefaultName = cleanText(profile.supervisorDefaultName);
+
+    this.settings = { ...this.settings, ...nextPatch };
+    this.persistDoc('settings', 'general', this.settings)
+      .then(() => triggerSavedToast('Store Profile Saved Successfully'))
+      .catch(() => {});
+    this.addAuditLog(
+      'UPDATE_SUPERVISOR_STORE_PROFILE',
+      'settings',
+      'supervisor_store_profile',
+      `Updated Store & Supervisor Profile (${nextPatch.supervisorStoreNameEn || this.settings.supervisorStoreNameEn || 'Store'})`,
+      operator,
+      effectiveRole
+    );
+    this.notify();
+    return this.settings;
+  }
+
   // --- Settings & Department Sales ON/OFF ---
   updateSettings(
     newSettings: Partial<ShopSettings>,

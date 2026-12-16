@@ -70,7 +70,12 @@ describe('MY ERP SHOP — Premium Liquid Glass Login Portal Redesign & Auth Safe
     expect(LOGIN_SRC).toContain('min-h-[44px]');
     expect(LOGIN_SRC).toContain('min-h-[46px]');
     expect(LOGIN_SRC).toContain('APP_VERSION');
+    expect(LOGIN_SRC).toContain('data-login-autofit="true"');
+    expect(LOGIN_SRC).toContain('ResizeObserver');
+    expect(LOGIN_SRC).toContain('handleToggleFullscreen');
     expect(CSS_SRC).toContain('overflow-x: clip');
+    expect(CSS_SRC).toContain('.login-glass-canvas.login-glass-autofit');
+    expect(CSS_SRC).toContain('height: 100dvh;');
     expect(CSS_SRC).toContain('env(safe-area-inset-top)');
     expect(CSS_SRC).toContain('env(safe-area-inset-bottom)');
   });

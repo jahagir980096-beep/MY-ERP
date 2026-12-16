@@ -137,6 +137,10 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    ${
+      options.excludeGlobalStyles
+        ? ''
+        : `
     *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *),
     *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *)::before,
     *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *)::after {
@@ -150,6 +154,8 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
       print-color-adjust: exact !important;
     }
     ${buildUnifiedPrintCss()}
+    `
+    }
     ${billContainmentCss}
     .no-print {
       display: none !important;

@@ -1359,8 +1359,8 @@ html[data-ui-animations="off"] .liquid-glass-nav-item:active {
   width: 100%;
   max-width: 100vw;
   overflow-x: clip;
-  padding-top: max(0.85rem, env(safe-area-inset-top));
-  padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   padding-left: max(0.85rem, env(safe-area-inset-left));
   padding-right: max(0.85rem, env(safe-area-inset-right));
   /* Light Glass Theme: Luminous sky-cyan-periwinkle fluid glass backdrop */
@@ -1372,6 +1372,17 @@ html[data-ui-animations="off"] .liquid-glass-nav-item:active {
     radial-gradient(50rem circle at 18% 86%, rgba(14, 165, 233, 0.30), transparent 54%),
     linear-gradient(140deg, #e0f2fe 0%, #dbeafe 34%, #e0e7ff 68%, #ede9fe 100%);
   color: #0f172a;
+}
+
+/* Desktop Auto-Fit Full Display: entire Login Portal fits in ONE single screen without top/bottom clipping or scrolling */
+@media screen and (min-width: 1024px) and (min-height: 480px) {
+  .login-glass-canvas.login-glass-autofit {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding-top: max(0.65rem, env(safe-area-inset-top));
+    padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+  }
 }
 
 html.dark .login-glass-canvas {

@@ -46,6 +46,10 @@ import {
   FileText,
   ClipboardCheck,
   Users,
+  Upload,
+  Trash2,
+  Save,
+  Image as ImageIcon,
 } from 'lucide-react';
 import type {
   BranchCashCollection,
@@ -67,6 +71,7 @@ import {
   filterRecordsBySelectedBranches,
   getQatarDateTimeParts,
   resolveClosingPaymentBreakdown,
+  resolveSupervisorStoreHeader,
   resolveUserBranchScope,
   resolveVoucherSerialNumber,
   roundMoney,
@@ -79,6 +84,7 @@ import {
 } from './CashClosingPrintModal';
 import { StrictCancelRecordModal } from './StrictCancelRecordModal';
 import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
+import { compressShopLogoFile } from '../utils/shopLogoUpload';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 
@@ -324,10 +330,81 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   const canViewStock = isAdmin || supPerms?.viewBranchStock !== false;
   const canEditStock = isAdmin || Boolean(supPerms?.editBranchStock);
 
+  // Store & Supervisor Portal Profile Branding Form (Settings Module)
+  const [storeProfileForm, setStoreProfileForm] = useState(() => ({
+    supervisorStoreNameEn: erpStore.settings.supervisorStoreNameEn ?? '',
+    supervisorStoreNameAr: erpStore.settings.supervisorStoreNameAr ?? '',
+    supervisorStoreSubtitleEn:
+      erpStore.settings.supervisorStoreSubtitleEn ?? 'Mobiles, Accessories & Electronics',
+    supervisorStoreSubtitleAr:
+      erpStore.settings.supervisorStoreSubtitleAr ?? 'الهواتف النقالة وملحقاتها والإلكترونيات',
+    supervisorStoreDivisionEn:
+      erpStore.settings.supervisorStoreDivisionEn ?? 'Store & Cash Division',
+    supervisorStoreDivisionAr:
+      erpStore.settings.supervisorStoreDivisionAr ?? 'قسم المخزن والنقد',
+    supervisorStorePhone: erpStore.settings.supervisorStorePhone ?? '',
+    supervisorBillAddress: erpStore.settings.supervisorBillAddress ?? '',
+    supervisorStoreCrNumber: erpStore.settings.supervisorStoreCrNumber ?? '',
+    supervisorStoreLogoUrl: erpStore.settings.supervisorStoreLogoUrl ?? '',
+    supervisorDefaultName: erpStore.settings.supervisorDefaultName ?? '',
+  }));
+  const [storeProfileDirty, setStoreProfileDirty] = useState(false);
+  const [storeLogoUploading, setStoreLogoUploading] = useState(false);
+
   const showToast = useCallback((type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
     setTimeout(() => setToast(null), 4200);
   }, []);
+
+  useEffect(() => {
+    if (storeProfileDirty) return;
+    setStoreProfileForm({
+      supervisorStoreNameEn: erpStore.settings.supervisorStoreNameEn ?? '',
+      supervisorStoreNameAr: erpStore.settings.supervisorStoreNameAr ?? '',
+      supervisorStoreSubtitleEn:
+        erpStore.settings.supervisorStoreSubtitleEn ?? 'Mobiles, Accessories & Electronics',
+      supervisorStoreSubtitleAr:
+        erpStore.settings.supervisorStoreSubtitleAr ?? 'الهواتف النقالة وملحقاتها والإلكترونيات',
+      supervisorStoreDivisionEn:
+        erpStore.settings.supervisorStoreDivisionEn ?? 'Store & Cash Division',
+      supervisorStoreDivisionAr:
+        erpStore.settings.supervisorStoreDivisionAr ?? 'قسم المخزن والنقد',
+      supervisorStorePhone: erpStore.settings.supervisorStorePhone ?? '',
+      supervisorBillAddress: erpStore.settings.supervisorBillAddress ?? '',
+      supervisorStoreCrNumber: erpStore.settings.supervisorStoreCrNumber ?? '',
+      supervisorStoreLogoUrl: erpStore.settings.supervisorStoreLogoUrl ?? '',
+      supervisorDefaultName: erpStore.settings.supervisorDefaultName ?? '',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [erpStore.storeVersion, storeProfileDirty]);
+
+  const handleStoreLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setStoreLogoUploading(true);
+    try {
+      const compactUrl = await compressShopLogoFile(file);
+      setStoreProfileForm((prev) => ({ ...prev, supervisorStoreLogoUrl: compactUrl }));
+      setStoreProfileDirty(true);
+      showToast('ok', t('Store logo loaded — click Save Store Profile to apply on all vouchers.'));
+    } catch (err: any) {
+      showToast('err', err?.message || t('Failed to process logo image.'));
+    } finally {
+      setStoreLogoUploading(false);
+    }
+  };
+
+  const handleSaveStoreProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      erpStore.updateSupervisorStoreProfile(storeProfileForm, currentUser.name, currentUser.role);
+      setStoreProfileDirty(false);
+      showToast('ok', t('Store Profile & Voucher Branding saved successfully.'));
+    } catch (err: any) {
+      showToast('err', err?.message || t('Failed to save Store Profile settings.'));
+    }
+  };
 
   useEffect(() => {
     erpStore.ensureModuleCollectionsBound('supervisor_portal');
@@ -1202,6 +1279,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
   const latestActiveVoucher = scopedVouchers.find((v) => v.approvalStatus !== 'cancelled') || null;
   const max7Day = Math.max(1, ...last7DaysData.map((d) => d.amount));
+  const portalStoreHeader = resolveSupervisorStoreHeader(erpStore.settings, latestActiveVoucher);
+  const liveSettingsPreviewHeader = resolveSupervisorStoreHeader({
+    ...erpStore.settings,
+    ...storeProfileForm,
+  });
 
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="h-full flex flex-col overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -1218,17 +1300,31 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           </button>
 
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-br from-pink-500 to-rose-600 text-white flex items-center justify-center font-black shadow">
-              <Store className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div className="leading-tight min-w-0">
-              <div className="text-xs sm:text-sm font-black tracking-wide text-white truncate">
-                <span className="sm:hidden">{t('SUPERVISOR')}</span>
-                <span className="hidden sm:inline">MY ERP SHOP</span>
+            {portalStoreHeader.logoUrl ? (
+              <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-white p-0.5 flex items-center justify-center shadow overflow-hidden">
+                <img
+                  src={portalStoreHeader.logoUrl}
+                  alt={portalStoreHeader.shopEn}
+                  className="w-full h-full object-contain"
+                />
               </div>
-              <div className="text-[9.5px] sm:text-[10px] font-semibold text-pink-200 truncate">
-                <span className="sm:hidden">MY ERP SHOP</span>
-                <span className="hidden sm:inline">{pt('erp_management_system')}</span>
+            ) : (
+              <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-br from-pink-500 to-rose-600 text-white flex items-center justify-center font-black shadow">
+                <Store className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+            )}
+            <div className="leading-tight min-w-0">
+              <div className="text-xs sm:text-sm font-black tracking-wide text-white truncate max-w-[140px] sm:max-w-[200px]">
+                <span className="sm:hidden">{erpStore.settings.supervisorStoreNameEn?.trim() || t('STORE')}</span>
+                <span className="hidden sm:inline">{erpStore.settings.supervisorStoreNameEn?.trim() || 'MY ERP SHOP'}</span>
+              </div>
+              <div className="text-[9.5px] sm:text-[10px] font-semibold text-pink-200 truncate max-w-[140px] sm:max-w-[200px]">
+                <span className="sm:hidden">{portalStoreHeader.supervisorName || 'MY ERP SHOP'}</span>
+                <span className="hidden sm:inline">
+                  {portalStoreHeader.supervisorName
+                    ? `${t('Supervisor')}: ${portalStoreHeader.supervisorName}`
+                    : portalStoreHeader.divisionEn || pt('erp_management_system')}
+                </span>
               </div>
             </div>
           </div>
@@ -2016,12 +2112,21 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   ) : (
                     <div className="p-3 space-y-2.5 text-xs">
                       <div className="text-center border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                        {portalStoreHeader.logoUrl && (
+                          <img
+                            src={portalStoreHeader.logoUrl}
+                            alt={portalStoreHeader.shopEn}
+                            className="h-8 max-w-[96px] object-contain mx-auto mb-1"
+                          />
+                        )}
                         <div className="font-black text-xs text-[#6B0840] dark:text-pink-200">
-                          {latestActiveVoucher.branchShopName || erpStore.settings.shopNameEn}
+                          {portalStoreHeader.shopEn}
                         </div>
-                        <div className="text-[11px] font-bold text-pink-700 dark:text-pink-300" dir="rtl">
-                          {latestActiveVoucher.branchShopNameAr || erpStore.settings.shopNameAr || 'ماجيك فون للتجارة'}
-                        </div>
+                        {portalStoreHeader.shopAr && (
+                          <div className="text-[11px] font-bold text-pink-700 dark:text-pink-300" dir="rtl">
+                            {portalStoreHeader.shopAr}
+                          </div>
+                        )}
                       </div>
                       <div className="space-y-1 text-[11px]">
                         <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Serial No:')}</span><strong className="font-black text-red-600 tabular-nums">No. {resolveVoucherSerialNumber(latestActiveVoucher)}</strong></div>
@@ -4226,55 +4331,352 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {/* MODULE 20: SETTINGS */}
           {/* ============================================================== */}
           {activeModule === 'settings' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5 text-xs">
-                <h2 className="text-sm font-extrabold flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-600" /> {t('Access & Security Policy')}</h2>
-                <div className="flex justify-between"><span>{t('Logged-in User:')}</span><strong>{currentUser.name} ({currentUser.role})</strong></div>
-                <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-pink-600">{branchScope.mode}</strong></div>
-                <div className="flex justify-between"><span>{t('Authorized Branches:')}</span><strong>{authorizedBranches.map((b) => b.name).join(', ')}</strong></div>
-                <div className="flex justify-between"><span>{t('Default Mode:')}</span><strong>{t('VIEW ONLY (Press F5 to Create)')}</strong></div>
-                <div className="flex justify-between"><span>{t('Edit Protection:')}</span><strong>{t('Logged-in User Password Required')}</strong></div>
-                <div className="flex justify-between"><span>{t('Cancel Protection:')}</span><strong>{t('Type CANCEL + Reason + Password')}</strong></div>
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="font-bold text-slate-700 dark:text-slate-200">{t('Display Language')}</div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {(
-                      [
-                        { code: 'en', label: 'English' },
-                        { code: 'ar', label: 'العربية' },
-                        { code: 'ne', label: 'नेपाली' },
-                        { code: 'hi', label: 'हिन्दी' },
-                      ] as Array<{ code: Language; label: string }>
-                    ).map((opt) => (
-                      <button
-                        key={opt.code}
-                        type="button"
-                        onClick={() => handleSelectLanguage(opt.code)}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                          activeLang === opt.code
-                            ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+            <div className="space-y-4">
+              {/* Store Profile & Voucher Branding Settings */}
+              <form
+                onSubmit={handleSaveStoreProfile}
+                data-store-profile-settings="true"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-pink-200 dark:border-pink-900/50 p-4 shadow-sm space-y-4 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <div>
+                    <h2 className="text-sm font-extrabold flex items-center gap-2 text-[#6B0840] dark:text-pink-200">
+                      <Store className="w-4 h-4 text-pink-600" /> {t('Store Profile & Voucher Branding')}
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {t('Configure your Store Name, Arabic Name, Logo, Mobile Number, Address, CR No., and Supervisor Name for all Cash Receipt Vouchers and prints.')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {storeProfileDirty && (
+                      <span className="px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-[10.5px] font-bold">
+                        {t('Unsaved changes')}
+                      </span>
+                    )}
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9E0B57] hover:bg-[#820846] text-white font-extrabold text-xs shadow-sm transition-colors"
+                    >
+                      <Save className="w-3.5 h-3.5" /> {t('Save Store Profile')}
+                    </button>
                   </div>
                 </div>
-              </div>
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5 text-xs">
-                <h2 className="text-sm font-extrabold flex items-center gap-2"><Printer className="w-4 h-4 text-blue-600" /> {t('Supported Printers & Shortcuts')}</h2>
-                <ul className="space-y-1 text-slate-600 dark:text-slate-300">
-                  <li>• <strong>Epson TM-U220</strong> — Direct Text-Only Cash Receipt Voucher (40-Col)</li>
-                  <li>• <strong>Zebra GC420t</strong> — 52×25 mm Barcode Sticker (ZPL Preserved)</li>
-                  <li>• <strong>Thermal POS</strong> — 58mm / 76mm / 80mm Bilingual Cash Receipts</li>
-                  <li>• <strong>A4 / PDF</strong> — Official Bilingual Store Receipt (#9E0B57) &amp; Detailed Accounting Voucher</li>
-                </ul>
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                  <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F5</strong> — {t('F5 New Entry')}</div>
-                  <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F2</strong> — {t('Edit')}</div>
-                  <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F8</strong> — {t('Print')}</div>
-                  <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F3 / Esc</strong> — {pt('view_only_f5')}</div>
+
+                {/* Live Bilingual Voucher Header Preview */}
+                <div className="rounded-xl border-2 border-[#9E0B57]/40 bg-pink-50/40 dark:bg-slate-950/60 p-3">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#9E0B57] dark:text-pink-300 mb-2">
+                    {t('Live Cash Voucher Header Preview')}
+                  </div>
+                  <div className="bg-white rounded-lg border border-[#9E0B57] p-3 text-[#9E0B57] grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                    <div>
+                      <div className="text-sm font-extrabold uppercase leading-tight">
+                        {liveSettingsPreviewHeader.shopEn}
+                      </div>
+                      {liveSettingsPreviewHeader.subtitleEn && (
+                        <div className="text-[10px] font-semibold">{liveSettingsPreviewHeader.subtitleEn}</div>
+                      )}
+                      <div className="mt-1 text-[10px] leading-snug space-y-0.5">
+                        {liveSettingsPreviewHeader.phone && <div>Mob.: {liveSettingsPreviewHeader.phone}</div>}
+                        {liveSettingsPreviewHeader.address && <div>{liveSettingsPreviewHeader.address}</div>}
+                        {liveSettingsPreviewHeader.crNumber && <div>CR No.: {liveSettingsPreviewHeader.crNumber}</div>}
+                        {liveSettingsPreviewHeader.supervisorName && (
+                          <div>Supervisor: <strong className="text-slate-900">{liveSettingsPreviewHeader.supervisorName}</strong></div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-center text-center">
+                      {liveSettingsPreviewHeader.logoUrl ? (
+                        <img
+                          src={liveSettingsPreviewHeader.logoUrl}
+                          alt={liveSettingsPreviewHeader.shopEn}
+                          className="max-h-12 max-w-[100px] object-contain"
+                        />
+                      ) : (
+                        <div className="bg-[#9E0B57] text-white font-black text-base px-3 py-1.5 rounded tracking-wide">
+                          {liveSettingsPreviewHeader.fallbackMonogram}
+                        </div>
+                      )}
+                      {liveSettingsPreviewHeader.divisionAr && (
+                        <div className="mt-1 text-xs font-extrabold" dir="rtl">{liveSettingsPreviewHeader.divisionAr}</div>
+                      )}
+                      {liveSettingsPreviewHeader.divisionEn && (
+                        <div className="text-[10.5px] font-extrabold italic">{liveSettingsPreviewHeader.divisionEn}</div>
+                      )}
+                    </div>
+                    <div className="text-right" dir="rtl">
+                      <div className="text-sm font-extrabold leading-tight">
+                        {liveSettingsPreviewHeader.shopAr || liveSettingsPreviewHeader.shopEn}
+                      </div>
+                      {liveSettingsPreviewHeader.subtitleAr && (
+                        <div className="text-[10px] font-semibold">{liveSettingsPreviewHeader.subtitleAr}</div>
+                      )}
+                      <div className="mt-1 text-[10px] leading-snug space-y-0.5">
+                        {liveSettingsPreviewHeader.phone && <div>جوال : {liveSettingsPreviewHeader.phone}</div>}
+                        {liveSettingsPreviewHeader.address && <div>{liveSettingsPreviewHeader.address}</div>}
+                        {liveSettingsPreviewHeader.crNumber && <div>س.ت رقم : {liveSettingsPreviewHeader.crNumber}</div>}
+                        {liveSettingsPreviewHeader.supervisorName && (
+                          <div>المشرف : <strong className="text-slate-900">{liveSettingsPreviewHeader.supervisorName}</strong></div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Store Logo Upload Row */}
+                <div className="flex flex-wrap items-center gap-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                  <div className="w-20 h-16 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden p-1.5 shrink-0">
+                    {storeProfileForm.supervisorStoreLogoUrl ? (
+                      <img
+                        src={storeProfileForm.supervisorStoreLogoUrl}
+                        alt="Store Logo"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <ImageIcon className="w-6 h-6 text-slate-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-[200px] space-y-1.5">
+                    <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                      {t('Store Logo (Header & Cash Receipt Vouchers)')}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {t('Upload your PNG / JPG / WebP Store Logo. Replaces the default text badge on vouchers and portal header.')}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-bold text-[11px] cursor-pointer shadow-sm">
+                        <Upload className="w-3.5 h-3.5" />
+                        {storeLogoUploading ? t('Processing...') : t('Upload Store Logo')}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          onChange={handleStoreLogoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {storeProfileForm.supervisorStoreLogoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStoreProfileForm((prev) => ({ ...prev, supervisorStoreLogoUrl: '' }));
+                            setStoreProfileDirty(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-bold text-[11px]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> {t('Remove Logo')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Store Identity Form Fields */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Store Name (English)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorStoreNameEn}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreNameEn: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="e.g. MAGIC PHONE MAIN STORE"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Store Name (Arabic)')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={storeProfileForm.supervisorStoreNameAr}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreNameAr: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="مثال: ماجيك فون المخزن الرئيسي"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Supervisor Name')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorDefaultName}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorDefaultName: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder={currentUser.name}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Store Mobile / Phone Number')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorStorePhone}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStorePhone: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="+974XXXXXXXX"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Store CR / Registration No.')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorStoreCrNumber}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreCrNumber: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="e.g. 10984523/QAR"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Store Address (Voucher Header)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorBillAddress}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorBillAddress: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="e.g. Doha, Main Store Building"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Business Subtitle (English)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorStoreSubtitleEn}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreSubtitleEn: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="Mobiles, Accessories & Electronics"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Business Subtitle (Arabic)')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={storeProfileForm.supervisorStoreSubtitleAr}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreSubtitleAr: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="الهواتف النقالة وملحقاتها والإلكترونيات"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Center Division Label (English)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={storeProfileForm.supervisorStoreDivisionEn}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreDivisionEn: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="Store & Cash Division"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      {t('Center Division Label (Arabic)')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={storeProfileForm.supervisorStoreDivisionAr}
+                      onChange={(e) => {
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreDivisionAr: e.target.value }));
+                        setStoreProfileDirty(true);
+                      }}
+                      placeholder="قسم المخزن والنقد"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
+                  </div>
+                </div>
+              </form>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5 text-xs">
+                  <h2 className="text-sm font-extrabold flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-600" /> {t('Access & Security Policy')}</h2>
+                  <div className="flex justify-between"><span>{t('Logged-in User:')}</span><strong>{currentUser.name} ({currentUser.role})</strong></div>
+                  <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-pink-600">{branchScope.mode}</strong></div>
+                  <div className="flex justify-between"><span>{t('Authorized Branches:')}</span><strong>{authorizedBranches.map((b) => b.name).join(', ')}</strong></div>
+                  <div className="flex justify-between"><span>{t('Default Mode:')}</span><strong>{t('VIEW ONLY (Press F5 to Create)')}</strong></div>
+                  <div className="flex justify-between"><span>{t('Edit Protection:')}</span><strong>{t('Logged-in User Password Required')}</strong></div>
+                  <div className="flex justify-between"><span>{t('Cancel Protection:')}</span><strong>{t('Type CANCEL + Reason + Password')}</strong></div>
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="font-bold text-slate-700 dark:text-slate-200">{t('Display Language')}</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { code: 'en', label: 'English' },
+                          { code: 'ar', label: 'العربية' },
+                          { code: 'ne', label: 'नेपाली' },
+                          { code: 'hi', label: 'हिन्दी' },
+                        ] as Array<{ code: Language; label: string }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          onClick={() => handleSelectLanguage(opt.code)}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                            activeLang === opt.code
+                              ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5 text-xs">
+                  <h2 className="text-sm font-extrabold flex items-center gap-2"><Printer className="w-4 h-4 text-blue-600" /> {t('Supported Printers & Shortcuts')}</h2>
+                  <ul className="space-y-1 text-slate-600 dark:text-slate-300">
+                    <li>• <strong>Epson TM-U220</strong> — Direct Text-Only Cash Receipt Voucher (40-Col)</li>
+                    <li>• <strong>Zebra GC420t</strong> — 52×25 mm Barcode Sticker (ZPL Preserved)</li>
+                    <li>• <strong>Thermal POS</strong> — 58mm / 76mm / 80mm Bilingual Cash Receipts</li>
+                    <li>• <strong>A4 / PDF</strong> — Official Bilingual Store Receipt (#9E0B57) &amp; Detailed Accounting Voucher</li>
+                  </ul>
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F5</strong> — {t('F5 New Entry')}</div>
+                    <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F2</strong> — {t('Edit')}</div>
+                    <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F8</strong> — {t('Print')}</div>
+                    <div className="p-2 rounded bg-slate-50 dark:bg-slate-800"><strong>F3 / Esc</strong> — {pt('view_only_f5')}</div>
+                  </div>
                 </div>
               </div>
             </div>

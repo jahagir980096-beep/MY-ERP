@@ -15,6 +15,7 @@ import {
   amountToEnglishWordsQar,
   buildEpsonTmU220VoucherText,
   buildZebraVoucherZpl,
+  resolveSupervisorStoreHeader,
   resolveVoucherSerialNumber,
   splitQarRiyalsDirhams,
 } from '../services/supervisorDriverStoreService';
@@ -139,15 +140,10 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     }
   }, [voucher, template, printerTarget]);
 
-  const headerInfo = useMemo(() => {
-    const shopEn = voucher?.branchShopName || branch?.shopName || settings.shopNameEn || 'MY ERP SHOP';
-    const shopAr = voucher?.branchShopNameAr || branch?.shopNameAr || settings.shopNameAr || 'ماجيك فون للتجارة ذ.م.م';
-    const phone = voucher?.branchPhone || branch?.phone || settings.phone || '';
-    const address = settings.supervisorBillAddress?.trim() || voucher?.branchAddress || branch?.address || settings.addressEn || '';
-    const crNumber = voucher?.branchCrNumber || branch?.taxGstNumber || settings.crNumber || '';
-    const logoUrl = voucher?.branchLogoUrl || branch?.logoUrl || settings.logoUrl || '';
-    return { shopEn, shopAr, phone, address, crNumber, logoUrl };
-  }, [voucher, branch, settings]);
+  const headerInfo = useMemo(
+    () => resolveSupervisorStoreHeader(settings, voucher, branch),
+    [voucher, branch, settings],
+  );
 
   if (!voucher) return null;
 
@@ -253,10 +249,16 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     const esc = escapeVoucherHtml;
     const safeShopEn = esc(headerInfo.shopEn);
     const safeShopAr = esc(headerInfo.shopAr);
+    const safeSubtitleEn = esc(headerInfo.subtitleEn);
+    const safeSubtitleAr = esc(headerInfo.subtitleAr);
+    const safeDivisionEn = esc(headerInfo.divisionEn);
+    const safeDivisionAr = esc(headerInfo.divisionAr);
     const safePhone = esc(headerInfo.phone);
     const safeAddress = esc(headerInfo.address);
     const safeCrNumber = esc(headerInfo.crNumber);
     const safeLogoUrl = sanitizeVoucherImageUrl(headerInfo.logoUrl);
+    const safeFallbackMonogram = esc(headerInfo.fallbackMonogram);
+    const safeStoreSupervisor = esc(headerInfo.supervisorName);
     const safeVoucherNo = esc(voucher.voucherNumber);
     const safeReceiptBookNo = esc(serialNumber);
     const safeVoucherDate = esc(voucher.voucherDate);
@@ -264,7 +266,7 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     const safeBranchName = esc(voucher.branchName);
     const safeSalesmanName = esc(voucher.salesmanName);
     const safeDriverName = esc(voucher.driverName);
-    const safeSupervisorName = esc(voucher.supervisorName);
+    const safeSupervisorName = esc(voucher.supervisorName || headerInfo.supervisorName);
     const safeConfirmedBy = esc(voucher.confirmedBy);
     const safeClosingRef = esc(voucher.closingRefNumber || '—');
     const safeCollectionRef = esc(voucher.collectionRefNumber || '—');
@@ -462,8 +464,10 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
 </head>
 <body data-erp-print-surface="true" class="erp-common-print-thermal">
 <div class="receipt">
+  ${safeLogoUrl ? `<div class="center" style="margin-bottom:3px"><img src="${safeLogoUrl}" alt="${safeShopEn}" style="max-height:36px;max-width:96px;object-fit:contain;margin:0 auto" /></div>` : ''}
   <div class="center bold" style="font-size:13px">${safeShopEn}</div>
-  <div class="center ar bold" style="font-size:12px">${safeShopAr}</div>
+  ${safeShopAr ? `<div class="center ar bold" style="font-size:12px">${safeShopAr}</div>` : ''}
+  ${safeDivisionEn ? `<div class="center" style="font-size:9px;font-weight:700">${safeDivisionEn}</div>` : ''}
   ${safeAddress ? `<div class="center" style="font-size:9.5px">${safeAddress}</div>` : ''}
   ${safePhone ? `<div class="center" style="font-size:9.5px">Tel: ${safePhone}</div>` : ''}
   ${safeCrNumber ? `<div class="center" style="font-size:9px">CR: ${safeCrNumber}</div>` : ''}
@@ -538,10 +542,13 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
 </head>
 <body data-erp-print-surface="true" class="erp-common-print-thermal">
 <div class="receipt">
+  ${safeLogoUrl ? `<div class="center" style="margin-bottom:3px"><img src="${safeLogoUrl}" alt="${safeShopEn}" style="max-height:36px;max-width:96px;object-fit:contain;margin:0 auto" /></div>` : ''}
   <div class="center bold" style="font-size:13px">${safeShopEn}</div>
-  <div class="center ar bold" style="font-size:12px">${safeShopAr}</div>
+  ${safeShopAr ? `<div class="center ar bold" style="font-size:12px">${safeShopAr}</div>` : ''}
+  ${safeDivisionEn ? `<div class="center" style="font-size:9px;font-weight:700">${safeDivisionEn}</div>` : ''}
   ${safeAddress ? `<div class="center" style="font-size:9.5px">${safeAddress}</div>` : ''}
   ${safePhone ? `<div class="center" style="font-size:9.5px">Tel: ${safePhone}</div>` : ''}
+  ${safeCrNumber ? `<div class="center" style="font-size:9px">CR: ${safeCrNumber}</div>` : ''}
   <div class="hr"></div>
   <div class="center bold">CASH RECEIPT VOUCHER</div>
   <div class="center" style="font-size:9.5px">(Accounting Detail • ${widthMm})</div>
@@ -634,25 +641,29 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
     <div class="header">
       <div>
         <div class="shop-en">${safeShopEn}</div>
-        <div class="sub">Mobiles, Accessories &amp; Electronics</div>
+        ${safeSubtitleEn ? `<div class="sub">${safeSubtitleEn}</div>` : ''}
         <div class="meta-lines">
           ${safePhone ? `<div>Mob.: ${safePhone}</div>` : ''}
           ${safeAddress ? `<div>${safeAddress}</div>` : ''}
           ${safeCrNumber ? `<div>CR No.: ${safeCrNumber}</div>` : ''}
+          ${safeStoreSupervisor ? `<div>Supervisor: <strong>${safeStoreSupervisor}</strong></div>` : ''}
           <div>Branch: <strong>${safeBranchName}</strong></div>
         </div>
       </div>
       <div class="logo-box">
-        ${safeLogoUrl ? `<img src="${safeLogoUrl}" alt="Logo" />` : `<div class="logo-fallback">ERP</div>`}
-        <div style="font-size:11px;font-weight:800;margin-top:4px">${safeVoucherNo}</div>
+        ${safeLogoUrl ? `<img src="${safeLogoUrl}" alt="${safeShopEn}" />` : `<div class="logo-fallback">${safeFallbackMonogram}</div>`}
+        ${safeDivisionAr ? `<div class="ar" style="font-size:11px;font-weight:800;margin-top:4px">${safeDivisionAr}</div>` : ''}
+        ${safeDivisionEn ? `<div style="font-size:10px;font-weight:800;font-style:italic">${safeDivisionEn}</div>` : ''}
+        <div style="font-size:10.5px;font-weight:800;margin-top:3px">${safeVoucherNo}</div>
       </div>
       <div class="ar">
-        <div class="shop-ar">${safeShopAr}</div>
-        <div class="sub">الهواتف النقالة وملحقاتها والإلكترونيات</div>
+        ${safeShopAr ? `<div class="shop-ar">${safeShopAr}</div>` : `<div class="shop-ar">${safeShopEn}</div>`}
+        ${safeSubtitleAr ? `<div class="sub">${safeSubtitleAr}</div>` : ''}
         <div class="meta-lines">
           ${safePhone ? `<div>جوال : ${safePhone}</div>` : ''}
           ${safeAddress ? `<div>${safeAddress}</div>` : ''}
           ${safeCrNumber ? `<div>س.ت رقم : ${safeCrNumber}</div>` : ''}
+          ${safeStoreSupervisor ? `<div>المشرف : <strong>${safeStoreSupervisor}</strong></div>` : ''}
           <div>الفرع : <strong>${safeBranchName}</strong></div>
         </div>
       </div>
@@ -752,9 +763,11 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
 <body data-erp-print-surface="true" class="erp-common-print-doc">
   <div class="card">
     <div class="top">
+      ${safeLogoUrl ? `<div style="margin-bottom:6px"><img src="${safeLogoUrl}" alt="${safeShopEn}" style="max-height:46px;max-width:110px;object-fit:contain;background:#fff;padding:3px 6px;border-radius:6px" /></div>` : ''}
       <div style="font-size:19px;font-weight:800">${safeShopEn}</div>
-      <div style="font-size:15px;direction:rtl">${safeShopAr}</div>
-      <div style="font-size:11px;opacity:0.9;margin-top:4px">${safeAddress} ${safePhone ? `• Tel: ${safePhone}` : ''}</div>
+      ${safeShopAr ? `<div style="font-size:15px;direction:rtl">${safeShopAr}</div>` : ''}
+      ${safeDivisionEn ? `<div style="font-size:11px;opacity:0.95;font-weight:700;margin-top:2px">${safeDivisionEn}</div>` : ''}
+      <div style="font-size:11px;opacity:0.9;margin-top:4px">${safeAddress} ${safePhone ? `• Tel: ${safePhone}` : ''}${safeCrNumber ? ` • CR: ${safeCrNumber}` : ''}</div>
       <div style="margin-top:6px;font-size:14px;font-weight:800;letter-spacing:0.8px">CASH RECEIPT VOUCHER (Driver Collection &amp; Supervisor Receipt)</div>
     </div>
     <div class="subhead">
@@ -1073,10 +1086,21 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                 )}
 
                 <div className="text-center leading-tight">
+                  {headerInfo.logoUrl && (
+                    <img
+                      src={headerInfo.logoUrl}
+                      alt={headerInfo.shopEn}
+                      className="max-h-9 max-w-[90px] object-contain mx-auto mb-1"
+                    />
+                  )}
                   <div className="text-xs font-black uppercase tracking-tight">{headerInfo.shopEn}</div>
-                  <div className="text-[11px] font-bold" dir="rtl">{headerInfo.shopAr}</div>
+                  {headerInfo.shopAr && <div className="text-[11px] font-bold" dir="rtl">{headerInfo.shopAr}</div>}
+                  {headerInfo.divisionEn && (
+                    <div className="text-[9px] font-bold text-slate-700">{headerInfo.divisionEn}</div>
+                  )}
                   {headerInfo.address && <div className="text-[9.5px] text-slate-600 mt-0.5">{headerInfo.address}</div>}
                   {headerInfo.phone && <div className="text-[9.5px] text-slate-600">Tel: {headerInfo.phone}</div>}
+                  {headerInfo.crNumber && <div className="text-[9px] text-slate-500">CR: {headerInfo.crNumber}</div>}
                 </div>
 
                 <div className="border-t border-dashed border-slate-800 my-2" />
@@ -1303,11 +1327,16 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                   <h2 className="text-lg font-extrabold tracking-tight leading-tight uppercase">
                     {headerInfo.shopEn}
                   </h2>
-                  <p className="text-[11px] font-semibold">Mobiles, Accessories &amp; Electronics</p>
+                  {headerInfo.subtitleEn && (
+                    <p className="text-[11px] font-semibold">{headerInfo.subtitleEn}</p>
+                  )}
                   <div className="mt-2 text-[11px] leading-relaxed space-y-0.5">
                     {headerInfo.phone && <div>Mob.: {headerInfo.phone}</div>}
                     {headerInfo.address && <div>{headerInfo.address}</div>}
                     {headerInfo.crNumber && <div>CR No.: {headerInfo.crNumber}</div>}
+                    {headerInfo.supervisorName && (
+                      <div>Supervisor: <strong className="text-slate-900">{headerInfo.supervisorName}</strong></div>
+                    )}
                     <div>Branch: <strong className="text-slate-900">{voucher.branchName}</strong></div>
                   </div>
                 </div>
@@ -1317,24 +1346,35 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                     <img
                       src={headerInfo.logoUrl}
                       alt={headerInfo.shopEn}
-                      className="max-h-16 max-w-[110px] object-contain"
+                      className="max-h-16 max-w-[120px] object-contain"
                     />
                   ) : (
-                    <div className="bg-[#9E0B57] text-white font-black text-xl px-4 py-2.5 rounded">
-                      MY ERP
+                    <div className="bg-[#9E0B57] text-white font-black text-xl px-4 py-2.5 rounded tracking-wide">
+                      {headerInfo.fallbackMonogram}
                     </div>
                   )}
-                  <div className="mt-1.5 text-sm font-extrabold" dir="rtl">قسم الجملة</div>
-                  <div className="text-xs font-extrabold italic">Wholesale &amp; Cash Division</div>
+                  {headerInfo.divisionAr && (
+                    <div className="mt-1.5 text-sm font-extrabold" dir="rtl">{headerInfo.divisionAr}</div>
+                  )}
+                  {headerInfo.divisionEn && (
+                    <div className="text-xs font-extrabold italic">{headerInfo.divisionEn}</div>
+                  )}
                 </div>
 
                 <div className="text-right" dir="rtl">
-                  <h2 className="text-xl font-extrabold leading-tight">{headerInfo.shopAr}</h2>
-                  <p className="text-[11px] font-semibold">الهواتف النقالة وملحقاتها والإلكترونيات</p>
+                  <h2 className="text-xl font-extrabold leading-tight">
+                    {headerInfo.shopAr || headerInfo.shopEn}
+                  </h2>
+                  {headerInfo.subtitleAr && (
+                    <p className="text-[11px] font-semibold">{headerInfo.subtitleAr}</p>
+                  )}
                   <div className="mt-2 text-[11px] leading-relaxed space-y-0.5">
                     {headerInfo.phone && <div>جوال : {headerInfo.phone}</div>}
                     {headerInfo.address && <div>{headerInfo.address}</div>}
                     {headerInfo.crNumber && <div>س.ت رقم : {headerInfo.crNumber}</div>}
+                    {headerInfo.supervisorName && (
+                      <div>المشرف : <strong className="text-slate-900">{headerInfo.supervisorName}</strong></div>
+                    )}
                     <div>الفرع : <strong className="text-slate-900">{voucher.branchName}</strong></div>
                   </div>
                 </div>
@@ -1525,10 +1565,21 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
               className="erp-common-print-doc max-w-lg mx-auto bg-white rounded-xl border-2 border-blue-900 overflow-hidden shadow-md text-slate-900"
             >
               <div className="p-4 text-center border-b border-slate-200">
+                {headerInfo.logoUrl && (
+                  <img
+                    src={headerInfo.logoUrl}
+                    alt={headerInfo.shopEn}
+                    className="max-h-12 max-w-[110px] object-contain mx-auto mb-1.5"
+                  />
+                )}
                 <div className="text-lg font-black text-blue-950">{headerInfo.shopEn}</div>
-                <div className="text-sm font-bold text-blue-900" dir="rtl">{headerInfo.shopAr}</div>
+                {headerInfo.shopAr && <div className="text-sm font-bold text-blue-900" dir="rtl">{headerInfo.shopAr}</div>}
+                {headerInfo.divisionEn && (
+                  <div className="text-[11px] font-bold text-blue-700 mt-0.5">{headerInfo.divisionEn}</div>
+                )}
                 <div className="text-[11px] text-slate-600 mt-0.5">
                   {headerInfo.address} {headerInfo.phone ? `• Tel: ${headerInfo.phone}` : ''}
+                  {headerInfo.crNumber ? ` • CR: ${headerInfo.crNumber}` : ''}
                 </div>
               </div>
               <div className="bg-blue-950 text-white py-2 px-4 text-center">

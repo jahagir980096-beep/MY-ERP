@@ -59,12 +59,12 @@ export const DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT: GlobalReceiptPrintAdjustme
   widthFitMode: 'auto_safe',
   customWidthMm: 63.5,
   marginTopMm: 1.5,
-  marginRightMm: 2.5,
+  marginRightMm: 1.5,
   marginBottomMm: 3,
   marginLeftMm: 1.5,
   offsetXmm: 0,
   offsetYmm: 0,
-  rightSafetyPadMm: 2,
+  rightSafetyPadMm: 1.5,
   fontFamily: 'Verdana',
 };
 
@@ -199,19 +199,19 @@ export function computeReceiptPrintMetrics(
   }
   const transformCss = hasTransform ? transformParts.join(' ') : undefined;
 
-  const padLeftMm = 1.2;
-  const padRightMm = Math.max(1.5, adj.rightSafetyPadMm);
+  const padRightMm = Math.max(1.2, adj.rightSafetyPadMm);
+  const padLeftMm = padRightMm;
 
   const pageCss = `size: ${rollWidthMm}mm ${pageHeightCss}; margin: ${adj.marginTopMm}mm ${adj.marginRightMm}mm ${adj.marginBottomMm}mm ${adj.marginLeftMm}mm;`;
 
   const receiptRuleBlock = `
     html, body {
-      width: ${rollWidthMm}mm !important;
-      max-width: none !important;
+      width: 100% !important;
+      max-width: ${rollWidthMm}mm !important;
       min-width: 0 !important;
       overflow: visible !important;
       box-sizing: border-box !important;
-      margin: 0 !important;
+      margin: 0 auto !important;
       padding: 0 !important;
       background: #ffffff !important;
     }
@@ -224,7 +224,7 @@ export function computeReceiptPrintMetrics(
       max-width: ${unscaledWidthMm}mm !important;
       margin-top: 0 !important;
       margin-bottom: 0 !important;
-      margin-left: 0 !important;
+      margin-left: auto !important;
       margin-right: auto !important;
       padding-left: ${padLeftMm}mm !important;
       padding-right: ${padRightMm}mm !important;
@@ -237,8 +237,8 @@ export function computeReceiptPrintMetrics(
       background: #ffffff !important;
       ${
         transformCss
-          ? `transform: ${transformCss} !important; transform-origin: top left !important;`
-          : 'transform: none !important; transform-origin: top left !important;'
+          ? `transform: ${transformCss} !important; transform-origin: top center !important;`
+          : 'transform: none !important; transform-origin: top center !important;'
       }
     }
     .print-receipt-58mm *, .print-receipt-76mm *, .print-receipt-80mm * {

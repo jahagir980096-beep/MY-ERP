@@ -22,22 +22,22 @@ export type PrintFontName =
   | 'Courier New';
 
 export const PRINT_FONT_STACKS: Record<PrintFontName, string> = {
-  Verdana: "'Open Sans', Verdana, Geneva, sans-serif",
-  Tahoma: "'Roboto Condensed', Tahoma, 'Trebuchet MS', sans-serif",
-  Arial: "'Montserrat', Arial, Helvetica, sans-serif",
+  Verdana: "Verdana, 'Open Sans', Geneva, sans-serif",
+  Tahoma: "Tahoma, 'Roboto Condensed', 'Trebuchet MS', sans-serif",
+  Arial: "Arial, 'Noto Sans', Helvetica, sans-serif",
   Poppins: "'Poppins', 'Plus Jakarta Sans', sans-serif",
   Oswald: "'Oswald', 'Roboto Condensed', Impact, sans-serif",
-  Georgia: "'Merriweather', Georgia, 'Palatino Linotype', serif",
-  'Times New Roman': "'Playfair Display', 'Times New Roman', Times, serif",
-  'Courier New': "'IBM Plex Mono', 'Courier New', 'Lucida Console', monospace",
+  Georgia: "Georgia, 'Merriweather', 'Palatino Linotype', serif",
+  'Times New Roman': "'Times New Roman', 'Playfair Display', Times, serif",
+  'Courier New': "'Courier New', 'IBM Plex Mono', 'Lucida Console', monospace",
 };
 
 export const PRINT_FONT_LABELS: Record<PrintFontName, string> = {
   Verdana: 'Verdana (Clean Sans)',
-  Tahoma: 'Tahoma (Condensed POS)',
-  Arial: 'Arial (Geometric Bold)',
+  Tahoma: 'Tahoma (Compact POS)',
+  Arial: 'Arial (Crisp Classic)',
   Poppins: 'Poppins (Modern Rounded)',
-  Oswald: 'Oswald (Tall Compact)',
+  Oswald: 'Oswald (Tall Condensed)',
   Georgia: 'Georgia (Editorial Serif)',
   'Times New Roman': 'Times New Roman (Classic)',
   'Courier New': 'Courier New (Receipt Mono)',
@@ -54,7 +54,7 @@ export const PRINT_FONT_OPTIONS: PrintFontName[] = [
   'Courier New',
 ];
 
-export const UNIFIED_PRINT_FONT_FAMILY = "'Open Sans', Verdana, Tahoma, Arial, sans-serif";
+export const UNIFIED_PRINT_FONT_FAMILY = "Verdana, 'Open Sans', Tahoma, Arial, sans-serif";
 
 export function sanitizePrintFontName(raw: unknown): PrintFontName {
   if (
@@ -160,11 +160,11 @@ export const DARKNESS_PRESETS: Record<
     strokePx: number;
   }
 > = {
-  1: { label: '1 - Light', fontWeight: 400, color: '#52525b', opacity: 0.72, contrast: 0.85, strokePx: 0 },
-  2: { label: '2 - Normal', fontWeight: 400, color: '#27272a', opacity: 0.9, contrast: 1.0, strokePx: 0 },
-  3: { label: '3 - Dark', fontWeight: 600, color: '#000000', opacity: 1, contrast: 1.18, strokePx: 0.14 },
-  4: { label: '4 - Extra Dark', fontWeight: 700, color: '#000000', opacity: 1, contrast: 1.35, strokePx: 0.32 },
-  5: { label: '5 - Max Thermal Black', fontWeight: 800, color: '#000000', opacity: 1, contrast: 1.58, strokePx: 0.55 },
+  1: { label: '1 - Light', fontWeight: 400, color: '#64748b', opacity: 0.72, contrast: 0.86, strokePx: 0 },
+  2: { label: '2 - Soft', fontWeight: 400, color: '#1e293b', opacity: 0.92, contrast: 1.0, strokePx: 0 },
+  3: { label: '3 - Normal (Crisp Black)', fontWeight: 400, color: '#000000', opacity: 1, contrast: 1.0, strokePx: 0 },
+  4: { label: '4 - Dark', fontWeight: 400, color: '#000000', opacity: 1, contrast: 1.24, strokePx: 0.14 },
+  5: { label: '5 - Max Thermal Black', fontWeight: 400, color: '#000000', opacity: 1, contrast: 1.44, strokePx: 0.28 },
 };
 
 const listeners = new Set<() => void>();
@@ -401,15 +401,12 @@ export function buildUnifiedPrintCss(
       ? `-webkit-text-stroke: ${preset.strokePx}px currentColor !important; text-shadow: 0 0 ${preset.strokePx}px currentColor !important;`
       : '-webkit-text-stroke: 0px transparent !important; text-shadow: none !important;';
 
-  const thermalWeightRule =
-    safeLevel >= 4
-      ? `font-weight: ${preset.fontWeight} !important;`
-      : safeLevel === 1
-      ? 'font-weight: 400 !important;'
-      : '';
-
-  const docWeightRule =
-    safeLevel >= 4 ? `font-weight: ${preset.fontWeight} !important;` : '';
+  // Screen preview only: never emit CSS filter inside @media print because Chromium rasterizes filtered
+  // print layers into low-DPI bitmaps, making Epson TM-U220 (9-pin) and thermal text blurry/thick.
+  const screenFilterRule =
+    preset.contrast !== 1 ? `filter: contrast(${preset.contrast}) !important;` : 'filter: none !important;';
+  const screenOpacityRule =
+    preset.opacity !== 1 ? `opacity: ${preset.opacity} !important;` : 'opacity: 1 !important;';
 
   const billFontSelectors = `
     .erp-common-print-doc,
@@ -484,9 +481,16 @@ export function buildUnifiedPrintCss(
     .erp-print-preview-surface *:not(svg):not(svg *):not(img):not(th):not(th *)
   `;
 
+  const explicitBillBoldCss = `
+    [data-erp-bill-bold="true"],
+    [data-erp-bill-bold="true"] *:not(svg):not(svg *):not(img) {
+      font-weight: 700 !important;
+    }
+  `;
+
   return `
     ${buildCommonPrintLayoutCss(fontStack)}
-    /* MY ERP SHOP Dynamic Print Font (${safeFont}) & Real Working Print Darkness (Level ${safeLevel}: ${preset.label}) */
+    /* MY ERP SHOP Dynamic Print Font (${safeFont}) & Crisp Vector Print Darkness (Level ${safeLevel}: ${preset.label}) */
     ${billFontSelectors} {
       font-family: ${fontStack} !important;
     }
@@ -494,18 +498,17 @@ export function buildUnifiedPrintCss(
       font-family: 'Noto Sans Arabic', ${fontStack} !important;
     }
     ${billSurfaceContainers} {
-      filter: contrast(${preset.contrast}) !important;
-      opacity: ${preset.opacity} !important;
+      ${screenFilterRule}
+      ${screenOpacityRule}
     }
     ${thermalTextSelectors} {
       color: ${preset.color} !important;
       ${thermalStrokeRule}
-      ${thermalWeightRule}
     }
     ${docTextSelectors} {
       ${docStrokeRule}
-      ${docWeightRule}
     }
+    ${explicitBillBoldCss}
     .barcode-sticker, .barcode-sticker *, svg.barcode-svg text {
       font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
     }
@@ -525,18 +528,17 @@ export function buildUnifiedPrintCss(
       }
       body, .erp-print-sheet, .print-area,
       ${billSurfaceContainers} {
-        filter: contrast(${preset.contrast}) !important;
-        opacity: ${preset.opacity} !important;
+        filter: none !important;
+        ${screenOpacityRule}
       }
       ${thermalTextSelectors} {
         color: ${preset.color} !important;
         ${thermalStrokeRule}
-        ${thermalWeightRule}
       }
       ${docTextSelectors} {
         ${docStrokeRule}
-        ${docWeightRule}
       }
+      ${explicitBillBoldCss}
       .barcode-sticker, .barcode-sticker *, svg.barcode-svg text {
         font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
         -webkit-print-color-adjust: exact !important;
