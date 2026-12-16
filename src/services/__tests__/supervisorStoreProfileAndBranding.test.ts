@@ -160,4 +160,43 @@ describe('Store & Supervisor Portal — Store Profile Branding, Logo & Naming', 
     expect(VOUCHER_SRC).toContain('resolveSupervisorStoreHeader');
     expect(VOUCHER_SRC).not.toContain('Wholesale &amp; Cash Division');
   });
+
+  it('auto-translates Store Name & optional labels to Arabic, avoids personal Supervisor placeholder, and enables Product/Watch auto-Arabic sync', () => {
+    // 1. Custom store name with blank Arabic auto-resolves Arabic via autoTranslateText
+    const autoArabicHeader = resolveSupervisorStoreHeader(
+      {
+        ...originalSettings,
+        supervisorStoreNameEn: 'MAGIC PHONE',
+        supervisorStoreNameAr: '',
+        supervisorStoreSubtitleEn: '',
+        supervisorStoreSubtitleAr: '',
+        supervisorStoreDivisionEn: '',
+        supervisorStoreDivisionAr: '',
+      },
+      sampleVoucher,
+    );
+    expect(autoArabicHeader.shopEn).toBe('MAGIC PHONE');
+    expect(autoArabicHeader.shopAr).toBe('ماجيك فون');
+    // Unconfigured optional tagline & logo sub-text stay cleanly blank on custom profiles
+    expect(autoArabicHeader.subtitleEn).toBe('');
+    expect(autoArabicHeader.subtitleAr).toBe('');
+    expect(autoArabicHeader.divisionEn).toBe('');
+    expect(autoArabicHeader.divisionAr).toBe('');
+
+    // 2. Neutral Supervisor Name placeholder (never leaks currentUser.name such as INFAD) and collapsible optional labels
+    expect(PORTAL_SRC).not.toContain('placeholder={currentUser.name}');
+    expect(PORTAL_SRC).toContain("placeholder={t('e.g. Store Supervisor Name')}");
+    expect(PORTAL_SRC).toContain("t('Optional: Voucher Tagline & Text Below Logo')");
+    expect(PORTAL_SRC).toContain('autoTranslateText(v, \'ar\')');
+
+    // 3. Inventory Watch & UnifiedAddProductModal sync automatic secondary/Arabic name & resume auto-fill on clear
+    const inventorySrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'InventoryView.tsx'), 'utf8');
+    const addModalSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'UnifiedAddProductModal.tsx'), 'utf8');
+    expect(inventorySrc).toContain('syncModalLocalName(v, model);');
+    expect(inventorySrc).toContain('syncModalLocalName(prodNameEn, nextModel);');
+    expect(inventorySrc).toContain('setLocalManuallyEdited(val.trim().length > 0);');
+    expect(addModalSrc).toContain('setLocalManuallyEdited(val.trim().length > 0);');
+    expect(translateUi('hi', 'Optional: Voucher Tagline & Text Below Logo')).toContain('वैकल्पिक');
+  });
 });
+

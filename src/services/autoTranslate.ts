@@ -230,6 +230,23 @@ const MULTI_DICTIONARY: Record<string, MultiLangEntry> = {
   'ali': { ar: 'علي', ne: 'अली', hi: 'अली' },
   'khan': { ar: 'خان', ne: 'खान', hi: 'खान' },
   'al': { ar: 'ال', ne: 'अल', hi: 'अल' },
+  'main store': { ar: 'المخزن الرئيسي', ne: 'मुख्य स्टोर', hi: 'मेन स्टोर' },
+  'head office': { ar: 'المكتب الرئيسي', ne: 'मुख्य कार्यालय', hi: 'हेड ऑफिस' },
+  'main': { ar: 'الرئيسي', ne: 'मुख्य', hi: 'मुख्य' },
+  'division': { ar: 'قسم', ne: 'विभाग', hi: 'डिवीजन' },
+  'department': { ar: 'قسم', ne: 'विभाग', hi: 'विभाग' },
+  'wholesale': { ar: 'الجملة', ne: 'थोक', hi: 'थोक' },
+  'retail': { ar: 'التجزئة', ne: 'खुद्रा', hi: 'खुदरा' },
+  'mobiles': { ar: 'الهواتف النقالة', ne: 'मोबाइलहरू', hi: 'मोबाइल्स' },
+  'office': { ar: 'مكتب', ne: 'कार्यालय', hi: 'ऑफिस' },
+  'perfume': { ar: 'عطر', ne: 'अत्तर / पर्फ्युम', hi: 'परफ्यूम / इत्र' },
+  'perfumes': { ar: 'عطور', ne: 'पर्फ्युमहरू', hi: 'परफ्यूम' },
+  'oud': { ar: 'عود', ne: 'ऊद', hi: 'ऊद' },
+  'gift': { ar: 'هدية', ne: 'उपहार', hi: 'गिफ्ट' },
+  'luxury': { ar: 'فاخر', ne: 'लक्जरी', hi: 'लक्ज़री' },
+  'supervisor': { ar: 'المشرف', ne: 'सुपरभाइजर', hi: 'सुपरवाइजर' },
+  'building': { ar: 'مبنى', ne: 'भवन', hi: 'बिल्डिंग' },
+  'street': { ar: 'شارع', ne: 'सडक', hi: 'स्ट्रीट' },
 };
 
 const TRANSLATION_CACHE_KEY = 'my_erp_multilang_cache_v1';

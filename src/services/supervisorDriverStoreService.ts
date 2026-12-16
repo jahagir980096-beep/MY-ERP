@@ -19,6 +19,7 @@ import type {
   UserRole,
   WatchItem,
 } from '../types/erp';
+import { autoTranslateText } from './autoTranslate';
 
 export interface ResolvedBranchScope {
   mode: BranchAccessMode;
@@ -1030,6 +1031,7 @@ export function resolveSupervisorStoreHeader(
 
   const shopAr =
     customNameAr ||
+    (customNameEn ? autoTranslateText(customNameEn, 'ar') : '') ||
     settings?.shopNameAr?.trim() ||
     voucher?.branchShopNameAr?.trim() ||
     branch?.shopNameAr?.trim() ||
@@ -1038,22 +1040,30 @@ export function resolveSupervisorStoreHeader(
   const subtitleEn =
     settings?.supervisorStoreSubtitleEn !== undefined
       ? settings.supervisorStoreSubtitleEn.trim()
+      : hasCustomStoreProfile
+      ? ''
       : 'Mobiles, Accessories & Electronics';
 
   const subtitleAr =
     settings?.supervisorStoreSubtitleAr !== undefined
       ? settings.supervisorStoreSubtitleAr.trim()
-      : 'الهواتف النقالة وملحقاتها والإلكترونيات';
+      : subtitleEn
+      ? autoTranslateText(subtitleEn, 'ar')
+      : '';
 
   const divisionEn =
     settings?.supervisorStoreDivisionEn !== undefined
       ? settings.supervisorStoreDivisionEn.trim()
+      : hasCustomStoreProfile
+      ? ''
       : 'Store & Cash Division';
 
   const divisionAr =
     settings?.supervisorStoreDivisionAr !== undefined
       ? settings.supervisorStoreDivisionAr.trim()
-      : 'قسم المخزن والنقد';
+      : divisionEn
+      ? autoTranslateText(divisionEn, 'ar')
+      : '';
 
   const phone =
     customPhone ||

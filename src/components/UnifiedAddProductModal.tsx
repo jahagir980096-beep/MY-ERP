@@ -1344,8 +1344,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                     value={prodLocalName}
                     onChange={(e) => {
-                      setLocalManuallyEdited(true);
-                      setProdLocalName(e.target.value);
+                      const val = e.target.value;
+                      setLocalManuallyEdited(val.trim().length > 0);
+                      setProdLocalName(val);
                     }}
                     placeholder={t('Auto-translates live from English Name...')}
                     className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -1588,8 +1589,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                     value={prodLocalName}
                     onChange={(e) => {
-                      setLocalManuallyEdited(true);
-                      setProdLocalName(e.target.value);
+                      const val = e.target.value;
+                      setLocalManuallyEdited(val.trim().length > 0);
+                      setProdLocalName(val);
                     }}
                     placeholder={t('Auto-translates live from English Name...')}
                     className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -1860,8 +1862,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                     value={prodLocalName}
                     onChange={(e) => {
-                      setLocalManuallyEdited(true);
-                      setProdLocalName(e.target.value);
+                      const val = e.target.value;
+                      setLocalManuallyEdited(val.trim().length > 0);
+                      setProdLocalName(val);
                     }}
                     placeholder={t('Auto-translates live from English Name...')}
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -2112,8 +2115,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                     value={prodLocalName}
                     onChange={(e) => {
-                      setLocalManuallyEdited(true);
-                      setProdLocalName(e.target.value);
+                      const val = e.target.value;
+                      setLocalManuallyEdited(val.trim().length > 0);
+                      setProdLocalName(val);
                     }}
                     placeholder={t('Auto-translates live from English Name...')}
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -2465,8 +2469,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                     value={prodLocalName}
                     onChange={(e) => {
-                      setLocalManuallyEdited(true);
-                      setProdLocalName(e.target.value);
+                      const val = e.target.value;
+                      setLocalManuallyEdited(val.trim().length > 0);
+                      setProdLocalName(val);
                     }}
                     placeholder={t('Auto-translates live from English Name...')}
                     className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"

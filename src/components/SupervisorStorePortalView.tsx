@@ -85,6 +85,7 @@ import {
 import { StrictCancelRecordModal } from './StrictCancelRecordModal';
 import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
 import { compressShopLogoFile } from '../utils/shopLogoUpload';
+import { autoTranslateText } from '../services/autoTranslate';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 
@@ -282,6 +283,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   const [selectedStoreId, setSelectedStoreId] = useState<string>('');
   const [newStoreName, setNewStoreName] = useState('');
   const [newStoreNameAr, setNewStoreNameAr] = useState('');
+  const [newStoreNameArManual, setNewStoreNameArManual] = useState(false);
   const [newStoreOpening, setNewStoreOpening] = useState('0');
   const [newStorePhone, setNewStorePhone] = useState('');
   const [newStoreAddress, setNewStoreAddress] = useState('');
@@ -333,21 +335,46 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   // Store & Supervisor Portal Profile Branding Form (Settings Module)
   const [storeProfileForm, setStoreProfileForm] = useState(() => ({
     supervisorStoreNameEn: erpStore.settings.supervisorStoreNameEn ?? '',
-    supervisorStoreNameAr: erpStore.settings.supervisorStoreNameAr ?? '',
-    supervisorStoreSubtitleEn:
-      erpStore.settings.supervisorStoreSubtitleEn ?? 'Mobiles, Accessories & Electronics',
+    supervisorStoreNameAr:
+      erpStore.settings.supervisorStoreNameAr ??
+      (erpStore.settings.supervisorStoreNameEn
+        ? autoTranslateText(erpStore.settings.supervisorStoreNameEn, 'ar')
+        : ''),
+    supervisorStoreSubtitleEn: erpStore.settings.supervisorStoreSubtitleEn ?? '',
     supervisorStoreSubtitleAr:
-      erpStore.settings.supervisorStoreSubtitleAr ?? 'الهواتف النقالة وملحقاتها والإلكترونيات',
-    supervisorStoreDivisionEn:
-      erpStore.settings.supervisorStoreDivisionEn ?? 'Store & Cash Division',
+      erpStore.settings.supervisorStoreSubtitleAr ??
+      (erpStore.settings.supervisorStoreSubtitleEn
+        ? autoTranslateText(erpStore.settings.supervisorStoreSubtitleEn, 'ar')
+        : ''),
+    supervisorStoreDivisionEn: erpStore.settings.supervisorStoreDivisionEn ?? '',
     supervisorStoreDivisionAr:
-      erpStore.settings.supervisorStoreDivisionAr ?? 'قسم المخزن والنقد',
+      erpStore.settings.supervisorStoreDivisionAr ??
+      (erpStore.settings.supervisorStoreDivisionEn
+        ? autoTranslateText(erpStore.settings.supervisorStoreDivisionEn, 'ar')
+        : ''),
     supervisorStorePhone: erpStore.settings.supervisorStorePhone ?? '',
     supervisorBillAddress: erpStore.settings.supervisorBillAddress ?? '',
     supervisorStoreCrNumber: erpStore.settings.supervisorStoreCrNumber ?? '',
     supervisorStoreLogoUrl: erpStore.settings.supervisorStoreLogoUrl ?? '',
     supervisorDefaultName: erpStore.settings.supervisorDefaultName ?? '',
   }));
+  const [storeNameArManual, setStoreNameArManual] = useState(() =>
+    Boolean(erpStore.settings.supervisorStoreNameAr?.trim()),
+  );
+  const [storeSubtitleArManual, setStoreSubtitleArManual] = useState(() =>
+    Boolean(erpStore.settings.supervisorStoreSubtitleAr?.trim()),
+  );
+  const [storeDivisionArManual, setStoreDivisionArManual] = useState(() =>
+    Boolean(erpStore.settings.supervisorStoreDivisionAr?.trim()),
+  );
+  const [showOptionalVoucherLabels, setShowOptionalVoucherLabels] = useState(() =>
+    Boolean(
+      erpStore.settings.supervisorStoreSubtitleEn?.trim() ||
+        erpStore.settings.supervisorStoreSubtitleAr?.trim() ||
+        erpStore.settings.supervisorStoreDivisionEn?.trim() ||
+        erpStore.settings.supervisorStoreDivisionAr?.trim(),
+    ),
+  );
   const [storeProfileDirty, setStoreProfileDirty] = useState(false);
   const [storeLogoUploading, setStoreLogoUploading] = useState(false);
 
@@ -360,21 +387,32 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     if (storeProfileDirty) return;
     setStoreProfileForm({
       supervisorStoreNameEn: erpStore.settings.supervisorStoreNameEn ?? '',
-      supervisorStoreNameAr: erpStore.settings.supervisorStoreNameAr ?? '',
-      supervisorStoreSubtitleEn:
-        erpStore.settings.supervisorStoreSubtitleEn ?? 'Mobiles, Accessories & Electronics',
+      supervisorStoreNameAr:
+        erpStore.settings.supervisorStoreNameAr ??
+        (erpStore.settings.supervisorStoreNameEn
+          ? autoTranslateText(erpStore.settings.supervisorStoreNameEn, 'ar')
+          : ''),
+      supervisorStoreSubtitleEn: erpStore.settings.supervisorStoreSubtitleEn ?? '',
       supervisorStoreSubtitleAr:
-        erpStore.settings.supervisorStoreSubtitleAr ?? 'الهواتف النقالة وملحقاتها والإلكترونيات',
-      supervisorStoreDivisionEn:
-        erpStore.settings.supervisorStoreDivisionEn ?? 'Store & Cash Division',
+        erpStore.settings.supervisorStoreSubtitleAr ??
+        (erpStore.settings.supervisorStoreSubtitleEn
+          ? autoTranslateText(erpStore.settings.supervisorStoreSubtitleEn, 'ar')
+          : ''),
+      supervisorStoreDivisionEn: erpStore.settings.supervisorStoreDivisionEn ?? '',
       supervisorStoreDivisionAr:
-        erpStore.settings.supervisorStoreDivisionAr ?? 'قسم المخزن والنقد',
+        erpStore.settings.supervisorStoreDivisionAr ??
+        (erpStore.settings.supervisorStoreDivisionEn
+          ? autoTranslateText(erpStore.settings.supervisorStoreDivisionEn, 'ar')
+          : ''),
       supervisorStorePhone: erpStore.settings.supervisorStorePhone ?? '',
       supervisorBillAddress: erpStore.settings.supervisorBillAddress ?? '',
       supervisorStoreCrNumber: erpStore.settings.supervisorStoreCrNumber ?? '',
       supervisorStoreLogoUrl: erpStore.settings.supervisorStoreLogoUrl ?? '',
       supervisorDefaultName: erpStore.settings.supervisorDefaultName ?? '',
     });
+    setStoreNameArManual(Boolean(erpStore.settings.supervisorStoreNameAr?.trim()));
+    setStoreSubtitleArManual(Boolean(erpStore.settings.supervisorStoreSubtitleAr?.trim()));
+    setStoreDivisionArManual(Boolean(erpStore.settings.supervisorStoreDivisionAr?.trim()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [erpStore.storeVersion, storeProfileDirty]);
 
@@ -1078,6 +1116,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setSelectedStoreId(created.id);
       setNewStoreName('');
       setNewStoreNameAr('');
+      setNewStoreNameArManual(false);
       setNewStoreOpening('0');
       setNewStorePhone('');
       setNewStoreAddress('');
@@ -3387,15 +3426,25 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       type="text"
                       required
                       value={newStoreName}
-                      onChange={(e) => setNewStoreName(e.target.value)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setNewStoreName(v);
+                        if (!newStoreNameArManual) {
+                          setNewStoreNameAr(v.trim() ? autoTranslateText(v, 'ar') : '');
+                        }
+                      }}
                       placeholder={`${t('Store Name')} *`}
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
                     />
                     <input
                       type="text"
                       value={newStoreNameAr}
-                      onChange={(e) => setNewStoreNameAr(e.target.value)}
-                      placeholder="Store Name (Arabic)"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewStoreNameArManual(val.trim().length > 0);
+                        setNewStoreNameAr(val);
+                      }}
+                      placeholder="Store Name (Arabic — Auto from English)"
                       dir="rtl"
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
                     />
@@ -4479,32 +4528,61 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       type="text"
                       value={storeProfileForm.supervisorStoreNameEn}
                       onChange={(e) => {
-                        setStoreProfileForm((p) => ({ ...p, supervisorStoreNameEn: e.target.value }));
+                        const v = e.target.value;
+                        setStoreProfileForm((p) => ({
+                          ...p,
+                          supervisorStoreNameEn: v,
+                          supervisorStoreNameAr: storeNameArManual
+                            ? p.supervisorStoreNameAr
+                            : v.trim()
+                            ? autoTranslateText(v, 'ar')
+                            : '',
+                        }));
                         setStoreProfileDirty(true);
                       }}
-                      placeholder="e.g. MAGIC PHONE MAIN STORE"
+                      placeholder="e.g. MAGIC PHONE"
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      {t('Store Name (Arabic)')}
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block font-bold text-slate-700 dark:text-slate-200">
+                        {t('Store Name (Arabic)')}
+                      </label>
+                      {storeProfileForm.supervisorStoreNameEn.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStoreNameArManual(false);
+                            setStoreProfileForm((p) => ({
+                              ...p,
+                              supervisorStoreNameAr: autoTranslateText(p.supervisorStoreNameEn, 'ar'),
+                            }));
+                            setStoreProfileDirty(true);
+                          }}
+                          className="text-[10px] font-bold text-pink-600 dark:text-pink-300 hover:underline"
+                        >
+                          {t('Auto Arabic')}
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="text"
                       dir="rtl"
                       value={storeProfileForm.supervisorStoreNameAr}
                       onChange={(e) => {
-                        setStoreProfileForm((p) => ({ ...p, supervisorStoreNameAr: e.target.value }));
+                        const val = e.target.value;
+                        setStoreNameArManual(val.trim().length > 0);
+                        setStoreProfileForm((p) => ({ ...p, supervisorStoreNameAr: val }));
                         setStoreProfileDirty(true);
                       }}
-                      placeholder="مثال: ماجيك فون المخزن الرئيسي"
+                      placeholder={t('Auto-fills Arabic from Store Name...')}
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
                     />
                   </div>
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      {t('Supervisor Name')}
+                      {t('Supervisor Name')} <span className="font-normal text-slate-400">({t('Optional')})</span>
                     </label>
                     <input
                       type="text"
@@ -4513,7 +4591,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         setStoreProfileForm((p) => ({ ...p, supervisorDefaultName: e.target.value }));
                         setStoreProfileDirty(true);
                       }}
-                      placeholder={currentUser.name}
+                      placeholder={t('e.g. Store Supervisor Name')}
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
                     />
                   </div>
@@ -4562,68 +4640,156 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
                     />
                   </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      {t('Business Subtitle (English)')}
-                    </label>
-                    <input
-                      type="text"
-                      value={storeProfileForm.supervisorStoreSubtitleEn}
-                      onChange={(e) => {
-                        setStoreProfileForm((p) => ({ ...p, supervisorStoreSubtitleEn: e.target.value }));
-                        setStoreProfileDirty(true);
-                      }}
-                      placeholder="Mobiles, Accessories & Electronics"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      {t('Business Subtitle (Arabic)')}
-                    </label>
-                    <input
-                      type="text"
-                      dir="rtl"
-                      value={storeProfileForm.supervisorStoreSubtitleAr}
-                      onChange={(e) => {
-                        setStoreProfileForm((p) => ({ ...p, supervisorStoreSubtitleAr: e.target.value }));
-                        setStoreProfileDirty(true);
-                      }}
-                      placeholder="الهواتف النقالة وملحقاتها والإلكترونيات"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      {t('Center Division Label (English)')}
-                    </label>
-                    <input
-                      type="text"
-                      value={storeProfileForm.supervisorStoreDivisionEn}
-                      onChange={(e) => {
-                        setStoreProfileForm((p) => ({ ...p, supervisorStoreDivisionEn: e.target.value }));
-                        setStoreProfileDirty(true);
-                      }}
-                      placeholder="Store & Cash Division"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      {t('Center Division Label (Arabic)')}
-                    </label>
-                    <input
-                      type="text"
-                      dir="rtl"
-                      value={storeProfileForm.supervisorStoreDivisionAr}
-                      onChange={(e) => {
-                        setStoreProfileForm((p) => ({ ...p, supervisorStoreDivisionAr: e.target.value }));
-                        setStoreProfileDirty(true);
-                      }}
-                      placeholder="قسم المخزن والنقد"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                  </div>
+                </div>
+
+                {/* Collapsible Optional Voucher Tagline & Logo Sub-text */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowOptionalVoucherLabels((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-[11.5px]">
+                      {showOptionalVoucherLabels ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-pink-600" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-pink-600" />
+                      )}
+                      {t('Optional: Voucher Tagline & Text Below Logo')}
+                    </span>
+                    <span className="text-[10.5px] font-normal text-slate-500 dark:text-slate-400">
+                      {t('Leave empty for a clean Store Name + Logo header')}
+                    </span>
+                  </button>
+                  {showOptionalVoucherLabels && (
+                    <div className="p-3.5 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {t('Tagline prints right under Store Name; Logo Sub-text prints below your center logo on A4 Vouchers. Leave blank if not needed.')}
+                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                            {t('Voucher Tagline (Under Store Name — English)')}
+                          </label>
+                          <input
+                            type="text"
+                            value={storeProfileForm.supervisorStoreSubtitleEn}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setStoreProfileForm((p) => ({
+                                ...p,
+                                supervisorStoreSubtitleEn: v,
+                                supervisorStoreSubtitleAr: storeSubtitleArManual
+                                  ? p.supervisorStoreSubtitleAr
+                                  : v.trim()
+                                  ? autoTranslateText(v, 'ar')
+                                  : '',
+                              }));
+                              setStoreProfileDirty(true);
+                            }}
+                            placeholder="e.g. Mobiles, Accessories & Electronics"
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block font-bold text-slate-700 dark:text-slate-200">
+                              {t('Voucher Tagline (Arabic)')}
+                            </label>
+                            {storeProfileForm.supervisorStoreSubtitleEn.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStoreSubtitleArManual(false);
+                                  setStoreProfileForm((p) => ({
+                                    ...p,
+                                    supervisorStoreSubtitleAr: autoTranslateText(p.supervisorStoreSubtitleEn, 'ar'),
+                                  }));
+                                  setStoreProfileDirty(true);
+                                }}
+                                className="text-[10px] font-bold text-pink-600 dark:text-pink-300 hover:underline"
+                              >
+                                {t('Auto Arabic')}
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            value={storeProfileForm.supervisorStoreSubtitleAr}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setStoreSubtitleArManual(val.trim().length > 0);
+                              setStoreProfileForm((p) => ({ ...p, supervisorStoreSubtitleAr: val }));
+                              setStoreProfileDirty(true);
+                            }}
+                            placeholder={t('Auto-fills Arabic from Tagline...')}
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                            {t('Text Below Center Logo (English)')}
+                          </label>
+                          <input
+                            type="text"
+                            value={storeProfileForm.supervisorStoreDivisionEn}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setStoreProfileForm((p) => ({
+                                ...p,
+                                supervisorStoreDivisionEn: v,
+                                supervisorStoreDivisionAr: storeDivisionArManual
+                                  ? p.supervisorStoreDivisionAr
+                                  : v.trim()
+                                  ? autoTranslateText(v, 'ar')
+                                  : '',
+                              }));
+                              setStoreProfileDirty(true);
+                            }}
+                            placeholder="e.g. Main Store / Cash Division"
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="block font-bold text-slate-700 dark:text-slate-200">
+                              {t('Text Below Center Logo (Arabic)')}
+                            </label>
+                            {storeProfileForm.supervisorStoreDivisionEn.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStoreDivisionArManual(false);
+                                  setStoreProfileForm((p) => ({
+                                    ...p,
+                                    supervisorStoreDivisionAr: autoTranslateText(p.supervisorStoreDivisionEn, 'ar'),
+                                  }));
+                                  setStoreProfileDirty(true);
+                                }}
+                                className="text-[10px] font-bold text-pink-600 dark:text-pink-300 hover:underline"
+                              >
+                                {t('Auto Arabic')}
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            dir="rtl"
+                            value={storeProfileForm.supervisorStoreDivisionAr}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setStoreDivisionArManual(val.trim().length > 0);
+                              setStoreProfileForm((p) => ({ ...p, supervisorStoreDivisionAr: val }));
+                              setStoreProfileDirty(true);
+                            }}
+                            placeholder={t('Auto-fills Arabic from Logo Text...')}
+                            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </form>
 

@@ -3548,6 +3548,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           const v = e.target.value;
                           lastAutoFilledBrandRef.current = '';
                           setProdNameEn(v);
+                          syncModalLocalName(v, model);
                           if (!codeManuallyEdited) {
                             setProductCode(computeModalAutoItemCode(v));
                           }
@@ -3570,6 +3571,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           if (!codeManuallyEdited && (prodNameEn.trim() || nextModel.trim())) {
                             setProductCode(computeModalAutoItemCode(prodNameEn, { nextModel }));
                           }
+                          syncModalLocalName(prodNameEn, nextModel);
                         }}
                         placeholder={t('e.g. GA-2100-1A1 / EFV-100D')}
                         className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono"
@@ -3649,8 +3651,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Barcode (Opening Stock hidden on new product creation — stock enters via Purchase Entry) */}
-                  <div className={`grid grid-cols-1 ${editingId ? 'sm:grid-cols-2' : ''} gap-3 p-3.5 rounded-xl bg-cyan-50/40 dark:bg-slate-950/60 border border-cyan-200 dark:border-slate-800`}>
+                  {/* Barcode + Local Name */}
+                  <div className={`grid grid-cols-1 ${editingId ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 p-3.5 rounded-xl bg-cyan-50/40 dark:bg-slate-950/60 border border-cyan-200 dark:border-slate-800`}>
                     {editingId && (
                       <div>
                         <label className="text-slate-700 dark:text-slate-300 block mb-1 font-bold">
@@ -3683,6 +3685,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         value={barcode}
                         title={t('Auto-generated unique branch barcode (read-only)')}
                         className="w-full bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-700 dark:text-slate-200 font-mono font-bold cursor-not-allowed select-all ltr-keep"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-700 dark:text-slate-300 block mb-1 font-bold">
+                        {t('Local Name')} ({effectiveLocalLang === 'ar' ? t('Arabic') : effectiveLocalLang === 'hi' ? t('Hindi') : t('Nepali')})
+                      </label>
+                      <input
+                        type="text"
+                        dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
+                        value={prodLocalName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setLocalManuallyEdited(val.trim().length > 0);
+                          setProdLocalName(val);
+                        }}
+                        placeholder={t('Auto-translates live from English Name...')}
+                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
@@ -3898,8 +3917,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                         value={prodLocalName}
                         onChange={(e) => {
-                          setLocalManuallyEdited(true);
-                          setProdLocalName(e.target.value);
+                          const val = e.target.value;
+                          setLocalManuallyEdited(val.trim().length > 0);
+                          setProdLocalName(val);
                         }}
                         placeholder={t('Auto-translates live from English Name...')}
                         className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -4195,8 +4215,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                         value={prodLocalName}
                         onChange={(e) => {
-                          setLocalManuallyEdited(true);
-                          setProdLocalName(e.target.value);
+                          const val = e.target.value;
+                          setLocalManuallyEdited(val.trim().length > 0);
+                          setProdLocalName(val);
                         }}
                         placeholder={t('Auto-translates live from English Name...')}
                         className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -4442,8 +4463,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                         value={prodLocalName}
                         onChange={(e) => {
-                          setLocalManuallyEdited(true);
-                          setProdLocalName(e.target.value);
+                          const val = e.target.value;
+                          setLocalManuallyEdited(val.trim().length > 0);
+                          setProdLocalName(val);
                         }}
                         placeholder={t('Auto-translates live from English Name...')}
                         className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
@@ -4785,8 +4807,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}
                         value={prodLocalName}
                         onChange={(e) => {
-                          setLocalManuallyEdited(true);
-                          setProdLocalName(e.target.value);
+                          const val = e.target.value;
+                          setLocalManuallyEdited(val.trim().length > 0);
+                          setProdLocalName(val);
                         }}
                         placeholder={t('Auto-translates live from English Name...')}
                         className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
