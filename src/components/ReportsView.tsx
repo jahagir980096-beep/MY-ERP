@@ -33,6 +33,7 @@ import { DocumentActionBar } from './DocumentActionBar';
 import { InvoiceModal } from './InvoiceModal';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
 import { formatProductDisplayName } from '../utils/productSpecFormat';
 import { MASKED_COST_TEXT, useCostVisibility } from '../contexts/CostVisibilityContext';
 import { CostVisibilityToggleButton, TotalSaleProfitToggleButton } from './CostVisibilityControls';
@@ -1906,6 +1907,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             }
           />
         </div>
+      </div>
+
+      <div className="no-print">
+        <PrinterProfileIndicatorBar
+          kind="bill"
+          branchId={erpStore.activeBranchId === 'ALL' ? undefined : erpStore.activeBranchId}
+          currentUser={currentUser}
+          activePaperLabel={isPortraitA4Report ? 'A4' : 'A4 Landscape'}
+          compact
+        />
       </div>
 
       {/* Report Selector + Filters + Table */}

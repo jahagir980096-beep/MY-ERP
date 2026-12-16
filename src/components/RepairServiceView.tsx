@@ -28,7 +28,8 @@ import { InvoiceModal } from './InvoiceModal';
 import { getQatarTodayYmd, getQatarYear } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { DocumentActionBar } from './DocumentActionBar';
-import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import type { BillPrinterProfile } from '../services/printerProfileService';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintFooter, UnifiedPrintHeader } from './UnifiedPrintHeader';
 import { PhoneNumberInput } from './PhoneNumberInput';
@@ -1049,12 +1050,17 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
           );
           return createPortal(
             <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4">
-              <div dir="ltr" className="bg-white text-slate-900 rounded-2xl w-full max-w-2xl h-[92vh] max-h-[92vh] flex flex-col overflow-hidden text-xs shadow-2xl">
-                <div dir={dir} className="no-print px-5 pt-4 pb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 shrink-0 bg-slate-50">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white border border-slate-900">
-                      {t('A5 Warranty Receipt')}
-                    </span>
+              <div dir="ltr" className="bg-white text-slate-900 rounded-2xl w-full max-w-3xl h-[92vh] max-h-[92vh] flex flex-col overflow-hidden text-xs shadow-2xl">
+                <UnifiedPrintModalChrome
+                  documentTitle={`WARRANTY / RMA RECEIPT · ${printingRma.rmaNumber}`}
+                  branchTitle={rmaHeader.branchTitle || rmaHeader.shopNameEn}
+                  branchId={printingRma.branchId || currentUser.branchId || erpStore.activeBranchId}
+                  currentUser={currentUser}
+                  activePaperLabel="A5"
+                  formatOptions={[{ id: 'a5', label: t('A5 Warranty Receipt') }]}
+                  activeFormatId="a5"
+                  onSelectFormat={() => {}}
+                  extraLeftControls={
                     <button
                       type="button"
                       onClick={() => {
@@ -1062,26 +1068,31 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
                         setPrintingRma(null);
                         setPrintingRmaWarrantyA4(target);
                       }}
-                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1 transition"
+                      className="px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1 transition whitespace-nowrap"
                     >
                       <Shield className="w-3.5 h-3.5" />
                       {t('Warranty A4 / Thermal / All Sizes')}
                     </button>
-                  </div>
-                  <button type="button" onClick={() => setPrintingRma(null)} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div dir={dir} className="no-print px-5 py-2 border-b border-slate-200 shrink-0 bg-white">
-                  <PrinterProfileIndicatorBar
-                    kind="bill"
-                    branchId={printingRma.branchId || currentUser.branchId || erpStore.activeBranchId}
-                    currentUser={currentUser}
-                    activePaperLabel="A5"
-                  />
-                </div>
+                  }
+                  onTestPrint={() =>
+                    printElementInHiddenIframe(rmaPrintRef.current, {
+                      title: printingRma.rmaNumber,
+                      pageCss: 'size: A5 portrait; margin: 8mm;',
+                      dir: 'ltr',
+                    })
+                  }
+                  onPrint={() =>
+                    printElementInHiddenIframe(rmaPrintRef.current, {
+                      title: printingRma.rmaNumber,
+                      pageCss: 'size: A5 portrait; margin: 8mm;',
+                      dir: 'ltr',
+                    })
+                  }
+                  printLabel={t('Print Bill')}
+                  onClose={() => setPrintingRma(null)}
+                />
                 <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-slate-100">
-                  <div ref={rmaPrintRef} className="space-y-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm max-w-lg mx-auto">
+                  <div ref={rmaPrintRef} data-erp-print-surface="true" className="erp-common-print-doc space-y-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm max-w-lg mx-auto">
                     <div className="text-center border-b border-slate-300 pb-3">
                       <h3 className="text-base font-black uppercase">{rmaHeader.shopNameEn}</h3>
                       {rmaHeader.shopNameAr && (
@@ -1158,43 +1169,38 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
           );
           return createPortal(
             <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4">
-              <div dir="ltr" className={`bg-white text-slate-900 rounded-2xl w-full ${handoverPrintFormat === 'a5' ? 'max-w-3xl' : 'max-w-xl'} h-[94vh] max-h-[94vh] flex flex-col overflow-hidden text-xs shadow-2xl`}>
-                {/* Fixed Format & Printer Selector */}
-                <div dir={dir} className="no-print px-5 pt-4 pb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 shrink-0 bg-slate-50">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setHandoverPrintFormat('58mm')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                        handoverPrintFormat === '58mm'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                      }`}
-                    >
-                      {t('58mm Thermal')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHandoverPrintFormat('76mm')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                        handoverPrintFormat === '76mm'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                      }`}
-                    >
-                      {t('76mm TM-U220')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHandoverPrintFormat('a5')}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                        handoverPrintFormat === 'a5'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
-                      }`}
-                    >
-                      {t('A5 / A4 Slip')}
-                    </button>
+              <div dir="ltr" className={`bg-white text-slate-900 rounded-2xl w-full ${handoverPrintFormat === 'a5' ? 'max-w-4xl' : 'max-w-3xl'} h-[94vh] max-h-[94vh] flex flex-col overflow-hidden text-xs shadow-2xl`}>
+                <UnifiedPrintModalChrome
+                  documentTitle={`DEVICE HANDOVER SLIP · ${printingHandoverSlip.jobNumber}`}
+                  branchTitle={slipHeader.branchTitle || slipHeader.shopNameEn}
+                  branchId={printingHandoverSlip.branchId || currentUser.branchId || erpStore.activeBranchId}
+                  currentUser={currentUser}
+                  activePaperLabel={
+                    handoverPrintFormat === '58mm'
+                      ? '58mm'
+                      : handoverPrintFormat === '76mm'
+                      ? '76mm'
+                      : 'A5'
+                  }
+                  formatOptions={[
+                    { id: 'a5', label: t('A5 / A4 Slip') },
+                    { id: '76mm', label: t('76mm TM-U220') },
+                    { id: '58mm', label: t('58mm Thermal') },
+                  ]}
+                  activeFormatId={handoverPrintFormat}
+                  onSelectFormat={(id) => setHandoverPrintFormat(id as '58mm' | '76mm' | 'a5')}
+                  activeRollWidthMm={handoverPrintFormat === '58mm' ? 58 : 76}
+                  onPrinterProfileApplied={(prof) => {
+                    const billProf = prof as BillPrinterProfile;
+                    if (billProf.paperSize === 'A4' || billProf.paperSize === 'HALF_A4') {
+                      setHandoverPrintFormat('a5');
+                    } else if (billProf.paperSize === '58mm') {
+                      setHandoverPrintFormat('58mm');
+                    } else {
+                      setHandoverPrintFormat('76mm');
+                    }
+                  }}
+                  extraLeftControls={
                     <button
                       type="button"
                       onClick={() => {
@@ -1202,35 +1208,45 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
                         setPrintingHandoverSlip(null);
                         setSelectedJobWarrantyA4(targetJob);
                       }}
-                      className="px-2.5 py-1 rounded-lg text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 inline-flex items-center gap-1 transition"
+                      className="px-2.5 py-1 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 inline-flex items-center gap-1 transition whitespace-nowrap"
                     >
                       <Shield className="w-3.5 h-3.5" />
                       {t('Warranty A4 (2-Copy)')}
                     </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPrintingHandoverSlip(null)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div dir={dir} className="no-print px-5 py-2 border-b border-slate-200 shrink-0 bg-white">
-                  <PrinterProfileIndicatorBar
-                    kind="bill"
-                    branchId={printingHandoverSlip.branchId || currentUser.branchId || erpStore.activeBranchId}
-                    currentUser={currentUser}
-                    activePaperLabel={
-                      handoverPrintFormat === '58mm'
-                        ? '58mm Thermal'
-                        : handoverPrintFormat === '76mm'
-                        ? '76mm TM-U220'
-                        : 'A5 / A4'
-                    }
-                  />
-                </div>
+                  }
+                  onTestPrint={() =>
+                    printElementInHiddenIframe(handoverPrintRef.current, {
+                      title: printingHandoverSlip.jobNumber,
+                      pageCss:
+                        handoverPrintFormat === '58mm'
+                          ? 'size: 58mm auto; margin: 1.5mm;'
+                          : handoverPrintFormat === '76mm'
+                          ? 'size: 76mm auto; margin: 2mm;'
+                          : 'size: A5 portrait; margin: 8mm;',
+                      dir: 'ltr',
+                    })
+                  }
+                  onPrint={() =>
+                    printElementInHiddenIframe(handoverPrintRef.current, {
+                      title: printingHandoverSlip.jobNumber,
+                      pageCss:
+                        handoverPrintFormat === '58mm'
+                          ? 'size: 58mm auto; margin: 1.5mm;'
+                          : handoverPrintFormat === '76mm'
+                          ? 'size: 76mm auto; margin: 2mm;'
+                          : 'size: A5 portrait; margin: 8mm;',
+                      dir: 'ltr',
+                    })
+                  }
+                  printLabel={
+                    handoverPrintFormat === '58mm'
+                      ? t('Print 58mm Slip')
+                      : handoverPrintFormat === '76mm'
+                      ? t('Print 76mm Slip')
+                      : t('Print A5 Slip')
+                  }
+                  onClose={() => setPrintingHandoverSlip(null)}
+                />
 
                 {/* Scrollable Preview Area (ONLY preview scrolls; Print button stays fixed below) */}
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-slate-100">
@@ -1242,13 +1258,11 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
                       data-erp-print-surface="true"
                       className="erp-common-print-thermal bg-white text-black p-2.5 space-y-1.5 rounded-lg shadow border border-slate-200"
                       style={{
-                        fontFamily: 'Verdana, Tahoma, Arial, sans-serif',
                         width: handoverPrintFormat === '58mm' ? '54mm' : '68mm',
                         maxWidth: handoverPrintFormat === '58mm' ? '54mm' : '68mm',
                         fontSize: handoverPrintFormat === '58mm' ? '10px' : '11px',
                         lineHeight: 1.35,
                         backgroundColor: '#FFFFFF',
-                        color: '#000000',
                       }}
                     >
                       <UnifiedPrintHeader

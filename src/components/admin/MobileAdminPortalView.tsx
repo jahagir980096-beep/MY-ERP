@@ -59,6 +59,7 @@ import {
 } from '../../services/adminPortalAnalytics';
 import { InvoiceModal } from '../InvoiceModal';
 import { UnifiedPrintHeader } from '../UnifiedPrintHeader';
+import { PrinterProfileIndicatorBar } from '../PrinterProfileWidgets';
 import { printElementInHiddenIframe } from '../../utils/directPrint';
 
 export interface MobileAdminPortalViewProps {
@@ -802,7 +803,15 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
             </button>
           </div>
 
-          <div ref={reportPrintRef} className="space-y-2.5">
+          <PrinterProfileIndicatorBar
+            kind="bill"
+            branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
+            currentUser={currentUser}
+            activePaperLabel="A4"
+            compact
+          />
+
+          <div ref={reportPrintRef} data-erp-print-surface="true" className="space-y-2.5">
             <UnifiedPrintHeader
               printOnly
               documentTitle="ADMIN EXECUTIVE SUMMARY REPORT"

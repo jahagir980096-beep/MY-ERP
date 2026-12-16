@@ -53,7 +53,6 @@ import {
   Radio,
   Coins,
   PackageCheck,
-  Keyboard,
   Search,
 } from 'lucide-react';
 import { erpStore } from './services/erpStore';
@@ -63,6 +62,7 @@ import { UI_LANGUAGE_STORAGE_KEY, useLanguage } from './i18n/LanguageContext';
 import { CostVisibilityProvider } from './contexts/CostVisibilityContext';
 import { CancelGuardProvider } from './contexts/CancelGuardContext';
 import { CancelConfirmDialog } from './components/CancelConfirmDialog';
+import { applyUiFontStyle, applyUnifiedPrintStyle } from './services/unifiedPrintStyleService';
 import { SoftwareBrandLogo, OFFICIAL_SOFTWARE_NAME } from './components/SoftwareBrandLogo';
 import { clearAllViewStates } from './utils/viewStateRegistry';
 import { CostVisibilityToggleButton, TotalSaleProfitToggleButton } from './components/CostVisibilityControls';
@@ -298,6 +298,7 @@ export default function App() {
     type: 'supervisor' | 'driver';
     staffId: string | null;
   } | null>(null);
+  const [portalExitConfirm, setPortalExitConfirm] = useState<'supervisor' | 'driver' | null>(null);
   const [, setTick] = useState(0);
 
   const applyDocumentTheme = (mode: ThemeMode) => {
@@ -988,6 +989,20 @@ export default function App() {
     }
 
     const handlePopState = (ev: PopStateEvent) => {
+      if (isAdminRole(currentUser.role) && (activeModule === 'supervisor_portal' || activeModule === 'driver_portal')) {
+        if (portalExitConfirm) {
+          setPortalExitConfirm(null);
+        } else {
+          setPortalExitConfirm(activeModule === 'supervisor_portal' ? 'supervisor' : 'driver');
+        }
+        if (typeof window !== 'undefined') {
+          window.history.pushState(
+            { erpNav: true, depth: Math.max(0, navStackRef.current.length - 1), module: activeModule },
+            ''
+          );
+        }
+        return;
+      }
       const hasOpenOverlay = Boolean(
         isGlobalSearchOpen ||
           isShortcutsHelpOpen ||
@@ -995,7 +1010,8 @@ export default function App() {
           sidebarOpen ||
           logoutModalOpen ||
           pendingNavConfirm ||
-          branchExitConfirm
+          branchExitConfirm ||
+          portalExitConfirm
       );
       const canUnwindApp =
         hasOpenOverlay ||
@@ -1021,6 +1037,7 @@ export default function App() {
           hasAuthDialog ||
           pendingNavConfirm ||
           branchExitConfirm ||
+          portalExitConfirm ||
           logoutModalOpen ||
           isGlobalScannerOpen
       );
@@ -1141,12 +1158,14 @@ export default function App() {
         Boolean(activeEl?.isContentEditable);
       if (isEditingField) return;
 
-      // 6. Never navigate out of Daily Cash Management, Payment Voucher, or Recharge Management on Escape,
+      // 6. Never navigate out of Daily Cash Management, Payment Voucher, Recharge Management, Supervisor Portal, or Driver Portal on Escape,
       //    and let dirty Sales/Purchase invoice screens handle their own single Escape cancel dialog (prevents double popup)
       if (
         activeModule === 'daily_cash' ||
         activeModule === 'supplier_payments' ||
         activeModule === 'recharge_management' ||
+        activeModule === 'supervisor_portal' ||
+        activeModule === 'driver_portal' ||
         hasAuthDialog
       ) {
         return;
@@ -1185,6 +1204,7 @@ export default function App() {
     erpStore.openedBranchId,
     pendingNavConfirm,
     branchExitConfirm,
+    portalExitConfirm,
     logoutModalOpen,
     logoutBusy,
     isGlobalScannerOpen,
@@ -1243,6 +1263,8 @@ export default function App() {
       document.documentElement.dataset.density = activePrefs.tableDensity || 'comfortable';
       document.documentElement.dataset.uiAnimations = activePrefs.uiAnimations || 'smooth';
       document.documentElement.dataset.liquidGlass = activePrefs.liquidGlassEffect || 'on';
+      applyUiFontStyle();
+      applyUnifiedPrintStyle();
     };
     applyTheme();
     persistLocalThemeMode(mode);
@@ -1735,16 +1757,62 @@ export default function App() {
       ? activePortalDrivers.find((e) => e.id === adminPortalTarget.staffId) || null
       : null;
 
+  const handleConfirmAdminPortalExit = () => {
+    setPortalExitConfirm(null);
+    setAdminPortalTarget(null);
+    navStackRef.current = [createRootNavEntry()];
+    subViewStepBackRef.current = null;
+    setSettingsInitialSection(undefined);
+    setAccessBanner(null);
+    setIsWorkspaceDirty(false);
+    setSidebarOpen(false);
+    setActiveModule('dashboard');
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(
+        {
+          erpNav: true,
+          depth: 0,
+          module: 'dashboard',
+          branchWorkspace: erpStore.openedBranchId || undefined,
+        },
+        ''
+      );
+    }
+  };
+
   // Strict Role Isolation for Drivers + Full Admin Inspection Access to Driver Portal
   if (currentUser.role === 'driver' || (isAdmin && activeModule === 'driver_portal')) {
+    const driverPortalScopeLabel = inspectedDriverUser
+      ? `${t('Driver Portal')} — ${inspectedDriverUser.name}`
+      : `${t('Driver Portal')} (${t('All Drivers')})`;
     return (
-      <div className="h-[100dvh] flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950">
+      <div className="h-[100dvh] flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950" dir={dir}>
         <CloudLoadDiagnosticBanner
           currentUser={currentUser}
           onConnectCloud={async () => {
             await erpStore.signInCloudWithGoogle(currentUser.role, currentUser.name, true);
           }}
         />
+        {isAdmin && (
+          <div className="no-print shrink-0 bg-gradient-to-r from-[#7D1747] via-[#5E1438] to-[#4A102D] text-white px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm border-b border-[#E9B7C8]/25">
+            <div className="flex items-center gap-2 font-black min-w-0">
+              <Truck className="w-4 h-4 text-[#E9B7C8] shrink-0" />
+              <span className="truncate">
+                {t('Currently Working In')}: {driverPortalScopeLabel}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPortalExitConfirm('driver')}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F8E9EF] text-[#4A102D] hover:bg-white font-black text-[11px] shadow liquid-glass-btn-press whitespace-nowrap"
+              >
+                <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+                {t('Back to Admin Dashboard')}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="flex-1 min-h-0 overflow-hidden">
           <DriverPortalView
             currentUser={currentUser}
@@ -1752,8 +1820,7 @@ export default function App() {
             onReturnToErp={
               isAdmin
                 ? () => {
-                    setAdminPortalTarget(null);
-                    setActiveModule('dashboard');
+                    setPortalExitConfirm('driver');
                   }
                 : undefined
             }
@@ -1783,27 +1850,64 @@ export default function App() {
               void erpStore.clearActiveFirestoreSession();
               erpStore.openedBranchId = null;
               setAdminPortalTarget(null);
+              setPortalExitConfirm(null);
               setPendingSession(null);
               setCurrentUser(null);
               setActiveModule('dashboard');
             }}
           />
         </div>
-        <ToastContainer currentUser={currentUser} />
+        {isAdmin && (
+          <CancelConfirmDialog
+            isOpen={portalExitConfirm === 'driver'}
+            title={t('Do you want to cancel?')}
+            subtitle={`${t('Return to Admin Dashboard?')} (${driverPortalScopeLabel})`}
+            onCancelNo={() => setPortalExitConfirm(null)}
+            onConfirmYes={handleConfirmAdminPortalExit}
+          />
+        )}
+        <ToastContainer
+          currentUser={currentUser}
+          scopeUser={isAdmin ? inspectedDriverUser : null}
+          portalRole="driver"
+        />
       </div>
     );
   }
 
   // Dedicated SUPERVISOR & STORE MANAGEMENT PORTAL for Supervisor role + Full Admin Inspection Access
   if (currentUser.role === 'supervisor' || (isAdmin && activeModule === 'supervisor_portal')) {
+    const supervisorPortalScopeLabel = inspectedSupervisorUser
+      ? `${t('Supervisor Portal')} — ${inspectedSupervisorUser.name}`
+      : `${t('Supervisor Portal')} (${t('All Supervisors')})`;
     return (
-      <div className="h-[100dvh] flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950">
+      <div className="h-[100dvh] flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950" dir={dir}>
         <CloudLoadDiagnosticBanner
           currentUser={currentUser}
           onConnectCloud={async () => {
             await erpStore.signInCloudWithGoogle(currentUser.role, currentUser.name, true);
           }}
         />
+        {isAdmin && (
+          <div className="no-print shrink-0 bg-gradient-to-r from-[#7D1747] via-[#5E1438] to-[#4A102D] text-white px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm border-b border-[#E9B7C8]/25">
+            <div className="flex items-center gap-2 font-black min-w-0">
+              <ShieldCheck className="w-4 h-4 text-[#E9B7C8] shrink-0" />
+              <span className="truncate">
+                {t('Currently Working In')}: {supervisorPortalScopeLabel}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPortalExitConfirm('supervisor')}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F8E9EF] text-[#4A102D] hover:bg-white font-black text-[11px] shadow liquid-glass-btn-press whitespace-nowrap"
+              >
+                <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+                {t('Back to Admin Dashboard')}
+              </button>
+            </div>
+          </div>
+        )}
         <div className="flex-1 min-h-0 overflow-hidden">
           <SupervisorStorePortalView
             currentUser={currentUser}
@@ -1821,8 +1925,7 @@ export default function App() {
             onReturnToErp={
               isAdmin
                 ? () => {
-                    setAdminPortalTarget(null);
-                    setActiveModule('dashboard');
+                    setPortalExitConfirm('supervisor');
                   }
                 : undefined
             }
@@ -1842,13 +1945,27 @@ export default function App() {
               void erpStore.clearActiveFirestoreSession();
               erpStore.openedBranchId = null;
               setAdminPortalTarget(null);
+              setPortalExitConfirm(null);
               setPendingSession(null);
               setCurrentUser(null);
               setActiveModule('dashboard');
             }}
           />
         </div>
-        <ToastContainer currentUser={currentUser} />
+        {isAdmin && (
+          <CancelConfirmDialog
+            isOpen={portalExitConfirm === 'supervisor'}
+            title={t('Do you want to cancel?')}
+            subtitle={`${t('Return to Admin Dashboard?')} (${supervisorPortalScopeLabel})`}
+            onCancelNo={() => setPortalExitConfirm(null)}
+            onConfirmYes={handleConfirmAdminPortalExit}
+          />
+        )}
+        <ToastContainer
+          currentUser={currentUser}
+          scopeUser={isAdmin ? inspectedSupervisorUser : null}
+          portalRole="supervisor"
+        />
       </div>
     );
   }
@@ -2838,15 +2955,6 @@ export default function App() {
               >
                 <Search className="w-3.5 h-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setIsShortcutsHelpOpen(true)}
-                title={`${t('Keyboard Shortcuts')} (Ctrl+/)`}
-                aria-label={t('Keyboard Shortcuts')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/12 hover:bg-white/22 border border-[#E9B7C8]/25 text-[#F8E9EF] font-semibold liquid-glass-btn-press"
-              >
-                <Keyboard className="w-3.5 h-3.5" />
-              </button>
               <CostVisibilityToggleButton compact darkBar />
               <TotalSaleProfitToggleButton compact darkBar />
               {isAdmin && erpStore.openedBranchId && (
@@ -3080,18 +3188,6 @@ export default function App() {
                 <CostVisibilityToggleButton compact />
                 <TotalSaleProfitToggleButton compact />
               </div>
-
-              {/* Keyboard Shortcuts Help Button (Accessible anywhere from ERP interface) */}
-              <button
-                type="button"
-                data-erp-shortcuts-help-btn="true"
-                onClick={() => setIsShortcutsHelpOpen(true)}
-                title={`${t('Keyboard Shortcuts')} (Ctrl+/)`}
-                aria-label={t('Keyboard Shortcuts')}
-                className="flex items-center justify-center w-9 h-9 lg:w-auto lg:h-auto lg:p-2 rounded-xl liquid-glass-control border text-[#4A102D] dark:text-[#E9B7C8] liquid-glass-btn-press shrink-0"
-              >
-                <Keyboard className="w-4 h-4" />
-              </button>
 
               {/* Universal Real-Time Notification Bell (All Viewports) */}
               <NotificationBell currentUser={currentUser} onNavigate={handleNavigate} />
@@ -3637,7 +3733,6 @@ export default function App() {
                   currentUser={currentUser}
                   canAccess={canAccess}
                   onNavigate={handleNavigate}
-                  onOpenShortcutsHelp={() => setIsShortcutsHelpOpen(true)}
                   onOpenBranch={handleOpenBranchWorkspace}
                   onOpenShopMoneyExcess={(brId) => {
                     if (!isAdminRole(currentUser.role)) return;

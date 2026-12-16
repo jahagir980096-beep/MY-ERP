@@ -3,8 +3,14 @@ import {
   applyUnifiedPrintStyle,
   DARKNESS_PRESETS,
   getPrintDarknessLevel,
+  getPrintFontName,
+  PRINT_FONT_LABELS,
+  PRINT_FONT_OPTIONS,
+  PRINT_FONT_STACKS,
   PrintDarknessLevel,
+  PrintFontName,
   setPrintDarknessLevel,
+  setPrintFontName,
   subscribeUnifiedPrintStyle,
 } from '../services/unifiedPrintStyleService';
 import { Check, Globe, RotateCcw, Sliders } from 'lucide-react';
@@ -12,6 +18,7 @@ import { EmployeeUser } from '../types/erp';
 import {
   DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT,
   GlobalReceiptPrintAdjustment,
+  ReceiptPrintFont,
   ReceiptWidthFitMode,
   sanitizeGlobalReceiptPrintAdjustment,
   useGlobalReceiptPrintAdjustment,
@@ -45,6 +52,7 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
   const canEdit = true;
 
   const [draft, setDraft] = useState<GlobalReceiptPrintAdjustment>(adjustment);
+  const [darknessLevel, setDarknessLevel] = useState<PrintDarknessLevel>(() => getPrintDarknessLevel());
   const [saving, setSaving] = useState(false);
   const [hasPendingCloudSync, setHasPendingCloudSync] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -53,13 +61,29 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
     setDraft(adjustment);
   }, [adjustment]);
 
+  useEffect(() => {
+    applyUnifiedPrintStyle(getPrintDarknessLevel(), adjustment.fontFamily || getPrintFontName());
+    return subscribeUnifiedPrintStyle(() => {
+      setDarknessLevel(getPrintDarknessLevel());
+    });
+  }, []);
+
   const updateDraft = (patch: Partial<GlobalReceiptPrintAdjustment>) => {
     const next = sanitizeGlobalReceiptPrintAdjustment({ ...draft, ...patch });
     setDraft(next);
     setHasPendingCloudSync(true);
+    if (patch.fontFamily) {
+      setPrintFontName(next.fontFamily || 'Verdana');
+    }
     // Persist immediately to localStorage so re-prints & reloads keep exact Epson TM-U220 sizing
     saveLocalAdjustment(next, currentUser);
     if (onDraftChange) onDraftChange(next);
+  };
+
+  const handleDarknessChange = (lvl: PrintDarknessLevel) => {
+    const applied = setPrintDarknessLevel(lvl);
+    setDarknessLevel(applied);
+    applyUnifiedPrintStyle(applied, draft.fontFamily || getPrintFontName());
   };
 
   const hasUnsavedChanges =
@@ -179,16 +203,26 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
           )}
           {canEdit && (
             <>
-              <select
-                aria-label={t('Bill Font')}
-                value={draft.fontFamily || 'Verdana'}
-                onChange={(e) => updateDraft({ fontFamily: e.target.value as 'Verdana' | 'Tahoma' | 'Arial' })}
-                className="px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold text-[11px]"
-              >
-                <option value="Verdana">Verdana</option>
-                <option value="Tahoma">Tahoma</option>
-                <option value="Arial">Arial</option>
-              </select>
+              <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold text-[11px]">
+                <span>{t('Font')}:</span>
+                <select
+                  aria-label={t('Bill Font')}
+                  value={draft.fontFamily || 'Verdana'}
+                  onChange={(e) => updateDraft({ fontFamily: e.target.value as ReceiptPrintFont })}
+                  style={{ fontFamily: PRINT_FONT_STACKS[draft.fontFamily || 'Verdana'] }}
+                  className="bg-transparent text-slate-900 dark:text-white font-bold text-[11px] outline-none cursor-pointer py-0.5"
+                >
+                  {PRINT_FONT_OPTIONS.map((fontOption: PrintFontName) => (
+                    <option
+                      key={fontOption}
+                      value={fontOption}
+                      style={{ fontFamily: PRINT_FONT_STACKS[fontOption] }}
+                    >
+                      {PRINT_FONT_LABELS[fontOption]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 type="button"
                 disabled={saving}
@@ -423,34 +457,50 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
         </div>
       )}
 
-      {/* Unified Print Font (Arial) & Real Working Print Darkness Control (Applies to All Prints & Barcodes) */}
+      {/* Real Working Dynamic Print Font & Real Working Print Darkness Control (Applies Live & Print) */}
       <div
         data-erp-unified-print-darkness-bar="true"
         className="mt-2 pt-2 border-t border-slate-200 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-[11px]"
       >
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 font-bold">
-            {t('Font')}: Arial
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 font-bold"
+            style={{ fontFamily: PRINT_FONT_STACKS[draft.fontFamily || 'Verdana'] }}
+          >
+            {PRINT_FONT_LABELS[draft.fontFamily || 'Verdana']} · Abc 123 · QAR 99.00
           </span>
           <span className="font-bold text-slate-700 dark:text-slate-300">{t('Print Darkness')}:</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-0.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-0.5">
+            {([1, 2, 3, 4, 5] as PrintDarknessLevel[]).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => handleDarknessChange(lvl)}
+                className={`w-6 h-5 rounded text-[10px] font-bold transition cursor-pointer ${
+                  darknessLevel === lvl
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title={DARKNESS_PRESETS[lvl].label}
+              >
+                {lvl}
+              </button>
+            ))}
+          </div>
           <input
             type="range"
             min={1}
             max={5}
             step={1}
             aria-label={t('Print Darkness Level')}
-            value={getPrintDarknessLevel()}
-            onChange={(e) => {
-              const lvl = Number(e.target.value) as PrintDarknessLevel;
-              setPrintDarknessLevel(lvl);
-              applyUnifiedPrintStyle(lvl);
-            }}
+            value={darknessLevel}
+            onChange={(e) => handleDarknessChange(Number(e.target.value) as PrintDarknessLevel)}
             className="w-28 accent-indigo-600 cursor-pointer"
           />
-          <span className="font-mono font-bold text-slate-900 dark:text-white min-w-[115px]">
-            {DARKNESS_PRESETS[getPrintDarknessLevel()].label}
+          <span className="font-mono font-bold text-slate-900 dark:text-white min-w-[130px]">
+            {DARKNESS_PRESETS[darknessLevel].label}
           </span>
         </div>
       </div>

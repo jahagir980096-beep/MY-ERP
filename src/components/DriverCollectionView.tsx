@@ -30,6 +30,7 @@ import { getQatarTimeString, getQatarTodayYmd, shiftYmdDate } from '../utils/qat
 import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintFooter, UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 
 interface DriverCollectionViewProps {
   currentUser: EmployeeUser;
@@ -106,8 +107,21 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const [searchDriver, setSearchDriver] = useState('');
   const [printReceipt, setPrintReceipt] = useState<DriverCollection | null>(null);
   const [printTask, setPrintTask] = useState<DriverCollectionTask | null>(null);
+  const [receiptPaperSize, setReceiptPaperSize] = useState<'A5' | 'A4' | '76mm'>('A5');
   const driverReceiptRef = useRef<HTMLDivElement>(null);
   const driverTaskReceiptRef = useRef<HTMLDivElement>(null);
+  const driverReceiptPageCss =
+    receiptPaperSize === '76mm'
+      ? 'size: 76mm auto; margin: 2mm;'
+      : receiptPaperSize === 'A4'
+      ? 'size: A4 portrait; margin: 10mm;'
+      : 'size: A5 portrait; margin: 8mm;';
+  const driverReceiptWidthClass =
+    receiptPaperSize === '76mm'
+      ? 'max-w-[300px]'
+      : receiptPaperSize === 'A4'
+      ? 'max-w-xl'
+      : 'max-w-md';
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -966,35 +980,66 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
 
       {/* Formal Printable Driver Cash Receipt Modal (9-Field Handover) */}
       {printReceipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-2xl" dir="ltr">
-            <div ref={driverReceiptRef} data-erp-print-surface="true" className="erp-common-print-doc space-y-3 bg-white p-1">
-              <UnifiedPrintHeader
-                branchId={printReceipt.branchId}
-                documentTitle="Driver Cash Collection Receipt"
-                documentNumber={printReceipt.receiptNumber}
-              />
-              <div className="space-y-1.5 tabular-nums">
-                <div className="flex justify-between"><span className="text-slate-600">Date &amp; Time:</span><span>{printReceipt.collectionDate} {printReceipt.collectionTime}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Driver:</span><span className="font-bold">{printReceipt.driverName}</span></div>
-                {printReceipt.billNumber && <div className="flex justify-between"><span className="text-slate-600">Bill Number:</span><span className="font-bold">{printReceipt.billNumber}</span></div>}
-                <div className="flex justify-between"><span className="text-slate-600">Branch:</span><span>{erpStore.getBranchName(printReceipt.branchId)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Route / Ref:</span><span>{printReceipt.shopName}</span></div>
-                <div className="border-t border-slate-300 pt-2 flex justify-between"><span>Total Bill Amount:</span><span>QAR {(printReceipt.totalBillAmount ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
-                <div className="flex justify-between"><span>Cash Sales / Card Sales:</span><span>{(printReceipt.cashSales ?? printReceipt.expectedCollection).toFixed(2)} / {(printReceipt.cardSales ?? 0).toFixed(2)}</span></div>
-                <div className="flex justify-between"><span>Sales Return:</span><span className="text-rose-600">-{(printReceipt.salesReturn ?? 0).toFixed(2)}</span></div>
-                <div className="flex justify-between font-bold"><span>Total Cash Collected:</span><span>QAR {(printReceipt.totalCashCollected ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
-                <div className="erp-common-summary-box flex justify-between text-sm font-black text-emerald-700"><span>Given to Supervisor:</span><span>QAR {(printReceipt.amountGivenToSupervisor ?? printReceipt.actualAmountReceived).toFixed(2)}</span></div>
-                <div className="flex justify-between font-bold"><span>Pending Driver Balance:</span><span className="text-rose-600">QAR {(printReceipt.pendingDriverBalance ?? Math.max(0, -printReceipt.difference)).toFixed(2)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Received By:</span><span>{printReceipt.confirmedBySupervisor || printReceipt.receivedBy}</span></div>
-                {printReceipt.linkedPvNumber && <div className="flex justify-between"><span className="text-slate-600">Linked Weekly PV:</span><span className="font-bold">{printReceipt.linkedPvNumber}</span></div>}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-4">
+          <div className="bg-white text-slate-900 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs shadow-2xl" dir="ltr">
+            <UnifiedPrintModalChrome
+              documentTitle={`DRIVER CASH RECEIPT · ${printReceipt.receiptNumber}`}
+              branchTitle={erpStore.getBranchName(printReceipt.branchId)}
+              branchId={printReceipt.branchId}
+              currentUser={currentUser}
+              activePaperLabel={receiptPaperSize}
+              formatOptions={[
+                { id: 'A5', label: 'A5 / Half-A4' },
+                { id: 'A4', label: 'A4 Sheet' },
+                { id: '76mm', label: '76mm TM-U220' },
+              ]}
+              activeFormatId={receiptPaperSize}
+              onSelectFormat={(id) => setReceiptPaperSize(id as 'A5' | 'A4' | '76mm')}
+              onTestPrint={() =>
+                printElementInHiddenIframe(driverReceiptRef.current, {
+                  title: printReceipt.receiptNumber,
+                  pageCss: driverReceiptPageCss,
+                  dir: 'ltr',
+                })
+              }
+              onPrint={() =>
+                printElementInHiddenIframe(driverReceiptRef.current, {
+                  title: printReceipt.receiptNumber,
+                  pageCss: driverReceiptPageCss,
+                  dir: 'ltr',
+                })
+              }
+              onClose={() => setPrintReceipt(null)}
+            />
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-slate-100">
+              <div ref={driverReceiptRef} data-erp-print-surface="true" className={`erp-common-print-doc space-y-3 bg-white p-5 rounded-xl border border-slate-200 shadow-sm ${driverReceiptWidthClass} mx-auto`}>
+                <UnifiedPrintHeader
+                  branchId={printReceipt.branchId}
+                  documentTitle="Driver Cash Collection Receipt"
+                  documentNumber={printReceipt.receiptNumber}
+                />
+                <div className="space-y-1.5 tabular-nums">
+                  <div className="flex justify-between"><span className="text-slate-600">Date &amp; Time:</span><span>{printReceipt.collectionDate} {printReceipt.collectionTime}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Driver:</span><span className="font-bold">{printReceipt.driverName}</span></div>
+                  {printReceipt.billNumber && <div className="flex justify-between"><span className="text-slate-600">Bill Number:</span><span className="font-bold">{printReceipt.billNumber}</span></div>}
+                  <div className="flex justify-between"><span className="text-slate-600">Branch:</span><span>{erpStore.getBranchName(printReceipt.branchId)}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Route / Ref:</span><span>{printReceipt.shopName}</span></div>
+                  <div className="border-t border-slate-300 pt-2 flex justify-between"><span>Total Bill Amount:</span><span>QAR {(printReceipt.totalBillAmount ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Cash Sales / Card Sales:</span><span>{(printReceipt.cashSales ?? printReceipt.expectedCollection).toFixed(2)} / {(printReceipt.cardSales ?? 0).toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Sales Return:</span><span className="text-rose-600">-{(printReceipt.salesReturn ?? 0).toFixed(2)}</span></div>
+                  <div className="flex justify-between font-bold"><span>Total Cash Collected:</span><span>QAR {(printReceipt.totalCashCollected ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
+                  <div className="erp-common-summary-box flex justify-between text-sm font-black text-emerald-700"><span>Given to Supervisor:</span><span>QAR {(printReceipt.amountGivenToSupervisor ?? printReceipt.actualAmountReceived).toFixed(2)}</span></div>
+                  <div className="flex justify-between font-bold"><span>Pending Driver Balance:</span><span className="text-rose-600">QAR {(printReceipt.pendingDriverBalance ?? Math.max(0, -printReceipt.difference)).toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Received By:</span><span>{printReceipt.confirmedBySupervisor || printReceipt.receivedBy}</span></div>
+                  {printReceipt.linkedPvNumber && <div className="flex justify-between"><span className="text-slate-600">Linked Weekly PV:</span><span className="font-bold">{printReceipt.linkedPvNumber}</span></div>}
+                </div>
+                <UnifiedPrintFooter
+                  branchId={printReceipt.branchId}
+                  signatures={['Driver Signature', 'Supervisor / Admin Signature']}
+                />
               </div>
-              <UnifiedPrintFooter
-                branchId={printReceipt.branchId}
-                signatures={['Driver Signature', 'Supervisor / Admin Signature']}
-              />
             </div>
-            <div dir={dir} className="no-print flex flex-wrap justify-end items-center gap-2 pt-2">
+            <div dir={dir} className="no-print px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end items-center gap-2 shrink-0">
               <DocumentActionBar
                 compact
                 getTargetElement={() => driverReceiptRef.current}
@@ -1019,63 +1064,94 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
 
       {/* Printable Digital Confirmation Receipt Modal (Assigned Driver Task) */}
       {printTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-2xl" dir="ltr">
-            <div ref={driverTaskReceiptRef} data-erp-print-surface="true" className="erp-common-print-doc space-y-3 bg-white p-1">
-              <UnifiedPrintHeader
-                branchId={printTask.branchId}
-                documentTitle="Digital Collection Confirmation"
-                documentNumber={printTask.taskNumber}
-                subtitle={printTask.supervisorConfirmRef || undefined}
-              />
-              <div className="space-y-1.5 tabular-nums">
-                <div className="flex justify-between"><span className="text-slate-600">Date &amp; Time:</span><span>{new Date(printTask.confirmedAt || printTask.submittedAt || printTask.createdAt).toLocaleString()}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Branch:</span><span className="font-bold">{printTask.branchName || erpStore.getBranchName(printTask.branchId)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Invoice #:</span><span className="font-bold">{printTask.invoiceNumber}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Customer:</span><span className="font-bold">{printTask.customerName}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Driver:</span><span className="font-bold">{printTask.driverName}</span></div>
-                {printTask.salesmanName && (
-                  <div className="flex justify-between"><span className="text-slate-600">Salesman:</span><span className="font-bold">{printTask.salesmanName}</span></div>
-                )}
-                {printTask.productName && (
-                  <div className="flex justify-between"><span className="text-slate-600">Product / Brand:</span><span>{printTask.brandName ? `${printTask.brandName} · ` : ''}{printTask.productName}</span></div>
-                )}
-                {printTask.brandBreakdown && printTask.brandBreakdown.length > 0 && (
-                  <div className="border-t border-slate-300 pt-2 space-y-1">
-                    <div className="text-[10px] font-bold uppercase text-slate-600">Brand Cash Breakdown</div>
-                    {printTask.brandBreakdown.map((b, i) => (
-                      <div key={i} className="flex justify-between text-[11px]">
-                        <span>{b.brand}</span>
-                        <span>{erpStore.formatMoney(b.amount)}</span>
-                      </div>
-                    ))}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-4">
+          <div className="bg-white text-slate-900 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs shadow-2xl" dir="ltr">
+            <UnifiedPrintModalChrome
+              documentTitle={`DIGITAL COLLECTION CONFIRMATION · ${printTask.taskNumber}`}
+              branchTitle={printTask.branchName || erpStore.getBranchName(printTask.branchId)}
+              branchId={printTask.branchId}
+              currentUser={currentUser}
+              activePaperLabel={receiptPaperSize}
+              formatOptions={[
+                { id: 'A5', label: 'A5 / Half-A4' },
+                { id: 'A4', label: 'A4 Sheet' },
+                { id: '76mm', label: '76mm TM-U220' },
+              ]}
+              activeFormatId={receiptPaperSize}
+              onSelectFormat={(id) => setReceiptPaperSize(id as 'A5' | 'A4' | '76mm')}
+              onTestPrint={() =>
+                printElementInHiddenIframe(driverTaskReceiptRef.current, {
+                  title: printTask.taskNumber,
+                  pageCss: driverReceiptPageCss,
+                  dir: 'ltr',
+                })
+              }
+              onPrint={() =>
+                printElementInHiddenIframe(driverTaskReceiptRef.current, {
+                  title: printTask.taskNumber,
+                  pageCss: driverReceiptPageCss,
+                  dir: 'ltr',
+                })
+              }
+              onClose={() => setPrintTask(null)}
+            />
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-slate-100">
+              <div ref={driverTaskReceiptRef} data-erp-print-surface="true" className={`erp-common-print-doc space-y-3 bg-white p-5 rounded-xl border border-slate-200 shadow-sm ${driverReceiptWidthClass} mx-auto`}>
+                <UnifiedPrintHeader
+                  branchId={printTask.branchId}
+                  documentTitle="Digital Collection Confirmation"
+                  documentNumber={printTask.taskNumber}
+                  subtitle={printTask.supervisorConfirmRef || undefined}
+                />
+                <div className="space-y-1.5 tabular-nums">
+                  <div className="flex justify-between"><span className="text-slate-600">Date &amp; Time:</span><span>{new Date(printTask.confirmedAt || printTask.submittedAt || printTask.createdAt).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Branch:</span><span className="font-bold">{printTask.branchName || erpStore.getBranchName(printTask.branchId)}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Invoice #:</span><span className="font-bold">{printTask.invoiceNumber}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Customer:</span><span className="font-bold">{printTask.customerName}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">Driver:</span><span className="font-bold">{printTask.driverName}</span></div>
+                  {printTask.salesmanName && (
+                    <div className="flex justify-between"><span className="text-slate-600">Salesman:</span><span className="font-bold">{printTask.salesmanName}</span></div>
+                  )}
+                  {printTask.productName && (
+                    <div className="flex justify-between"><span className="text-slate-600">Product / Brand:</span><span>{printTask.brandName ? `${printTask.brandName} · ` : ''}{printTask.productName}</span></div>
+                  )}
+                  {printTask.brandBreakdown && printTask.brandBreakdown.length > 0 && (
+                    <div className="border-t border-slate-300 pt-2 space-y-1">
+                      <div className="text-[10px] font-bold uppercase text-slate-600">Brand Cash Breakdown</div>
+                      {printTask.brandBreakdown.map((b, i) => (
+                        <div key={i} className="flex justify-between text-[11px]">
+                          <span>{b.brand}</span>
+                          <span>{erpStore.formatMoney(b.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="border-t border-slate-300 pt-2 flex justify-between font-bold">
+                    <span>Assigned Expected Cash:</span>
+                    <span>{erpStore.formatMoney(printTask.collectionAmount)}</span>
                   </div>
-                )}
-                <div className="border-t border-slate-300 pt-2 flex justify-between font-bold">
-                  <span>Assigned Expected Cash:</span>
-                  <span>{erpStore.formatMoney(printTask.collectionAmount)}</span>
-                </div>
-                <div className="flex justify-between font-bold">
-                  <span>Driver Collected:</span>
-                  <span>{erpStore.formatMoney(printTask.collectedCash ?? printTask.collectionAmount)}</span>
-                </div>
-                {printTask.physicalCashReceived !== undefined && (
-                  <div className="erp-common-summary-box flex justify-between text-sm font-black text-emerald-700">
-                    <span>Supervisor Verified Cash:</span>
-                    <span>{erpStore.formatMoney(printTask.physicalCashReceived)}</span>
+                  <div className="flex justify-between font-bold">
+                    <span>Driver Collected:</span>
+                    <span>{erpStore.formatMoney(printTask.collectedCash ?? printTask.collectionAmount)}</span>
                   </div>
-                )}
-                <div className="flex justify-between"><span className="text-slate-600">Supervisor / Verifier:</span><span className="font-bold">{printTask.supervisorName || currentUser.name}</span></div>
-                {printTask.driverReceiptRef && (
-                  <div className="flex justify-between"><span className="text-slate-600">Driver Ref:</span><span>{printTask.driverReceiptRef}</span></div>
-                )}
+                  {printTask.physicalCashReceived !== undefined && (
+                    <div className="erp-common-summary-box flex justify-between text-sm font-black text-emerald-700">
+                      <span>Supervisor Verified Cash:</span>
+                      <span>{erpStore.formatMoney(printTask.physicalCashReceived)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between"><span className="text-slate-600">Supervisor / Verifier:</span><span className="font-bold">{printTask.supervisorName || currentUser.name}</span></div>
+                  {printTask.driverReceiptRef && (
+                    <div className="flex justify-between"><span className="text-slate-600">Driver Ref:</span><span>{printTask.driverReceiptRef}</span></div>
+                  )}
+                </div>
+                <UnifiedPrintFooter
+                  branchId={printTask.branchId}
+                  signatures={['Driver Signature', 'Supervisor Signature']}
+                />
               </div>
-              <UnifiedPrintFooter
-                branchId={printTask.branchId}
-                signatures={['Driver Signature', 'Supervisor Signature']}
-              />
             </div>
-            <div dir={dir} className="no-print flex flex-wrap justify-end items-center gap-2 pt-2">
+            <div dir={dir} className="no-print px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end items-center gap-2 shrink-0">
               <DocumentActionBar
                 compact
                 getTargetElement={() => driverTaskReceiptRef.current}

@@ -9,7 +9,7 @@ import {
 } from '../types/erp';
 import {
   buildCommonPrintLayoutCss,
-  UNIFIED_PRINT_FONT_FAMILY,
+  getPrintFontStack,
 } from '../services/unifiedPrintStyleService';
 
 export interface WarrantyDiaryPrintLabels {
@@ -414,8 +414,10 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-function getFontFamilyCss(_family: WarrantyDiaryPrintSettings['fontFamily']): string {
-  return UNIFIED_PRINT_FONT_FAMILY;
+function getFontFamilyCss(family: WarrantyDiaryPrintSettings['fontFamily']): string {
+  if (family === 'serif') return "Georgia, 'Times New Roman', Times, serif";
+  if (family === 'mono') return "'Courier New', 'Lucida Console', monospace";
+  return getPrintFontStack();
 }
 
 function getDensityFontWeight(density: number): number {
@@ -1094,9 +1096,9 @@ export function buildWarrantyDiaryPrintDocument(
       : '';
 
   const extraCss = `
-    ${buildCommonPrintLayoutCss()}
+    ${buildCommonPrintLayoutCss(fontFamilyCss)}
     .wd-print-root {
-      font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
+      font-family: ${fontFamilyCss} !important;
       font-size: ${effectiveFontPt}pt;
       line-height: ${settings.lineSpacing};
       font-weight: ${weight};
@@ -1107,9 +1109,9 @@ export function buildWarrantyDiaryPrintDocument(
       font-variant-numeric: tabular-nums;
       ${offsetCss}
     }
-    .wd-print-root *, .wd-print-root *::before, .wd-print-root *::after {
+    .wd-print-root *:not([dir="rtl"]), .wd-print-root *:not([dir="rtl"])::before, .wd-print-root *:not([dir="rtl"])::after {
       box-sizing: border-box;
-      font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
+      font-family: ${fontFamilyCss} !important;
     }
 
     /* TRUE THERMAL RECEIPT LAYOUT (58mm / 76mm Epson TM-U220 / 80mm — Exact ERP Sales Invoice Header) */

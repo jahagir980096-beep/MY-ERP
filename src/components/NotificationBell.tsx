@@ -17,9 +17,10 @@ import {
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
 import { EmployeeUser, ModuleId, StaffNotification } from '../types/erp';
-import { isAdminRole } from '../services/security';
+import { isAdminRole, isSuperAdmin } from '../services/security';
 import { formatQatarDateTime } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
 
 interface NotificationBellProps {
   currentUser: EmployeeUser;
@@ -29,11 +30,12 @@ interface NotificationBellProps {
 type NotifActionType = 'accept' | 'reject' | 'collect' | 'receive_payment' | 'confirm' | 'cancel';
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser, onNavigate }) => {
-  const { t, isRtl } = useLanguage();
+  const { language, t, isRtl } = useLanguage();
   const [, setTick] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'pending' | 'acted'>('all');
+  const [adminBranchFilter, setAdminBranchFilter] = useState<string>('ALL');
   const [confirmState, setConfirmState] = useState<{
     notif: StaffNotification;
     action: NotifActionType;
@@ -93,7 +95,19 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
     };
   }, [isOpen, recomputePanelPosition]);
 
-  const notifications = erpStore.getNotificationsForUser(currentUser);
+  const isSuper = isSuperAdmin(currentUser.role);
+  const lockedWorkspaceBranchId = isSuper
+    ? erpStore.openedBranchId || (erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL' ? erpStore.activeBranchId : null)
+    : null;
+  const effectiveBranchFilterId = lockedWorkspaceBranchId || (isSuper && adminBranchFilter !== 'ALL' ? adminBranchFilter : null);
+  const activeBranchOptions = useMemo(
+    () => erpStore.branches.filter((b) => !b.isDeleted && b.status !== 'inactive'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.branches, erpStore.storeVersion]
+  );
+  const notifications = erpStore.getNotificationsForUser(currentUser, {
+    branchId: effectiveBranchFilterId,
+  });
   const isRead = useCallback(
     (n: StaffNotification) => erpStore.isNotificationReadByUser(n, currentUser),
     [currentUser]
@@ -349,7 +363,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
                 {catTag.label}
               </span>
               <span className="text-xs font-bold text-slate-900 dark:text-white">
-                {n.activityName || n.title}
+                {formatNotificationTitle(n.activityName || n.title, language)}
               </span>
               {n.transactionNumber && (
                 <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-mono text-[10px] font-bold">
@@ -370,7 +384,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{n.message}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+              {formatNotificationText(n.message, language)}
+            </p>
 
             {/* Context-Aware Structured Metadata Fields */}
             <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] bg-white/80 dark:bg-slate-900/60 rounded-lg p-2 border border-slate-200/80 dark:border-slate-700/60">
@@ -498,14 +514,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
                   )}
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {t('Real-time alerts, closings, staff, branches & approvals')}
+                  {lockedWorkspaceBranchId
+                    ? `${t('Branch')}: ${erpStore.getBranchName(lockedWorkspaceBranchId)}`
+                    : t('Real-time alerts, closings, staff, branches & approvals')}
                 </p>
               </div>
               <div className="flex items-center gap-1">
                 {unreadCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => erpStore.markAllNotificationsReadForUser(currentUser)}
+                    onClick={() => erpStore.markAllNotificationsReadForUser(currentUser, { branchId: effectiveBranchFilterId })}
                     className="flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold transition"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
@@ -533,30 +551,49 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
               </div>
             </div>
 
-            {/* Inline Quick Tabs right inside Dropdown */}
-            <div className="shrink-0 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-1.5">
-              {(
-                [
-                  ['all', `${t('All')} (${notifications.length})`],
-                  ['pending', `${t('Pending Approvals')} (${pendingCount})`],
-                  ['unread', `${t('Unread')} (${unreadCount})`],
-                ] as const
-              ).map(([tabId, label]) => (
-                <button
-                  key={tabId}
-                  type="button"
-                  onClick={() => setDropdownTab(tabId)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                    dropdownTab === tabId
-                      ? tabId === 'pending'
-                        ? 'bg-amber-600 text-white shadow-xs'
-                        : 'bg-cyan-600 text-white shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            {/* Inline Quick Tabs & Branch Selector right inside Dropdown */}
+            <div className="shrink-0 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ['all', `${t('All')} (${notifications.length})`],
+                    ['pending', `${t('Pending Approvals')} (${pendingCount})`],
+                    ['unread', `${t('Unread')} (${unreadCount})`],
+                  ] as const
+                ).map(([tabId, label]) => (
+                  <button
+                    key={tabId}
+                    type="button"
+                    onClick={() => setDropdownTab(tabId)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                      dropdownTab === tabId
+                        ? tabId === 'pending'
+                          ? 'bg-amber-600 text-white shadow-xs'
+                          : 'bg-cyan-600 text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {isSuper && !lockedWorkspaceBranchId && activeBranchOptions.length > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 shrink-0">{t('Branch')}:</span>
+                  <select
+                    value={adminBranchFilter}
+                    onChange={(e) => setAdminBranchFilter(e.target.value)}
+                    className="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2 py-1 text-[11px] font-semibold focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  >
+                    <option value="ALL">{t('All Branches')}</option>
+                    {activeBranchOptions.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shopName || b.name} ({b.branchCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {feedback && (
@@ -616,14 +653,30 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
                   {t('Complete Notification & Action History')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t('All real-time alerts, collections, warranty updates & approvals')}
+                  {lockedWorkspaceBranchId
+                    ? `${t('Branch')}: ${erpStore.getBranchName(lockedWorkspaceBranchId)}`
+                    : t('All real-time alerts, collections, warranty updates & approvals')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {isSuper && !lockedWorkspaceBranchId && activeBranchOptions.length > 1 && (
+                  <select
+                    value={adminBranchFilter}
+                    onChange={(e) => setAdminBranchFilter(e.target.value)}
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="ALL">{t('All Branches')}</option>
+                    {activeBranchOptions.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shopName || b.name} ({b.branchCode})
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {unreadCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => erpStore.markAllNotificationsReadForUser(currentUser)}
+                    onClick={() => erpStore.markAllNotificationsReadForUser(currentUser, { branchId: effectiveBranchFilterId })}
                     className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5"
                   >
                     <CheckCheck className="w-4 h-4" />

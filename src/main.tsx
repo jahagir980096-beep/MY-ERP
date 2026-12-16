@@ -4,9 +4,10 @@ import { LanguageProvider } from './i18n/LanguageContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import './styles/mobileApp.css';
-import { applyUnifiedPrintStyle } from './services/unifiedPrintStyleService';
+import { applyUiFontStyle, applyUnifiedPrintStyle } from './services/unifiedPrintStyleService';
 
 applyUnifiedPrintStyle();
+applyUiFontStyle();
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>

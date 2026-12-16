@@ -2,17 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import * as XLSX from 'xlsx';
 import {
-  Printer,
-  Download,
-  X,
   FileSpreadsheet,
   FileText,
+  Download,
   Receipt,
   CheckCircle2,
   AlertTriangle,
   Copy,
 } from 'lucide-react';
-import type { Branch, DailyCashVoucher, EpsonTmU220HardwareConfig, ShopSettings } from '../types/erp';
+import type { Branch, DailyCashVoucher, EmployeeUser, EpsonTmU220HardwareConfig, ShopSettings } from '../types/erp';
 import {
   amountToEnglishWordsQar,
   buildEpsonTmU220VoucherText,
@@ -28,6 +26,14 @@ import {
 } from '../services/epsonTmU220Engine';
 import { zebraConfigStore } from '../services/zebraConfigService';
 import { zebraPrinterTransport } from '../services/zebraPrinterEngine';
+import type { BillPrinterProfile } from '../services/printerProfileService';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import {
+  buildUnifiedPrintCss,
+  getPrintFontStack,
+  PRINT_GOOGLE_FONTS_LINK_HTML,
+  subscribeUnifiedPrintStyle,
+} from '../services/unifiedPrintStyleService';
 
 export function escapeVoucherHtml(value: unknown): string {
   return String(value ?? '')
@@ -83,6 +89,7 @@ interface OfficialCashVoucherModalProps {
   voucher: DailyCashVoucher | null;
   settings: ShopSettings;
   branch?: Branch | null;
+  currentUser?: EmployeeUser | null;
   initialTemplate?: VoucherTemplateStyle;
   onClose: () => void;
 }
@@ -97,13 +104,19 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   voucher,
   settings,
   branch,
+  currentUser,
   initialTemplate = 'official_bilingual',
   onClose,
 }) => {
   const [template, setTemplate] = useState<VoucherTemplateStyle>(initialTemplate);
   const [printerTarget, setPrinterTarget] = useState<VoucherPrinterTarget>('a4_standard');
   const [copiedMsg, setCopiedMsg] = useState('');
+  const [styleTick, setStyleTick] = useState(0);
   const barcodeSvgRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => setStyleTick((v) => v + 1));
+  }, []);
 
   useEffect(() => {
     setTemplate(initialTemplate);
@@ -130,7 +143,7 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     const shopEn = voucher?.branchShopName || branch?.shopName || settings.shopNameEn || 'MY ERP SHOP';
     const shopAr = voucher?.branchShopNameAr || branch?.shopNameAr || settings.shopNameAr || 'ماجيك فون للتجارة ذ.م.م';
     const phone = voucher?.branchPhone || branch?.phone || settings.phone || '';
-    const address = voucher?.branchAddress || branch?.address || settings.addressEn || '';
+    const address = settings.supervisorBillAddress?.trim() || voucher?.branchAddress || branch?.address || settings.addressEn || '';
     const crNumber = voucher?.branchCrNumber || branch?.taxGstNumber || settings.crNumber || '';
     const logoUrl = voucher?.branchLogoUrl || branch?.logoUrl || settings.logoUrl || '';
     return { shopEn, shopAr, phone, address, crNumber, logoUrl };
@@ -138,6 +151,8 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
 
   if (!voucher) return null;
 
+  void styleTick;
+  const activePrintFontStack = getPrintFontStack();
   const { riyals, dirhams } = splitQarRiyalsDirhams(voucher.supervisorReceivedAmount);
   const amountWords = amountToEnglishWordsQar(voucher.supervisorReceivedAmount);
   const serialNumber = resolveVoucherSerialNumber(voucher);
@@ -422,14 +437,15 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
 <head>
 <meta charset="utf-8" />
 <title>${safeVoucherNo} (${widthMm} Thermal)</title>
+${PRINT_GOOGLE_FONTS_LINK_HTML}
 <style>
   @page { size: ${widthMm} auto; margin: 1.5mm; }
   * { box-sizing: border-box; }
-  html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm}; margin: 0 auto; padding: 0; background: #fff; color: #000; font-family: Arial, 'Noto Sans Arabic', Tahoma, sans-serif; font-size: ${baseFontPx}; line-height: 1.3; }
+  html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm}; margin: 0 auto; padding: 0; background: #fff; color: #000; font-family: ${getPrintFontStack()}; font-size: ${baseFontPx}; line-height: 1.3; }
   .receipt { width: 100%; padding: 1.5mm; }
   .center { text-align: center; }
   .bold { font-weight: 700; }
-  .ar { direction: rtl; font-family: 'Noto Sans Arabic', 'Tahoma', Arial, sans-serif; }
+  .ar { direction: rtl; font-family: 'Noto Sans Arabic', ${getPrintFontStack()}; }
   .hr { border-top: 1px dashed #000; margin: 5px 0; }
   .hr-solid { border-top: 1.5px solid #000; margin: 5px 0; }
   .amt-box { border: 1.5px solid #000; padding: 4px 6px; margin: 5px 0; display: flex; justify-content: space-between; align-items: center; }
@@ -441,9 +457,10 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   .field-val { font-weight: 700; margin-top: 1px; word-break: break-word; }
   .sigs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 14px; text-align: center; font-size: 8.5px; }
   .sig-line { border-top: 1px dashed #000; padding-top: 2px; margin-top: 14px; }
+  ${buildUnifiedPrintCss()}
 </style>
 </head>
-<body>
+<body data-erp-print-surface="true" class="erp-common-print-thermal">
 <div class="receipt">
   <div class="center bold" style="font-size:13px">${safeShopEn}</div>
   <div class="center ar bold" style="font-size:12px">${safeShopAr}</div>
@@ -501,23 +518,25 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
 <head>
 <meta charset="utf-8" />
 <title>${safeVoucherNo} (${widthMm} Thermal)</title>
+${PRINT_GOOGLE_FONTS_LINK_HTML}
 <style>
   @page { size: ${widthMm} auto; margin: 1.5mm; }
   * { box-sizing: border-box; }
-  html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm}; margin: 0 auto; padding: 0; background: #fff; color: #000; font-family: Arial, 'Noto Sans Arabic', Tahoma, sans-serif; font-size: ${baseFontPx}; line-height: 1.3; }
+  html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm}; margin: 0 auto; padding: 0; background: #fff; color: #000; font-family: ${getPrintFontStack()}; font-size: ${baseFontPx}; line-height: 1.3; }
   .receipt { width: 100%; padding: 1.5mm; }
   .center { text-align: center; }
   .bold { font-weight: 700; }
-  .ar { direction: rtl; font-family: 'Noto Sans Arabic', 'Tahoma', Arial, sans-serif; }
+  .ar { direction: rtl; font-family: 'Noto Sans Arabic', ${getPrintFontStack()}; }
   .hr { border-top: 1px dashed #000; margin: 5px 0; }
   table { width: 100%; border-collapse: collapse; font-size: ${baseFontPx}; }
   td { padding: 2px 0; vertical-align: top; }
   td:last-child { text-align: right; font-weight: 700; }
   .bc { text-align: center; margin-top: 6px; }
   .bc svg { max-width: 100%; height: auto; }
+  ${buildUnifiedPrintCss()}
 </style>
 </head>
-<body>
+<body data-erp-print-surface="true" class="erp-common-print-thermal">
 <div class="receipt">
   <div class="center bold" style="font-size:13px">${safeShopEn}</div>
   <div class="center ar bold" style="font-size:12px">${safeShopAr}</div>
@@ -568,11 +587,12 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
 <head>
 <meta charset="utf-8" />
 <title>${safeVoucherNo} - Official Cash Receipt Voucher</title>
+${PRINT_GOOGLE_FONTS_LINK_HTML}
 <style>
   @page { size: A4 landscape; margin: 10mm; }
-  body { font-family: Arial, 'Segoe UI', Tahoma, sans-serif; color: #9E0B57; margin: 0; padding: 0; background: #fff; }
+  body { font-family: ${getPrintFontStack()}; color: #9E0B57; margin: 0; padding: 0; background: #fff; }
   .sheet { border: 2px solid #9E0B57; border-radius: 6px; padding: 14px 20px; max-width: 268mm; margin: 0 auto; position: relative; }
-  .ar { direction: rtl; font-family: 'Noto Sans Arabic', 'Tahoma', Arial, sans-serif; }
+  .ar { direction: rtl; font-family: 'Noto Sans Arabic', ${getPrintFontStack()}; }
   .header { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 10px; align-items: start; }
   .shop-en { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
   .shop-ar { font-size: 20px; font-weight: 800; text-align: right; }
@@ -605,9 +625,10 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   .inc-table td { border-bottom: 1px dotted #d8b4c8; padding: 2.5px 5px; }
   .inc-table tfoot td { border-top: 1.5px solid #9E0B57; border-bottom: none; padding-top: 4px; }
   .watermark { position: absolute; top: 45%; left: 50%; transform: translate(-50%,-50%) rotate(-18deg); font-size: 56px; font-weight: 900; color: rgba(220,38,38,0.18); pointer-events: none; }
+  ${buildUnifiedPrintCss()}
 </style>
 </head>
-<body>
+<body data-erp-print-surface="true" class="erp-common-print-doc">
   <div class="sheet">
     ${voucher.approvalStatus === 'cancelled' ? '<div class="watermark">CANCELLED</div>' : ''}
     <div class="header">
@@ -710,9 +731,10 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
 <head>
 <meta charset="utf-8" />
 <title>${safeVoucherNo} - Detailed Cash Receipt Voucher</title>
+${PRINT_GOOGLE_FONTS_LINK_HTML}
 <style>
   @page { size: A4 landscape; margin: 10mm; }
-  body { font-family: Arial, 'Noto Sans Arabic', sans-serif; color: #0f172a; margin: 0; }
+  body { font-family: ${getPrintFontStack()}; color: #0f172a; margin: 0; }
   .card { max-width: 268mm; margin: 0 auto; border: 2px solid #1e3a8a; border-radius: 10px; overflow: hidden; }
   .top { background: #1e3a8a; color: #fff; padding: 12px 18px; text-align: center; }
   .subhead { background: #eff6ff; padding: 8px 18px; border-bottom: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 13px; }
@@ -724,9 +746,10 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   .summary { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; }
   .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 12px; }
   .sig-l { border-top: 1px solid #475569; padding-top: 6px; margin-top: 24px; font-weight: 700; }
+  ${buildUnifiedPrintCss()}
 </style>
 </head>
-<body>
+<body data-erp-print-surface="true" class="erp-common-print-doc">
   <div class="card">
     <div class="top">
       <div style="font-size:19px;font-weight:800">${safeShopEn}</div>
@@ -884,25 +907,60 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   return (
     <div className="fixed inset-0 z-[1150] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto">
       <div className="w-full max-w-4xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
-        {/* Top Action Bar */}
-        <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Receipt className="w-5 h-5 text-pink-400" />
-            <div>
-              <h3 className="text-sm font-bold">Cash Receipt Voucher — {voucher.voucherNumber}</h3>
-              <p className="text-[11px] text-slate-300">
-                {voucher.branchName} • {voucher.voucherDate} {voucher.voucherTime}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-slate-800 p-0.5 text-xs">
+        <UnifiedPrintModalChrome
+          documentTitle={`CASH RECEIPT VOUCHER · ${voucher.voucherNumber}`}
+          branchTitle={voucher.branchName}
+          branchId={branch?.id || voucher.branchId}
+          currentUser={currentUser}
+          printerKind={printerTarget === 'zebra_gc420t' ? 'barcode' : 'bill'}
+          activePaperLabel={
+            printerTarget === 'a4_standard'
+              ? 'A4'
+              : printerTarget === 'thermal_80mm'
+                ? '80mm'
+                : printerTarget === 'thermal_76mm'
+                  ? '76mm'
+                  : printerTarget === 'thermal_58mm'
+                    ? '58mm'
+                    : printerTarget === 'epson_tm_u220'
+                      ? '76mm Text'
+                      : '52×25mm'
+          }
+          formatOptions={[
+            { id: 'a4_standard', label: 'A4 Sheet' },
+            { id: 'thermal_76mm', label: '76mm TM-U220' },
+            { id: 'thermal_80mm', label: '80mm POS' },
+            { id: 'thermal_58mm', label: '58mm (57.5mm)' },
+            { id: 'epson_tm_u220', label: 'TM-U220 Text' },
+            { id: 'zebra_gc420t', label: 'Zebra 52×25mm' },
+          ]}
+          activeFormatId={printerTarget}
+          onSelectFormat={(id) => setPrinterTarget(id as VoucherPrinterTarget)}
+          activeRollWidthMm={
+            printerTarget === 'thermal_58mm' ? 58 : printerTarget === 'thermal_80mm' ? 80 : 76
+          }
+          onPrinterProfileApplied={(prof) => {
+            if (printerTarget === 'zebra_gc420t') return;
+            const billProf = prof as BillPrinterProfile;
+            if (billProf.paperSize === 'A4' || billProf.paperSize === 'HALF_A4') {
+              setPrinterTarget('a4_standard');
+            } else if (billProf.paperSize === '58mm') {
+              setPrinterTarget('thermal_58mm');
+            } else if (billProf.paperSize === '80mm') {
+              setPrinterTarget('thermal_80mm');
+            } else if (billProf.paperSize === '76mm') {
+              setPrinterTarget('thermal_76mm');
+            }
+          }}
+          extraLeftControls={
+            <div className="inline-flex rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-1 text-[11px]">
               <button
                 type="button"
                 onClick={() => setTemplate('official_bilingual')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                  template === 'official_bilingual' ? 'bg-[#9E0B57] text-white' : 'text-slate-300 hover:text-white'
+                className={`px-2 py-0.5 rounded-lg font-bold transition-colors ${
+                  template === 'official_bilingual'
+                    ? 'bg-[#9E0B57] text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
                 Official Bilingual
@@ -910,56 +968,32 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
               <button
                 type="button"
                 onClick={() => setTemplate('detailed_accounting')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                  template === 'detailed_accounting' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                className={`px-2 py-0.5 rounded-lg font-bold transition-colors ${
+                  template === 'detailed_accounting'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
                 Accounting Detail
               </button>
             </div>
-
-            <select
-              value={printerTarget}
-              onChange={(e) => setPrinterTarget(e.target.value as VoucherPrinterTarget)}
-              className="rounded-lg bg-slate-800 border border-slate-700 text-xs text-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              aria-label="Select Printer and Paper Size"
-            >
-              <option value="a4_standard">A4 Landscape / PDF</option>
-              <option value="thermal_80mm">80mm Thermal POS</option>
-              <option value="thermal_76mm">76mm Thermal POS</option>
-              <option value="thermal_58mm">58mm Thermal POS</option>
-              <option value="epson_tm_u220">Epson TM-U220 (Direct Text-Only)</option>
-              <option value="zebra_gc420t">Zebra GC420t (52x25mm ZPL Label)</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Print / PDF
-            </button>
-
+          }
+          onTestPrint={handlePrint}
+          onPrint={handlePrint}
+          printLabel="Print / PDF"
+          extraRightControls={
             <button
               type="button"
               onClick={handleExportExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white whitespace-nowrap shrink-0 transition"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               Excel
             </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white"
-              aria-label="Close Voucher"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+          }
+          extraMeta={`${voucher.voucherDate} ${voucher.voucherTime}`}
+          onClose={onClose}
+        />
 
         {/* Preview Canvas */}
         <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain bg-slate-100 dark:bg-slate-950 flex-1 min-h-0">
@@ -1026,8 +1060,9 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
               </div>
 
               <div
-                className={`w-full ${thermalPreviewMaxWidthClass} mx-auto bg-white border border-slate-300 shadow-md px-3 py-3.5 text-slate-900 relative`}
-                style={{ fontFamily: 'Arial, Tahoma, sans-serif' }}
+                data-erp-print-surface="true"
+                style={{ fontFamily: activePrintFontStack }}
+                className={`erp-common-print-thermal w-full ${thermalPreviewMaxWidthClass} mx-auto bg-white border border-slate-300 shadow-md px-3 py-3.5 text-slate-900 relative`}
               >
                 {voucher.approvalStatus === 'cancelled' && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -1250,8 +1285,9 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
           ) : template === 'official_bilingual' ? (
             /* OFFICIAL BILINGUAL STORE RECEIPT VOUCHER (#9E0B57 Magenta/Burgundy) */
             <div
-              className="max-w-3xl mx-auto bg-white rounded-lg border-2 border-[#9E0B57] p-4 sm:p-6 shadow-md relative text-[#9E0B57]"
-              style={{ fontFamily: 'Arial, Tahoma, sans-serif' }}
+              data-erp-print-surface="true"
+              style={{ fontFamily: activePrintFontStack }}
+              className="erp-common-print-doc max-w-3xl mx-auto bg-white rounded-lg border-2 border-[#9E0B57] p-4 sm:p-6 shadow-md relative text-[#9E0B57]"
             >
               {voucher.approvalStatus === 'cancelled' && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -1483,7 +1519,11 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
             </div>
           ) : (
             /* DETAILED DRIVER COLLECTION & SUPERVISOR ACCOUNTING VOUCHER */
-            <div className="max-w-lg mx-auto bg-white rounded-xl border-2 border-blue-900 overflow-hidden shadow-md text-slate-900">
+            <div
+              data-erp-print-surface="true"
+              style={{ fontFamily: activePrintFontStack }}
+              className="erp-common-print-doc max-w-lg mx-auto bg-white rounded-xl border-2 border-blue-900 overflow-hidden shadow-md text-slate-900"
+            >
               <div className="p-4 text-center border-b border-slate-200">
                 <div className="text-lg font-black text-blue-950">{headerInfo.shopEn}</div>
                 <div className="text-sm font-bold text-blue-900" dir="rtl">{headerInfo.shopAr}</div>

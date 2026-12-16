@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, FileText, Receipt, CheckCircle2 } from 'lucide-react';
+import { Printer, CheckCircle2 } from 'lucide-react';
 import {
   CardProductCategorySummaryItem,
   CardTipRecipientAggregate,
@@ -11,12 +11,14 @@ import {
   ShiftSlot,
 } from '../types/erp';
 import {
+  BillPrinterProfile,
   BillProfilePaperSize,
   usePrinterProfiles,
 } from '../services/printerProfileService';
 import {
   computeReceiptPrintMetrics,
   ComputedReceiptPrintMetrics,
+  GlobalReceiptPrintAdjustment,
   useGlobalReceiptPrintAdjustment,
 } from '../services/receiptPrintAdjustmentService';
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
@@ -28,6 +30,13 @@ import { erpStore } from '../services/erpStore';
 import { formatQatarDateTime } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { addMoney, roundMoney, subMoney } from '../utils/moneyMath';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import {
+  buildUnifiedPrintCss,
+  getPrintFontStack,
+  PRINT_GOOGLE_FONTS_LINK_HTML,
+  subscribeUnifiedPrintStyle,
+} from '../services/unifiedPrintStyleService';
 
 export interface CashClosingShiftRow {
   shiftName: string;
@@ -752,7 +761,7 @@ export function buildThermalSlipHtmlAndCss(
       overflow: visible;
       background: #ffffff;
       color: #000000;
-      font-family: Verdana, Tahoma, Arial, sans-serif !important;
+      font-family: ${getPrintFontStack()} !important;
       font-weight: 400;
       font-size: ${baseFont};
       line-height: 1.42;
@@ -1174,7 +1183,7 @@ export function buildDedicatedA4SheetHtmlAndCss(
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: Verdana, Tahoma, Arial, sans-serif !important;
+      font-family: ${getPrintFontStack()} !important;
       font-weight: 400;
       font-size: ${isA5 ? '11.5px' : '13.5px'};
       line-height: 1.48;
@@ -1456,6 +1465,7 @@ interface CashClosingPrintModalProps {
 export const CashClosingPrintModal: React.FC<CashClosingPrintModalProps> = ({
   data,
   initialPaperSize,
+  currentUser,
   onClose,
 }) => {
   const { t } = useLanguage();
@@ -1474,6 +1484,14 @@ export const CashClosingPrintModal: React.FC<CashClosingPrintModalProps> = ({
   );
 
   const { adjustment } = useGlobalReceiptPrintAdjustment();
+  const [liveAdjDraft, setLiveAdjDraft] = useState<GlobalReceiptPrintAdjustment | null>(null);
+  const [styleTick, setStyleTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => setStyleTick((v) => v + 1));
+  }, []);
+
+  const effectiveAdjustment = liveAdjDraft || adjustment;
 
   const [selectedPrinterName, setSelectedPrinterName] = useState<string>(() => {
     if (initialPaperSize === 'A4' || initialPaperSize === 'HALF_A4') {
@@ -1505,12 +1523,6 @@ export const CashClosingPrintModal: React.FC<CashClosingPrintModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  const handlePrinterSelect = (printerName: string) => {
-    setSelectedPrinterName(printerName);
-    const inferred = inferPaperSizeFromPrinterName(printerName, paperSize);
-    setPaperSize(inferred);
-  };
-
   const handlePaperSizeSelect = (nextSize: BillProfilePaperSize) => {
     setPaperSize(nextSize);
     // Keep printer selection helpful if switching between A4 and thermal
@@ -1532,31 +1544,35 @@ export const CashClosingPrintModal: React.FC<CashClosingPrintModalProps> = ({
   };
 
   const printDoc = useMemo(() => {
+    void styleTick;
     if (paperSize === 'A4' || paperSize === 'HALF_A4') {
       return buildDedicatedA4SheetHtmlAndCss(data, paperSize);
     }
     const rollMm = paperSize === '58mm' ? 58 : paperSize === '80mm' ? 80 : 76;
-    const metrics = computeReceiptPrintMetrics(rollMm, adjustment, 'auto');
+    const metrics = computeReceiptPrintMetrics(rollMm, effectiveAdjustment, 'auto');
     return buildThermalSlipHtmlAndCss(data, paperSize, metrics);
-  }, [data, paperSize, adjustment]);
+  }, [data, paperSize, effectiveAdjustment, styleTick]);
 
   const previewSrcDoc = useMemo(() => {
+    void styleTick;
     const isSheet = paperSize === 'A4' || paperSize === 'HALF_A4';
     return `<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8" />
+  ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <style>
     ${printDoc.extraCss}
+    ${buildUnifiedPrintCss()}
     body {
       background: #ffffff;
       padding: ${isSheet ? '12px 14px' : '6px 0'};
     }
   </style>
 </head>
-<body>${printDoc.bodyHtml}</body>
+<body data-erp-print-surface="true" class="${isSheet ? 'erp-common-print-doc' : 'erp-common-print-thermal'}">${printDoc.bodyHtml}</body>
 </html>`;
-  }, [printDoc, paperSize]);
+  }, [printDoc, paperSize, styleTick]);
 
   const handlePrint = () => {
     // Keep A4/A5 closing sheet sizing completely isolated so it never overwrites the POS thermal bill printer profile
@@ -1591,6 +1607,8 @@ export const CashClosingPrintModal: React.FC<CashClosingPrintModalProps> = ({
       ? 540
       : 720;
 
+  const activeRollMm = paperSize === '58mm' ? 58 : paperSize === '80mm' ? 80 : 76;
+
   const modalContent = (
     <div
       className="fixed inset-0 z-[9999] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
@@ -1600,75 +1618,43 @@ export const CashClosingPrintModal: React.FC<CashClosingPrintModalProps> = ({
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-5xl h-[95vh] max-h-[95vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Fixed Modal Header */}
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/70 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              {isSheetMode ? (
-                <FileText className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-              ) : (
-                <Receipt className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-              )}
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                {t('Cash Closing Print Preview')} — {data.branchTitle}
-              </h3>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-              {data.categoryTitle} • {data.shiftLabel} • {data.targetDate}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close print preview"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Fixed Printer Model & Paper Format Controls */}
-        <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 min-w-[210px] flex-1 max-w-sm">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 shrink-0">
-              {t('Printer')}:
-            </label>
-            <select
-              value={selectedPrinterName}
-              onChange={(e) => handlePrinterSelect(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-medium outline-none focus:border-cyan-500"
-            >
-              {savedBillPrinters.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-              {!savedBillPrinters.includes(selectedPrinterName) && (
-                <option value={selectedPrinterName}>{selectedPrinterName}</option>
-              )}
-            </select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {PAPER_FORMAT_OPTIONS.map((opt) => {
-              const active = paperSize === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => handlePaperSizeSelect(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                    active
-                      ? 'bg-slate-900 dark:bg-cyan-600 text-white border-slate-900 dark:border-cyan-500 shadow-xs'
-                      : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <UnifiedPrintModalChrome
+          documentTitle={`CASH CLOSING · ${data.categoryTitle}`}
+          branchTitle={data.branchTitle}
+          branchId={data.targetBranchId === 'ALL' ? undefined : data.targetBranchId}
+          currentUser={currentUser}
+          activePaperLabel={paperSize === 'HALF_A4' ? 'A5' : paperSize}
+          formatOptions={PAPER_FORMAT_OPTIONS.map((opt) => ({
+            id: opt.id,
+            label: opt.label,
+          }))}
+          activeFormatId={paperSize}
+          onSelectFormat={(id) => handlePaperSizeSelect(id as BillProfilePaperSize)}
+          activeRollWidthMm={activeRollMm}
+          onReceiptAdjDraftChange={setLiveAdjDraft}
+          onPrinterProfileApplied={(prof) => {
+            const billProf = prof as BillPrinterProfile;
+            if (billProf.printerName) {
+              setSelectedPrinterName(billProf.printerName);
+            }
+            if (billProf.paperSize) {
+              setPaperSize(billProf.paperSize);
+            }
+          }}
+          onTestPrint={handlePrint}
+          onPrint={handlePrint}
+          printLabel={`${t('Print')} (${paperSize === 'HALF_A4' ? 'A5' : paperSize})`}
+          extraMeta={`${data.shiftLabel} • ${data.targetDate}`}
+          statusToast={
+            printedNotice ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-semibold">
+                <CheckCircle2 className="w-3 h-3" />
+                {printedNotice}
+              </span>
+            ) : undefined
+          }
+          onClose={onClose}
+        />
 
         {/* Scrollable Exact Print Preview Area (ONLY this area scrolls) */}
         <div className="flex-1 min-h-0 overflow-auto bg-slate-100 dark:bg-slate-950/90 p-4 flex justify-center items-start">
@@ -1826,7 +1812,7 @@ export function buildSoldItemsA4HtmlAndCss(data: SoldItemsA4PrintPayload): {
       width: 100%;
       background: #ffffff;
       color: #0f172a;
-      font-family: Verdana, Tahoma, Arial, sans-serif !important;
+      font-family: ${getPrintFontStack()} !important;
       font-weight: 400;
       font-size: 12.5px;
       line-height: 1.45;
@@ -1950,29 +1936,43 @@ export function buildSoldItemsA4HtmlAndCss(data: SoldItemsA4PrintPayload): {
 
 export const SoldItemsA4PrintModal: React.FC<{
   data: SoldItemsA4PrintPayload;
+  currentUser?: EmployeeUser | null;
   onClose: () => void;
-}> = ({ data, onClose }) => {
+}> = ({ data, currentUser, onClose }) => {
   const { t } = useLanguage();
-  const printDoc = useMemo(() => buildSoldItemsA4HtmlAndCss(data), [data]);
+  const [selectedPrinterName, setSelectedPrinterName] = useState<string | undefined>(undefined);
+  const [styleTick, setStyleTick] = useState(0);
 
-  const previewSrcDoc = useMemo(
-    () => `<!DOCTYPE html>
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => setStyleTick((v) => v + 1));
+  }, []);
+
+  const printDoc = useMemo(() => {
+    void styleTick;
+    return buildSoldItemsA4HtmlAndCss(data);
+  }, [data, styleTick]);
+
+  const previewSrcDoc = useMemo(() => {
+    void styleTick;
+    return `<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8" />
+  ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <style>
     ${printDoc.extraCss}
+    ${buildUnifiedPrintCss()}
     body { background: #ffffff; padding: 14px 16px; }
   </style>
 </head>
-<body>${printDoc.bodyHtml}</body>
-</html>`,
-    [printDoc]
-  );
+<body data-erp-print-surface="true" class="erp-common-print-doc">${printDoc.bodyHtml}</body>
+</html>`;
+  }, [printDoc, styleTick]);
 
   const handlePrint = () => {
     printHtmlInHiddenIframe(printDoc.bodyHtml, {
       title: `${data.branchTitle}-Sold-Items-A4-${data.targetDate}`,
+      printerName: selectedPrinterName,
       pageCss: printDoc.pageCss,
       extraCss: printDoc.extraCss,
       excludeGlobalStyles: true,
@@ -2007,27 +2007,25 @@ export const SoldItemsA4PrintModal: React.FC<{
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-5xl h-[95vh] max-h-[95vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/70 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                {t('Sold Items A4 Print Preview')} — {data.branchTitle}
-              </h3>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-              {data.targetDate} • {data.categoryLabel} • {data.itemRows.length} {t('items')} • {t('Qty')}: {data.totalItemQty}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Sold Items A4 preview"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <UnifiedPrintModalChrome
+          documentTitle="SOLD ITEMS A4"
+          branchTitle={data.branchTitle}
+          branchId={(data as any).branchId}
+          currentUser={currentUser}
+          activePaperLabel="A4"
+          formatOptions={[{ id: 'A4', label: 'A4 Sheet' }]}
+          activeFormatId="A4"
+          onSelectFormat={() => {}}
+          onPrinterProfileApplied={(prof) => {
+            const billProf = prof as BillPrinterProfile;
+            if (billProf.printerName) setSelectedPrinterName(billProf.printerName);
+          }}
+          onTestPrint={handlePrint}
+          onPrint={handlePrint}
+          printLabel={t('Print A4 (F8)')}
+          extraMeta={`${data.targetDate} • ${data.categoryLabel} • ${data.itemRows.length} ${t('items')} • ${t('Qty')}: ${data.totalItemQty}`}
+          onClose={onClose}
+        />
 
         <div className="flex-1 min-h-0 overflow-auto bg-slate-100 dark:bg-slate-950/90 p-4 flex justify-center items-start">
           <div

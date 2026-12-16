@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCircle2, ExternalLink, X } from 'lucide-react';
 import { EmployeeUser, ModuleId, StaffNotification } from '../types/erp';
-import { isAdminRole } from '../services/security';
+import { isAdminRole, isSuperAdmin } from '../services/security';
 import { erpStore } from '../services/erpStore';
 import { useLanguage } from '../i18n/LanguageContext';
+import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
 
 interface ToastItem {
   id: string;
@@ -17,20 +18,46 @@ interface ToastItem {
 
 interface ToastContainerProps {
   currentUser: EmployeeUser | null;
+  scopeUser?: EmployeeUser | null;
+  portalRole?: 'supervisor' | 'driver' | null;
   onNavigate?: (moduleId: ModuleId) => void;
   hasMobileBottomBar?: boolean;
 }
 
-function isNotificationRelevant(n: StaffNotification, user: EmployeeUser | null): boolean {
-  return erpStore.isNotificationRelevantToUser(n, user);
+function isNotificationRelevant(
+  n: StaffNotification,
+  user: EmployeeUser | null,
+  scopeUser?: EmployeeUser | null,
+  portalRole?: 'supervisor' | 'driver' | null
+): boolean {
+  const effectiveUser = scopeUser || user;
+  if (!effectiveUser) return false;
+  if (!erpStore.isNotificationRelevantToUser(n, effectiveUser)) return false;
+
+  if (portalRole && isSuperAdmin(effectiveUser.role)) {
+    if (!n.targetRoles?.includes(portalRole)) return false;
+  }
+
+  // When Super Admin is inside a specific Branch workspace, never pop up alerts from other branches
+  if (isSuperAdmin(effectiveUser.role) && !portalRole) {
+    const activeScopedBranch =
+      erpStore.openedBranchId ||
+      (erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL' ? erpStore.activeBranchId : null);
+    if (activeScopedBranch && !erpStore.notificationMatchesBranch(n, activeScopedBranch)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export const ToastContainer: React.FC<ToastContainerProps> = ({
   currentUser,
+  scopeUser,
+  portalRole = null,
   onNavigate,
   hasMobileBottomBar = false,
 }) => {
-  const { t, isRtl } = useLanguage();
+  const { language, t, isRtl } = useLanguage();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismiss = useCallback((id: string) => {
@@ -48,13 +75,13 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
   useEffect(() => {
     const handleRealtimeNotif = (evt: Event) => {
       const n = (evt as CustomEvent<StaffNotification>).detail;
-      if (!n || !isNotificationRelevant(n, currentUser)) return;
+      if (!n || !isNotificationRelevant(n, currentUser, scopeUser, portalRole)) return;
       if (erpStore.isNotificationReadByUser(n, currentUser)) return;
       pushToast(
         {
           kind: 'alert',
-          title: n.activityName || n.title || 'New ERP Notification',
-          message: n.message,
+          title: formatNotificationTitle(n.activityName || n.title || 'New ERP Notification', language),
+          message: formatNotificationText(n.message, language),
           targetModule: n.targetModule,
           targetRecordId: n.targetRecordId || n.relatedRequestId,
         },
@@ -81,7 +108,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
       window.removeEventListener('erp:realtime-notif', handleRealtimeNotif);
       window.removeEventListener('erp:action-toast', handleActionToast);
     };
-  }, [currentUser, pushToast]);
+  }, [currentUser, scopeUser, portalRole, language, pushToast]);
 
   if (toasts.length === 0) return null;
 

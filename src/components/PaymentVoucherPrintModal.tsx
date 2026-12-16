@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, FileText, Receipt } from 'lucide-react';
-import { PaymentVoucher, VoucherPaymentType } from '../types/erp';
+import { EmployeeUser, PaymentVoucher, VoucherPaymentType } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import type { BillPrinterProfile } from '../services/printerProfileService';
 import { amountToQarWords } from '../utils/numberToWords';
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
 import {
@@ -12,12 +12,21 @@ import {
 import {
   computeReceiptPrintMetrics,
   ComputedReceiptPrintMetrics,
+  GlobalReceiptPrintAdjustment,
   useGlobalReceiptPrintAdjustment,
 } from '../services/receiptPrintAdjustmentService';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import {
+  buildUnifiedPrintCss,
+  getPrintFontStack,
+  PRINT_GOOGLE_FONTS_LINK_HTML,
+  subscribeUnifiedPrintStyle,
+} from '../services/unifiedPrintStyleService';
 
 export type VoucherPrintFormat = 'A4' | 'EPSON_76MM' | 'A5';
 
 interface PaymentVoucherPrintModalProps {
+  currentUser?: EmployeeUser | null;
   voucher: PaymentVoucher;
   onClose: () => void;
 }
@@ -213,10 +222,10 @@ function buildEpson76mmHtmlAndCss(
       width: ${contentMm}mm !important;
       max-width: ${contentMm}mm !important;
       background: #ffffff !important;
-      color: #000000 !important;
-      font-family: Verdana, Tahoma, Arial, sans-serif !important;
+      color: #000000;
+      font-family: ${getPrintFontStack()} !important;
       font-size: 11.5px !important;
-      font-weight: 400 !important;
+      font-weight: 400;
       line-height: 1.32 !important;
       overflow-x: hidden !important;
     }
@@ -434,10 +443,10 @@ function buildSheetHtmlAndCss(
       margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
-      color: #000000 !important;
-      font-family: Verdana, Tahoma, Arial, sans-serif !important;
+      color: #000000;
+      font-family: ${getPrintFontStack()} !important;
       font-size: ${isA4 ? '12px' : '10.5px'} !important;
-      font-weight: 400 !important;
+      font-weight: 400;
       line-height: 1.4 !important;
     }
     .sh-doc {
@@ -510,7 +519,7 @@ function buildSheetHtmlAndCss(
     .sh-table th { background: #f1f5f9; font-weight: 700; text-align: left; }
     .sh-r { text-align: right !important; }
     .sh-c { text-align: center !important; }
-    .sh-mono { font-family: Verdana, Tahoma, Arial, sans-serif !important; font-variant-numeric: tabular-nums; }
+    .sh-mono { font-family: ${getPrintFontStack()} !important; font-variant-numeric: tabular-nums; }
     .sh-em { font-weight: 700; }
     .sh-small { font-size: ${isA4 ? '10px' : '9px'}; color: #444; font-weight: 400; }
     .sh-badge {
@@ -569,108 +578,80 @@ function buildSheetHtmlAndCss(
   };
 }
 
-export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> = ({ voucher, onClose }) => {
+export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> = ({ voucher, currentUser, onClose }) => {
   const [format, setFormat] = useState<VoucherPrintFormat>('A4');
+  const [selectedPrinterName, setSelectedPrinterName] = useState<string | undefined>(undefined);
   const { adjustment: globalAdjustment } = useGlobalReceiptPrintAdjustment();
+  const [liveAdjDraft, setLiveAdjDraft] = useState<GlobalReceiptPrintAdjustment | null>(null);
+  const [styleTick, setStyleTick] = useState(0);
 
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => setStyleTick((v) => v + 1));
+  }, []);
+
+  const effectiveAdjustment = liveAdjDraft || globalAdjustment;
   const header = useMemo(() => resolveVoucherBranchHeader(voucher), [voucher]);
   const epsonMetrics = useMemo(
-    () => computeReceiptPrintMetrics(76, globalAdjustment),
-    [globalAdjustment]
+    () => computeReceiptPrintMetrics(76, effectiveAdjustment),
+    [effectiveAdjustment]
   );
 
   const builtDoc = useMemo(() => {
+    void styleTick;
     if (format === 'EPSON_76MM') {
       return buildEpson76mmHtmlAndCss(voucher, header, epsonMetrics);
     }
     return buildSheetHtmlAndCss(voucher, header, format);
-  }, [format, voucher, header, epsonMetrics]);
+  }, [format, voucher, header, epsonMetrics, styleTick]);
 
   const handlePrintNow = () => {
     printHtmlInHiddenIframe(builtDoc.bodyHtml, {
       title: `Payment Voucher ${voucher.pvNumber} — ${header.branchName}`,
+      printerName: selectedPrinterName,
       pageCss: builtDoc.pageCss,
       extraCss: builtDoc.extraCss,
       dir: 'ltr',
     });
   };
 
-  const previewHtmlDoc = useMemo(
-    () => `<!doctype html><html><head><meta charset="utf-8" /><style>${builtDoc.extraCss}</style></head><body>${builtDoc.bodyHtml}</body></html>`,
-    [builtDoc]
-  );
+  const previewHtmlDoc = useMemo(() => {
+    void styleTick;
+    const surfaceCls = format === 'EPSON_76MM' ? 'erp-common-print-thermal' : 'erp-common-print-doc';
+    return `<!doctype html><html><head><meta charset="utf-8" />${PRINT_GOOGLE_FONTS_LINK_HTML}<style>${builtDoc.extraCss}\n${buildUnifiedPrintCss()}</style></head><body data-erp-print-surface="true" class="${surfaceCls}">${builtDoc.bodyHtml}</body></html>`;
+  }, [builtDoc, format, styleTick]);
 
   const modalContent = (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-2 sm:p-4">
       <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl max-w-5xl w-full h-[95vh] max-h-[95vh] flex flex-col shadow-2xl border border-slate-300 dark:border-slate-700 overflow-hidden">
-        {/* Compact Modal Header */}
-        <div className="shrink-0 px-4 py-2.5 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Printer className="w-4 h-4 text-cyan-700 dark:text-cyan-400 shrink-0" />
-            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              Payment Voucher Print — <span className="font-mono">{voucher.pvNumber}</span>
-              <span className="ms-2 font-normal text-slate-500 dark:text-slate-400">
-                ({header.branchName})
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Format Switcher: A4 / Epson TM-U220 76mm / A5 */}
-            <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setFormat('A4')}
-                className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition-colors ${
-                  format === 'A4'
-                    ? 'bg-cyan-700 text-white'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <FileText className="w-3 h-3" /> A4 Sheet
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormat('EPSON_76MM')}
-                className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition-colors ${
-                  format === 'EPSON_76MM'
-                    ? 'bg-cyan-700 text-white'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Receipt className="w-3 h-3" /> Epson TM-U220 (76mm)
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormat('A5')}
-                className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition-colors ${
-                  format === 'A5'
-                    ? 'bg-cyan-700 text-white'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                A5
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handlePrintNow}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> Print {format === 'EPSON_76MM' ? 'Epson 76mm' : format}
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close print preview"
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:text-rose-600"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <UnifiedPrintModalChrome
+          documentTitle={`PAYMENT VOUCHER · ${voucher.pvNumber}`}
+          branchTitle={header.branchName}
+          branchId={voucher.branchId}
+          currentUser={currentUser}
+          activePaperLabel={format === 'EPSON_76MM' ? '76mm' : format}
+          formatOptions={[
+            { id: 'A4', label: 'A4 Sheet' },
+            { id: 'A5', label: 'A5 / Half-A4' },
+            { id: 'EPSON_76MM', label: '76mm TM-U220' },
+          ]}
+          activeFormatId={format}
+          onSelectFormat={(id) => setFormat(id as VoucherPrintFormat)}
+          activeRollWidthMm={76}
+          onReceiptAdjDraftChange={setLiveAdjDraft}
+          onPrinterProfileApplied={(prof) => {
+            const billProf = prof as BillPrinterProfile;
+            const paper = billProf.paperSize;
+            setFormat(paper === 'A4' ? 'A4' : paper === 'HALF_A4' ? 'A5' : 'EPSON_76MM');
+            if (billProf.printerName) {
+              setSelectedPrinterName(billProf.printerName);
+            }
+          }}
+          onTestPrint={handlePrintNow}
+          onPrint={handlePrintNow}
+          printLabel={`Print (${format === 'EPSON_76MM' ? '76mm' : format})`}
+          extraMeta={`Supplier: ${voucher.supplierName}`}
+          onClose={onClose}
+        />
 
         {/* Scrollable Isolated Preview Surface */}
         <div className="flex-1 min-h-0 overflow-auto bg-slate-200 dark:bg-slate-950 p-4 flex justify-center items-start">

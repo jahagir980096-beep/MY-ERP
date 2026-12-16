@@ -28,7 +28,6 @@ import {
   Coins,
   BarChart3,
   CreditCard,
-  Keyboard,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
 import { isNoStockServiceCategory } from '../utils/categoryIsolation';
@@ -55,7 +54,6 @@ interface DashboardViewProps {
   onNavigate: (module: ModuleId) => void;
   onOpenBranch?: (branchId: string) => void;
   onOpenShopMoneyExcess?: (branchId: string) => void;
-  onOpenShortcutsHelp?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -64,7 +62,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onOpenBranch,
   onOpenShopMoneyExcess,
-  onOpenShortcutsHelp,
 }) => {
   const { t, tr, isRtl } = useLanguage();
   const isSuper = isSuperAdmin(currentUser.role);
@@ -1077,17 +1074,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <Coins className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>{tr.nav.shop_money_access || t('Shop Money Access')}</span>
-              </button>
-            )}
-            {onOpenShortcutsHelp && (
-              <button
-                type="button"
-                onClick={onOpenShortcutsHelp}
-                title={`${t('Keyboard Shortcuts')} (Ctrl+/)`}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-2 liquid-glass-control border text-[#81717B] dark:text-slate-300 hover:text-[#4A102D] font-bold text-xs rounded-xl liquid-glass-btn-press"
-              >
-                <Keyboard className="w-3.5 h-3.5 text-[#7D1747] dark:text-[#E9B7C8]" />
-                <span className="hidden xl:inline">{t('Shortcuts')}</span>
               </button>
             )}
           </div>

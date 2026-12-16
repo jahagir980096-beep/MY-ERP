@@ -59,7 +59,6 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
       <div
         data-erp-unified-print-header="true"
         data-erp-common-invoice-header="true"
-        style={{ fontFamily: UNIFIED_PRINT_THEME.fontFamily }}
         className={`${printOnly ? 'hidden print:block' : 'block'} text-center border-b-[1.5px] border-black pb-2 mb-2 text-black break-words ${className}`}
       >
         {header.logoUrl && (
@@ -75,7 +74,7 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
         {header.shopNameAr && (
           <div
             className="text-[12.5px] font-bold leading-snug text-black"
-            style={{ fontFamily: UNIFIED_PRINT_THEME.fontFamily }}
+            style={{ fontFamily: UNIFIED_PRINT_THEME.arabicFontFamily }}
             dir="rtl"
           >
             {header.shopNameAr}
@@ -117,7 +116,6 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
       data-erp-unified-print-header="true"
       data-erp-common-invoice-header="true"
       style={{
-        fontFamily: UNIFIED_PRINT_THEME.fontFamily,
         borderBottomColor: UNIFIED_PRINT_THEME.accentColor,
       }}
       className={`${printOnly ? 'hidden print:flex' : 'flex'} items-center justify-between gap-4 border-b-2 pb-2.5 mb-3 text-slate-900 ${className}`}
@@ -151,7 +149,7 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
             <div
               className="text-sm sm:text-base font-semibold leading-snug break-words whitespace-normal"
               style={{
-                fontFamily: UNIFIED_PRINT_THEME.fontFamily,
+                fontFamily: UNIFIED_PRINT_THEME.arabicFontFamily,
                 color: UNIFIED_PRINT_THEME.accentColor,
               }}
               dir="rtl"
@@ -214,7 +212,6 @@ export const UnifiedPrintFooter: React.FC<UnifiedPrintFooterProps> = ({
   return (
     <div
       data-erp-common-print-footer="true"
-      style={{ fontFamily: UNIFIED_PRINT_THEME.fontFamily }}
       className={className}
     >
       {signatures.length > 0 && (

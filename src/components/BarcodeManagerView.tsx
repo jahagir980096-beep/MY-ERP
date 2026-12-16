@@ -2433,20 +2433,38 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Darkness')} (~SD 0–30)
+                  <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-1">
+                    <span>{t('Darkness')} (~SD 0–30)</span>
+                    <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 ltr-keep">
+                      {activeConfig.darkness}/30
+                    </span>
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    disabled={!isAdmin}
-                    value={activeConfig.darkness}
-                    onChange={(e) =>
-                      patchDraftConfig({ darkness: Math.max(0, Math.min(30, Number(e.target.value) || 18)) })
-                    }
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="range"
+                      min={0}
+                      max={30}
+                      step={1}
+                      aria-label={t('Darkness')}
+                      value={activeConfig.darkness}
+                      onChange={(e) => {
+                        const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                        patchDraftConfig({ darkness: nextVal });
+                      }}
+                      className="flex-1 accent-indigo-600 cursor-pointer"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={activeConfig.darkness}
+                      onChange={(e) => {
+                        const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                        patchDraftConfig({ darkness: nextVal });
+                      }}
+                      className="w-14 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="text-[10px] font-semibold text-slate-500 block mb-1">

@@ -35,6 +35,8 @@ import {
 import { useLanguage } from '../i18n/LanguageContext';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
 import { NotificationBell } from './NotificationBell';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import { printElementInHiddenIframe } from '../utils/directPrint';
 
 interface StatementOfAccountViewProps {
   currentUser: EmployeeUser;
@@ -273,6 +275,7 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   const [printPreviewOpen, setPrintPreviewOpen] = useState<boolean>(false);
+  const [soaPrintFormat, setSoaPrintFormat] = useState<'A4' | 'A4_LANDSCAPE'>('A4');
 
   // Auto-focus password field when Password Verification Modal opens + support Escape to cancel
   useEffect(() => {
@@ -2813,31 +2816,56 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
       {printPreviewOpen && (
         <div className="print-overlay-wrapper fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/65 p-4 overflow-y-auto">
           <div className="print-overlay-card bg-white text-slate-900 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="no-print px-4 py-3 bg-[#2b5797] text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Printer className="w-4 h-4" />
-                Print Preview — Statement of Account ({activeBranchLabel})
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Print Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintPreviewOpen(false)}
-                  className="p-1.5 rounded hover:bg-white/15 text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+            <UnifiedPrintModalChrome
+              documentTitle="STATEMENT OF ACCOUNT"
+              branchTitle={activeBranchLabel}
+              branchId={activeBranch?.id}
+              currentUser={currentUser}
+              activePaperLabel={soaPrintFormat === 'A4_LANDSCAPE' ? 'A4 Landscape' : 'A4'}
+              formatOptions={[
+                { id: 'A4', label: 'A4 Sheet' },
+                { id: 'A4_LANDSCAPE', label: 'A4 Landscape' },
+              ]}
+              activeFormatId={soaPrintFormat}
+              onSelectFormat={(id) => setSoaPrintFormat(id as 'A4' | 'A4_LANDSCAPE')}
+              onTestPrint={() => {
+                const el = document.getElementById('soa-print-preview-body');
+                if (el) {
+                  printElementInHiddenIframe(el, {
+                    title: `Statement-of-Account-${activeBranchLabel}`,
+                    pageCss:
+                      soaPrintFormat === 'A4_LANDSCAPE'
+                        ? 'size: A4 landscape; margin: 8mm;'
+                        : 'size: A4 portrait; margin: 10mm;',
+                    dir: 'ltr',
+                  });
+                } else {
+                  window.print();
+                }
+              }}
+              onPrint={() => {
+                const el = document.getElementById('soa-print-preview-body');
+                if (el) {
+                  printElementInHiddenIframe(el, {
+                    title: `Statement-of-Account-${activeBranchLabel}`,
+                    pageCss:
+                      soaPrintFormat === 'A4_LANDSCAPE'
+                        ? 'size: A4 landscape; margin: 8mm;'
+                        : 'size: A4 portrait; margin: 10mm;',
+                    dir: 'ltr',
+                  });
+                } else {
+                  window.print();
+                }
+              }}
+              onClose={() => setPrintPreviewOpen(false)}
+            />
 
-            <div className="print-overlay-body print-invoice-a4 p-6 overflow-y-auto bg-white text-slate-900">
+            <div
+              id="soa-print-preview-body"
+              data-erp-print-surface="true"
+              className="print-overlay-body print-invoice-a4 erp-common-print-doc p-6 overflow-y-auto bg-white text-slate-900"
+            >
               <UnifiedPrintHeader
                 documentTitle="Statement of Account - Complete List"
                 branchId={activeBranch?.id || 'ALL'}

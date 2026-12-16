@@ -1,9 +1,130 @@
 const UNIFIED_PRINT_DARKNESS_KEY = 'my_shop_erp_unified_print_darkness_v1';
+const UNIFIED_PRINT_FONT_KEY = 'my_shop_erp_unified_print_font_v1';
+const UNIFIED_UI_FONT_KEY = 'my_shop_erp_ui_font_v1';
+const RECEIPT_ADJ_CACHE_KEY = 'my_shop_erp_global_receipt_print_adj_v1';
 const STYLE_TAG_ID = 'erp-unified-print-style';
+
+export const PRINT_GOOGLE_FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;600;700&family=Playfair+Display:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;600;700&family=Roboto+Condensed:wght@400;600;700&display=swap';
+
+export const PRINT_GOOGLE_FONTS_LINK_HTML = `<link rel="stylesheet" href="${PRINT_GOOGLE_FONTS_HREF}" />`;
 
 export type PrintDarknessLevel = 1 | 2 | 3 | 4 | 5;
 
-export const UNIFIED_PRINT_FONT_FAMILY = 'Verdana, Tahoma, Arial, sans-serif';
+export type PrintFontName =
+  | 'Verdana'
+  | 'Tahoma'
+  | 'Arial'
+  | 'Poppins'
+  | 'Oswald'
+  | 'Georgia'
+  | 'Times New Roman'
+  | 'Courier New';
+
+export const PRINT_FONT_STACKS: Record<PrintFontName, string> = {
+  Verdana: "'Open Sans', Verdana, Geneva, sans-serif",
+  Tahoma: "'Roboto Condensed', Tahoma, 'Trebuchet MS', sans-serif",
+  Arial: "'Montserrat', Arial, Helvetica, sans-serif",
+  Poppins: "'Poppins', 'Plus Jakarta Sans', sans-serif",
+  Oswald: "'Oswald', 'Roboto Condensed', Impact, sans-serif",
+  Georgia: "'Merriweather', Georgia, 'Palatino Linotype', serif",
+  'Times New Roman': "'Playfair Display', 'Times New Roman', Times, serif",
+  'Courier New': "'IBM Plex Mono', 'Courier New', 'Lucida Console', monospace",
+};
+
+export const PRINT_FONT_LABELS: Record<PrintFontName, string> = {
+  Verdana: 'Verdana (Clean Sans)',
+  Tahoma: 'Tahoma (Condensed POS)',
+  Arial: 'Arial (Geometric Bold)',
+  Poppins: 'Poppins (Modern Rounded)',
+  Oswald: 'Oswald (Tall Compact)',
+  Georgia: 'Georgia (Editorial Serif)',
+  'Times New Roman': 'Times New Roman (Classic)',
+  'Courier New': 'Courier New (Receipt Mono)',
+};
+
+export const PRINT_FONT_OPTIONS: PrintFontName[] = [
+  'Verdana',
+  'Tahoma',
+  'Arial',
+  'Poppins',
+  'Oswald',
+  'Georgia',
+  'Times New Roman',
+  'Courier New',
+];
+
+export const UNIFIED_PRINT_FONT_FAMILY = "'Open Sans', Verdana, Tahoma, Arial, sans-serif";
+
+export function sanitizePrintFontName(raw: unknown): PrintFontName {
+  if (
+    raw === 'Verdana' ||
+    raw === 'Tahoma' ||
+    raw === 'Arial' ||
+    raw === 'Poppins' ||
+    raw === 'Oswald' ||
+    raw === 'Georgia' ||
+    raw === 'Times New Roman' ||
+    raw === 'Courier New'
+  ) {
+    return raw;
+  }
+  return 'Verdana';
+}
+
+export type UiFontName =
+  | 'Plus Jakarta Sans'
+  | 'Poppins'
+  | 'Open Sans'
+  | 'Montserrat'
+  | 'Roboto Condensed'
+  | 'Merriweather'
+  | 'IBM Plex Mono';
+
+export const UI_FONT_OPTIONS: UiFontName[] = [
+  'Plus Jakarta Sans',
+  'Poppins',
+  'Open Sans',
+  'Montserrat',
+  'Roboto Condensed',
+  'Merriweather',
+  'IBM Plex Mono',
+];
+
+export const UI_FONT_STACKS: Record<UiFontName, string> = {
+  'Plus Jakarta Sans': "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Arabic', system-ui, sans-serif",
+  Poppins: "'Poppins', 'Noto Sans Devanagari', 'Noto Sans Arabic', system-ui, sans-serif",
+  'Open Sans': "'Open Sans', 'Noto Sans Devanagari', 'Noto Sans Arabic', system-ui, sans-serif",
+  Montserrat: "'Montserrat', 'Noto Sans Devanagari', 'Noto Sans Arabic', system-ui, sans-serif",
+  'Roboto Condensed': "'Roboto Condensed', 'Noto Sans Devanagari', 'Noto Sans Arabic', system-ui, sans-serif",
+  Merriweather: "'Merriweather', 'Noto Sans Devanagari', 'Noto Sans Arabic', Georgia, serif",
+  'IBM Plex Mono': "'IBM Plex Mono', 'Noto Sans Devanagari', 'Noto Sans Arabic', monospace",
+};
+
+export const UI_FONT_LABELS: Record<UiFontName, string> = {
+  'Plus Jakarta Sans': 'Plus Jakarta Sans (Default ERP)',
+  Poppins: 'Poppins (Modern Rounded)',
+  'Open Sans': 'Open Sans (Clean Readable)',
+  Montserrat: 'Montserrat (Bold Geometric)',
+  'Roboto Condensed': 'Roboto Condensed (Compact)',
+  Merriweather: 'Merriweather (Classic Serif)',
+  'IBM Plex Mono': 'IBM Plex Mono (Monospace)',
+};
+
+export function sanitizeUiFontName(raw: unknown): UiFontName {
+  if (
+    raw === 'Plus Jakarta Sans' ||
+    raw === 'Poppins' ||
+    raw === 'Open Sans' ||
+    raw === 'Montserrat' ||
+    raw === 'Roboto Condensed' ||
+    raw === 'Merriweather' ||
+    raw === 'IBM Plex Mono'
+  ) {
+    return raw;
+  }
+  return 'Plus Jakarta Sans';
+}
 
 /**
  * Single Source of Truth for ALL printable documents across MY ERP SHOP.
@@ -34,38 +155,76 @@ export const DARKNESS_PRESETS: Record<
     label: string;
     fontWeight: number;
     color: string;
+    opacity: number;
     contrast: number;
     strokePx: number;
   }
 > = {
-  1: { label: '1 - Light', fontWeight: 400, color: '#333333', contrast: 0.95, strokePx: 0 },
-  2: { label: '2 - Normal', fontWeight: 500, color: '#1a1a1a', contrast: 1.05, strokePx: 0 },
-  3: { label: '3 - Dark', fontWeight: 600, color: '#000000', contrast: 1.18, strokePx: 0 },
-  4: { label: '4 - Extra Dark', fontWeight: 700, color: '#000000', contrast: 1.32, strokePx: 0.15 },
-  5: { label: '5 - Max Thermal Black', fontWeight: 800, color: '#000000', contrast: 1.5, strokePx: 0.3 },
+  1: { label: '1 - Light', fontWeight: 400, color: '#52525b', opacity: 0.72, contrast: 0.85, strokePx: 0 },
+  2: { label: '2 - Normal', fontWeight: 400, color: '#27272a', opacity: 0.9, contrast: 1.0, strokePx: 0 },
+  3: { label: '3 - Dark', fontWeight: 600, color: '#000000', opacity: 1, contrast: 1.18, strokePx: 0.14 },
+  4: { label: '4 - Extra Dark', fontWeight: 700, color: '#000000', opacity: 1, contrast: 1.35, strokePx: 0.32 },
+  5: { label: '5 - Max Thermal Black', fontWeight: 800, color: '#000000', opacity: 1, contrast: 1.58, strokePx: 0.55 },
 };
 
 const listeners = new Set<() => void>();
+let memoryDarknessLevel: PrintDarknessLevel | null = null;
+let memoryFontName: PrintFontName | null = null;
+
+function notifyListeners(): void {
+  listeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
 
 export function getPrintDarknessLevel(): PrintDarknessLevel {
   try {
-    if (typeof localStorage === 'undefined') return 3;
-    const raw = Number(localStorage.getItem(UNIFIED_PRINT_DARKNESS_KEY));
-    if (raw >= 1 && raw <= 5) return Math.round(raw) as PrintDarknessLevel;
+    if (typeof localStorage !== 'undefined') {
+      const raw = Number(localStorage.getItem(UNIFIED_PRINT_DARKNESS_KEY));
+      if (raw >= 1 && raw <= 5) return Math.round(raw) as PrintDarknessLevel;
+    }
   } catch {
     // ignore storage errors
   }
-  return 3;
+  return memoryDarknessLevel ?? 3;
 }
 
-export function buildCommonPrintLayoutCss(): string {
+export function getPrintFontName(): PrintFontName {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const direct = localStorage.getItem(UNIFIED_PRINT_FONT_KEY);
+      if (direct) return sanitizePrintFontName(direct);
+      const cachedAdjRaw = localStorage.getItem(RECEIPT_ADJ_CACHE_KEY);
+      if (cachedAdjRaw) {
+        const parsed = JSON.parse(cachedAdjRaw) as { fontFamily?: unknown };
+        if (parsed && parsed.fontFamily) return sanitizePrintFontName(parsed.fontFamily);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return memoryFontName ?? 'Verdana';
+}
+
+export function getPrintFontStack(fontName: PrintFontName = getPrintFontName()): string {
+  return PRINT_FONT_STACKS[sanitizePrintFontName(fontName)] || PRINT_FONT_STACKS.Verdana;
+}
+
+export function buildCommonPrintLayoutCss(fontStack: string = getPrintFontStack()): string {
   const T = UNIFIED_PRINT_THEME;
   return `
     /* ===== MY ERP SHOP — CENTRALIZED COMMON PRINT LAYOUT CSS ===== */
     .erp-common-print-doc,
-    .erp-common-print-doc * {
-      font-family: ${T.fontFamily} !important;
+    .erp-common-print-doc *:not([dir="rtl"]) {
+      font-family: ${fontStack} !important;
       box-sizing: border-box;
+    }
+    .erp-common-print-doc [dir="rtl"] {
+      font-family: 'Noto Sans Arabic', ${fontStack} !important;
     }
     .erp-common-print-doc {
       background: #ffffff;
@@ -151,10 +310,12 @@ export function buildCommonPrintLayoutCss(): string {
 
     /* ===== CENTRALIZED THERMAL RECEIPT LAYOUT (58mm / 76mm / 80mm) ===== */
     .erp-common-print-thermal,
-    .erp-common-print-thermal * {
-      font-family: ${T.fontFamily} !important;
+    .erp-common-print-thermal *:not([dir="rtl"]) {
+      font-family: ${fontStack} !important;
       box-sizing: border-box;
-      color: ${T.thermalInk};
+    }
+    .erp-common-print-thermal [dir="rtl"] {
+      font-family: 'Noto Sans Arabic', ${fontStack} !important;
     }
     .erp-common-print-thermal {
       background: #ffffff;
@@ -221,57 +382,191 @@ export function buildCommonPrintLayoutCss(): string {
   `;
 }
 
-export function buildUnifiedPrintCss(level: PrintDarknessLevel = getPrintDarknessLevel()): string {
-  const preset = DARKNESS_PRESETS[level] || DARKNESS_PRESETS[3];
-  const strokeRule = preset.strokePx > 0 ? `-webkit-text-stroke: ${preset.strokePx}px #000000;` : '';
+export function buildUnifiedPrintCss(
+  level: PrintDarknessLevel = getPrintDarknessLevel(),
+  fontName: PrintFontName = getPrintFontName()
+): string {
+  const safeLevel = Math.min(5, Math.max(1, Math.round(level))) as PrintDarknessLevel;
+  const safeFont = sanitizePrintFontName(fontName);
+  const fontStack = getPrintFontStack(safeFont);
+  const preset = DARKNESS_PRESETS[safeLevel] || DARKNESS_PRESETS[3];
+
+  const thermalStrokeRule =
+    preset.strokePx > 0
+      ? `-webkit-text-stroke: ${preset.strokePx}px ${preset.color} !important; text-shadow: 0 0 ${preset.strokePx}px ${preset.color} !important;`
+      : '-webkit-text-stroke: 0px transparent !important; text-shadow: none !important;';
+
+  const docStrokeRule =
+    preset.strokePx > 0
+      ? `-webkit-text-stroke: ${preset.strokePx}px currentColor !important; text-shadow: 0 0 ${preset.strokePx}px currentColor !important;`
+      : '-webkit-text-stroke: 0px transparent !important; text-shadow: none !important;';
+
+  const thermalWeightRule =
+    safeLevel >= 4
+      ? `font-weight: ${preset.fontWeight} !important;`
+      : safeLevel === 1
+      ? 'font-weight: 400 !important;'
+      : '';
+
+  const docWeightRule =
+    safeLevel >= 4 ? `font-weight: ${preset.fontWeight} !important;` : '';
+
+  const billFontSelectors = `
+    .erp-common-print-doc,
+    .erp-common-print-doc *:not([dir="rtl"]),
+    .erp-common-print-thermal,
+    .erp-common-print-thermal *:not([dir="rtl"]),
+    .print-receipt-58mm,
+    .print-receipt-58mm *:not([dir="rtl"]),
+    .print-receipt-76mm,
+    .print-receipt-76mm *:not([dir="rtl"]),
+    .print-receipt-80mm,
+    .print-receipt-80mm *:not([dir="rtl"]),
+    .print-invoice-a4,
+    .print-invoice-a4 *:not([dir="rtl"]),
+    .print-invoice-half,
+    .print-invoice-half *:not([dir="rtl"]),
+    .a4-warranty-sheet,
+    .a4-warranty-sheet *:not([dir="rtl"]),
+    .erp-print-preview-surface,
+    .erp-print-preview-surface *:not([dir="rtl"]),
+    [data-erp-print-surface="true"]:not(.barcode-sticker),
+    [data-erp-print-surface="true"]:not(.barcode-sticker) *:not([dir="rtl"])
+  `;
+
+  const rtlFontSelectors = `
+    .erp-common-print-doc [dir="rtl"],
+    .erp-common-print-thermal [dir="rtl"],
+    .print-receipt-58mm [dir="rtl"],
+    .print-receipt-76mm [dir="rtl"],
+    .print-receipt-80mm [dir="rtl"],
+    .print-invoice-a4 [dir="rtl"],
+    .print-invoice-half [dir="rtl"],
+    .a4-warranty-sheet [dir="rtl"],
+    .erp-print-preview-surface [dir="rtl"],
+    [data-erp-print-surface="true"]:not(.barcode-sticker) [dir="rtl"]
+  `;
+
+  const billSurfaceContainers = `
+    [data-erp-print-surface="true"]:not(.barcode-sticker),
+    .erp-common-print-doc,
+    .erp-common-print-thermal,
+    .print-receipt-58mm,
+    .print-receipt-76mm,
+    .print-receipt-80mm,
+    .print-invoice-a4,
+    .print-invoice-half,
+    .a4-warranty-sheet,
+    .erp-print-preview-surface
+  `;
+
+  const thermalTextSelectors = `
+    .erp-common-print-thermal,
+    .erp-common-print-thermal *:not(svg):not(svg *):not(img),
+    .print-receipt-58mm,
+    .print-receipt-58mm *:not(svg):not(svg *):not(img),
+    .print-receipt-76mm,
+    .print-receipt-76mm *:not(svg):not(svg *):not(img),
+    .print-receipt-80mm,
+    .print-receipt-80mm *:not(svg):not(svg *):not(img)
+  `;
+
+  const docTextSelectors = `
+    .erp-common-print-doc,
+    .erp-common-print-doc *:not(svg):not(svg *):not(img):not(th):not(th *),
+    .print-invoice-a4,
+    .print-invoice-a4 *:not(svg):not(svg *):not(img):not(th):not(th *),
+    .print-invoice-half,
+    .print-invoice-half *:not(svg):not(svg *):not(img):not(th):not(th *),
+    .a4-warranty-sheet,
+    .a4-warranty-sheet *:not(svg):not(svg *):not(img):not(th):not(th *),
+    .erp-print-preview-surface,
+    .erp-print-preview-surface *:not(svg):not(svg *):not(img):not(th):not(th *)
+  `;
+
   return `
-    ${buildCommonPrintLayoutCss()}
-    /* MY ERP SHOP Unified Print Font (Arial) & Real Working Print Darkness (Level ${level}) */
+    ${buildCommonPrintLayoutCss(fontStack)}
+    /* MY ERP SHOP Dynamic Print Font (${safeFont}) & Real Working Print Darkness (Level ${safeLevel}: ${preset.label}) */
+    ${billFontSelectors} {
+      font-family: ${fontStack} !important;
+    }
+    ${rtlFontSelectors} {
+      font-family: 'Noto Sans Arabic', ${fontStack} !important;
+    }
+    ${billSurfaceContainers} {
+      filter: contrast(${preset.contrast}) !important;
+      opacity: ${preset.opacity} !important;
+    }
+    ${thermalTextSelectors} {
+      color: ${preset.color} !important;
+      ${thermalStrokeRule}
+      ${thermalWeightRule}
+    }
+    ${docTextSelectors} {
+      ${docStrokeRule}
+      ${docWeightRule}
+    }
+    .barcode-sticker, .barcode-sticker *, svg.barcode-svg text {
+      font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
+    }
     @media print {
-      body, body *, .erp-print-sheet, .erp-print-sheet *, .print-area, .print-area *,
-      .erp-common-print-doc, .erp-common-print-doc *, .erp-common-print-thermal, .erp-common-print-thermal *,
-      [data-erp-print-surface="true"], [data-erp-print-surface="true"] *,
-      .barcode-sticker, .barcode-sticker *, svg text {
+      body, body *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *),
+      .erp-print-sheet, .erp-print-sheet *:not([dir="rtl"]),
+      .print-area, .print-area *:not([dir="rtl"]),
+      ${billFontSelectors} {
+        font-family: ${fontStack} !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      ${rtlFontSelectors}, body [dir="rtl"] {
+        font-family: 'Noto Sans Arabic', ${fontStack} !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body, .erp-print-sheet, .print-area,
+      ${billSurfaceContainers} {
+        filter: contrast(${preset.contrast}) !important;
+        opacity: ${preset.opacity} !important;
+      }
+      ${thermalTextSelectors} {
+        color: ${preset.color} !important;
+        ${thermalStrokeRule}
+        ${thermalWeightRule}
+      }
+      ${docTextSelectors} {
+        ${docStrokeRule}
+        ${docWeightRule}
+      }
+      .barcode-sticker, .barcode-sticker *, svg.barcode-svg text {
         font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
-      body, .erp-print-sheet, .print-area, .erp-common-print-doc, .erp-common-print-thermal,
-      [data-erp-print-surface="true"], .barcode-sticker {
-        font-weight: ${preset.fontWeight} !important;
-        color: ${preset.color} !important;
-        filter: contrast(${preset.contrast}) !important;
-        ${strokeRule}
-      }
-    }
-    .erp-print-preview-surface, .erp-print-preview-surface *,
-    .barcode-sticker, .barcode-sticker *, svg.barcode-svg text {
-      font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
-    }
-    .erp-print-preview-surface {
-      font-weight: ${preset.fontWeight};
-      color: ${preset.color};
-      filter: contrast(${preset.contrast});
-      ${strokeRule}
     }
   `;
 }
 
-export function applyUnifiedPrintStyle(level: PrintDarknessLevel = getPrintDarknessLevel()): void {
+export function applyUnifiedPrintStyle(
+  level: PrintDarknessLevel = getPrintDarknessLevel(),
+  fontName: PrintFontName = getPrintFontName()
+): void {
   if (typeof document === 'undefined') return;
+  const safeLevel = Math.min(5, Math.max(1, Math.round(level))) as PrintDarknessLevel;
+  const safeFont = sanitizePrintFontName(fontName);
   let tag = document.getElementById(STYLE_TAG_ID) as HTMLStyleElement | null;
   if (!tag) {
     tag = document.createElement('style');
     tag.id = STYLE_TAG_ID;
     document.head.appendChild(tag);
   }
-  tag.textContent = buildUnifiedPrintCss(level);
-  document.documentElement.dataset.erpPrintFont = 'Arial';
-  document.documentElement.dataset.erpPrintDarkness = String(level);
+  tag.textContent = buildUnifiedPrintCss(safeLevel, safeFont);
+  document.documentElement.dataset.erpPrintFont = safeFont;
+  document.documentElement.dataset.erpPrintDarkness = String(safeLevel);
 }
 
 export function setPrintDarknessLevel(level: PrintDarknessLevel): PrintDarknessLevel {
   const clamped = Math.min(5, Math.max(1, Math.round(level))) as PrintDarknessLevel;
+  memoryDarknessLevel = clamped;
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(UNIFIED_PRINT_DARKNESS_KEY, String(clamped));
@@ -279,18 +574,64 @@ export function setPrintDarknessLevel(level: PrintDarknessLevel): PrintDarknessL
   } catch {
     // ignore storage errors
   }
-  applyUnifiedPrintStyle(clamped);
-  listeners.forEach((fn) => {
-    try {
-      fn();
-    } catch {
-      // ignore
-    }
-  });
+  applyUnifiedPrintStyle(clamped, getPrintFontName());
+  notifyListeners();
   return clamped;
+}
+
+export function setPrintFontName(fontName: PrintFontName): PrintFontName {
+  const safe = sanitizePrintFontName(fontName);
+  memoryFontName = safe;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(UNIFIED_PRINT_FONT_KEY, safe);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  applyUnifiedPrintStyle(getPrintDarknessLevel(), safe);
+  notifyListeners();
+  return safe;
 }
 
 export function subscribeUnifiedPrintStyle(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+let memoryUiFontName: UiFontName | null = null;
+
+export function getUiFontName(): UiFontName {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(UNIFIED_UI_FONT_KEY);
+      if (saved) return sanitizeUiFontName(saved);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return memoryUiFontName ?? 'Plus Jakarta Sans';
+}
+
+export function applyUiFontStyle(fontName: UiFontName = getUiFontName()): void {
+  if (typeof document === 'undefined') return;
+  const safe = sanitizeUiFontName(fontName);
+  const stack = UI_FONT_STACKS[safe] || UI_FONT_STACKS['Plus Jakarta Sans'];
+  document.documentElement.style.setProperty('--erp-ui-font', stack);
+  document.documentElement.dataset.uiFont = safe;
+}
+
+export function setUiFontName(fontName: UiFontName): UiFontName {
+  const safe = sanitizeUiFontName(fontName);
+  memoryUiFontName = safe;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(UNIFIED_UI_FONT_KEY, safe);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  applyUiFontStyle(safe);
+  notifyListeners();
+  return safe;
 }

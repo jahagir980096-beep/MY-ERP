@@ -62,6 +62,7 @@ import {
 } from './CashClosingPrintModal';
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
+import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
 
 export interface DriverPortalViewProps {
   currentUser: EmployeeUser;
@@ -315,12 +316,33 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [erpStore.dailyCashVouchers, erpStore.storeVersion, selectedBranchId, branchScope]);
 
-  // Scoped Notifications
-  const myNotifications = useMemo(
-    () => erpStore.getNotificationsForUser(currentUser),
+  // Scoped Notifications (strictly filtered by active driver scope & selected branch)
+  const myNotifications = useMemo(() => {
+    const filterVal =
+      selectedBranchId === 'ALL' && branchScope.canSelectAll
+        ? 'ALL'
+        : selectedBranchId || branchScope.defaultBranchId;
+    const rawBase = erpStore.getNotificationsForUser(scopeUser);
+    const base =
+      scopeUser.role === 'driver'
+        ? rawBase
+        : rawBase.filter((n) => Boolean(n.targetRoles?.includes('driver')));
+    const allowedSet = new Set(branchScope.allowedBranchIds.map((b) => erpStore.resolveCanonicalBranchId(b)));
+    return base.filter((n) => {
+      if (filterVal === 'ALL') {
+        if (branchScope.mode === 'all') return true;
+        if (!n.branchId || n.branchId === 'ALL') {
+          return (
+            !n.targetBranchIds?.length ||
+            n.targetBranchIds.some((b) => b !== 'ALL' && allowedSet.has(erpStore.resolveCanonicalBranchId(b)))
+          );
+        }
+        return allowedSet.has(erpStore.resolveCanonicalBranchId(n.branchId));
+      }
+      return erpStore.notificationMatchesBranch(n, filterVal);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentUser, erpStore.staffNotifications, erpStore.storeVersion],
-  );
+  }, [scopeUser, selectedBranchId, branchScope, erpStore.staffNotifications, erpStore.storeVersion]);
   const isNotifRead = useCallback(
     (n: { read: boolean; readByUserIds?: string[] }) =>
       erpStore.isNotificationReadByUser(n as any, currentUser),
@@ -410,6 +432,9 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         setActiveNav('new_collection');
         showFeedback('ok', 'New Entry Mode Unlocked (F5)');
       } else if (e.key === 'Escape' || e.key === 'F3') {
+        if (document.querySelector('[data-erp-cancel-confirm-dialog="true"]')) {
+          return;
+        }
         if (notifPanelOpen) {
           e.preventDefault();
           setNotifPanelOpen(false);
@@ -420,6 +445,23 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           e.preventDefault();
           setNewEntryMode(false);
           showFeedback('ok', 'Returned to VIEW ONLY Mode');
+        } else if (e.key === 'Escape') {
+          const activeEl = document.activeElement as HTMLElement | null;
+          const tag = activeEl?.tagName?.toLowerCase();
+          const isEditingField =
+            tag === 'input' ||
+            tag === 'textarea' ||
+            tag === 'select' ||
+            Boolean(activeEl?.isContentEditable);
+          if (isEditingField) return;
+          if (activeNav !== 'dashboard') {
+            e.preventDefault();
+            if (canGoBack) handleNavBack();
+            else setActiveNav('dashboard');
+          } else if (onReturnToErp) {
+            e.preventDefault();
+            onReturnToErp();
+          }
         }
       } else if (e.key === 'F8') {
         e.preventDefault();
@@ -427,22 +469,33 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         if (latestVoucher) {
           setPreviewVoucher(latestVoucher);
         } else {
-          showFeedback('err', 'कोई Cash Voucher प्रिंट के लिए उपलब्ध नहीं है।');
+          showFeedback('err', t('No Cash Voucher available for printing.'));
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [notifPanelOpen, canCollectCash, newEntryMode, previewVoucher, scopedVouchers, showFeedback]);
+  }, [
+    notifPanelOpen,
+    canCollectCash,
+    newEntryMode,
+    previewVoucher,
+    scopedVouchers,
+    showFeedback,
+    activeNav,
+    canGoBack,
+    handleNavBack,
+    onReturnToErp,
+  ]);
 
   const handleConfirmCollection = (col: BranchCashCollection) => {
     if (!canCollectCash) {
-      showFeedback('err', 'आपको Cash Collect करने की अनुमति नहीं है।');
+      showFeedback('err', t('You do not have permission to collect cash.'));
       return;
     }
     const amt = roundMoney(parseFloat(receivedInput));
     if (!Number.isFinite(amt) || amt <= 0) {
-      showFeedback('err', 'कृपया सही कैश अमाउंट दर्ज करें।');
+      showFeedback('err', t('Please enter a valid cash amount.'));
       return;
     }
     try {
@@ -466,7 +519,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
   const handleSubmitHandover = (col: BranchCashCollection) => {
     if (!canSubmitHandover) {
-      showFeedback('err', 'आपको Handover सबमिट करने की अनुमति नहीं है।');
+      showFeedback('err', t('You do not have permission to submit handover.'));
       return;
     }
     try {
@@ -493,7 +546,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     }
     const amt = roundMoney(parseFloat(manualAmount));
     if (!manualBranchId || !Number.isFinite(amt) || amt <= 0) {
-      showFeedback('err', 'कृपया Branch और सही Amount दर्ज करें।');
+      showFeedback('err', t('Please select a branch and enter a valid amount.'));
       return;
     }
     try {
@@ -750,6 +803,21 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
         {/* Right Controls — strictly single-row, zero overlap */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveNav('dashboard')}
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border text-xs font-bold touch-manipulation transition-colors ${
+              activeNav === 'dashboard'
+                ? 'bg-white/25 text-white border-white/40'
+                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+            }`}
+            title={pt('drv_mod_dashboard')}
+            aria-label={pt('drv_mod_dashboard')}
+          >
+            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">{pt('drv_mod_dashboard')}</span>
+          </button>
+
           {/* View Only / New Entry Mode Indicator */}
           <button
             type="button"
@@ -2018,8 +2086,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                             {new Date(n.createdAt).toLocaleString()}
                           </span>
                         </div>
-                        <div className="font-extrabold text-slate-900 dark:text-white leading-snug">{n.title}</div>
-                        <p className="mt-1 text-slate-700 dark:text-slate-300 leading-relaxed">{n.message}</p>
+                        <div className="font-extrabold text-slate-900 dark:text-white leading-snug">
+                          {formatNotificationTitle(n.title, activeLang)}
+                        </div>
+                        <p className="mt-1 text-slate-700 dark:text-slate-300 leading-relaxed">
+                          {formatNotificationText(n.message, activeLang)}
+                        </p>
                         <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
                           {!isNotifRead(n) && (
                             <button
@@ -2381,8 +2453,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                           {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <div className="font-bold text-[11.5px] text-slate-900 dark:text-white leading-snug">{n.title}</div>
-                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">{n.message}</p>
+                      <div className="font-bold text-[11.5px] text-slate-900 dark:text-white leading-snug">
+                        {formatNotificationTitle(n.title, activeLang)}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                        {formatNotificationText(n.message, activeLang)}
+                      </p>
                       {(isVoucher || isClosing) && (
                         <div className="mt-2 flex justify-end">
                           <span className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 text-white ${isVoucher ? 'bg-emerald-600' : 'bg-amber-600'}`}>
@@ -2428,6 +2504,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             ? erpStore.branches.find((b) => b.id === previewVoucher.branchId) || null
             : null
         }
+        currentUser={currentUser}
         onClose={() => setPreviewVoucher(null)}
       />
 

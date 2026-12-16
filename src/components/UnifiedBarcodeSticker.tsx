@@ -54,7 +54,7 @@ import {
   printerProfileStore,
   usePrinterProfiles,
 } from '../services/printerProfileService';
-import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 
 export type { BarcodeStickerPreset };
 
@@ -877,18 +877,37 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                   <option value="right">{t('Right')}</option>
                 </select>
               </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Darkness (0-30)')}</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={cfg.darkness ?? 15}
-                  onChange={(e) =>
-                    onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
+              <div className="col-span-2">
+                <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-0.5">
+                  <span>{t('Print Darkness (0-30)')}</span>
+                  <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 ltr-keep">
+                    {cfg.darkness ?? 15} · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
+                  </span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={30}
+                    step={1}
+                    aria-label={t('Print Darkness (0-30)')}
+                    value={cfg.darkness ?? 15}
+                    onChange={(e) =>
+                      onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
+                    }
+                    className="flex-1 accent-indigo-600 cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={cfg.darkness ?? 15}
+                    onChange={(e) =>
+                      onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
+                    }
+                    className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-center text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+                  />
+                </div>
               </div>
               <div>
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Density (1-5)')}</label>
@@ -1337,9 +1356,23 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   const baseBarWidth = canonicalBarcode.length > 16 ? 0.9 : canonicalBarcode.length > 12 ? 1.05 : 1.2;
   const barWidth = Number((baseBarWidth * (cfg.barcodeWidthScale ?? 1.0)).toFixed(2));
 
+  const darknessVis = computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3);
+  const darknessStrokeStyle: React.CSSProperties =
+    darknessVis.strokePx > 0
+      ? {
+          WebkitTextStroke: `${darknessVis.strokePx}px ${darknessVis.color}`,
+          textShadow: `0 0 ${darknessVis.strokePx}px ${darknessVis.color}`,
+        }
+      : {
+          WebkitTextStroke: '0px transparent',
+          textShadow: 'none',
+        };
+
   return (
     <div
       dir="ltr"
+      data-barcode-darkness={String(cfg.darkness ?? 15)}
+      data-barcode-density={String(cfg.printDensity ?? 3)}
       className={`unified-sticker-card bg-white text-black flex flex-col justify-between overflow-hidden select-none shrink-0 ${
         showBorder ? 'border border-slate-300 rounded-sm shadow-xs' : ''
       }`}
@@ -1351,6 +1384,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
         fontFamily: englishFontStack,
         fontSize: `${cfg.fontSizePx}px`,
         lineHeight: 1.04,
+        color: darknessVis.color,
+        opacity: darknessVis.opacity,
+        filter: `contrast(${darknessVis.contrast})`,
         WebkitFontSmoothing: 'none',
         textRendering: 'geometricPrecision',
       }}
@@ -1375,8 +1411,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
               textAlign,
               letterSpacing: '0.05em',
               textTransform: 'uppercase',
-              color: '#000000',
-              borderBottom: '1.5px solid #000000',
+              color: darknessVis.color,
+              borderBottom: `1.5px solid ${darknessVis.color}`,
+              ...darknessStrokeStyle,
             }}
           >
             {branchHeaderText}
@@ -1393,8 +1430,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
             fontSize: `${titleTextSize}px`,
             lineHeight: 1.08,
             textAlign,
-            color: '#000000',
+            color: darknessVis.color,
             unicodeBidi: 'isolate',
+            ...darknessStrokeStyle,
           }}
         >
           {displayNameEn}
@@ -1411,8 +1449,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
               fontSize: `${arabicTextSize}px`,
               lineHeight: 1.12,
               textAlign,
-              color: '#000000',
+              color: darknessVis.color,
               unicodeBidi: 'isolate',
+              ...darknessStrokeStyle,
             }}
           >
             {item.arabicName}
@@ -1428,7 +1467,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
               fontSize: `${specTextSize}px`,
               lineHeight: 1.08,
               textAlign,
+              color: darknessVis.color,
               fontVariantNumeric: 'tabular-nums',
+              ...darknessStrokeStyle,
             }}
           >
             {ramStorage}
@@ -1439,15 +1480,23 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
       {/* 5. Bottom Section: Centered Code 128 Barcode + Barcode # + Price (Left) & Price Code (Right) + Optional DIST: Line */}
       <div className="w-full min-w-0 flex flex-col justify-end flex-1 overflow-hidden pt-[1px]">
         <div className="w-full min-w-0 flex flex-col items-center overflow-hidden">
-          <BarcodeSvg
-            value={canonicalBarcode}
-            format="CODE128"
-            width={barWidth}
-            height={barcodeHeightPx}
-            margin={0}
-            align="center"
-            displayValue={false}
-          />
+          <div
+            className="w-full flex justify-center"
+            style={{
+              opacity: darknessVis.opacity,
+              filter: `contrast(${darknessVis.contrast})`,
+            }}
+          >
+            <BarcodeSvg
+              value={canonicalBarcode}
+              format="CODE128"
+              width={barWidth}
+              height={barcodeHeightPx}
+              margin={0}
+              align="center"
+              displayValue={false}
+            />
+          </div>
           <div
             className="text-black truncate max-w-full ltr-keep mt-[1px] leading-none text-center"
             style={{
@@ -1455,8 +1504,10 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
               fontWeight: 700,
               fontSize: `${subCodeSize}px`,
               lineHeight: 1.06,
+              color: darknessVis.color,
               fontVariantNumeric: 'tabular-nums',
               letterSpacing: '0.02em',
+              ...darknessStrokeStyle,
             }}
           >
             {canonicalBarcode}
@@ -1472,7 +1523,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
                 fontWeight: 800,
                 fontSize: `${priceTextSize}px`,
                 lineHeight: 1.05,
+                color: darknessVis.color,
                 fontVariantNumeric: 'tabular-nums',
+                ...darknessStrokeStyle,
               }}
             >
               {primaryPriceLabel}
@@ -1486,7 +1539,9 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
                   fontWeight: 800,
                   fontSize: `${priceCodeSize}px`,
                   lineHeight: 1.05,
+                  color: darknessVis.color,
                   fontVariantNumeric: 'tabular-nums',
+                  ...darknessStrokeStyle,
                 }}
               >
                 {item.priceCode}
@@ -1505,7 +1560,8 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
               fontSize: `${distTextSize}px`,
               lineHeight: 1.06,
               textAlign,
-              color: '#000000',
+              color: darknessVis.color,
+              ...darknessStrokeStyle,
             }}
           >
             {distributorLabel}
@@ -1516,9 +1572,69 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   );
 };
 
+export function computeBarcodeDarknessVisuals(
+  darkness: number = 15,
+  printDensity: number = 3
+): {
+  color: string;
+  opacity: number;
+  contrast: number;
+  strokePx: number;
+  label: string;
+} {
+  const safeDark = Math.max(0, Math.min(30, Number.isFinite(Number(darkness)) ? Number(darkness) : 15));
+  const safeDensity = Math.max(1, Math.min(5, Number.isFinite(Number(printDensity)) ? Number(printDensity) : 3));
+  const eff = Math.max(0, Math.min(30, safeDark + (safeDensity - 3) * 1.5));
+
+  if (eff <= 6) {
+    return {
+      color: '#52525b',
+      opacity: Number((0.62 + (eff / 6) * 0.14).toFixed(2)),
+      contrast: 0.86,
+      strokePx: 0,
+      label: 'Very Light',
+    };
+  }
+  if (eff <= 12) {
+    return {
+      color: '#27272a',
+      opacity: Number((0.78 + ((eff - 6) / 6) * 0.16).toFixed(2)),
+      contrast: 0.96,
+      strokePx: 0,
+      label: 'Light',
+    };
+  }
+  if (eff <= 17) {
+    return {
+      color: '#000000',
+      opacity: 1,
+      contrast: Number((1.08 + ((eff - 12) / 5) * 0.12).toFixed(2)),
+      strokePx: 0.08,
+      label: 'Normal Dark',
+    };
+  }
+  if (eff <= 23) {
+    return {
+      color: '#000000',
+      opacity: 1,
+      contrast: Number((1.24 + ((eff - 17) / 6) * 0.16).toFixed(2)),
+      strokePx: 0.25,
+      label: 'Extra Dark',
+    };
+  }
+  return {
+    color: '#000000',
+    opacity: 1,
+    contrast: Number((1.44 + ((eff - 23) / 7) * 0.2).toFixed(2)),
+    strokePx: 0.45,
+    label: 'Max Thermal Black',
+  };
+}
+
 export function printUnifiedBarcodeStickers(
   containerEl: HTMLElement | null,
-  cfg: Pick<BarcodeStickerSettings, 'widthMm' | 'heightMm'>,
+  cfg: Pick<BarcodeStickerSettings, 'widthMm' | 'heightMm'> &
+    Partial<Pick<BarcodeStickerSettings, 'darkness' | 'printDensity'>>,
   title = 'Barcode Stickers',
   printerName?: string,
   extraOpts?: {
@@ -1530,6 +1646,11 @@ export function printUnifiedBarcodeStickers(
   if (!containerEl) return;
   const w = Math.max(20, cfg.widthMm);
   const h = Math.max(15, cfg.heightMm);
+  const darknessVis = computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3);
+  const darknessStrokeCss =
+    darknessVis.strokePx > 0
+      ? `-webkit-text-stroke: ${darknessVis.strokePx}px ${darknessVis.color} !important; text-shadow: 0 0 ${darknessVis.strokePx}px ${darknessVis.color} !important;`
+      : '-webkit-text-stroke: 0px transparent !important; text-shadow: none !important;';
   // 0.4mm width & 0.5mm height safety buffers prevent Chromium sub-pixel rounding from feeding blank gap pages (Zebra GC420t Red LED error)
   const safeW = Math.max(19, Number((w - 0.4).toFixed(1)));
   const safeH = Math.max(14, Number((h - 0.5).toFixed(1)));
@@ -1567,7 +1688,7 @@ export function printUnifiedBarcodeStickers(
         overflow-x: hidden !important;
         overflow-y: visible !important;
         background: #ffffff !important;
-        color: #000000 !important;
+        color: ${darknessVis.color} !important;
       }
       .barcode-label,
       .unified-sticker-page {
@@ -1606,7 +1727,9 @@ export function printUnifiedBarcodeStickers(
         margin: 0 !important;
         box-sizing: border-box !important;
         background: #ffffff !important;
-        color: #000000 !important;
+        color: ${darknessVis.color} !important;
+        opacity: ${darknessVis.opacity} !important;
+        filter: contrast(${darknessVis.contrast}) !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
         text-rendering: geometricPrecision !important;
@@ -1614,6 +1737,10 @@ export function printUnifiedBarcodeStickers(
         flex-direction: column !important;
         justify-content: space-between !important;
         overflow: hidden !important;
+      }
+      .unified-sticker-card *:not(svg):not(svg *) {
+        color: ${darknessVis.color} !important;
+        ${darknessStrokeCss}
       }
       .unified-sticker-card .w-full { width: 100% !important; }
       .unified-sticker-card .min-w-0 { min-width: 0 !important; }
@@ -1969,18 +2096,26 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
   };
 
   const handleAdminSettingChange = (next: BarcodeStickerSettings) => {
-    if (!canEditGlobal) return;
     void saveConfig(
       {
-        preset: next.preset,
-        widthMm: next.widthMm,
-        heightMm: next.heightMm,
-        fontSizePx: next.fontSizePx,
-        barcodeHeightPx: next.barcodeHeightPx,
-        showSellingPrice: next.showSellingPrice,
-        showPriceCode: next.showPriceCode,
-        showItemCode: next.showItemCode,
-        showSecondaryName: next.showSecondaryName !== false,
+        ...(canEditGlobal
+          ? {
+              preset: next.preset,
+              widthMm: next.widthMm,
+              heightMm: next.heightMm,
+              fontSizePx: next.fontSizePx,
+              barcodeHeightPx: next.barcodeHeightPx,
+              showSellingPrice: next.showSellingPrice,
+              showPriceCode: next.showPriceCode,
+              showItemCode: next.showItemCode,
+              showSecondaryName: next.showSecondaryName !== false,
+              textAlignment: next.textAlignment,
+              textOffsetYmm: next.textOffsetYmm,
+              printScale: next.printScale,
+            }
+          : {}),
+        darkness: next.darkness,
+        printDensity: next.printDensity,
       },
       currentUser
     );
@@ -2071,31 +2206,45 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
       data-modal-layer="barcode-print"
       className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-3 sm:p-4 overflow-hidden no-print"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-[460px] max-h-[82vh] flex flex-col overflow-hidden shadow-2xl text-xs">
-        {/* Compact Sticky Modal Header with Prominent Close (X) */}
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Printer className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              {t('Barcode Label Print')}
-            </h3>
-            <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-[10.5px] font-bold shrink-0 tabular-nums ltr-keep">
-              {copies} {copies === 1 ? t('Label') : t('Labels')}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('Close')}
-            title={t('Close')}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+        <UnifiedPrintModalChrome
+          documentTitle={t('Barcode Label Print')}
+          branchTitle={erpStore.getBranchName(activeBranchForPrinter)}
+          branchId={activeBranchForPrinter}
+          currentUser={currentUser}
+          printerKind="barcode"
+          activePaperLabel={`${cfg.widthMm}×${cfg.heightMm}mm`}
+          formatOptions={[
+            { id: '52x25', label: '52×25mm Zebra' },
+            { id: '50x25', label: '50×25mm' },
+            { id: '40x30', label: '40×30mm' },
+            { id: '38x25', label: '38×25mm' },
+          ]}
+          activeFormatId={`${cfg.widthMm}x${cfg.heightMm}`}
+          onSelectFormat={(id) => {
+            const [w, h] = id.split('x').map(Number);
+            if (w && h) {
+              void saveConfig({ widthMm: w, heightMm: h }, currentUser);
+            }
+          }}
+          onPrinterProfileApplied={(prof) => {
+            const bp = prof as BarcodePrinterProfile;
+            setZplNotice({
+              type: 'ok',
+              text: t('Active barcode printer set to {name}.', { name: bp.printerName }),
+            });
+          }}
+          onTestPrint={() => void handlePrintDirectZpl()}
+          onPrint={() => void handlePrintDirectZpl()}
+          printDisabled={printing}
+          printLabel={`${t('Print')} (${copies})`}
+          extraMeta={`${copies} ${copies === 1 ? t('Label') : t('Labels')}`}
+          onClose={onClose}
+        />
 
-        {/* Compact Controls Strip (Zebra Status + Copies Stepper) */}
-        <div className="px-4 pt-3 pb-2 space-y-2 shrink-0">
+        {/* Zebra Connection Strip + Live Barcode Darkness Slider (0-30) */}
+        <div className="px-4 pt-2.5 pb-2 space-y-2 shrink-0 bg-slate-50/70 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+
           <ZebraConnectionStatusStrip
             connectedPrinter={detectedBpPrinter}
             checking={checkingZebra}
@@ -2105,7 +2254,32 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
             sizeSummary={`${cfg.widthMm}×${cfg.heightMm}mm`}
           />
 
-          <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          {/* Live Barcode Darkness Slider (0-30) — Immediate Visual Preview + Zebra ~SD + OS Print */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {t('Barcode Darkness')}:
+            </span>
+            <div className="flex items-center gap-2 flex-1 min-w-[170px] justify-end">
+              <input
+                type="range"
+                min={0}
+                max={30}
+                step={1}
+                aria-label={t('Barcode Darkness')}
+                value={cfg.darkness ?? 15}
+                onChange={(e) => {
+                  const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                  void saveConfig({ darkness: nextDarkness }, currentUser);
+                }}
+                className="flex-1 max-w-[140px] accent-indigo-600 cursor-pointer"
+              />
+              <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap ltr-keep">
+                {cfg.darkness ?? 15}/30 · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
             <div className="min-w-0">
               <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px]">
                 {resolvedItem.nameEn}
@@ -2145,20 +2319,6 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
 
           {showSettingsDrawer && (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
-              <PrinterProfileIndicatorBar
-                kind="barcode"
-                branchId={activeBranchForPrinter}
-                currentUser={currentUser}
-                activePaperLabel={`${cfg.widthMm}×${cfg.heightMm}mm`}
-                compact
-                onProfileApplied={(prof) => {
-                  const bp = prof as BarcodePrinterProfile;
-                  setZplNotice({
-                    type: 'ok',
-                    text: t('Active barcode printer set to {name}.', { name: bp.printerName }),
-                  });
-                }}
-              />
               <BarcodeSizeControlsBar
                 cfg={cfg}
                 onChange={handleAdminSettingChange}

@@ -83,11 +83,11 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
       <div className="p-6 sm:p-8 bg-gradient-to-br from-white via-slate-50 to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 rounded-3xl border border-cyan-200 dark:border-cyan-500/30 shadow-sm dark:shadow-2xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5 text-center sm:text-left">
-            <div className="p-1 rounded-full bg-gradient-to-tr from-cyan-400/40 via-blue-500/30 to-amber-400/40 shadow-xl shadow-cyan-500/20 shrink-0">
+            <div className="p-1.5 rounded-[28px] bg-gradient-to-tr from-pink-400/40 via-fuchsia-500/30 to-cyan-400/40 shadow-xl shadow-pink-500/20 shrink-0">
               <SoftwareBrandLogo
                 size="xl"
                 alt="MY ERP SHOP Official Software Logo"
-                className="bg-slate-950 ring-2 ring-white/80 dark:ring-slate-800"
+                className="bg-white ring-2 ring-white/80 dark:ring-slate-800"
               />
             </div>
             <div>

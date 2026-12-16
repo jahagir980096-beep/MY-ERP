@@ -43,6 +43,7 @@ import { printElementInHiddenIframe } from '../utils/directPrint';
 import { InvoiceModal } from './InvoiceModal';
 import { DocumentActionBar } from './DocumentActionBar';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { ProductStockDetailsModal } from './ProductStockDetailsModal';
 import {
   StockCheckMode,
@@ -1935,11 +1936,30 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
       {activeBillModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-            <div dir={dir} className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 print:hidden">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {activeBillModal.billNumber} — {t('MY ERP SHOP – STOCK SHORTAGE BILL')}
-              </h3>
-              <div className="flex flex-wrap items-center gap-2">
+            <UnifiedPrintModalChrome
+              documentTitle={`STOCK SHORTAGE BILL · ${activeBillModal.billNumber}`}
+              branchTitle={activeBillModal.branchName}
+              branchId={activeBillModal.branchId || selectedBranchId}
+              currentUser={currentUser}
+              activePaperLabel="A4"
+              formatOptions={[{ id: 'A4', label: 'A4 Sheet' }]}
+              activeFormatId="A4"
+              onSelectFormat={() => {}}
+              onTestPrint={() =>
+                printElementInHiddenIframe(shortageBillRef.current, {
+                  title: activeBillModal.billNumber,
+                  pageCss: 'size: A4 portrait; margin: 10mm;',
+                  dir: 'ltr',
+                })
+              }
+              onPrint={() =>
+                printElementInHiddenIframe(shortageBillRef.current, {
+                  title: activeBillModal.billNumber,
+                  pageCss: 'size: A4 portrait; margin: 10mm;',
+                  dir: 'ltr',
+                })
+              }
+              extraRightControls={
                 <DocumentActionBar
                   compact
                   getTargetElement={() => shortageBillRef.current}
@@ -1956,17 +1976,11 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                     })
                   }
                 />
-                <button
-                  type="button"
-                  onClick={() => setActiveBillModal(null)}
-                  className="p-1.5 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+              }
+              onClose={() => setActiveBillModal(null)}
+            />
 
-            <div ref={shortageBillRef} dir="ltr" className="p-6 overflow-y-auto space-y-5 bg-white text-slate-900">
+            <div ref={shortageBillRef} dir="ltr" data-erp-print-surface="true" className="erp-common-print-doc p-6 overflow-y-auto space-y-5 bg-white text-slate-900">
               <UnifiedPrintHeader
                 documentTitle="MY ERP SHOP – STOCK SHORTAGE BILL"
                 branchId={activeBillModal.branchId || selectedBranchId}

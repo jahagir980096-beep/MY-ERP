@@ -1,15 +1,18 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, FileText, Receipt, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import {
   RechargeCustomColumn,
   RechargeMonthClosing,
   RechargeTransaction,
 } from '../types/recharge';
+import { EmployeeUser } from '../types/erp';
+import { BillPrinterProfile } from '../services/printerProfileService';
 import { formatAmountPlain, formatMonthLabel, formatQar } from '../services/rechargeService';
 import { formatQatarDateTime } from '../utils/qatarDate';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { resolveCommonPrintHeaderData } from '../utils/commonPrintHeader';
 
 export type RechargePrintPayload =
@@ -44,13 +47,19 @@ export type RechargePrintPayload =
 
 interface RechargePrintModalProps {
   payload: RechargePrintPayload;
+  currentUser?: EmployeeUser | null;
   onClose: () => void;
 }
 
-export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({ payload, onClose }) => {
+export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({
+  payload,
+  currentUser,
+  onClose,
+}) => {
   const [paperSize, setPaperSize] = useState<'a4' | '76mm'>(
     payload.type === 'transaction_receipt' ? '76mm' : 'a4'
   );
+  const [selectedPrinterName, setSelectedPrinterName] = useState<string | undefined>(undefined);
   const printRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = (forceA4Pdf = false) => {
@@ -64,57 +73,60 @@ export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({ payload,
 
     printElementInHiddenIframe(printRef.current, {
       title,
+      printerName: selectedPrinterName,
       pageCss: isThermal ? 'size: 76mm auto; margin: 2mm;' : 'size: A4 portrait; margin: 10mm;',
       extraCss: isThermal
         ? `
-          body { width: 72mm !important; background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; font-size: 11px !important; }
-          .print-sheet { width: 72mm !important; padding: 2mm !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; }
+          body { width: 72mm !important; background: #FFFFFF !important; font-size: 11px !important; }
+          .print-sheet { width: 72mm !important; padding: 2mm !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; }
         `
         : `
-          body { background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; }
-          .print-sheet { width: 100% !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; font-family: Verdana, Tahoma, Arial, sans-serif !important; }
+          body { background: #FFFFFF !important; }
+          .print-sheet { width: 100% !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: #FFFFFF !important; }
         `,
     });
   };
 
+  const docTitle =
+    payload.type === 'monthly_invoice'
+      ? `RECHARGE CLOSING · ${payload.closing.invoiceNumber}`
+      : payload.type === 'transaction_receipt'
+        ? `RECHARGE RECEIPT · ${payload.tx.receiptNumber}`
+        : payload.title;
+
+  const branchId =
+    payload.type === 'monthly_invoice'
+      ? payload.closing.branchId
+      : payload.type === 'transaction_receipt'
+        ? payload.tx.branchId
+        : undefined;
+
   const modalContent = (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 p-2 sm:p-4 backdrop-blur-[1px]">
       <div className="flex h-[95vh] max-h-[95vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-        {/* Fixed Non-Scrolling Top Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#0F295C] px-4 py-3 text-white shrink-0">
-          <div className="flex items-center gap-2">
-            <Printer className="h-4 w-4 text-sky-300" />
-            <h3 className="text-sm font-bold tracking-tight">
-              {payload.type === 'monthly_invoice'
-                ? `Monthly Recharge Closing Invoice (${payload.closing.invoiceNumber})`
-                : payload.type === 'transaction_receipt'
-                  ? `Recharge Receipt (${payload.tx.receiptNumber})`
-                  : payload.title}
-            </h3>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex overflow-hidden rounded-lg border border-white/20 bg-white/10 text-xs">
-              <button
-                type="button"
-                onClick={() => setPaperSize('a4')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition ${
-                  paperSize === 'a4' ? 'bg-white text-[#0F295C]' : 'text-white hover:bg-white/10'
-                }`}
-              >
-                <FileText className="h-3.5 w-3.5" />
-                A4 Sheet
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaperSize('76mm')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition ${
-                  paperSize === '76mm' ? 'bg-white text-[#0F295C]' : 'text-white hover:bg-white/10'
-                }`}
-              >
-                <Receipt className="h-3.5 w-3.5" />
-                Epson TM-U220 (76mm)
-              </button>
-            </div>
+        <UnifiedPrintModalChrome
+          documentTitle={docTitle}
+          branchTitle={payload.branchName || payload.shopName}
+          branchId={branchId}
+          currentUser={currentUser}
+          activePaperLabel={paperSize === '76mm' ? '76mm' : 'A4'}
+          formatOptions={[
+            { id: 'a4', label: 'A4 Sheet' },
+            { id: '76mm', label: '76mm TM-U220' },
+          ]}
+          activeFormatId={paperSize}
+          onSelectFormat={(id) => setPaperSize(id === '76mm' ? '76mm' : 'a4')}
+          activeRollWidthMm={76}
+          onPrinterProfileApplied={(prof) => {
+            const billProf = prof as BillPrinterProfile;
+            if (billProf.printerName) setSelectedPrinterName(billProf.printerName);
+            setPaperSize(
+              billProf.paperSize === 'A4' || billProf.paperSize === 'HALF_A4' ? 'a4' : '76mm'
+            );
+          }}
+          onTestPrint={() => handlePrint(false)}
+          onPrint={() => handlePrint(false)}
+          extraRightControls={
             <button
               type="button"
               onClick={() => {
@@ -125,41 +137,26 @@ export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({ payload,
                   handlePrint(true);
                 }
               }}
-              className="flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-white shadow hover:bg-sky-600"
+              className="flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm whitespace-nowrap shrink-0 transition"
               title="Open print dialog and choose Save as PDF"
             >
               <Download className="h-3.5 w-3.5" />
               Download PDF
             </button>
-            <button
-              type="button"
-              onClick={() => handlePrint(false)}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-white shadow hover:bg-emerald-600"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Direct Print
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-white/20 bg-white/10 p-1.5 text-white hover:bg-white/20"
-              title="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+          }
+          onClose={onClose}
+        />
 
         {/* Printable Document Preview */}
         <div className="flex-1 overflow-auto bg-slate-100 p-4">
           <div
             ref={printRef}
-            className={`print-sheet mx-auto bg-white text-black shadow-sm ${
+            data-erp-print-surface="true"
+            className={`print-sheet erp-common-print-doc mx-auto bg-white text-black shadow-sm ${
               paperSize === '76mm'
                 ? 'w-[300px] border border-dashed border-slate-400 p-3 text-[11px]'
                 : 'w-full max-w-[780px] border border-slate-300 p-6 text-xs'
             }`}
-            style={{ fontFamily: 'Verdana, Tahoma, Arial, sans-serif' }}
           >
             {payload.type === 'monthly_invoice' && (
               <div>

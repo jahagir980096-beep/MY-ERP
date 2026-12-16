@@ -78,6 +78,7 @@ import {
   type CashClosingPrintPayload,
 } from './CashClosingPrintModal';
 import { StrictCancelRecordModal } from './StrictCancelRecordModal';
+import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 
@@ -499,11 +500,41 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     [erpStore.portalActivityLogs, erpStore.storeVersion, effectiveBranchFilter, branchScope],
   );
 
-  const myNotifications = useMemo(
-    () => erpStore.getNotificationsForUser(currentUser),
+  const myNotifications = useMemo(() => {
+    const rawBase = erpStore.getNotificationsForUser(scopeUser);
+    const base =
+      scopeUser.role === 'supervisor'
+        ? rawBase
+        : rawBase.filter((n) => Boolean(n.targetRoles?.includes('supervisor')));
+    const allowedSet = new Set(branchScope.allowedBranchIds.map((b) => erpStore.resolveCanonicalBranchId(b)));
+    const selectedSet = Array.isArray(effectiveBranchFilter)
+      ? new Set(effectiveBranchFilter.map((b) => erpStore.resolveCanonicalBranchId(b)))
+      : null;
+    return base.filter((n) => {
+      if (effectiveBranchFilter === 'ALL') {
+        if (branchScope.mode === 'all') return true;
+        if (!n.branchId || n.branchId === 'ALL') {
+          return (
+            !n.targetBranchIds?.length ||
+            n.targetBranchIds.some((b) => b !== 'ALL' && allowedSet.has(erpStore.resolveCanonicalBranchId(b)))
+          );
+        }
+        return allowedSet.has(erpStore.resolveCanonicalBranchId(n.branchId));
+      }
+      if (Array.isArray(effectiveBranchFilter)) {
+        if (!selectedSet) return false;
+        if (n.branchId && n.branchId !== 'ALL' && selectedSet.has(erpStore.resolveCanonicalBranchId(n.branchId))) {
+          return true;
+        }
+        if (n.targetBranchIds?.some((b) => b !== 'ALL' && selectedSet.has(erpStore.resolveCanonicalBranchId(b)))) {
+          return true;
+        }
+        return false;
+      }
+      return erpStore.notificationMatchesBranch(n, effectiveBranchFilter);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentUser, erpStore.staffNotifications, erpStore.storeVersion],
-  );
+  }, [scopeUser, effectiveBranchFilter, branchScope, erpStore.staffNotifications, erpStore.storeVersion]);
   const isNotifRead = useCallback(
     (n: { read: boolean; readByUserIds?: string[] }) =>
       erpStore.isNotificationReadByUser(n as any, currentUser),
@@ -750,7 +781,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           setPreviewTemplate('official_bilingual');
           setPreviewVoucher(v);
         } else {
-          showToast('err', 'प्रिंट करने के लिए कोई Cash Voucher उपलब्ध नहीं है।');
+          showToast('err', t('No Cash Voucher available for printing.'));
         }
       } else if (e.key === 'F2') {
         e.preventDefault();
@@ -759,6 +790,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           openEditVoucherModal(v);
         }
       } else if (e.key === 'Escape' || e.key === 'F3') {
+        if (document.querySelector('[data-erp-cancel-confirm-dialog="true"]')) {
+          return;
+        }
         if (notifPanelOpen) {
           e.preventDefault();
           setNotifPanelOpen(false);
@@ -775,12 +809,41 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           e.preventDefault();
           setNewEntryMode(false);
           showToast('ok', 'Returned to VIEW ONLY Mode');
+        } else if (e.key === 'Escape') {
+          const activeEl = document.activeElement as HTMLElement | null;
+          const tag = activeEl?.tagName?.toLowerCase();
+          const isEditingField =
+            tag === 'input' ||
+            tag === 'textarea' ||
+            tag === 'select' ||
+            Boolean(activeEl?.isContentEditable);
+          if (isEditingField) return;
+          if (activeModule !== 'dashboard') {
+            e.preventDefault();
+            if (canGoBack) handleNavBack();
+            else setActiveModule('dashboard');
+          } else if (onReturnToErp) {
+            e.preventDefault();
+            onReturnToErp();
+          }
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [notifPanelOpen, newEntryMode, previewVoucher, editTarget, cancelTarget, scopedVouchers, showToast]);
+  }, [
+    notifPanelOpen,
+    newEntryMode,
+    previewVoucher,
+    editTarget,
+    cancelTarget,
+    scopedVouchers,
+    showToast,
+    activeModule,
+    canGoBack,
+    handleNavBack,
+    onReturnToErp,
+  ]);
 
   const openEditVoucherModal = (v: DailyCashVoucher) => {
     setEditTarget({ kind: 'voucher', record: v });
@@ -847,7 +910,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     }
     const amt = roundMoney(parseFloat(receivingAmount));
     if (!Number.isFinite(amt) || amt < 0) {
-      showToast('err', 'कृपया सही प्राप्त कैश राशि दर्ज करें।');
+      showToast('err', t('Please enter a valid received cash amount.'));
       return;
     }
     try {
@@ -955,7 +1018,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       return;
     }
     if (!activeStoreAccount) {
-      showToast('err', 'कृपया पहले Store Account बनाएं या चुनें।');
+      showToast('err', t('Please create or select a Store Account first.'));
       return;
     }
     try {
@@ -988,7 +1051,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       return;
     }
     if (!activeStoreAccount) {
-      showToast('err', 'कृपया पहले Store Account चुनें।');
+      showToast('err', t('Please select a Store Account first.'));
       return;
     }
     try {
@@ -1218,6 +1281,21 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
         {/* Right Controls — strictly single-row, compact on mobile */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveModule('dashboard')}
+            className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border text-xs font-bold touch-manipulation transition-colors ${
+              activeModule === 'dashboard'
+                ? 'bg-white/25 text-white border-white/40'
+                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+            }`}
+            title={pt('sup_mod_dashboard')}
+            aria-label={pt('sup_mod_dashboard')}
+          >
+            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">{pt('sup_mod_dashboard')}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setNewEntryMode((v) => !v)}
@@ -4059,8 +4137,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           </span>
                         </div>
 
-                        <div className="font-extrabold text-slate-900 dark:text-white leading-snug">{n.title}</div>
-                        <p className="mt-1 text-slate-600 dark:text-slate-300 leading-relaxed">{n.message}</p>
+                        <div className="font-extrabold text-slate-900 dark:text-white leading-snug">
+                          {formatNotificationTitle(n.title, activeLang)}
+                        </div>
+                        <p className="mt-1 text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {formatNotificationText(n.message, activeLang)}
+                        </p>
 
                         <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
                           {!isNotifRead(n) && (
@@ -4103,8 +4185,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   scopedActivities.map((act) => (
                     <div key={act.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="font-bold">{act.title}</div>
-                        <div className="text-slate-500">{act.description}</div>
+                        <div className="font-bold">{formatNotificationTitle(act.title, activeLang)}</div>
+                        <div className="text-slate-500">{formatNotificationText(act.description, activeLang)}</div>
                       </div>
                       <div className="text-right text-[11px] text-slate-500">
                         <div className="font-bold text-slate-700 dark:text-slate-300">{act.actorName} ({act.actorRole})</div>
@@ -4537,8 +4619,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <div className="font-bold text-[11.5px] text-slate-900 dark:text-white leading-snug">{n.title}</div>
-                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">{n.message}</p>
+                      <div className="font-bold text-[11.5px] text-slate-900 dark:text-white leading-snug">
+                        {formatNotificationTitle(n.title, activeLang)}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                        {formatNotificationText(n.message, activeLang)}
+                      </p>
                       {meta.actionLabel && (
                         <div className="mt-2 flex justify-end">
                           <span className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 shadow-sm ${meta.actionCls}`}>
@@ -4581,6 +4667,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         voucher={previewVoucher}
         settings={erpStore.settings}
         branch={previewVoucher ? erpStore.branches.find((b) => b.id === previewVoucher.branchId) || null : null}
+        currentUser={currentUser}
         initialTemplate={previewTemplate}
         onClose={() => setPreviewVoucher(null)}
       />

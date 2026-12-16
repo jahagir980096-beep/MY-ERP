@@ -2936,6 +2936,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
       {printModalVoucher && (
         <PaymentVoucherPrintModal
           voucher={printModalVoucher}
+          currentUser={currentUser}
           onClose={() => setPrintModalVoucher(null)}
         />
       )}

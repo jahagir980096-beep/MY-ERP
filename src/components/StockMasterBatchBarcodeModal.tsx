@@ -18,6 +18,7 @@ import {
   UnifiedStickerItem,
   ZebraConnectionStatusStrip,
   ZebraMediaSettingsPanel,
+  computeBarcodeDarknessVisuals,
   printBarcodeBatchWithZebraFallback,
   resolveDynamicBarcodeBranchName,
   zebraConfigToStickerSettings,
@@ -35,7 +36,7 @@ import {
   mergeBarcodeProfileIntoZebraConfig,
   usePrinterProfiles,
 } from '../services/printerProfileService';
-import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 
 export interface BatchBarcodeQueueItem {
   uid: string;
@@ -152,18 +153,26 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
   );
 
   const handleAdminSettingChange = (next: BarcodeStickerSettings) => {
-    if (!canEditGlobal) return;
     void saveConfig(
       {
-        preset: next.preset,
-        widthMm: next.widthMm,
-        heightMm: next.heightMm,
-        fontSizePx: next.fontSizePx,
-        barcodeHeightPx: next.barcodeHeightPx,
-        showSellingPrice: next.showSellingPrice,
-        showPriceCode: next.showPriceCode,
-        showItemCode: next.showItemCode,
-        showSecondaryName: next.showSecondaryName !== false,
+        ...(canEditGlobal
+          ? {
+              preset: next.preset,
+              widthMm: next.widthMm,
+              heightMm: next.heightMm,
+              fontSizePx: next.fontSizePx,
+              barcodeHeightPx: next.barcodeHeightPx,
+              showSellingPrice: next.showSellingPrice,
+              showPriceCode: next.showPriceCode,
+              showItemCode: next.showItemCode,
+              showSecondaryName: next.showSecondaryName !== false,
+              textAlignment: next.textAlignment,
+              textOffsetYmm: next.textOffsetYmm,
+              printScale: next.printScale,
+            }
+          : {}),
+        darkness: next.darkness,
+        printDensity: next.printDensity,
       },
       currentUser
     );
@@ -272,31 +281,45 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
       dir={dir}
       className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-4 overflow-hidden no-print"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-3xl max-h-[82vh] flex flex-col overflow-hidden shadow-2xl text-xs">
-        {/* Compact Sticky Header with Prominent Close (X) */}
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Printer className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              {title || t('Barcode Label Print Queue')}
-            </h3>
-            <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-[10.5px] font-bold shrink-0 tabular-nums ltr-keep">
-              {queue.length} {t('Items')} · {totalLabels} {t('Labels')}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-            aria-label={t('Close')}
-            title={t('Close')}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+        <UnifiedPrintModalChrome
+          documentTitle={title || t('Barcode Label Print Queue')}
+          branchTitle={erpStore.getBranchName(activeBranchForPrinter)}
+          branchId={activeBranchForPrinter}
+          currentUser={currentUser}
+          printerKind="barcode"
+          activePaperLabel={`${effectiveStickerCfg.widthMm}×${effectiveStickerCfg.heightMm}mm`}
+          formatOptions={[
+            { id: '52x25', label: '52×25mm Zebra' },
+            { id: '50x25', label: '50×25mm' },
+            { id: '40x30', label: '40×30mm' },
+            { id: '38x25', label: '38×25mm' },
+          ]}
+          activeFormatId={`${effectiveStickerCfg.widthMm}x${effectiveStickerCfg.heightMm}`}
+          onSelectFormat={(id) => {
+            const [w, h] = id.split('x').map(Number);
+            if (w && h) {
+              void saveConfig({ widthMm: w, heightMm: h }, currentUser);
+            }
+          }}
+          onPrinterProfileApplied={(prof) => {
+            const bp = prof as BarcodePrinterProfile;
+            setNotice({
+              type: 'ok',
+              text: t('Active barcode printer set to {name}.', { name: bp.printerName }),
+            });
+          }}
+          onTestPrint={() => void handleBatchPrint()}
+          onPrint={() => void handleBatchPrint()}
+          printDisabled={totalLabels === 0 || printing}
+          printLabel={`${t('Print')} (${totalLabels})`}
+          extraMeta={`${queue.length} ${t('Items')} · ${totalLabels} ${t('Labels')}`}
+          onClose={onClose}
+        />
 
-        {/* Compact Status Bar + Collapsible Settings */}
-        <div className="px-4 pt-3 pb-2 space-y-2 shrink-0">
+        {/* Zebra Connection Strip + Live Barcode Darkness Slider (0-30) */}
+        <div className="px-4 pt-2.5 pb-2 space-y-2 shrink-0 bg-slate-50/70 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+
           <ZebraConnectionStatusStrip
             connectedPrinter={detectedBpPrinter}
             checking={checkingZebra}
@@ -306,22 +329,33 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
             sizeSummary={`${effectiveStickerCfg.widthMm}×${effectiveStickerCfg.heightMm}mm`}
           />
 
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {t('Barcode Darkness')}:
+            </span>
+            <div className="flex items-center gap-2 flex-1 min-w-[180px] justify-end">
+              <input
+                type="range"
+                min={0}
+                max={30}
+                step={1}
+                aria-label={t('Barcode Darkness')}
+                value={effectiveStickerCfg.darkness ?? 15}
+                onChange={(e) => {
+                  const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                  void saveConfig({ darkness: nextDarkness }, currentUser);
+                }}
+                className="flex-1 max-w-[180px] accent-indigo-600 cursor-pointer"
+              />
+              <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap ltr-keep">
+                {effectiveStickerCfg.darkness ?? 15}/30 ·{' '}
+                {computeBarcodeDarknessVisuals(effectiveStickerCfg.darkness ?? 15, effectiveStickerCfg.printDensity ?? 3).label}
+              </span>
+            </div>
+          </div>
+
           {showSettingsDrawer && (
             <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
-              <PrinterProfileIndicatorBar
-                kind="barcode"
-                branchId={activeBranchForPrinter}
-                currentUser={currentUser}
-                activePaperLabel={`${effectiveStickerCfg.widthMm}×${effectiveStickerCfg.heightMm}mm`}
-                compact
-                onProfileApplied={(prof) => {
-                  const bp = prof as BarcodePrinterProfile;
-                  setNotice({
-                    type: 'ok',
-                    text: t('Active barcode printer set to {name}.', { name: bp.printerName }),
-                  });
-                }}
-              />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <BarcodeSizeControlsBar
                   cfg={effectiveStickerCfg}

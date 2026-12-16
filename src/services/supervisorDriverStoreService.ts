@@ -987,7 +987,7 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
 
   const shop = voucher.branchShopName || settings?.shopNameEn || 'MY ERP SHOP';
   const phone = voucher.branchPhone || settings?.phone || '';
-  const addr = voucher.branchAddress || settings?.addressEn || '';
+  const addr = settings?.supervisorBillAddress?.trim() || voucher.branchAddress || settings?.addressEn || '';
 
   const serialNo = resolveVoucherSerialNumber(voucher);
   const rows = [

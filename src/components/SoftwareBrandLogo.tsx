@@ -23,11 +23,11 @@ interface SoftwareBrandLogoProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<SoftwareBrandLogoProps['size']>, string> = {
-  xs: 'w-5 h-5',
-  sm: 'w-8 h-8 lg:w-9 lg:h-9',
-  md: 'w-11 h-11',
-  lg: 'w-20 h-20 sm:w-24 sm:h-24',
-  xl: 'w-28 h-28 sm:w-32 sm:h-32',
+  xs: 'w-5 h-5 rounded-md',
+  sm: 'w-8 h-8 lg:w-9 lg:h-9 rounded-xl',
+  md: 'w-11 h-11 rounded-xl',
+  lg: 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl',
+  xl: 'w-28 h-28 sm:w-32 sm:h-32 rounded-3xl',
 };
 
 export const SoftwareBrandLogo: React.FC<SoftwareBrandLogoProps> = ({
@@ -35,13 +35,13 @@ export const SoftwareBrandLogo: React.FC<SoftwareBrandLogoProps> = ({
   className = '',
   alt = 'MY ERP SHOP Official Logo',
 }) => {
-  const src = size === 'xs' || size === 'sm' ? OFFICIAL_SOFTWARE_ICON_URL : OFFICIAL_SOFTWARE_LOGO_URL;
+  const src = size === 'xs' ? OFFICIAL_SOFTWARE_ICON_URL : OFFICIAL_SOFTWARE_LOGO_URL;
   return (
     <img
       src={src}
       alt={alt}
       draggable={false}
-      className={`${SIZE_CLASSES[size]} rounded-full object-contain shrink-0 select-none ${className}`.trim()}
+      className={`${SIZE_CLASSES[size]} object-contain shrink-0 select-none ${className}`.trim()}
     />
   );
 };

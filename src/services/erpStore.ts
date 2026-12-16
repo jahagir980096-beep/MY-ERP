@@ -19884,7 +19884,7 @@ class ErpDataStore {
       referenceId: linkedCollection.id,
       referenceNumber: closingRefNumber,
       title: `${brName} — Daily Cash Closing (${closingRefNumber})`,
-      description: `${brName} Branch का Daily Cash Closing पूरा हो गया है। Amount: QAR ${countedCash.toFixed(2)} (Salesman: ${operator})।`,
+      description: `${brName} Branch Daily Cash Closing completed. Amount: QAR ${countedCash.toFixed(2)} (Salesman: ${operator}).`,
       amount: countedCash,
       actorId: this.sessionScope.userId || operator,
       actorName: operator,
@@ -29370,6 +29370,7 @@ class ErpDataStore {
     if (!user || !n.availableActions?.length) return false;
     if (n.actionStatus && n.actionStatus !== 'pending') return false;
     if (isSuperAdmin(user.role)) return true;
+    if (!this.isNotificationRelevantToUser(n, user)) return false;
 
     // Super-Admin-only approvals
     if (
@@ -29398,15 +29399,38 @@ class ErpDataStore {
     return isAdminRole(user.role);
   }
 
+  private isExcludedBySameRoleUserTarget(n: StaffNotification, user: EmployeeUser): boolean {
+    const targetedIds = new Set<string>();
+    if (Array.isArray(n.targetUserIds)) {
+      n.targetUserIds.forEach((id) => {
+        if (id) targetedIds.add(id);
+      });
+    }
+    if (n.userId) targetedIds.add(n.userId);
+    if (targetedIds.size === 0 || targetedIds.has(user.id)) return false;
+
+    // If the notification explicitly names specific user(s) of the SAME role (e.g. another Driver or another Supervisor),
+    // do not leak that personal notification to other peers of the same role.
+    for (const tid of targetedIds) {
+      const emp = this.employees.find((e) => e.id === tid);
+      if (emp && emp.role === user.role) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   isNotificationRelevantToUser(
     n: StaffNotification,
     user: EmployeeUser | null | undefined
   ): boolean {
     if (!user || !n) return false;
-    // Super Admin / Owner ALWAYS receives notifications across ALL branches regardless of active branch switcher
+    // Super Admin / Owner has full visibility across branches (and can dynamically scope to any single branch via getNotificationsForUser options)
     if (isSuperAdmin(user.role)) return true;
 
-    // Branch Admin sees notifications targeted to their role (or explicitly to them) within their authorized branches
+    const explicitlyTargetedUser = Boolean(n.targetUserIds?.includes(user.id) || n.userId === user.id);
+
+    // 1. Branch Admin — strictly isolated to their authorized branches only
     if (isAdminRole(user.role)) {
       const authBranches = (user.authorizedBranchIds || [])
         .filter((b) => Boolean(b && b !== 'ALL'))
@@ -29416,82 +29440,125 @@ class ErpDataStore {
         if (!authBranches.includes(home)) authBranches.push(home);
       }
       const hasAllBranchScope =
-        authBranches.length === 0 || user.branchId === 'ALL' || user.authorizedBranchIds?.includes('ALL');
+        user.branchId === 'ALL' || Boolean(user.authorizedBranchIds?.includes('ALL'));
       const allowedSet = new Set(authBranches);
-      const explicitlyTargetedUser = Boolean(n.targetUserIds?.includes(user.id) || n.userId === user.id);
+
+      // Role check first
       if (
         !explicitlyTargetedUser &&
-        n.targetRoles?.length &&
-        !n.targetRoles.includes(user.role) &&
-        !n.targetRoles.includes('branch_admin')
+        (!n.targetRoles?.length ||
+          (!n.targetRoles.includes(user.role) && !n.targetRoles.includes('branch_admin')))
       ) {
         return false;
       }
-      if (explicitlyTargetedUser) return true;
+      if (this.isExcludedBySameRoleUserTarget(n, user)) return false;
+
       if (hasAllBranchScope) return true;
-      if (!n.branchId || n.branchId === 'ALL') {
-        return Boolean(
-          n.targetBranchIds?.some((b) => b === 'ALL' || allowedSet.has(this.resolveCanonicalBranchId(b)))
+      if (allowedSet.size === 0) return explicitlyTargetedUser;
+
+      // Must strictly match one of the branch admin's assigned branches (never leak other branches or global 'ALL')
+      const matchesOwnBranch =
+        Boolean(n.branchId && n.branchId !== 'ALL' && allowedSet.has(this.resolveCanonicalBranchId(n.branchId))) ||
+        Boolean(
+          n.targetBranchIds?.some((b) => b !== 'ALL' && allowedSet.has(this.resolveCanonicalBranchId(b)))
         );
-      }
-      if (allowedSet.has(this.resolveCanonicalBranchId(n.branchId))) return true;
-      if (n.targetBranchIds?.some((b) => b === 'ALL' || allowedSet.has(this.resolveCanonicalBranchId(b)))) return true;
-      return false;
+      if (matchesOwnBranch) return true;
+      return explicitlyTargetedUser && (!n.branchId || n.branchId === 'ALL');
     }
 
-    // Respect 3-mode Branch Permissions ('single' | 'multiple' | 'all') for Supervisors & Drivers
+    // 2. Supervisors & Drivers — strictly isolated by 3-mode branch scope ('single' | 'multiple' | 'all'), role, AND personal targetUserIds
     if (user.role === 'supervisor' || user.role === 'driver') {
       const scope = resolveUserBranchScope(user, this.branches);
       const allowedSet = new Set(scope.allowedBranchIds.map((b) => this.resolveCanonicalBranchId(b)));
-      const matchesAllowedBranch = (bId?: string) => {
-        if (!bId || bId === 'ALL') return true;
-        if (scope.mode === 'all') return true;
-        return allowedSet.has(this.resolveCanonicalBranchId(bId));
-      };
-      const explicitlyTargetedUser = Boolean(n.targetUserIds?.includes(user.id) || n.userId === user.id);
+
+      // Strict Branch Isolation: never leak another branch's or untagged/global notifications into single/multi-branch staff
+      if (scope.mode !== 'all') {
+        const matchesAssignedBranch =
+          Boolean(n.branchId && n.branchId !== 'ALL' && allowedSet.has(this.resolveCanonicalBranchId(n.branchId))) ||
+          Boolean(
+            n.targetBranchIds?.some((b) => b !== 'ALL' && allowedSet.has(this.resolveCanonicalBranchId(b)))
+          );
+        if (!matchesAssignedBranch) {
+          // Only allow a branchless personal notification explicitly addressed to this exact user
+          if (!(explicitlyTargetedUser && (!n.branchId || n.branchId === 'ALL') && !n.targetBranchIds?.length)) {
+            return false;
+          }
+        }
+      }
+
+      // Personal Isolation: never leak Driver A's personal notification to Driver B, or Supervisor A's handover to Supervisor B
+      if (this.isExcludedBySameRoleUserTarget(n, user)) return false;
+
       if (explicitlyTargetedUser) return true;
-      const branchAllowed =
-        matchesAllowedBranch(n.branchId) ||
-        Boolean(n.targetBranchIds?.some((b) => matchesAllowedBranch(b)));
-      if (!branchAllowed) return false;
       if (n.targetRoles?.length && n.targetRoles.includes(user.role)) return true;
-      if (user.role === 'supervisor' && !n.targetRoles?.length) return true;
       return false;
     }
 
+    // 3. Branch Staff (Salesman, Cashier, Manager, Technician, etc.) — STRICT single locked branch + strict role isolation
     const lockedBranch = this.getLockedBranchIdForUser(user);
+    if (!lockedBranch) return false;
     const matchesLockedBranch = (bId?: string) =>
-      Boolean(bId && lockedBranch && this.resolveCanonicalBranchId(bId) === lockedBranch);
+      Boolean(bId && bId !== 'ALL' && this.resolveCanonicalBranchId(bId) === lockedBranch);
 
-    // Strictly exclude notifications explicitly belonging to a different branch
-    if (n.branchId && n.branchId !== 'ALL' && !matchesLockedBranch(n.branchId)) {
-      if (!n.targetBranchIds?.some((b) => matchesLockedBranch(b))) {
+    const belongsToLockedBranch =
+      matchesLockedBranch(n.branchId) ||
+      Boolean(n.targetBranchIds?.some((b) => matchesLockedBranch(b)));
+
+    // Strictly reject ANY notification that does not belong to this staff member's own branch
+    if (!belongsToLockedBranch) {
+      if (!(explicitlyTargetedUser && (!n.branchId || n.branchId === 'ALL') && !n.targetBranchIds?.length)) {
         return false;
       }
     }
-    if (n.targetUserIds?.length && n.targetUserIds.includes(user.id)) return true;
-    if (n.userId && n.userId === user.id) return true;
+
+    // Never leak another peer's personal notification
+    if (this.isExcludedBySameRoleUserTarget(n, user)) return false;
+
+    if (explicitlyTargetedUser) return true;
+
+    // Must explicitly target this user's role — never leak Admin/Supervisor/Driver-only alerts to Salesman/Cashier
     if (n.targetRoles?.length && n.targetRoles.includes(user.role)) {
-      if (n.targetBranchIds?.length) {
-        return n.targetBranchIds.some((b) => matchesLockedBranch(b));
-      }
-      return !n.branchId || n.branchId === 'ALL' || matchesLockedBranch(n.branchId);
-    }
-    if (n.targetBranchIds?.length && n.targetBranchIds.some((b) => matchesLockedBranch(b))) {
       return true;
     }
     return false;
   }
 
-  getNotificationsForUser(user: EmployeeUser | null | undefined): StaffNotification[] {
-    if (!user) return [];
-    if (isSuperAdmin(user.role)) return this.staffNotifications;
-    return this.staffNotifications.filter((n) => this.isNotificationRelevantToUser(n, user));
+  notificationMatchesBranch(n: StaffNotification, branchId: string | null | undefined): boolean {
+    if (!branchId || branchId === 'ALL') return true;
+    const targetCanonical = this.resolveCanonicalBranchId(branchId);
+    if (n.branchId && n.branchId !== 'ALL' && this.resolveCanonicalBranchId(n.branchId) === targetCanonical) {
+      return true;
+    }
+    if (
+      Array.isArray(n.targetBranchIds) &&
+      n.targetBranchIds.some((b) => b !== 'ALL' && this.resolveCanonicalBranchId(b) === targetCanonical)
+    ) {
+      return true;
+    }
+    return false;
   }
 
-  async markAllNotificationsReadForUser(user: EmployeeUser): Promise<void> {
+  getNotificationsForUser(
+    user: EmployeeUser | null | undefined,
+    options?: { branchId?: string | null }
+  ): StaffNotification[] {
+    if (!user) return [];
+    const base = isSuperAdmin(user.role)
+      ? this.staffNotifications
+      : this.staffNotifications.filter((n) => this.isNotificationRelevantToUser(n, user));
+    const branchId = options?.branchId;
+    if (branchId && branchId !== 'ALL') {
+      return base.filter((n) => this.notificationMatchesBranch(n, branchId));
+    }
+    return base;
+  }
+
+  async markAllNotificationsReadForUser(
+    user: EmployeeUser,
+    options?: { branchId?: string | null }
+  ): Promise<void> {
     const now = new Date().toISOString();
-    const relevant = this.getNotificationsForUser(user).filter((n) => !this.isNotificationReadByUser(n, user));
+    const relevant = this.getNotificationsForUser(user, options).filter((n) => !this.isNotificationReadByUser(n, user));
     relevant.forEach((n) => {
       const existing = Array.isArray(n.readByUserIds) ? [...n.readByUserIds] : [];
       if (user.id && !existing.includes(user.id)) existing.push(user.id);

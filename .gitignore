@@ -4,10 +4,15 @@ build/*
 !build/icon.png
 dist/
 coverage/
+release/
+release-exports/
+.erp-data/
+.erp-backups/
+.backups/
+.aistudio/
 .DS_Store
 *.log
 .env*
 !.env.example
 bun.lock
 bun.lockb
-

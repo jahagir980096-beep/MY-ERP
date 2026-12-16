@@ -1,4 +1,8 @@
-import { buildUnifiedPrintCss, UNIFIED_PRINT_FONT_FAMILY } from '../services/unifiedPrintStyleService';
+import {
+  buildUnifiedPrintCss,
+  getPrintFontStack,
+  PRINT_GOOGLE_FONTS_LINK_HTML,
+} from '../services/unifiedPrintStyleService';
 import {
   isDesktopPrinterBridgeAvailable,
   tryElectronSilentHtmlPrint,
@@ -115,6 +119,7 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
 <head>
   <meta charset="utf-8" />
   <title>${safeTitle}</title>
+  ${PRINT_GOOGLE_FONTS_LINK_HTML}
   ${headStyles}
   <style id="__erp_direct_print_overrides">
     @page {
@@ -124,7 +129,6 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
       margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
-      color: #000000 !important;
       width: auto !important;
       height: auto !important;
       min-height: 0 !important;
@@ -133,8 +137,15 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    *, *::before, *::after {
-      font-family: ${UNIFIED_PRINT_FONT_FAMILY} !important;
+    *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *),
+    *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *)::before,
+    *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *)::after {
+      font-family: ${getPrintFontStack()} !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    [dir="rtl"] {
+      font-family: 'Noto Sans Arabic', ${getPrintFontStack()} !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }

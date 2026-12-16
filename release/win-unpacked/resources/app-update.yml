@@ -1,4 +1,0 @@
-provider: generic
-url: https://intricate-hull-0kpm1.web.app/updates
-channel: latest
-updaterCacheDirName: react-example-updater

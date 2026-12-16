@@ -8,6 +8,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 
 interface StaffHrViewProps {
   currentUser: EmployeeUser;
@@ -32,7 +33,20 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
   const [otherDeductions, setOtherDeductions] = useState(0);
   const [salMethod, setSalMethod] = useState<PaymentMethod>('bank_transfer');
   const [printSal, setPrintSal] = useState<SalaryPayment | null>(null);
+  const [salaryPaperSize, setSalaryPaperSize] = useState<'A5' | 'A4' | '76mm'>('A5');
   const salaryPrintRef = useRef<HTMLDivElement>(null);
+  const salaryPageCss =
+    salaryPaperSize === '76mm'
+      ? 'size: 76mm auto; margin: 2mm;'
+      : salaryPaperSize === 'A4'
+      ? 'size: A4 portrait; margin: 10mm;'
+      : 'size: A5 portrait; margin: 8mm;';
+  const salaryPreviewWidth =
+    salaryPaperSize === '76mm'
+      ? 'max-w-[300px]'
+      : salaryPaperSize === 'A4'
+      ? 'max-w-xl'
+      : 'max-w-md';
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -251,23 +265,54 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
 
       {printSal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div dir="ltr" className="bg-white text-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-2xl">
-            <div ref={salaryPrintRef} className="space-y-4 bg-white">
-              <UnifiedPrintHeader
-                documentTitle="SALARY PAYMENT VOUCHER"
-                branchId={printSal.branchId || activeBranchId}
-                rightMeta={<div className="font-bold">Voucher: {printSal.voucherNumber}</div>}
-              />
-              <div className="space-y-1.5">
-                <div className="flex justify-between"><span>Employee:</span><span className="font-bold">{printSal.employeeName}</span></div>
-                <div className="flex justify-between"><span>Salary Month:</span><span className="font-mono">{printSal.month}</span></div>
-                <div className="flex justify-between"><span>Base Salary:</span><span className="font-mono">QAR {printSal.baseSalary.toFixed(2)}</span></div>
-                <div className="flex justify-between"><span>Advance Deduction:</span><span className="font-mono text-rose-600">-QAR {printSal.advanceDeduction.toFixed(2)}</span></div>
-                <div className="flex justify-between"><span>Other Deductions:</span><span className="font-mono text-rose-600">-QAR {printSal.otherDeductions.toFixed(2)}</span></div>
-                <div className="flex justify-between font-black text-sm border-t border-slate-200 pt-2"><span>Net Paid:</span><span className="font-mono">QAR {printSal.netPayable.toFixed(2)}</span></div>
+          <div dir="ltr" className="bg-white text-slate-900 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs shadow-2xl">
+            <UnifiedPrintModalChrome
+              documentTitle={`SALARY PAYMENT VOUCHER · ${printSal.voucherNumber}`}
+              branchTitle={erpStore.getBranchName(printSal.branchId || activeBranchId)}
+              branchId={printSal.branchId || activeBranchId}
+              currentUser={currentUser}
+              activePaperLabel={salaryPaperSize}
+              formatOptions={[
+                { id: 'A5', label: 'A5 / Half-A4' },
+                { id: 'A4', label: 'A4 Sheet' },
+                { id: '76mm', label: '76mm TM-U220' },
+              ]}
+              activeFormatId={salaryPaperSize}
+              onSelectFormat={(id) => setSalaryPaperSize(id as 'A5' | 'A4' | '76mm')}
+              onTestPrint={() =>
+                printElementInHiddenIframe(salaryPrintRef.current, {
+                  title: printSal.voucherNumber,
+                  pageCss: salaryPageCss,
+                  dir: 'ltr',
+                })
+              }
+              onPrint={() =>
+                printElementInHiddenIframe(salaryPrintRef.current, {
+                  title: printSal.voucherNumber,
+                  pageCss: salaryPageCss,
+                  dir: 'ltr',
+                })
+              }
+              onClose={() => setPrintSal(null)}
+            />
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-slate-100">
+              <div ref={salaryPrintRef} data-erp-print-surface="true" className={`erp-common-print-doc space-y-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm ${salaryPreviewWidth} mx-auto`}>
+                <UnifiedPrintHeader
+                  documentTitle="SALARY PAYMENT VOUCHER"
+                  branchId={printSal.branchId || activeBranchId}
+                  rightMeta={<div className="font-bold">Voucher: {printSal.voucherNumber}</div>}
+                />
+                <div className="space-y-1.5">
+                  <div className="flex justify-between"><span>Employee:</span><span className="font-bold">{printSal.employeeName}</span></div>
+                  <div className="flex justify-between"><span>Salary Month:</span><span className="font-mono">{printSal.month}</span></div>
+                  <div className="flex justify-between"><span>Base Salary:</span><span className="font-mono">QAR {printSal.baseSalary.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Advance Deduction:</span><span className="font-mono text-rose-600">-QAR {printSal.advanceDeduction.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Other Deductions:</span><span className="font-mono text-rose-600">-QAR {printSal.otherDeductions.toFixed(2)}</span></div>
+                  <div className="flex justify-between font-black text-sm border-t border-slate-200 pt-2"><span>Net Paid:</span><span className="font-mono">QAR {printSal.netPayable.toFixed(2)}</span></div>
+                </div>
               </div>
             </div>
-            <div dir={dir} className="no-print flex flex-wrap justify-end items-center gap-2">
+            <div dir={dir} className="no-print px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end items-center gap-2 shrink-0">
               <DocumentActionBar
                 compact
                 getTargetElement={() => salaryPrintRef.current}

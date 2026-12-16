@@ -23,6 +23,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintFooter, UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { PhoneNumberInput } from './PhoneNumberInput';
 import { DEFAULT_PHONE_COUNTRY_CODE, formatWhatsAppDigits } from '../utils/phoneCountryCode';
 import { useDirtyCloseGuard } from '../hooks/useCancelGuard';
@@ -77,6 +78,7 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
   const [stmtDateTo, setStmtDateTo] = useState<string>('');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [duesReceipt, setDuesReceipt] = useState<DuesReceipt | null>(null);
+  const [duesPaperFormat, setDuesPaperFormat] = useState<'A5' | 'A4' | '76mm'>('A5');
   const statementPrintRef = useRef<HTMLDivElement>(null);
   const duesReceiptRef = useRef<HTMLDivElement>(null);
 
@@ -773,61 +775,33 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-            <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full ${isSupplierStmt ? 'max-w-6xl' : 'max-w-3xl'} max-h-[92vh] flex flex-col shadow-2xl overflow-hidden my-auto`}>
-              <div className="no-print flex flex-wrap items-center justify-between gap-2 px-5 py-4 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
-                  {isSupplierStmt ? t('Supplier Credit Statement (MaxTrade Ledger)') : t('Party Statement')}: {selectedParty.name}
-                </h3>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {isSupplierStmt && (
-                    <>
-                      <select
-                        value={isAdminRole(currentUser.role) ? stmtBranchId : activeBranchId}
-                        disabled={!isAdminRole(currentUser.role)}
-                        onChange={(e) => {
-                          if (!isAdminRole(currentUser.role)) return;
-                          setStmtBranchId(e.target.value);
-                        }}
-                        className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white font-semibold disabled:opacity-85"
-                      >
-                        {isAdminRole(currentUser.role) && <option value="ALL">{t('All Branches')}</option>}
-                        {(isAdminRole(currentUser.role)
-                          ? erpStore.branches.filter((b) => !b.isDeleted)
-                          : erpStore.getAuthorizedBranches(currentUser)
-                        ).map((br) => (
-                          <option key={br.id} value={br.id}>{br.name}</option>
-                        ))}
-                      </select>
-                      <input
-                        type="date"
-                        value={stmtDateFrom}
-                        onChange={(e) => { setStmtDateFrom(e.target.value); setStatementMonth('all'); }}
-                        title={t('From Date')}
-                        className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white font-mono"
-                      />
-                      <input
-                        type="date"
-                        value={stmtDateTo}
-                        onChange={(e) => { setStmtDateTo(e.target.value); setStatementMonth('all'); }}
-                        title={t('To Date')}
-                        className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white font-mono"
-                      />
-                    </>
-                  )}
-                  <input
-                    type="month"
-                    value={statementMonth === 'all' ? '' : statementMonth}
-                    onChange={(e) => { setStatementMonth(e.target.value || 'all'); setStmtDateFrom(''); setStmtDateTo(''); }}
-                    className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => { setStatementMonth('all'); setStmtDateFrom(''); setStmtDateTo(''); }}
-                    className={`px-2.5 py-1 rounded-lg font-bold ${statementMonth === 'all' && !stmtDateFrom ? 'bg-cyan-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}
-                  >
-                    {t('All Time')}
-                  </button>
+            <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full ${isSupplierStmt ? 'max-w-6xl' : 'max-w-4xl'} max-h-[92vh] flex flex-col shadow-2xl overflow-hidden my-auto`}>
+              <UnifiedPrintModalChrome
+                documentTitle={`${isSupplierStmt ? t('Supplier Credit Statement') : t('Party Statement')} · ${selectedParty.name}`}
+                branchTitle={stmtBranchId === 'ALL' ? t('All Branches') : erpStore.getBranchName(stmtBranchId)}
+                branchId={stmtBranchId === 'ALL' ? undefined : stmtBranchId}
+                currentUser={currentUser}
+                activePaperLabel={maxTradeData ? 'A4 Landscape' : 'A4'}
+                formatOptions={[
+                  { id: 'a4', label: maxTradeData ? 'A4 Landscape' : 'A4 Sheet' },
+                ]}
+                activeFormatId="a4"
+                onSelectFormat={() => {}}
+                onTestPrint={() =>
+                  printElementInHiddenIframe(statementPrintRef.current, {
+                    title: `STMT-${selectedParty.name}`,
+                    pageCss: maxTradeData ? 'size: A4 landscape; margin: 10mm;' : 'size: A4 portrait; margin: 10mm;',
+                    dir: 'ltr',
+                  })
+                }
+                onPrint={() =>
+                  printElementInHiddenIframe(statementPrintRef.current, {
+                    title: `STMT-${selectedParty.name}`,
+                    pageCss: maxTradeData ? 'size: A4 landscape; margin: 10mm;' : 'size: A4 portrait; margin: 10mm;',
+                    dir: 'ltr',
+                  })
+                }
+                extraRightControls={
                   <DocumentActionBar
                     compact
                     getTargetElement={() => statementPrintRef.current}
@@ -849,17 +823,63 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
                       })
                     }
                   />
-                  <button
-                    type="button"
-                    onClick={() => setIsStatementModalOpen(false)}
-                    className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
+                }
+                onClose={() => setIsStatementModalOpen(false)}
+              />
+
+              {/* Period & Branch Filters Strip */}
+              <div className="no-print flex flex-wrap items-center gap-2 px-5 py-2 bg-slate-50/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-xs shrink-0">
+                {isSupplierStmt && (
+                  <>
+                    <select
+                      value={isAdminRole(currentUser.role) ? stmtBranchId : activeBranchId}
+                      disabled={!isAdminRole(currentUser.role)}
+                      onChange={(e) => {
+                        if (!isAdminRole(currentUser.role)) return;
+                        setStmtBranchId(e.target.value);
+                      }}
+                      className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white font-semibold disabled:opacity-85"
+                    >
+                      {isAdminRole(currentUser.role) && <option value="ALL">{t('All Branches')}</option>}
+                      {(isAdminRole(currentUser.role)
+                        ? erpStore.branches.filter((b) => !b.isDeleted)
+                        : erpStore.getAuthorizedBranches(currentUser)
+                      ).map((br) => (
+                        <option key={br.id} value={br.id}>{br.name}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      value={stmtDateFrom}
+                      onChange={(e) => { setStmtDateFrom(e.target.value); setStatementMonth('all'); }}
+                      title={t('From Date')}
+                      className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white font-mono"
+                    />
+                    <input
+                      type="date"
+                      value={stmtDateTo}
+                      onChange={(e) => { setStmtDateTo(e.target.value); setStatementMonth('all'); }}
+                      title={t('To Date')}
+                      className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white font-mono"
+                    />
+                  </>
+                )}
+                <input
+                  type="month"
+                  value={statementMonth === 'all' ? '' : statementMonth}
+                  onChange={(e) => { setStatementMonth(e.target.value || 'all'); setStmtDateFrom(''); setStmtDateTo(''); }}
+                  className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs text-slate-900 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => { setStatementMonth('all'); setStmtDateFrom(''); setStmtDateTo(''); }}
+                  className={`px-2.5 py-1 rounded-lg font-bold ${statementMonth === 'all' && !stmtDateFrom ? 'bg-cyan-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'}`}
+                >
+                  {t('All Time')}
+                </button>
               </div>
 
-              <div ref={statementPrintRef} dir="ltr" className="p-6 sm:p-8 overflow-y-auto bg-white text-slate-900 space-y-5 text-xs print:m-0 print:p-4">
+              <div ref={statementPrintRef} dir="ltr" data-erp-print-surface="true" className="erp-common-print-doc p-6 sm:p-8 overflow-y-auto bg-white text-slate-900 space-y-5 text-xs print:m-0 print:p-4">
                 <UnifiedPrintHeader
                   documentTitle={
                     stmtDateFrom || stmtDateTo
@@ -1015,54 +1035,95 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
       })()}
 
       {/* Printable Customer Dues Collection Receipt */}
-      {duesReceipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-white text-slate-900 rounded-3xl w-full max-w-md p-6 shadow-2xl space-y-4">
-            <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-              <span className="font-black text-sm">{t('Customer Dues Receipt')}</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <DocumentActionBar
-                  compact
-                  getTargetElement={() => duesReceiptRef.current}
-                  documentNumber={duesReceipt.receiptNo}
-                  branchName={erpStore.getBranchName(activeBranchId)}
-                  documentTitle="Dues Collection Receipt"
-                  pdfFormat="a5"
-                  whatsappPhone={duesReceipt.partyPhone}
-                  whatsappMessage={`${erpStore.settings.shopNameEn} — Dues Collection Receipt ${duesReceipt.receiptNo} (Paid: QAR ${duesReceipt.paidNow.toFixed(2)}, Remaining: QAR ${duesReceipt.remainingBalance.toFixed(2)})`}
-                  onPrint={() =>
-                    printElementInHiddenIframe(duesReceiptRef.current, {
-                      title: duesReceipt.receiptNo,
-                      pageCss: 'size: A5 portrait; margin: 8mm;',
-                      dir: 'ltr',
-                    })
-                  }
-                />
-                <button type="button" onClick={() => setDuesReceipt(null)} className="text-slate-500 hover:text-slate-900"><X className="w-5 h-5" /></button>
-              </div>
-            </div>
-            <div ref={duesReceiptRef} dir="ltr" data-erp-print-surface="true" className="erp-common-print-doc space-y-3 text-xs bg-white p-1">
-              <UnifiedPrintHeader
+      {duesReceipt && (() => {
+        const duesPageCss =
+          duesPaperFormat === '76mm'
+            ? 'size: 76mm auto; margin: 2mm;'
+            : duesPaperFormat === 'A4'
+            ? 'size: A4 portrait; margin: 10mm;'
+            : 'size: A5 portrait; margin: 8mm;';
+        const duesPreviewWidth =
+          duesPaperFormat === '76mm'
+            ? 'max-w-[300px]'
+            : duesPaperFormat === 'A4'
+            ? 'max-w-xl'
+            : 'max-w-md';
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm p-4">
+            <div className="bg-white text-slate-900 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+              <UnifiedPrintModalChrome
+                documentTitle={`${t('Customer Dues Receipt')} · ${duesReceipt.receiptNo}`}
+                branchTitle={erpStore.getBranchName(activeBranchId)}
                 branchId={activeBranchId}
-                documentTitle="Dues Collection Receipt"
-                documentNumber={duesReceipt.receiptNo}
-                subtitle={`Date: ${duesReceipt.date}`}
+                currentUser={currentUser}
+                activePaperLabel={duesPaperFormat}
+                formatOptions={[
+                  { id: 'A5', label: 'A5 / Half-A4' },
+                  { id: 'A4', label: 'A4 Sheet' },
+                  { id: '76mm', label: '76mm TM-U220' },
+                ]}
+                activeFormatId={duesPaperFormat}
+                onSelectFormat={(id) => setDuesPaperFormat(id as 'A5' | 'A4' | '76mm')}
+                onTestPrint={() =>
+                  printElementInHiddenIframe(duesReceiptRef.current, {
+                    title: duesReceipt.receiptNo,
+                    pageCss: duesPageCss,
+                    dir: 'ltr',
+                  })
+                }
+                onPrint={() =>
+                  printElementInHiddenIframe(duesReceiptRef.current, {
+                    title: duesReceipt.receiptNo,
+                    pageCss: duesPageCss,
+                    dir: 'ltr',
+                  })
+                }
+                extraRightControls={
+                  <DocumentActionBar
+                    compact
+                    getTargetElement={() => duesReceiptRef.current}
+                    documentNumber={duesReceipt.receiptNo}
+                    branchName={erpStore.getBranchName(activeBranchId)}
+                    documentTitle="Dues Collection Receipt"
+                    pdfFormat={duesPaperFormat === 'A4' ? 'a4' : 'a5'}
+                    whatsappPhone={duesReceipt.partyPhone}
+                    whatsappMessage={`${erpStore.settings.shopNameEn} — Dues Collection Receipt ${duesReceipt.receiptNo} (Paid: QAR ${duesReceipt.paidNow.toFixed(2)}, Remaining: QAR ${duesReceipt.remainingBalance.toFixed(2)})`}
+                    onPrint={() =>
+                      printElementInHiddenIframe(duesReceiptRef.current, {
+                        title: duesReceipt.receiptNo,
+                        pageCss: duesPageCss,
+                        dir: 'ltr',
+                      })
+                    }
+                  />
+                }
+                onClose={() => setDuesReceipt(null)}
               />
-              <div>Customer: <strong>{duesReceipt.partyName}</strong> ({duesReceipt.partyPhone})</div>
-              <div className="erp-common-summary-box space-y-1.5 tabular-nums">
-                <div className="flex justify-between"><span>Previous Balance:</span><strong>QAR {duesReceipt.previousBalance.toFixed(2)}</strong></div>
-                <div className="flex justify-between text-emerald-700"><span>Paid Now ({duesReceipt.paymentMethod}):</span><strong>- QAR {duesReceipt.paidNow.toFixed(2)}</strong></div>
-                <div className="flex justify-between border-t border-slate-300 pt-1.5 text-sm"><span>Remaining Balance:</span><strong>QAR {duesReceipt.remainingBalance.toFixed(2)}</strong></div>
+              <div className="p-6 overflow-y-auto bg-slate-100 flex-1 min-h-0">
+                <div ref={duesReceiptRef} dir="ltr" data-erp-print-surface="true" className={`erp-common-print-doc space-y-3 text-xs bg-white p-5 rounded-xl border border-slate-200 shadow-sm ${duesPreviewWidth} mx-auto`}>
+                  <UnifiedPrintHeader
+                    branchId={activeBranchId}
+                    documentTitle="Dues Collection Receipt"
+                    documentNumber={duesReceipt.receiptNo}
+                    subtitle={`Date: ${duesReceipt.date}`}
+                  />
+                  <div>Customer: <strong>{duesReceipt.partyName}</strong> ({duesReceipt.partyPhone})</div>
+                  <div className="erp-common-summary-box space-y-1.5 tabular-nums">
+                    <div className="flex justify-between"><span>Previous Balance:</span><strong>QAR {duesReceipt.previousBalance.toFixed(2)}</strong></div>
+                    <div className="flex justify-between text-emerald-700"><span>Paid Now ({duesReceipt.paymentMethod}):</span><strong>- QAR {duesReceipt.paidNow.toFixed(2)}</strong></div>
+                    <div className="flex justify-between border-t border-slate-300 pt-1.5 text-sm"><span>Remaining Balance:</span><strong>QAR {duesReceipt.remainingBalance.toFixed(2)}</strong></div>
+                  </div>
+                  <div className="text-[11px] text-slate-600">Ref: {duesReceipt.reference} • Received By: {duesReceipt.receivedBy}</div>
+                  <UnifiedPrintFooter
+                    branchId={activeBranchId}
+                    signatures={['Customer Signature', 'Authorized Signature']}
+                  />
+                </div>
               </div>
-              <div className="text-[11px] text-slate-600">Ref: {duesReceipt.reference} • Received By: {duesReceipt.receivedBy}</div>
-              <UnifiedPrintFooter
-                branchId={activeBranchId}
-                signatures={['Customer Signature', 'Authorized Signature']}
-              />
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Record Payment Modal */}
       {isPaymentModalOpen && selectedParty && (

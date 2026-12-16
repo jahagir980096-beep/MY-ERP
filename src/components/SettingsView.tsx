@@ -146,6 +146,23 @@ import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
 import { useErpShortcutListener } from '../utils/keyboardShortcuts';
 import { KeyboardShortcutsSettingsCard } from './KeyboardShortcutsSettingsCard';
+import {
+  getPrintFontName,
+  getPrintFontStack,
+  getUiFontName,
+  PRINT_FONT_LABELS,
+  PRINT_FONT_OPTIONS,
+  PRINT_FONT_STACKS,
+  PrintFontName,
+  setPrintFontName,
+  setUiFontName,
+  subscribeUnifiedPrintStyle,
+  UI_FONT_LABELS,
+  UI_FONT_OPTIONS,
+  UI_FONT_STACKS,
+  UiFontName,
+} from '../services/unifiedPrintStyleService';
+import { receiptPrintAdjustmentStore } from '../services/receiptPrintAdjustmentService';
 
 interface SettingsViewProps {
   currentUser: EmployeeUser;
@@ -263,6 +280,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ...DEFAULT_USER_PREFERENCES,
     ...(currentUser.preferences || {}),
   });
+  const [selectedBillFont, setSelectedBillFont] = useState<PrintFontName>(() => getPrintFontName());
+  const [selectedUiFont, setSelectedUiFont] = useState<UiFontName>(() => getUiFontName());
+
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => {
+      setSelectedBillFont(getPrintFontName());
+      setSelectedUiFont(getUiFontName());
+    });
+  }, []);
+
+  const handleBillFontSelect = (nextFont: PrintFontName) => {
+    const applied = setPrintFontName(nextFont);
+    setSelectedBillFont(applied);
+    receiptPrintAdjustmentStore.saveLocalAdjustment({ fontFamily: applied }, currentUser);
+  };
+
+  const handleUiFontSelect = (nextUiFont: UiFontName) => {
+    const applied = setUiFontName(nextUiFont);
+    setSelectedUiFont(applied);
+  };
 
   // Password self-update state (Password-Only Auth)
   const [currentOldPassword, setCurrentOldPassword] = useState('');
@@ -1536,6 +1573,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="sm:col-span-2">
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Shop Address')}</label>
                   <input type="text" disabled={!canEditCurrentSection} value={settings.addressEn} onChange={(e) => setSettings({ ...settings, addressEn: e.target.value })} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Supervisor Bill Address')}</label>
+                  <input
+                    type="text"
+                    disabled={!canEditCurrentSection}
+                    value={settings.supervisorBillAddress || ''}
+                    placeholder={t('Optional — leave empty to use each branch address')}
+                    onChange={(e) => setSettings({ ...settings, supervisorBillAddress: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                  />
                 </div>
                 <div className="sm:col-span-2 p-3 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3109,6 +3157,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
+                {/* Live Working Bill / Receipt Font Family Selector */}
+                <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <label className="text-indigo-900 dark:text-indigo-200 block mb-1 font-bold">
+                      {t('Bill / Receipt Font Style (Applies Live to All Bills)')}
+                    </label>
+                    <select
+                      data-erp-settings-bill-font="true"
+                      value={selectedBillFont}
+                      onChange={(e) => handleBillFontSelect(e.target.value as PrintFontName)}
+                      style={{ fontFamily: PRINT_FONT_STACKS[selectedBillFont] }}
+                      className="w-full sm:max-w-sm bg-white dark:bg-slate-950 border border-indigo-300 dark:border-indigo-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-bold cursor-pointer"
+                    >
+                      {PRINT_FONT_OPTIONS.map((fontOpt) => (
+                        <option
+                          key={fontOpt}
+                          value={fontOpt}
+                          style={{ fontFamily: PRINT_FONT_STACKS[fontOpt] }}
+                        >
+                          {PRINT_FONT_LABELS[fontOpt]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div
+                    className="px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-slate-900 dark:text-white text-xs"
+                    style={{ fontFamily: PRINT_FONT_STACKS[selectedBillFont] }}
+                  >
+                    <div className="font-bold">INVOICE #1024 · MY ERP SHOP</div>
+                    <div className="text-[11px] opacity-80">Total Amount: QAR 1,250.00</div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Invoice Prefix')}</label>
@@ -3344,7 +3425,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="p-4 rounded-xl bg-white border border-slate-300 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-[11px] font-semibold uppercase text-slate-700">
-                      {t('Live Bill Print Preview')} ({pCfg.defaultPaperSize || '76mm'} • {fontSizePx}px • {isBilingual ? 'AR+EN' : 'EN'})
+                      {t('Live Bill Print Preview')} ({pCfg.defaultPaperSize || '76mm'} • {selectedBillFont} • {fontSizePx}px • {isBilingual ? 'AR+EN' : 'EN'})
                     </div>
                     <button
                       type="button"
@@ -3365,10 +3446,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div
                       ref={globalBillPreviewRef}
                       dir="ltr"
-                      className={`bg-white text-black border border-slate-400 p-3 ltr-keep h-fit shrink-0 ${isBold ? 'font-semibold' : 'font-normal'}`}
+                      data-erp-print-surface="true"
+                      className={`erp-common-print-thermal bg-white text-black border border-slate-400 p-3 ltr-keep h-fit shrink-0 ${isBold ? 'font-semibold' : 'font-normal'}`}
                       style={{
                         width: pCfg.defaultPaperSize === '58mm' ? '57.5mm' : pCfg.defaultPaperSize === '80mm' ? '80mm' : '76mm',
                         fontSize: `${fontSizePx}px`,
+                        fontFamily: getPrintFontStack(selectedBillFont),
                         lineHeight: pCfg.thermalLineSpacing || 1.25,
                         textAlign: textAlignVal,
                         paddingTop: `${Math.max(2, headerSpacingMm + (pCfg.marginTopMm ?? 2))}mm`,
@@ -4091,9 +4174,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Interface Font Size')}</label>
                   <select value={prefs.fontSize} onChange={(e) => handleSaveAppearance({ ...prefs, fontSize: e.target.value as any })} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-semibold">
-                    <option value="sm">{t('Small (14px Dense)')}</option>
-                    <option value="md">{t('Medium (16px Standard)')}</option>
-                    <option value="lg">{t('Large (17.5px High Legibility)')}</option>
+                    <option value="sm">{t('Small (12px Compact)')}</option>
+                    <option value="md">{t('Medium (14px Standard)')}</option>
+                    <option value="lg">{t('Large (16.5px Big)')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Interface Font Style')}</label>
+                  <select
+                    data-erp-settings-ui-font="true"
+                    value={selectedUiFont}
+                    onChange={(e) => handleUiFontSelect(e.target.value as UiFontName)}
+                    style={{ fontFamily: UI_FONT_STACKS[selectedUiFont] }}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-semibold cursor-pointer"
+                  >
+                    {UI_FONT_OPTIONS.map((uiFontOpt) => (
+                      <option
+                        key={uiFontOpt}
+                        value={uiFontOpt}
+                        style={{ fontFamily: UI_FONT_STACKS[uiFontOpt] }}
+                      >
+                        {UI_FONT_LABELS[uiFontOpt]}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

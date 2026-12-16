@@ -46,6 +46,19 @@ import {
   computeReceiptPrintMetrics,
   useGlobalReceiptPrintAdjustment,
 } from '../services/receiptPrintAdjustmentService';
+import {
+  applyUnifiedPrintStyle,
+  getPrintDarknessLevel,
+  getPrintFontName,
+  getPrintFontStack,
+  PRINT_FONT_LABELS,
+  PRINT_FONT_OPTIONS,
+  PRINT_FONT_STACKS,
+  PrintDarknessLevel,
+  PrintFontName,
+  setPrintFontName,
+  subscribeUnifiedPrintStyle,
+} from '../services/unifiedPrintStyleService';
 import { GlobalReceiptPrintAdjustmentControl } from './GlobalReceiptPrintAdjustmentControl';
 import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
 import { DocumentActionBar, PrintPageFormat } from './DocumentActionBar';
@@ -324,10 +337,39 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [reprintNow, setReprintNow] = useState<Date>(() => new Date());
   const [savedDefaultToast, setSavedDefaultToast] = useState(false);
   const [escPosStatusToast, setEscPosStatusToast] = useState<string | null>(null);
-  const { adjustment: globalReceiptAdj } = useGlobalReceiptPrintAdjustment();
+  const { adjustment: globalReceiptAdj, saveLocalAdjustment } = useGlobalReceiptPrintAdjustment();
   const [liveReceiptAdjDraft, setLiveReceiptAdjDraft] = useState<GlobalReceiptPrintAdjustment | null>(null);
   const [showPrintFitPanel, setShowPrintFitPanel] = useState(false);
+  const [printDarknessLevel, setPrintDarknessLevelState] = useState<PrintDarknessLevel>(() =>
+    getPrintDarknessLevel()
+  );
+  const [livePrintFontName, setLivePrintFontName] = useState<PrintFontName>(() =>
+    globalReceiptAdj.fontFamily || getPrintFontName()
+  );
   const activeReceiptAdj = liveReceiptAdjDraft || globalReceiptAdj;
+  const activePrintFontName: PrintFontName =
+    livePrintFontName || activeReceiptAdj.fontFamily || getPrintFontName();
+  const activePrintFontStack = getPrintFontStack(activePrintFontName);
+
+  const handleDirectPrintFontChange = (nextFont: PrintFontName) => {
+    const applied = setPrintFontName(nextFont);
+    setLivePrintFontName(applied);
+    const saved = saveLocalAdjustment({ ...activeReceiptAdj, fontFamily: applied }, currentUser);
+    setLiveReceiptAdjDraft(saved);
+  };
+
+  useEffect(() => {
+    const next = activeReceiptAdj.fontFamily || getPrintFontName();
+    setLivePrintFontName(next);
+  }, [activeReceiptAdj.fontFamily]);
+
+  useEffect(() => {
+    applyUnifiedPrintStyle(getPrintDarknessLevel(), activePrintFontName);
+    return subscribeUnifiedPrintStyle(() => {
+      setPrintDarknessLevelState(getPrintDarknessLevel());
+      setLivePrintFontName(getPrintFontName());
+    });
+  }, [activePrintFontName]);
 
   const salesReprintInfo =
     isSale && saleInv
@@ -1150,15 +1192,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       }mm ${printerCfg.marginLeftMm || 5}mm;`;
   const dynamicPageRule = `@page { ${dynamicPageCss} }`;
 
+  // Receipt lines carry fixed Tailwind sizes; scale them with the Font control (14px = 100%).
+  const scaledReceiptTextCss = Array.from(
+    new Set([7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16, 18])
+  )
+    .map((px) => {
+      const escaped = String(px).replace('.', '\\.');
+      return `[class*="print-receipt-"] .text-\\[${escaped}px\\] { font-size: ${((px * billFontSizePx) / 14).toFixed(2)}px !important; }`;
+    })
+    .concat(
+      ([['xs', 12], ['sm', 14], ['base', 16]] as const).map(
+        ([name, px]) =>
+          `[class*="print-receipt-"] .text-${name} { font-size: ${((px * billFontSizePx) / 14).toFixed(2)}px !important; }`
+      )
+    )
+    .join('\n');
+
   const thermalPrintFontCss = isThermalPrintFormat
     ? `
       .print-receipt-58mm, .print-receipt-76mm, .print-receipt-80mm {
         font-size: ${billFontSizePx}px !important;
-        font-weight: ${billBold ? 600 : 400} !important;
+        ${billBold ? 'font-weight: 700 !important;' : ''}
         padding-top: ${printerCfg.headerSpacingMm ?? epsonCfg.headerSpacingMm ?? 1.5}mm !important;
       }
+      ${
+        billBold
+          ? `.print-receipt-58mm *, .print-receipt-76mm *, .print-receipt-80mm * { font-weight: 700 !important; }`
+          : ''
+      }
+      ${scaledReceiptTextCss}
     `
     : '';
+
+  const liveActiveBillFontCss = `
+    [data-erp-print-surface="true"]:not(.barcode-sticker),
+    [data-erp-print-surface="true"]:not(.barcode-sticker) *:not([dir="rtl"]) {
+      font-family: ${activePrintFontStack} !important;
+    }
+    [data-erp-print-surface="true"]:not(.barcode-sticker) [dir="rtl"] {
+      font-family: 'Noto Sans Arabic', ${activePrintFontStack} !important;
+    }
+  `;
 
   const triggerPrintWithCopyMode = (
     mode: InvoiceCopyMode,
@@ -1361,7 +1435,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       }
       dir="ltr"
     >
-      <style>{`@media print { ${dynamicPageRule} ${isThermalPrintFormat ? `${thermalMetrics.printExtraCss} ${thermalPrintFontCss}` : ''} }`}</style>
+      <style>{`${liveActiveBillFontCss} ${isThermalPrintFormat ? scaledReceiptTextCss : ''} @media print { ${dynamicPageRule} ${liveActiveBillFontCss} ${isThermalPrintFormat ? `${thermalMetrics.printExtraCss} ${thermalPrintFontCss}` : ''} }`}</style>
       <div className="print-overlay-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-4xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden my-auto">
         {/* Top Toolbar (No Print) */}
         <div
@@ -1412,10 +1486,35 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               {savedDefaultToast ? `✓ ${t('Saved Branch Default')}` : t('Set Branch Default')}
             </button>
 
+            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-xl px-2 py-1">
+              <span className="text-slate-600 dark:text-slate-400 font-semibold whitespace-nowrap">
+                {t('Font')}:
+              </span>
+              <select
+                data-erp-direct-font-select="true"
+                aria-label={t('Bill Font')}
+                value={activePrintFontName}
+                onChange={(e) => handleDirectPrintFontChange(e.target.value as PrintFontName)}
+                style={{ fontFamily: activePrintFontStack }}
+                className="bg-transparent text-slate-900 dark:text-white font-bold text-[11px] outline-none cursor-pointer pr-1"
+                title={t('Change Bill Font Style (applies live & on print)')}
+              >
+                {PRINT_FONT_OPTIONS.map((fontOpt) => (
+                  <option
+                    key={fontOpt}
+                    value={fontOpt}
+                    style={{ fontFamily: PRINT_FONT_STACKS[fontOpt] }}
+                  >
+                    {PRINT_FONT_LABELS[fontOpt]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {isThermalPrintFormat && (
               <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-700 rounded-xl px-2.5 py-1">
                 <span className="text-slate-600 dark:text-slate-400 font-semibold whitespace-nowrap">
-                  {t('Font')}:
+                  {t('Size')}:
                 </span>
                 <input
                   type="range"
@@ -1442,21 +1541,23 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 >
                   B
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPrintFitPanel((v) => !v)}
-                  className={`px-2 py-0.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap ${
-                    showPrintFitPanel
-                      ? 'bg-cyan-600 text-white border-cyan-600'
-                      : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-100'
-                  }`}
-                  title={t('Global Receipt Width, Scale & Margin Adjustment (All Branches)')}
-                >
-                  <Sliders className="w-3 h-3" />
-                  <span>{t('Print Fit')}</span>
-                </button>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowPrintFitPanel((v) => !v)}
+              className={`px-2.5 py-1 rounded-xl border font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap ${
+                showPrintFitPanel
+                  ? 'bg-cyan-600 text-white border-cyan-600'
+                  : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-100'
+              }`}
+              title={t('Global Receipt Width, Font, Darkness, Scale & Margin Adjustment (All Branches)')}
+            >
+              <Sliders className="w-3 h-3" />
+              <span>{t('Print Fit')}</span>
+              <span className="text-[10px] opacity-80 ltr-keep">({activePrintFontName} · D{printDarknessLevel})</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1730,7 +1831,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               )}
             </div>
           </div>
-          {isThermalPrintFormat && showPrintFitPanel && (
+          {showPrintFitPanel && (
             <div className="pt-1">
               <GlobalReceiptPrintAdjustmentControl
                 compact
@@ -1749,6 +1850,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               ref={printableAreaRef}
               data-erp-print-surface="true"
               className="erp-common-print-doc a4-warranty-sheet bg-white text-slate-900 border border-slate-300 w-full max-w-[210mm] h-fit shrink-0 p-4 space-y-3"
+              style={{ fontFamily: activePrintFontStack }}
               dir="ltr"
             >
               {(['CUSTOMER COPY', 'SHOP / WARRANTY PROVIDER COPY'] as const).map((copyLabel, copyIdx) => {
@@ -2013,6 +2115,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   className={`erp-common-print-doc ${
                     printFormat === 'half' ? 'max-w-xl' : 'max-w-[210mm]'
                   } w-full h-fit shrink-0 space-y-6`}
+                  style={{ fontFamily: activePrintFontStack }}
                   dir="ltr"
                 >
                   {a4CopyVariants.map((copyVariant, copyIdx) => {
@@ -2059,7 +2162,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               {shopArabicName && shopArabicName.trim() !== receiptShopName.trim() && (
                                 <div
                                   className="text-base sm:text-lg font-semibold text-[#781239] leading-snug text-right sm:text-left break-words whitespace-normal"
-                                  style={{ fontFamily: 'Verdana, Tahoma, Arial, sans-serif' }}
+                                  style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
                                   dir="rtl"
                                 >
                                   {shopArabicName}
@@ -2660,7 +2763,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       {shopArabicName && shopArabicName.trim() !== receiptShopName.trim() && (
                         <div
                           className="font-semibold text-[1.08em] leading-snug break-words whitespace-normal"
-                          style={{ fontFamily: 'Verdana, Tahoma, Arial, sans-serif' }}
+                          style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
                           dir="rtl"
                         >
                           {shopArabicName}
@@ -2967,25 +3070,25 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       <div className="space-y-0.5 font-mono font-normal tabular-nums text-[0.92em]">
                         <div className="flex justify-between gap-2">
                           <span>
-                            Total Qty {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif" }}>الكمية الاجمالية</span>}
+                            Total Qty {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>الكمية الاجمالية</span>}
                           </span>
                           <span className="font-medium shrink-0 tabular-nums">{totalQtySum}</span>
                         </div>
                         <div className="flex justify-between gap-2">
                           <span>
-                            Sub Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif" }}>المبلغ</span>} :
+                            Sub Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المبلغ</span>} :
                           </span>
                           <span className="shrink-0 tabular-nums">{subtotalDisplay.toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between gap-2">
                           <span>
-                            Discount {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif" }}>خصم</span>} :
+                            Discount {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>خصم</span>} :
                           </span>
                           <span className="shrink-0 tabular-nums">{discountDisplay.toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between items-baseline gap-2 text-[1.12em] font-semibold pt-0.5">
                           <span>
-                            Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: "'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif" }}>المجموع</span>} :
+                            Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المجموع</span>} :
                           </span>
                           <span className="shrink-0 tabular-nums">{grandTotalDisplay.toFixed(2)}</span>
                         </div>
@@ -3126,7 +3229,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       {secondaryLang !== 'none' && (
                         <div
                           className="text-[0.86em]"
-                          style={{ fontFamily: "'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif" }}
+                          style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
                           dir="rtl"
                         >
                           شكراً لزيارتكم
@@ -3178,9 +3281,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     paddingLeft: `${thermalMetrics.padLeftMm}mm`,
                     transform: thermalMetrics.transformCss,
                     transformOrigin: 'top left',
-                    color: '#000000',
+                    fontFamily: activePrintFontStack,
                     backgroundColor: '#FFFFFF',
-                    fontWeight: billBold ? 600 : 400,
+                    fontWeight: billBold ? 700 : undefined,
                     textAlign: printerCfg.alignment || epsonCfg.textAlignment || 'left',
                     WebkitPrintColorAdjust: 'exact',
                     printColorAdjust: 'exact',

@@ -9,10 +9,10 @@ import {
   RotateCcw,
   Save,
   SlidersHorizontal,
-  X,
 } from 'lucide-react';
 import {
   Branch,
+  EmployeeUser,
   WarrantyDiaryEntry,
   WarrantyDiaryPaperSize,
   WarrantyDiaryPrintSettings,
@@ -34,6 +34,13 @@ import {
   WarrantyDiaryPrintLabels,
 } from '../utils/warrantyDiaryPrint';
 import type { DesktopSystemPrinter } from '../../electron/types';
+import type { BillPrinterProfile } from '../services/printerProfileService';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import {
+  buildUnifiedPrintCss,
+  PRINT_GOOGLE_FONTS_LINK_HTML,
+  subscribeUnifiedPrintStyle,
+} from '../services/unifiedPrintStyleService';
 
 export type WarrantyPrintScopeMode = 'single' | 'two' | 'selected' | 'complete';
 
@@ -42,6 +49,7 @@ export interface WarrantyDiaryPrintModalProps {
   onClose: () => void;
   branch: Branch;
   entries: WarrantyDiaryEntry[];
+  currentUser?: EmployeeUser | null;
   initialSelectedIds?: string[];
   initialScopeMode?: WarrantyPrintScopeMode;
   reportTitle?: string;
@@ -53,6 +61,7 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
   onClose,
   branch,
   entries,
+  currentUser,
   initialSelectedIds = [],
   initialScopeMode = 'complete',
   reportTitle,
@@ -75,9 +84,14 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
   const [osPrinters, setOsPrinters] = useState<DesktopSystemPrinter[]>([]);
   const [isDesktop, setIsDesktop] = useState(false);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const [styleTick, setStyleTick] = useState(0);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => setStyleTick((v) => v + 1));
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -219,23 +233,30 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
       dir,
       printLabels
     );
-  }, [branch, entriesToPrint, reportTitle, printedBy, settings, dir, printLabels, wd.moduleTitle]);
+  }, [branch, entriesToPrint, reportTitle, printedBy, settings, dir, printLabels, wd.moduleTitle, styleTick]);
 
   const previewSrcDoc = useMemo(() => {
+    void styleTick;
+    const isThermalPaper =
+      settings.paperSize === '58mm' ||
+      settings.paperSize === '76mm' ||
+      settings.paperSize === '80mm';
     return `<!DOCTYPE html>
 <html lang="en" dir="${dir}">
 <head>
   <meta charset="utf-8" />
+  ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <style>
     html, body { margin: 0; padding: 10px; background: #ffffff; color: #000000; }
     ${builtDoc.extraCss}
+    ${buildUnifiedPrintCss()}
   </style>
 </head>
-<body>
+<body data-erp-print-surface="true" class="${isThermalPaper ? 'erp-common-print-thermal' : 'erp-common-print-doc'}">
   ${builtDoc.bodyHtml}
 </body>
 </html>`;
-  }, [builtDoc, dir]);
+  }, [builtDoc, dir, settings.paperSize, styleTick]);
 
   if (!isOpen) return null;
 
@@ -324,48 +345,66 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
       aria-label={wd.printModalTitle}
     >
       <div className="flex h-[95vh] max-h-[95vh] w-full max-w-[1360px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-        {/* Top Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Printer className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">{wd.printModalTitle}</h3>
-              <p className="text-xs text-slate-500">
-                {branch.shopName || branch.name} • {entriesToPrint.length} / {branchEntries.length}{' '}
-                {wd.summaryTotalRecords}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSaveSettings}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-            >
-              <Save className="h-3.5 w-3.5" />
-              {wd.printSaveSettings}
-            </button>
-            <button
-              type="button"
-              onClick={handleResetSettings}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {wd.printResetSettings}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
-              aria-label={wd.btnCancelEdit}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        <UnifiedPrintModalChrome
+          documentTitle={wd.printModalTitle}
+          branchTitle={branch.shopName || branch.name}
+          branchId={branch.id}
+          currentUser={currentUser}
+          printerKind={settings.paperSize === '52x25mm' ? 'barcode' : 'bill'}
+          activePaperLabel={settings.paperSize}
+          formatOptions={[
+            { id: 'A4', label: 'A4 Sheet' },
+            { id: 'A5', label: 'A5 / Half-A4' },
+            { id: '76mm', label: '76mm TM-U220' },
+            { id: '80mm', label: '80mm POS' },
+            { id: '58mm', label: '58mm (57.5mm)' },
+            { id: '52x25mm', label: '52×25mm Zebra' },
+          ]}
+          activeFormatId={settings.paperSize}
+          onSelectFormat={(id) => updateField('paperSize', id as WarrantyDiaryPaperSize)}
+          activeRollWidthMm={
+            settings.paperSize === '58mm' ? 58 : settings.paperSize === '80mm' ? 80 : 76
+          }
+          onPrinterProfileApplied={(prof) => {
+            const billProf = prof as BillPrinterProfile;
+            if (billProf.paperSize === 'A4') updateField('paperSize', 'A4');
+            else if (billProf.paperSize === 'HALF_A4') updateField('paperSize', 'A5');
+            else if (
+              billProf.paperSize === '58mm' ||
+              billProf.paperSize === '76mm' ||
+              billProf.paperSize === '80mm'
+            ) {
+              updateField('paperSize', billProf.paperSize);
+            }
+            if (billProf.printerName) {
+              updateField('printerId', billProf.printerName);
+            }
+          }}
+          onTestPrint={() => triggerPrint(true)}
+          onPrint={() => triggerPrint(false)}
+          extraRightControls={
+            <>
+              <button
+                type="button"
+                onClick={handleSaveSettings}
+                className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap shrink-0"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {wd.printSaveSettings}
+              </button>
+              <button
+                type="button"
+                onClick={handleResetSettings}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {wd.printResetSettings}
+              </button>
+            </>
+          }
+          extraMeta={`${entriesToPrint.length} / ${branchEntries.length} ${wd.summaryTotalRecords}`}
+          onClose={onClose}
+        />
 
         {/* Feedback Banner */}
         {feedback && (

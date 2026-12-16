@@ -62,6 +62,7 @@ import {
 } from '../../services/adminPortalAnalytics';
 import { InvoiceModal } from '../InvoiceModal';
 import { UnifiedPrintHeader } from '../UnifiedPrintHeader';
+import { PrinterProfileIndicatorBar } from '../PrinterProfileWidgets';
 import { printElementInHiddenIframe } from '../../utils/directPrint';
 
 export interface DesktopAdminPortalViewProps {
@@ -1421,7 +1422,15 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
             </div>
           </div>
 
-          <div ref={reportPrintRef} className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-3">
+          <PrinterProfileIndicatorBar
+            kind="bill"
+            branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
+            currentUser={currentUser}
+            activePaperLabel="A4"
+            compact
+          />
+
+          <div ref={reportPrintRef} data-erp-print-surface="true" className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-3">
             <UnifiedPrintHeader
               printOnly
               documentTitle={`ADMIN REPORT — ${reportKey.replace(/_/g, ' ').toUpperCase()}`}

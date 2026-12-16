@@ -12,14 +12,16 @@ import {
   OperationType,
 } from '../firebase';
 import { EmployeeUser } from '../types/erp';
+import {
+  PRINT_FONT_STACKS,
+  PrintFontName,
+  sanitizePrintFontName,
+  setPrintFontName,
+} from './unifiedPrintStyleService';
 
-export type ReceiptPrintFont = 'Verdana' | 'Tahoma' | 'Arial';
+export type ReceiptPrintFont = PrintFontName;
 
-export const RECEIPT_PRINT_FONT_STACKS: Record<ReceiptPrintFont, string> = {
-  Verdana: "Verdana, Tahoma, Arial, sans-serif",
-  Tahoma: "Tahoma, Verdana, Arial, sans-serif",
-  Arial: "Arial, Helvetica, sans-serif",
-};
+export const RECEIPT_PRINT_FONT_STACKS: Record<ReceiptPrintFont, string> = PRINT_FONT_STACKS;
 
 export type ReceiptWidthFitMode = 'auto_safe' | 'compact_fit' | 'full_roll' | 'custom_mm';
 
@@ -97,8 +99,7 @@ export function sanitizeGlobalReceiptPrintAdjustment(
     offsetXmm: clampNumber(src.offsetXmm ?? d.offsetXmm, -12, 12, d.offsetXmm, 1),
     offsetYmm: clampNumber(src.offsetYmm ?? d.offsetYmm, -12, 12, d.offsetYmm, 1),
     rightSafetyPadMm: clampNumber(src.rightSafetyPadMm ?? d.rightSafetyPadMm, 0.5, 8, d.rightSafetyPadMm, 1),
-    fontFamily:
-      src.fontFamily === 'Tahoma' || src.fontFamily === 'Arial' ? src.fontFamily : 'Verdana',
+    fontFamily: sanitizePrintFontName(src.fontFamily),
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt.slice(0, 50) : undefined,
     updatedBy: typeof src.updatedBy === 'string' ? src.updatedBy.slice(0, 100) : undefined,
   };
@@ -213,7 +214,6 @@ export function computeReceiptPrintMetrics(
       margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
-      color: #000000 !important;
     }
     *, *::before, *::after {
       box-sizing: border-box !important;
@@ -235,7 +235,6 @@ export function computeReceiptPrintMetrics(
       border: none !important;
       border-radius: 0 !important;
       background: #ffffff !important;
-      color: #000000 !important;
       ${
         transformCss
           ? `transform: ${transformCss} !important; transform-origin: top left !important;`
@@ -370,6 +369,7 @@ class ReceiptPrintAdjustmentStore {
           if (!localTs || (cloudTs && cloudTs >= localTs)) {
             this.current = next;
             writeLocalCache(next);
+            setPrintFontName(next.fontFamily || 'Verdana');
           }
         }
         this.syncedFromCloud = true;
@@ -448,6 +448,7 @@ class ReceiptPrintAdjustmentStore {
     });
     this.current = sanitized;
     writeLocalCache(sanitized);
+    setPrintFontName(sanitized.fontFamily || 'Verdana');
     this.emit();
     return sanitized;
   }
@@ -469,6 +470,7 @@ class ReceiptPrintAdjustmentStore {
 
     this.current = sanitized;
     writeLocalCache(sanitized);
+    setPrintFontName(sanitized.fontFamily || 'Verdana');
     this.emit();
 
     let activeUser = auth.currentUser;

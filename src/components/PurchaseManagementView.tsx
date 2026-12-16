@@ -72,10 +72,11 @@ import {
   printBarcodeBatchWithZebraFallback,
   QuickUnifiedBarcodeModal,
   UnifiedStickerItem,
+  computeBarcodeDarknessVisuals,
 } from './UnifiedBarcodeSticker';
 import { zebraPrinterTransport } from '../services/zebraPrinterEngine';
 import { usePrinterProfiles } from '../services/printerProfileService';
-import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { WarrantyField } from './WarrantyField';
 import { UnifiedAddProductModal, UnifiedCreatedProduct } from './UnifiedAddProductModal';
 import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
@@ -4114,31 +4115,35 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
         return (
           <div dir={dir} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-4 overflow-hidden no-print">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden shadow-2xl text-xs">
-              {/* Compact Sticky Header with Prominent Close (X) */}
-              <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Printer className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {t('Print Purchase Barcode Labels')} (<span className="ltr-keep">{invoiceNumber}</span>)
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 font-mono text-[10.5px] font-bold shrink-0 tabular-nums ltr-keep">
-                    {totalLabelCount} {totalLabelCount === 1 ? t('Label') : t('Labels')}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setBarcodeModalOpen(false)}
-                  aria-label={t('Close')}
-                  title={t('Close')}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+              <UnifiedPrintModalChrome
+                documentTitle={`${t('Print Purchase Barcode Labels')} · ${invoiceNumber}`}
+                branchTitle={erpStore.getBranchName(selectedBranchId)}
+                branchId={selectedBranchId}
+                currentUser={currentUser}
+                printerKind="barcode"
+                activePaperLabel={`${stickerCfg.widthMm}×${stickerCfg.heightMm}mm`}
+                formatOptions={[
+                  { id: '52x25', label: '52×25mm Zebra' },
+                  { id: '50x25', label: '50×25mm' },
+                  { id: '40x30', label: '40×30mm' },
+                  { id: '38x25', label: '38×25mm' },
+                ]}
+                activeFormatId={`${stickerCfg.widthMm}x${stickerCfg.heightMm}`}
+                onSelectFormat={(id) => {
+                  const [w, h] = id.split('x').map(Number);
+                  if (w && h) setStickerCfg({ ...stickerCfg, widthMm: w, heightMm: h });
+                }}
+                onTestPrint={() => purchaseBarcodePrintBtnRef.current?.click()}
+                onPrint={() => purchaseBarcodePrintBtnRef.current?.click()}
+                printDisabled={totalLabelCount === 0 || purchaseBarcodePrinting}
+                printLabel={`${t('Print')} (${totalLabelCount})`}
+                extraMeta={`${totalLabelCount} ${totalLabelCount === 1 ? t('Label') : t('Labels')}`}
+                onClose={() => setBarcodeModalOpen(false)}
+              />
 
-              {/* Compact Top Controls + Zebra Status + Collapsible Settings */}
-              <div className="px-4 pt-3 pb-2 space-y-2 shrink-0">
+              {/* Compact Top Controls + Zebra Status + Live Barcode Darkness + Collapsible Settings */}
+              <div className="px-4 pt-2.5 pb-2 space-y-2 shrink-0">
                 <ZebraConnectionStatusStrip
                   connectedPrinter={purchaseZebraPrinter}
                   checking={purchaseCheckingZebra}
@@ -4147,6 +4152,30 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   onToggleSettings={() => setPurchaseBarcodeSettingsOpen((v) => !v)}
                   sizeSummary={`${stickerCfg.widthMm}×${stickerCfg.heightMm}mm`}
                 />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+                  <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                    {t('Barcode Darkness')}:
+                  </span>
+                  <div className="flex items-center gap-2 flex-1 min-w-[170px] justify-end">
+                    <input
+                      type="range"
+                      min={0}
+                      max={30}
+                      step={1}
+                      aria-label={t('Barcode Darkness')}
+                      value={stickerCfg.darkness ?? 15}
+                      onChange={(e) => {
+                        const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                        setStickerCfg({ ...stickerCfg, darkness: nextDarkness });
+                      }}
+                      className="w-28 sm:w-36 accent-indigo-600 cursor-pointer"
+                    />
+                    <span className="font-mono font-black text-indigo-700 dark:text-indigo-300 tabular-nums ltr-keep">
+                      {stickerCfg.darkness ?? 15}/30 · {computeBarcodeDarknessVisuals(stickerCfg.darkness, stickerCfg.printDensity).label}
+                    </span>
+                  </div>
+                </div>
 
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                   {[
@@ -4232,13 +4261,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
                 {purchaseBarcodeSettingsOpen && (
                   <div className="space-y-2 max-h-44 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
-                    <PrinterProfileIndicatorBar
-                      kind="barcode"
-                      branchId={selectedBranchId}
-                      currentUser={currentUser}
-                      activePaperLabel={`${stickerCfg.widthMm}×${stickerCfg.heightMm}mm`}
-                      compact
-                    />
                     <BarcodeSizeControlsBar
                       cfg={stickerCfg}
                       onChange={setStickerCfg}

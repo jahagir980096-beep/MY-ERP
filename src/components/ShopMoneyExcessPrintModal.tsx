@@ -8,9 +8,8 @@ import {
   Plus,
   Printer,
   RefreshCw,
-  X,
 } from 'lucide-react';
-import { ShopMoneyAccessRecord } from '../types/erp';
+import { EmployeeUser, ShopMoneyAccessRecord } from '../types/erp';
 import { erpStore } from '../services/erpStore';
 import { useLanguage } from '../i18n/LanguageContext';
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
@@ -23,6 +22,9 @@ import {
   listInstalledSystemPrinters,
 } from '../services/networkPrintTransport';
 import type { DesktopSystemPrinter } from '../../electron/types';
+import type { BillPrinterProfile } from '../services/printerProfileService';
+import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import { getPrintFontStack, subscribeUnifiedPrintStyle } from '../services/unifiedPrintStyleService';
 
 export type ShopMoneyPaperSize = '58mm' | '76mm' | '80mm' | 'A5' | 'A4';
 export type ShopMoneyPrintOrientation = 'portrait' | 'landscape';
@@ -183,7 +185,7 @@ function renderSingleReceiptSheet(
     const pad = compact58 ? '6px 4px' : '10px 6px';
 
     return `
-      <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #000000; width: 100%; box-sizing: border-box; padding: ${pad}; font-size: ${baseFont}px; line-height: 1.4;">
+      <div dir="${dir}" style="font-family: ${getPrintFontStack()}; color: #000000; width: 100%; box-sizing: border-box; padding: ${pad}; font-size: ${baseFont}px; line-height: 1.4;">
         ${commonHeaderHtml}
 
         <table style="width: 100%; border-collapse: collapse; font-size: ${Math.max(10, baseFont - 0.5)}px; margin-bottom: 8px;">
@@ -243,7 +245,7 @@ function renderSingleReceiptSheet(
   // A4 / A5 Unified Sales Invoice Layout (Matches Sales Invoice Maroon Masthead, 2-Col Meta Box, Maroon Table & Right Totals Box)
   const isA5 = paperSize === 'A5';
   return `
-    <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '16px' : '24px'}; border: 1.5px solid #781239; background: #ffffff;">
+    <div dir="${dir}" style="font-family: ${getPrintFontStack()}; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '16px' : '24px'}; border: 1.5px solid #781239; background: #ffffff;">
       ${commonHeaderHtml}
 
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; font-size: ${isA5 ? 11.5 : 12.5}px;">
@@ -379,7 +381,7 @@ function renderRegisterStatementSheet(
         return `
           <div style="border-bottom: 1px dotted #94a3b8; padding: 5px 0;">
             <div style="display: flex; justify-content: space-between; font-weight: 800;">
-              <span style="font-family: Verdana, Tahoma, Arial, sans-serif; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</span>
+              <span style="font-family: ${getPrintFontStack()}; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</span>
               <span style="direction: ltr;">QAR ${escapeHtml(formatQar(rec.amount))}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: ${Math.max(8.5, baseFont - 1.5)}px; color: #334155;">
@@ -392,7 +394,7 @@ function renderRegisterStatementSheet(
       .join('');
 
     return `
-      <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #000000; width: 100%; box-sizing: border-box; padding: 6px; font-size: ${baseFont}px; line-height: 1.4;">
+      <div dir="${dir}" style="font-family: ${getPrintFontStack()}; color: #000000; width: 100%; box-sizing: border-box; padding: 6px; font-size: ${baseFont}px; line-height: 1.4;">
         ${commonHeaderHtml}
 
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; border-bottom: 1.5px dashed #000000;">
@@ -429,7 +431,7 @@ function renderRegisterStatementSheet(
         : t('shopMoneyExcess.pendingBadge');
       return `
         <tr style="background: ${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};">
-          <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-family: Verdana, Tahoma, Arial, sans-serif; font-weight: 700; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</td>
+          <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-family: ${getPrintFontStack()}; font-weight: 700; direction: ltr;">${escapeHtml(rec.invoiceNumber)}</td>
           <td style="padding: 6px 8px; border: 1px solid #cbd5e1; direction: ltr;">${escapeHtml(formatDisplayDate(rec.date))}</td>
           <td style="padding: 6px 8px; border: 1px solid #cbd5e1; font-weight: 600;">${escapeHtml(rec.branchName)}</td>
           <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: ${valueAlign}; font-weight: 800; direction: ltr;">${escapeHtml(formatQar(rec.amount))}</td>
@@ -440,7 +442,7 @@ function renderRegisterStatementSheet(
     .join('');
 
   return `
-    <div dir="${dir}" style="font-family: Verdana, Tahoma, Arial, sans-serif; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '14px' : '20px'}; background: #ffffff;">
+    <div dir="${dir}" style="font-family: ${getPrintFontStack()}; color: #0f172a; width: 100%; box-sizing: border-box; padding: ${isA5 ? '14px' : '20px'}; background: #ffffff;">
       ${commonHeaderHtml}
 
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px;">
@@ -561,6 +563,7 @@ export function buildShopMoneyPrintDocument(
 
 interface ShopMoneyExcessPrintModalProps {
   payload: ShopMoneyPrintPayload;
+  currentUser?: EmployeeUser | null;
   onClose: () => void;
 }
 
@@ -574,6 +577,7 @@ interface PrinterOption {
 
 export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps> = ({
   payload,
+  currentUser,
   onClose,
 }) => {
   const { dir, t } = useLanguage();
@@ -688,18 +692,22 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  const previewDoc = useMemo(
-    () =>
-      buildShopMoneyPrintDocument(payload, {
-        paperSize,
-        orientation,
-        copies: 1,
-        duplicateForBrowserCopies: false,
-        dir,
-        t,
-      }),
-    [payload, paperSize, orientation, dir, t]
-  );
+  const [styleTick, setStyleTick] = useState(0);
+  useEffect(() => {
+    return subscribeUnifiedPrintStyle(() => setStyleTick((v) => v + 1));
+  }, []);
+
+  const previewDoc = useMemo(() => {
+    void styleTick;
+    return buildShopMoneyPrintDocument(payload, {
+      paperSize,
+      orientation,
+      copies: 1,
+      duplicateForBrowserCopies: false,
+      dir,
+      t,
+    });
+  }, [payload, paperSize, orientation, dir, t, styleTick]);
 
   const { previewMaxWidthPx } = useMemo(
     () => getShopMoneyPageCss(paperSize, orientation),
@@ -769,36 +777,49 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
       aria-labelledby="shop-money-print-modal-title"
     >
       <div className="w-full max-w-5xl h-[95vh] max-h-[95vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-teal-50/75 dark:bg-teal-950/40 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
-              <Printer className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3
-                id="shop-money-print-modal-title"
-                className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate"
-              >
-                {t('shopMoneyExcess.printModalTitle')}
-              </h3>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                {payload.mode === 'receipt'
-                  ? `${payload.record.invoiceNumber} · ${payload.branchName}`
-                  : `${t('shopMoneyExcess.printRegisterTitle')} · ${payload.branchName}`}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('shopMoneyExcess.printCloseBtn')}
-            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <UnifiedPrintModalChrome
+          documentTitle={
+            payload.mode === 'receipt'
+              ? `${t('shopMoneyExcess.printModalTitle')} · ${payload.record.invoiceNumber}`
+              : t('shopMoneyExcess.printRegisterTitle')
+          }
+          branchTitle={payload.branchName}
+          branchId={payload.branchId}
+          currentUser={currentUser}
+          activePaperLabel={paperSize}
+          formatOptions={[
+            { id: 'A4', label: 'A4 Sheet' },
+            { id: 'A5', label: 'A5 / Half-A4' },
+            { id: '76mm', label: '76mm TM-U220' },
+            { id: '80mm', label: '80mm POS' },
+            { id: '58mm', label: '58mm (57.5mm)' },
+          ]}
+          activeFormatId={paperSize}
+          onSelectFormat={(id) => setPaperSize(id as ShopMoneyPaperSize)}
+          activeRollWidthMm={paperSize === '58mm' ? 58 : paperSize === '80mm' ? 80 : 76}
+          onPrinterProfileApplied={(prof) => {
+            const billProf = prof as BillPrinterProfile;
+            if (billProf.paperSize === 'A4') setPaperSize('A4');
+            else if (billProf.paperSize === 'HALF_A4') setPaperSize('A5');
+            else if (billProf.paperSize === '58mm' || billProf.paperSize === '76mm' || billProf.paperSize === '80mm') {
+              setPaperSize(billProf.paperSize);
+            }
+            if (billProf.printerName) {
+              const matched = printerOptions.find(
+                (o) => o.printerName?.toLowerCase() === billProf.printerName.toLowerCase()
+              );
+              if (matched) setSelectedPrinterId(matched.id);
+            }
+          }}
+          onTestPrint={() => executePrint(true)}
+          onPrint={() => executePrint(!selectedPrinter?.isDirectCapable)}
+          printLabel={
+            selectedPrinter?.isDirectCapable
+              ? t('shopMoneyExcess.printDirectBtn')
+              : t('Print')
+          }
+          onClose={onClose}
+        />
 
         {/* Body: Left Options + Right Live Preview */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
@@ -1020,7 +1041,8 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
 
             <div className="flex-1 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-200/70 dark:bg-slate-900/70 p-4 flex justify-center items-start">
               <div
-                className="bg-white text-slate-900 shadow-lg rounded-md overflow-hidden transition-all"
+                data-erp-print-surface="true"
+                className={`${isThermalPaperSize(paperSize) ? 'erp-common-print-thermal' : 'erp-common-print-doc'} bg-white text-slate-900 shadow-lg rounded-md overflow-hidden transition-all`}
                 style={{ width: '100%', maxWidth: `${previewMaxWidthPx}px` }}
                 // Preview HTML is generated solely by buildShopMoneyPrintDocument with strict HTML escaping
                 dangerouslySetInnerHTML={{ __html: previewDoc.bodyHtml }}

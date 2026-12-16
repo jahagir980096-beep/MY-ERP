@@ -464,6 +464,7 @@ export interface ShopSettings {
   shopPhone?: string;
   email: string;
   addressEn: string;
+  supervisorBillAddress?: string;
   shopAddress?: string;
   crNumber: string; // Commercial Registration
   vatNumber?: string;

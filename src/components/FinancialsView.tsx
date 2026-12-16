@@ -26,6 +26,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
+import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
 import { useDirtyCloseGuard } from '../hooks/useCancelGuard';
 import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
@@ -381,7 +382,17 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
         </div>
       )}
 
-      <div ref={ledgerPrintRef} className="space-y-6">
+      <div className="no-print">
+        <PrinterProfileIndicatorBar
+          kind="bill"
+          branchId={activeBranchId}
+          currentUser={currentUser}
+          activePaperLabel="A4 Landscape"
+          compact
+        />
+      </div>
+
+      <div ref={ledgerPrintRef} data-erp-print-surface="true" className="space-y-6">
         <UnifiedPrintHeader
           printOnly
           documentTitle={title}
