@@ -1053,7 +1053,9 @@ class ZebraPrinterTransportManager {
     }
 
     const now = Date.now();
-    if (!forceRefresh && this.browserPrintCache) {
+    if (forceRefresh) {
+      this.browserPrintCache = null;
+    } else if (this.browserPrintCache) {
       const ttl = this.browserPrintCache.available ? 60_000 : 12_000;
       if (now - this.browserPrintCache.checkedAt < ttl) {
         return { ...this.browserPrintCache };
@@ -1246,6 +1248,59 @@ class ZebraPrinterTransportManager {
         lastError: err?.message || 'USB connection cancelled or blocked by OS driver.',
       };
       return this.getStatus();
+    }
+  }
+
+  /**
+   * Silently re-opens a previously authorized Zebra WebUSB printer (VID 0x0A5F) without showing a popup.
+   * Handles page reloads and USB port changes cleanly.
+   */
+  async tryAutoReconnectWebUsb(): Promise<boolean> {
+    if (this.usbDevice?.opened && this.usbOutEndpoint !== null) {
+      return true;
+    }
+    // Clear any stale/disconnected USB handle (e.g. after switching USB ports)
+    if (this.usbDevice && !this.usbDevice.opened) {
+      this.usbDevice = null;
+      this.usbOutEndpoint = null;
+      this.usbInEndpoint = null;
+    }
+    const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
+    if (!nav?.usb?.getDevices) return false;
+    try {
+      const devices: any[] = await nav.usb.getDevices();
+      const zebra =
+        devices.find((d) => d && d.vendorId === 0x0a5f && /gc420/i.test(String(d.productName || ''))) ||
+        devices.find((d) => d && d.vendorId === 0x0a5f);
+      if (!zebra) return false;
+      if (!zebra.opened) {
+        await zebra.open();
+      }
+      if (zebra.configuration === null) {
+        await zebra.selectConfiguration(1);
+      }
+      const iface = zebra.configuration?.interfaces?.[0];
+      if (!iface) return false;
+      await zebra.claimInterface(iface.interfaceNumber);
+      const alt = iface.alternates?.[0];
+      const outEp = alt?.endpoints?.find((e: any) => e.direction === 'out');
+      const inEp = alt?.endpoints?.find((e: any) => e.direction === 'in');
+      if (!outEp) return false;
+      this.usbDevice = zebra;
+      this.usbOutEndpoint = outEp.endpointNumber;
+      this.usbInEndpoint = inEp?.endpointNumber ?? null;
+      this.status = {
+        connected: true,
+        transport: 'webusb',
+        deviceName: zebra.productName || 'Zebra GC420t (WebUSB)',
+        lastError: null,
+      };
+      return true;
+    } catch {
+      this.usbDevice = null;
+      this.usbOutEndpoint = null;
+      this.usbInEndpoint = null;
+      return false;
     }
   }
 
@@ -1448,7 +1503,10 @@ class ZebraPrinterTransportManager {
       };
     }
 
-    // 1. WebUSB
+    // 1. WebUSB (auto-rebinds previously paired Zebra USB printer if page reloaded or USB port changed)
+    if ((!this.usbDevice || !this.usbDevice.opened || this.usbOutEndpoint === null) && cfg.connectionType === 'webusb') {
+      await this.tryAutoReconnectWebUsb();
+    }
     if (this.usbDevice && this.usbOutEndpoint !== null) {
       try {
         for (let i = 0; i < chunks.length; i++) {
@@ -1468,8 +1526,11 @@ class ZebraPrinterTransportManager {
           } catch {}
         }
         return { sent: true, transport: 'webusb', responseText };
-      } catch (err: any) {
-        return { sent: false, transport: 'webusb', error: err?.message || 'WebUSB transfer failed.' };
+      } catch {
+        // Stale USB handle (e.g. cable moved to another USB port) — drop it and fall through to Browser Print / Driver
+        this.usbDevice = null;
+        this.usbOutEndpoint = null;
+        this.usbInEndpoint = null;
       }
     }
 
@@ -1507,11 +1568,19 @@ class ZebraPrinterTransportManager {
     }
 
     // 3. Auto-detected Local Zebra Browser Print (localhost:9101 / 127.0.0.1:9100)
+    // If cached device write fails (e.g. after switching USB ports), re-probe fresh once and retry.
     const bp = await this.detectBrowserPrint(false);
     if (bp.available && bp.device) {
       const bpRes = await this.writeViaBrowserPrint(zpl, bp);
       if (bpRes.sent) {
         return bpRes;
+      }
+      const freshBp = await this.detectBrowserPrint(true);
+      if (freshBp.available && freshBp.device) {
+        const retryRes = await this.writeViaBrowserPrint(zpl, freshBp);
+        if (retryRes.sent) {
+          return retryRes;
+        }
       }
     }
 

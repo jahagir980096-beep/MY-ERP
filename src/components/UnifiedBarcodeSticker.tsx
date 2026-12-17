@@ -2010,15 +2010,43 @@ export async function printBarcodeBatchWithZebraFallback(params: {
     };
   }
 
-  // DIRECT ONLY: never fall back to the Windows driver / print dialog, because the driver
-  // can switch the GC420t back to Thermal Transfer. Raw ZPL carries ^MTD on every label.
+  // Strictly block browser fallback ONLY for LAN / Wi-Fi TCP network printers so labels are never sent to the wrong local printer
+  if (activeCfg.connectionType === 'lan_tcp' || activeCfg.connectionType === 'wifi_tcp') {
+    return {
+      mode: 'network_error',
+      transport: sendRes.transport || activeCfg.connectionType,
+      deviceName: effectivePrinterName || 'Zebra GC420t',
+      totalLabels,
+      zpl,
+      error:
+        sendRes.error ||
+        'Zebra LAN/Wi-Fi printer unreachable. Print cancelled so labels are not sent to another printer.',
+    };
+  }
+
+  // Local USB / WebUSB / Driver mode: automatically fall back to exact 52x25mm Windows Zebra Driver / Electron Silent Print
+  // so barcode printing continues working even when Zebra Browser Print isn't running or the USB port changed.
+  if (fallbackContainerEl) {
+    printUnifiedBarcodeStickers(
+      fallbackContainerEl,
+      activeCfg,
+      jobTitle,
+      effectivePrinterName,
+      {
+        silent: effectiveSilent,
+        strictSilentPrinter: effectiveSilent,
+        onSilentPrintError: params.onSilentPrintError,
+      }
+    );
+  }
+  onFallbackPrint?.();
+
   return {
-    mode: 'network_error',
-    transport: sendRes.transport || activeCfg.connectionType,
+    mode: 'browser_fallback',
+    transport: effectiveSilent ? 'electron_silent' : 'browser_driver',
     deviceName: effectivePrinterName || 'Zebra GC420t',
     totalLabels,
     zpl,
-    error: 'Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check. ' + (sendRes.error && activeCfg.connectionType.endsWith('_tcp') ? sendRes.error : ''),
   };
 }
 

@@ -44,8 +44,9 @@ import {
   getSavedLocalBackupFolder,
   isDirectoryPickerSupported,
   selectLocalBackupFolder,
-  writeBackupToLocalFolder,
+  writeZipBackupToLocalFolder,
 } from '../services/localFolderBackup';
+import { extractJsonTextFromZip } from '../utils/zipStore';
 import { formatQatarDateTime } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -569,9 +570,10 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
     setLocalFolderBusy(true);
     try {
       const json = erpStore.exportFullDatabase();
-      const localRes = await writeBackupToLocalFolder(json, {
+      const localRes = await writeZipBackupToLocalFolder(json, {
         allowDownloadFallback: true,
         requestPermissionIfNeeded: true,
+        trigger: 'manual',
       });
       const updatedStatus = await getSavedLocalBackupFolder();
       setLocalFolderStatus(updatedStatus);
@@ -627,20 +629,32 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
     setMsg(`Module data for ${mod} is ready to print directly from its module screen.`);
   };
 
-  const handleRestoreSelectFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleRestoreSelectFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isReadOnly) return;
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    try {
+      let content = '';
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        const buf = await file.arrayBuffer();
+        const extracted = extractJsonTextFromZip(new Uint8Array(buf));
+        if (!extracted) {
+          setErrMsg('Invalid ZIP backup: database.json not found inside archive.');
+          return;
+        }
+        content = extracted;
+      } else {
+        content = await file.text();
+      }
       setConfirmJsonOverwrite(false);
       setJsonRestoreBranchId(isOwner ? 'ALL' : ownBranchId);
       setJsonRestoreModules(['all']);
       setJsonRestoreMode('merge_missing');
-      setPendingJsonRestore({ filename: file.name, content: String(reader.result || '') });
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+      setPendingJsonRestore({ filename: file.name, content });
+    } catch (err: any) {
+      setErrMsg(err?.message || 'Failed to read backup file.');
+    }
   };
 
   const toggleJsonRestoreModule = (mod: RecoverableModuleKey) => {
@@ -1462,7 +1476,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                   }`}
                 >
                   <Upload className="w-4 h-4" /> {isOwner ? t('Restore JSON Archive') : t('Restore Branch JSON')}
-                  <input type="file" accept=".json" disabled={isReadOnly} onChange={handleRestoreSelectFile} className="hidden" />
+                  <input type="file" accept=".zip,.json" disabled={isReadOnly} onChange={handleRestoreSelectFile} className="hidden" />
                 </label>
               </div>
             </div>

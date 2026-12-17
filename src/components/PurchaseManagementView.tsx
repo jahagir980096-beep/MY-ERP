@@ -4354,14 +4354,20 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         const msg = `${t('Printed')} ${res.totalLabels} ${t('label(s) via')} ${dev}.`;
                         setPurchaseBarcodeNotice({ type: 'ok', text: msg });
                         setSuccessMsg(msg);
-                      } else {
+                      } else if (res.mode === 'network_error') {
                         setPurchaseZebraPrinter(null);
                         setPurchaseBarcodeNotice({
-                          type: 'warn',
+                          type: 'err',
                           text: t(
-                            res.error || 'Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check.'
+                            res.error || 'Zebra LAN/Wi-Fi printer unreachable. Print cancelled so labels are not sent to another printer.'
                           ),
                         });
+                      } else {
+                        setPurchaseZebraPrinter(null);
+                        const dev = res.deviceName || barcodeProfile.printerName || 'Zebra GC420t';
+                        const msg = `${t('Opened print for')} ${res.totalLabels} ${t('label(s) on')} ${dev}.`;
+                        setPurchaseBarcodeNotice({ type: 'ok', text: msg });
+                        setSuccessMsg(msg);
                       }
                     } catch (err: any) {
                       setPurchaseBarcodeNotice({

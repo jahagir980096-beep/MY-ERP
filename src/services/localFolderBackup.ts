@@ -4,6 +4,8 @@
 // into that folder with clean automatic .json file download fallback.
 
 import { getQatarTodayYmd } from '../utils/qatarDate';
+import { createZip } from '../utils/zipStore';
+import { buildProtectedDailyExcelBackup } from './dailyExcelBackupService';
 
 const HANDLE_DB_NAME = 'my_shop_erp_local_backup_handles_v1';
 const HANDLE_DB_VERSION = 2;
@@ -268,6 +270,15 @@ export function buildBackupFileName(prefix = 'MY_ERP_SHOP_Backup'): string {
   return `${prefix}_${today}_${hh}-${mm}-${ss}.json`;
 }
 
+export function buildZipBackupFileName(prefix = 'MY_ERP_SHOP_Backup'): string {
+  const today = getQatarTodayYmd();
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  return `${prefix}_${today}_${hh}-${mm}-${ss}.zip`;
+}
+
 export function triggerLocalFileDownload(fileName: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -279,6 +290,138 @@ export function triggerLocalFileDownload(fileName: string, content: string): voi
   link.click();
   document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function triggerLocalZipDownload(fileName: string, zipBytes: Uint8Array): void {
+  const blob = new Blob([zipBytes as unknown as BlobPart], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName.toLowerCase().endsWith('.zip') ? fileName : `${fileName}.zip`;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
+}
+
+/**
+ * Builds a complete MY ERP SHOP .zip archive containing:
+ *  1. database.json (full canonical ERP database snapshot)
+ *  2. Verified Daily Excel backup (.xlsx) when available
+ */
+export async function buildFullBackupZipBytes(
+  jsonContent: string,
+  options: { trigger?: 'manual' | 'exit' | 'startup' | 'daily_auto' } = {}
+): Promise<{ zipBytes: Uint8Array; excelIncluded: boolean; excelFileName?: string }> {
+  const entries: { name: string; data: Uint8Array }[] = [
+    { name: 'database.json', data: new TextEncoder().encode(jsonContent) },
+  ];
+  let excelIncluded = false;
+  let excelFileName: string | undefined;
+  try {
+    const excelTrigger = options.trigger === 'exit' ? 'app_close' : 'manual';
+    const excel = await buildProtectedDailyExcelBackup(jsonContent, { trigger: excelTrigger });
+    if (excel?.bytes && excel.bytes.length > 0) {
+      entries.push({ name: excel.fileName, data: excel.bytes });
+      excelIncluded = true;
+      excelFileName = excel.fileName;
+    }
+  } catch {
+    // Non-fatal: still produce a valid ZIP containing database.json
+  }
+  return {
+    zipBytes: createZip(entries),
+    excelIncluded,
+    excelFileName,
+  };
+}
+
+export async function writeZipBackupToLocalFolder(
+  jsonContent: string,
+  options: {
+    allowDownloadFallback?: boolean;
+    requestPermissionIfNeeded?: boolean;
+    fileName?: string;
+    trigger?: 'manual' | 'exit' | 'startup' | 'daily_auto';
+  } = {}
+): Promise<LocalBackupWriteResult> {
+  const {
+    allowDownloadFallback = true,
+    requestPermissionIfNeeded = true,
+    fileName = buildZipBackupFileName(),
+    trigger = 'manual',
+  } = options;
+  const safeZipName = fileName.toLowerCase().endsWith('.zip')
+    ? fileName
+    : `${fileName.replace(/\.json$/i, '')}.zip`;
+
+  const { zipBytes, excelIncluded } = await buildFullBackupZipBytes(jsonContent, { trigger });
+  const contentsDesc = excelIncluded ? 'Database + Excel ZIP' : 'Database ZIP';
+  const handle = await loadDirectoryHandle();
+
+  if (handle) {
+    try {
+      let perm: 'granted' | 'denied' | 'prompt' = 'granted';
+      if (typeof handle.queryPermission === 'function') {
+        perm = await handle.queryPermission({ mode: 'readwrite' });
+      }
+      if (perm !== 'granted' && requestPermissionIfNeeded && typeof handle.requestPermission === 'function') {
+        perm = await handle.requestPermission({ mode: 'readwrite' });
+      }
+
+      if (perm === 'granted') {
+        const fileHandle = await handle.getFileHandle(safeZipName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(new Blob([zipBytes as unknown as BlobPart], { type: 'application/zip' }));
+        await writable.close();
+
+        const nowIso = new Date().toISOString();
+        saveLocalBackupMeta({
+          folderName: handle.name,
+          lastBackupAt: nowIso,
+          lastBackupFileName: safeZipName,
+        });
+
+        return {
+          ok: true,
+          mode: 'folder',
+          fileName: safeZipName,
+          folderName: handle.name,
+          message: `${contentsDesc} saved directly to local folder "${handle.name}" (${safeZipName}).`,
+        };
+      }
+    } catch {
+      // Fall through to clean ZIP download fallback when allowed
+    }
+  }
+
+  if (allowDownloadFallback) {
+    triggerLocalZipDownload(safeZipName, zipBytes);
+    const existingMeta = getLocalBackupMeta();
+    if (existingMeta) {
+      saveLocalBackupMeta({
+        ...existingMeta,
+        lastBackupAt: new Date().toISOString(),
+        lastBackupFileName: safeZipName,
+      });
+    }
+    return {
+      ok: true,
+      mode: 'download',
+      fileName: safeZipName,
+      message: handle
+        ? `Folder permission needed re-approval — saved ${contentsDesc} "${safeZipName}" via browser download.`
+        : `${contentsDesc} "${safeZipName}" saved to your local PC Downloads folder.`,
+    };
+  }
+
+  return {
+    ok: false,
+    mode: 'skipped',
+    fileName: safeZipName,
+    message: 'No writable local folder handle ready.',
+  };
 }
 
 export async function writeBackupToLocalFolder(

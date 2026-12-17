@@ -63,8 +63,9 @@ import {
   getSavedLocalBackupFolder,
   isDirectoryPickerSupported,
   selectLocalBackupFolder,
-  writeBackupToLocalFolder,
+  writeZipBackupToLocalFolder,
 } from '../services/localFolderBackup';
+import { extractJsonTextFromZip } from '../utils/zipStore';
 import {
   ERP_MIGRATION_MODULE_LABELS,
   ErpMigrationModule,
@@ -1127,15 +1128,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleTogglePowerButtons = (enabled: boolean) => {
+    setErrorMsg(null);
+    const nextSettings: ShopSettings = { ...settings, powerButtonsEnabled: enabled };
+    setSettings(nextSettings);
+    try {
+      erpStore.updateSettings(nextSettings, currentUser.name, currentUser.role, 'general');
+      savedSettingsSnapshotRef.current = JSON.stringify(nextSettings);
+      showToast(
+        enabled
+          ? t('PC Shutdown / Restart Power buttons turned ON.')
+          : t('PC Shutdown / Restart Power buttons turned OFF.')
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || t('Failed to update power button setting.'));
+    }
+  };
+
   const handleDownloadBackup = async () => {
     setErrorMsg(null);
     setBackupNotice(null);
     setLocalFolderBusy(true);
     try {
       const jsonString = erpStore.exportFullDatabase();
-      const localRes = await writeBackupToLocalFolder(jsonString, {
+      const localRes = await writeZipBackupToLocalFolder(jsonString, {
         allowDownloadFallback: true,
         requestPermissionIfNeeded: true,
+        trigger: 'manual',
       });
       const updatedStatus = await getSavedLocalBackupFolder();
       setLocalFolderStatus(updatedStatus);
@@ -1148,7 +1167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         'MANUAL_DATABASE_BACKUP',
         'settings',
         'backup',
-        `Saved local backup ${localRes.fileName} (${localRes.mode === 'folder' ? `folder: ${localRes.folderName}` : 'local download'}, ${(jsonString.length / 1024).toFixed(1)} KB)`,
+        `Saved local ZIP backup ${localRes.fileName} (${localRes.mode === 'folder' ? `folder: ${localRes.folderName}` : 'local download'}, ${(jsonString.length / 1024).toFixed(1)} KB)`,
         currentUser.name,
         currentUser.role
       );
@@ -1184,7 +1203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setErrorMsg(null);
     setRestoreMessage(null);
     if (isReadOnly || !isSuper) {
@@ -1192,38 +1211,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       return;
     }
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target?.result as string;
-        const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object') {
-          setRestoreMessage('Invalid JSON backup format.');
+    try {
+      let text = '';
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        const buf = await file.arrayBuffer();
+        const extracted = extractJsonTextFromZip(new Uint8Array(buf));
+        if (!extracted) {
+          setRestoreMessage('Invalid ZIP backup: database.json not found inside archive.');
           return;
         }
-        const root =
-          parsed.database && typeof parsed.database === 'object'
-            ? parsed.database
-            : parsed.data && typeof parsed.data === 'object'
-            ? parsed.data
-            : parsed;
-        let recordEstimate = 0;
-        Object.values(root).forEach((val) => {
-          if (Array.isArray(val)) recordEstimate += val.length;
-        });
-        setPendingRestore({
-          fileName: file.name,
-          rawText: text,
-          recordEstimate,
-        });
-        setConfirmRestoreOverwrite(false);
-      } catch (err: any) {
-        setRestoreMessage('Invalid JSON file: ' + (err?.message || 'Parse error'));
+        text = extracted;
+      } else {
+        text = await file.text();
       }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object') {
+        setRestoreMessage('Invalid backup format.');
+        return;
+      }
+      const root =
+        parsed.database && typeof parsed.database === 'object'
+          ? parsed.database
+          : parsed.data && typeof parsed.data === 'object'
+          ? parsed.data
+          : parsed;
+      let recordEstimate = 0;
+      Object.values(root).forEach((val) => {
+        if (Array.isArray(val)) recordEstimate += val.length;
+      });
+      setPendingRestore({
+        fileName: file.name,
+        rawText: text,
+        recordEstimate,
+      });
+      setConfirmRestoreOverwrite(false);
+    } catch (err: any) {
+      setRestoreMessage('Invalid backup file: ' + (err?.message || 'Parse error'));
+    }
   };
 
   const handleConfirmRestore = async () => {
@@ -1435,14 +1461,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {activeSection === 'general' && (
             <div className="space-y-4 text-xs">
               {isAdmin && (
-                <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-800 dark:text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={settings.powerButtonsEnabled !== false}
-                    onChange={(e) => setSettings({ ...settings, powerButtonsEnabled: e.target.checked })}
-                  />
-                  {t('Show Shutdown / Restart buttons on the login screen (press Save after changing)')}
-                </label>
+                <ToggleRow
+                  label={t('PC Power Controls (Shutdown & Restart Buttons)')}
+                  desc={t('Show Shutdown / Restart buttons on the Login Screen (bottom-right) after logout — automatically saves & verifies backup before closing Windows EXE')}
+                  value={settings.powerButtonsEnabled !== false}
+                  onChange={handleTogglePowerButtons}
+                  disabled={!canEditCurrentSection}
+                />
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -4779,6 +4804,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
+                {isAdmin && (
+                  <ToggleRow
+                    label={t('PC Power Controls (Shutdown & Restart Buttons)')}
+                    desc={t('Show Shutdown / Restart buttons on the Login Screen (bottom-right) after logout — automatically saves & verifies backup before closing Windows EXE')}
+                    value={settings.powerButtonsEnabled !== false}
+                    onChange={handleTogglePowerButtons}
+                    disabled={isReadOnly}
+                  />
+                )}
+
                 {canManageGlobalBackup && (
                   <SaveButton disabled={!canManageGlobalBackup} onClick={() => handleSaveSection('backup_restore')} />
                 )}
@@ -4801,12 +4836,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={handleDownloadBackup}
                     className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-semibold rounded-xl shadow"
                   >
-                    <Download className="w-4 h-4" /> {t('Save Backup to Local Folder / PC')}
+                    <Download className="w-4 h-4" /> {t('Save Backup ZIP to Local Folder / PC')}
                   </button>
                   {canManageGlobalBackup && (
                     <label className="flex items-center gap-2 px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-purple-400/50 text-purple-700 dark:text-purple-200 font-bold rounded-xl cursor-pointer">
-                      <Upload className="w-4 h-4" /> {t('Restore Full JSON (Admin)')}
-                      <input type="file" accept=".json" onChange={handleRestoreFile} className="hidden" />
+                      <Upload className="w-4 h-4" /> {t('Restore Full ZIP / JSON (Admin)')}
+                      <input type="file" accept=".zip,.json" onChange={handleRestoreFile} className="hidden" />
                     </label>
                   )}
                   {onNavigateModule && (

@@ -1930,8 +1930,17 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                         printer: res.deviceName || 'Zebra GC420t',
                       })
                     );
+                  } else if (res.mode === 'network_error') {
+                    setCalibrateNotice(
+                      res.error ||
+                        t('Zebra LAN/Wi-Fi printer unreachable. Print cancelled so labels are not sent to another printer.')
+                    );
                   } else {
-                    setCalibrateNotice(res.error || t('Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check.'));
+                    setCalibrateNotice(
+                      t('Opened Zebra driver test print for {printer}.', {
+                        printer: res.deviceName || 'Zebra GC420t',
+                      })
+                    );
                   }
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center gap-1.5"

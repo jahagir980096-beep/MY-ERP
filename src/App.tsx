@@ -89,15 +89,16 @@ import {
 import { emitSaveStatus, clearSaveStatus } from './services/notifySave';
 import {
   LocalBackupFolderStatus,
-  buildBackupFileName,
+  buildFullBackupZipBytes,
+  buildZipBackupFileName,
   getSavedLocalBackupFolder,
   hasRunDailySilentBackupToday,
   loadLatestSilentLocalAutoBackup,
   runDailySilentLocalBackup,
   saveSilentLocalAutoBackup,
   selectLocalBackupFolder,
-  triggerLocalFileDownload,
-  writeBackupToLocalFolder,
+  triggerLocalZipDownload,
+  writeZipBackupToLocalFolder,
 } from './services/localFolderBackup';
 import {
   getDesktopExcelBackupBridge,
@@ -1458,21 +1459,22 @@ export default function App() {
       await withBoundedTimeout(erpStore.flushAuditLogBatch(), 3000, undefined);
       await withBoundedTimeout(erpStore.flushOfflineSnapshotNow(), 4000, false);
 
-      // Step 1B: Guaranteed Local JSON Backup (PC Folder or automatic .json file download fallback)
+      // Step 1B: Guaranteed Local Full ZIP Backup (database.json + verified Excel .xlsx inside one .zip)
       const jsonSnapshot = erpStore.exportFullDatabase();
-      const backupFileName = buildBackupFileName('MY_ERP_SHOP_ExitBackup');
+      const backupFileName = buildZipBackupFileName('MY_ERP_SHOP_ExitBackup');
       const localRes = await withBoundedTimeout(
-        writeBackupToLocalFolder(jsonSnapshot, {
+        writeZipBackupToLocalFolder(jsonSnapshot, {
           allowDownloadFallback: true,
           requestPermissionIfNeeded: true,
           fileName: backupFileName,
+          trigger: 'exit',
         }),
-        9000,
+        14000,
         {
           ok: false,
           mode: 'skipped' as const,
           fileName: backupFileName,
-          message: 'Folder write timed out — falling back to automatic JSON download.',
+          message: 'Folder write timed out — falling back to automatic ZIP download.',
         }
       );
 
@@ -1482,9 +1484,10 @@ export default function App() {
         localFileName = localRes.fileName || backupFileName;
         localFolderName = localRes.folderName || '';
       } else {
-        // Explicit guaranteed local JSON download fallback so local backup never skips
+        // Explicit guaranteed local ZIP download fallback so local backup never skips
         try {
-          triggerLocalFileDownload(backupFileName, jsonSnapshot);
+          const { zipBytes } = await buildFullBackupZipBytes(jsonSnapshot, { trigger: 'exit' });
+          triggerLocalZipDownload(backupFileName, zipBytes);
           localDone = true;
           localMode = 'download';
           localFileName = backupFileName;
@@ -1688,9 +1691,9 @@ export default function App() {
           onToggleTheme={handleSetGuestTheme}
           sessionNotice={forcedLogoutNotice}
         />
-        {/* Desktop EXE only; the admin switch in Settings also hides these */}
-        {(window as any).myErpDesktop?.power && erpStore.settings.powerButtonsEnabled !== false && (
-          <div className="fixed bottom-3 right-3 z-[60] w-60 max-w-[calc(100vw-1.5rem)] p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg text-[11px]">
+        {/* PC Power Controls (Shutdown / Restart) — shown outside on Login Dashboard (bottom-right) */}
+        {erpStore.settings.powerButtonsEnabled !== false && (
+          <div className="fixed bottom-4 right-4 z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 rounded-2xl border-2 border-slate-200/90 dark:border-slate-700/90 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl">
             <PowerControls />
           </div>
         )}

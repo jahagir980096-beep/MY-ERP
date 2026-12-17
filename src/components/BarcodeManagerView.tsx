@@ -760,8 +760,25 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         return;
       }
 
-      // DIRECT ONLY: no Windows driver / browser print fallback for labels.
-      setFeedback({ type: 'err', text: res.error || t('Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check.') });
+      if (activeConfig.connectionType === 'lan_tcp' || activeConfig.connectionType === 'wifi_tcp') {
+        setFeedback({
+          type: 'err',
+          text:
+            res.error ||
+            t('Zebra LAN/Wi-Fi printer unreachable. Print cancelled so labels are not sent to another printer.'),
+        });
+        return;
+      }
+
+      // Local USB / Driver fallback: print exact 52x25mm labels through Windows Zebra driver / Electron silent print
+      triggerIframePrintQueue(entries, jobTitle);
+      setFeedback({
+        type: 'ok',
+        text: t('Opened Zebra driver print for {count} label(s) ({printer}).', {
+          count: entries.reduce((s, e) => s + e.copies, 0),
+          printer: barcodeProfile.printerName || 'Zebra GC420t',
+        }),
+      });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err?.message || t('Failed to print barcode labels.') });
     } finally {

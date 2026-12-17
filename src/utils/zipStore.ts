@@ -57,3 +57,38 @@ export function createZip(files: { name: string; data: Uint8Array }[]): Uint8Arr
   }
   return out;
 }
+
+/** Reads stored (method 0) entries from a ZIP archive created by createZip. */
+export function readZipStoredEntries(bytes: Uint8Array): { name: string; data: Uint8Array }[] {
+  const entries: { name: string; data: Uint8Array }[] = [];
+  if (bytes.length < 30) return entries;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 0;
+  while (offset + 30 <= bytes.length) {
+    if (view.getUint32(offset, true) !== 0x04034b50) break;
+    const method = view.getUint16(offset + 8, true);
+    const compressedSize = view.getUint32(offset + 18, true);
+    const nameLen = view.getUint16(offset + 26, true);
+    const extraLen = view.getUint16(offset + 28, true);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLen + extraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > bytes.length) break;
+    const name = new TextDecoder('utf-8').decode(bytes.subarray(nameStart, nameStart + nameLen));
+    if (method === 0) {
+      entries.push({ name, data: bytes.subarray(dataStart, dataEnd) });
+    }
+    offset = dataEnd;
+  }
+  return entries;
+}
+
+/** Extracts the database .json text from a MY ERP SHOP .zip backup archive, or null if none found. */
+export function extractJsonTextFromZip(bytes: Uint8Array): string | null {
+  const entries = readZipStoredEntries(bytes);
+  const jsonEntry =
+    entries.find((e) => e.name.toLowerCase() === 'database.json') ||
+    entries.find((e) => e.name.toLowerCase().endsWith('.json'));
+  if (!jsonEntry) return null;
+  return new TextDecoder('utf-8').decode(jsonEntry.data);
+}

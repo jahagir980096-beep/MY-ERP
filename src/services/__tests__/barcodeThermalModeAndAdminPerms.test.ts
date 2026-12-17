@@ -23,11 +23,15 @@ import {
   mergeBarcodeProfileIntoZebraConfig,
   printerProfileStore,
 } from '../printerProfileService';
-import { createZip } from '../../utils/zipStore';
+import { createZip, extractJsonTextFromZip, readZipStoredEntries } from '../../utils/zipStore';
 import {
   buildProtectedDailyExcelBackup,
   readFullDataFromWorkbook,
 } from '../dailyExcelBackupService';
+import {
+  buildFullBackupZipBytes,
+  buildZipBackupFileName,
+} from '../localFolderBackup';
 
 function readProjectFile(relPath: string): string {
   return fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
@@ -218,4 +222,89 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
     expect(electronMainSrc).toContain("ipcMain.handle('erp:power'");
     expect(electronMainSrc).toContain('latest-auto-backup.json');
   });
+
+  it('packs Exit and Local Backups as .zip (database.json + .xlsx), round-trips ZIP restore, and exposes PC Power ON/OFF switch in Settings, Login & Sidebar', async () => {
+    const exitFileName = buildZipBackupFileName('MY_ERP_SHOP_ExitBackup');
+    expect(exitFileName.startsWith('MY_ERP_SHOP_ExitBackup_')).toBe(true);
+    expect(exitFileName.endsWith('.zip')).toBe(true);
+
+    const sampleSnapshot = JSON.stringify({
+      branches: [{ id: 'b1', name: 'Main Branch', branchCode: 'MB' }],
+      employees: [{ id: 'emp1', name: 'Owner', role: 'owner' }],
+      mobilePhones: [{ id: 'm1', brand: 'Apple', model: 'iPhone 15', quantity: 2 }],
+    });
+
+    const { zipBytes, excelIncluded } = await buildFullBackupZipBytes(sampleSnapshot, { trigger: 'exit' });
+    expect(excelIncluded).toBe(true);
+    expect(zipBytes[0]).toBe(0x50);
+    expect(zipBytes[1]).toBe(0x4b);
+
+    const entries = readZipStoredEntries(zipBytes);
+    const names = entries.map((e) => e.name);
+    expect(names).toContain('database.json');
+    expect(names.some((n) => n.endsWith('.xlsx'))).toBe(true);
+
+    const restoredJson = extractJsonTextFromZip(zipBytes);
+    expect(restoredJson).toBe(sampleSnapshot);
+
+    // App.tsx Exit Backup uses ZIP (not raw .json) and renders PowerControls ONLY outside on Login Dashboard (bottom-right), NOT inside Sidebar
+    const appSrc = readProjectFile('src/App.tsx');
+    expect(appSrc).toContain("buildZipBackupFileName('MY_ERP_SHOP_ExitBackup')");
+    expect(appSrc).toContain('writeZipBackupToLocalFolder');
+    expect(appSrc).toContain('erpStore.settings.powerButtonsEnabled !== false && (');
+    expect(appSrc).toContain('<PowerControls />');
+    expect(appSrc).not.toContain('<PowerControls compact');
+
+    // SettingsView.tsx exposes instant-save PC Power Controls ToggleRow in both General & Backup tabs and saves/restores ZIP
+    const settingsSrc = readProjectFile('src/components/SettingsView.tsx');
+    expect(settingsSrc).toContain('handleTogglePowerButtons');
+    expect(settingsSrc.split("PC Power Controls (Shutdown & Restart Buttons)").length - 1).toBeGreaterThanOrEqual(2);
+    expect(settingsSrc).toContain('writeZipBackupToLocalFolder');
+    expect(settingsSrc).toContain('accept=".zip,.json"');
+    expect(settingsSrc).toContain('extractJsonTextFromZip');
+
+    // AuditLogsView.tsx saves/restores ZIP too
+    const auditSrc = readProjectFile('src/components/AuditLogsView.tsx');
+    expect(auditSrc).toContain('writeZipBackupToLocalFolder');
+    expect(auditSrc).toContain('accept=".zip,.json"');
+    expect(auditSrc).toContain('extractJsonTextFromZip');
+  });
+
+  it('restores automatic Windows/Browser Zebra driver fallback for local USB/WebUSB after port change while keeping LAN/Wi-Fi TCP blocked on failure', async () => {
+    const { printBarcodeBatchWithZebraFallback } = await import('../../components/UnifiedBarcodeSticker');
+    let fallbackCalled = false;
+    const res = await printBarcodeBatchWithZebraFallback({
+      entries: [
+        {
+          item: {
+            branchName: 'MAGIC PHONE',
+            nameEn: 'Samsung A17 5g',
+            barcode: '629104294069',
+            priceCode: 'PDR',
+            sellingPrice: 650,
+            currency: 'QAR',
+          },
+          copies: 2,
+        },
+      ],
+      cfg: {
+        ...DEFAULT_ZEBRA_GC420T_CONFIG,
+        connectionType: 'webusb',
+      },
+      fallbackContainerEl: null,
+      jobTitle: 'USB-Port-Change-Fallback-Test',
+      printerName: 'Zebra GC420t',
+      onFallbackPrint: () => {
+        fallbackCalled = true;
+      },
+    });
+    expect(res.mode).toBe('browser_fallback');
+    expect(res.totalLabels).toBe(2);
+    expect(fallbackCalled).toBe(true);
+
+    const engineSrc = readProjectFile('src/services/zebraPrinterEngine.ts');
+    expect(engineSrc).toContain('tryAutoReconnectWebUsb');
+  });
 });
+
+
