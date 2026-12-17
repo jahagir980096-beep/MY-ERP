@@ -1578,8 +1578,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 w-screen h-[100dvh] bg-gradient-to-br from-[#FFF0F2] via-[#FFF8F8] to-[#FFD9E2]/55 dark:bg-none dark:bg-[#090c11] p-1.5 flex flex-col gap-1.5 text-[10.5px] overflow-hidden'
-          : 'flex flex-col flex-1 min-h-0 h-full gap-1.5 p-1.5 rounded-xl bg-gradient-to-br from-[#FFF0F2] via-[#FFF8F8] to-[#FFD9E2]/55 dark:bg-none dark:bg-[#090c11] text-[10.5px] overflow-hidden'
+          ? 'fixed inset-0 z-50 w-screen h-[100dvh] bg-gradient-to-br from-[#FFF0F2] via-[#FFF8F8] to-[#FFD9E2]/55 dark:bg-none dark:bg-[#090c11] p-2 flex flex-col gap-1.5 text-[12px] overflow-hidden'
+          : 'flex flex-col flex-1 min-h-0 h-full gap-1.5 p-1.5 rounded-xl bg-gradient-to-br from-[#FFF0F2] via-[#FFF8F8] to-[#FFD9E2]/55 dark:bg-none dark:bg-[#090c11] text-[12px] overflow-hidden'
       }
       dir={dir}
     >
@@ -1587,9 +1587,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         currentUser={currentUser}
         branchId={erpStore.activeBranchId || currentUser.branchId}
       />
-      {/* Ultra-Compact Top Command Header (Pink Lite Liquid Glass) */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 bg-white/80 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/75 dark:border-zinc-800 shadow-2xs">
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* Ultra-Compact Top Command Header (Pink Lite Liquid Glass — Stitch Compact Proportions) */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-white/80 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/75 dark:border-zinc-800 shadow-2xs">
+        <div className="flex items-center gap-2 min-w-0">
           {onBack && (
             <button
               type="button"
@@ -1598,38 +1598,38 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   onBack();
                 }
               }}
-              className="px-2 py-0.5 rounded bg-[#FFF0F2] dark:bg-[#182030] hover:bg-[#FCE9ED] dark:hover:bg-[#222d42] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-100 text-[10px] font-semibold flex items-center gap-1 shrink-0 transition"
+              className="px-2 py-1 rounded bg-[#FFF0F2] dark:bg-[#182030] hover:bg-[#FCE9ED] dark:hover:bg-[#222d42] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-100 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition"
             >
-              <ArrowLeft className={`w-3 h-3 text-[#884D61] dark:text-zinc-200 ${isRtl ? 'rotate-180' : ''}`} /> {t('Back')}
+              <ArrowLeft className={`w-3.5 h-3.5 text-[#884D61] dark:text-zinc-200 ${isRtl ? 'rotate-180' : ''}`} /> {t('Back')}
             </button>
           )}
-          <div className="w-5 h-5 rounded bg-[#FFD9E2] dark:bg-cyan-950/70 border border-[#E2C9CF] dark:border-cyan-800/70 flex items-center justify-center shrink-0">
-            <Layers className="w-3 h-3 text-[#884D61] dark:text-cyan-400" />
+          <div className="w-6 h-6 rounded bg-[#FFD9E2] dark:bg-cyan-950/70 border border-[#E2C9CF] dark:border-cyan-800/70 flex items-center justify-center shrink-0">
+            <Layers className="w-3.5 h-3.5 text-[#884D61] dark:text-cyan-400" />
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-            <h2 className="text-[12px] font-bold text-[#3C2F32] dark:text-zinc-100 truncate">
+            <h2 className="text-[15px] leading-[20px] font-bold tracking-[-0.01em] text-[#3C2F32] dark:text-zinc-100 truncate">
               {t('Advanced Stock Master')}
             </h2>
-            <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FFF0F2] dark:bg-[#182030] border border-[#E2C9CF]/75 dark:border-zinc-700 text-[10px] font-semibold text-[#6B5B5F] dark:text-zinc-300">
-              <Building2 className="w-2.5 h-2.5 text-[#884D61] dark:text-cyan-400" />
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFF0F2] dark:bg-[#182030] border border-[#E2C9CF]/75 dark:border-zinc-700 text-[10px] font-semibold text-[#6B5B5F] dark:text-zinc-300">
+              <Building2 className="w-3 h-3 text-[#884D61] dark:text-cyan-400" />
               {selectedActiveBranchLabel}
             </span>
-            <div className="hidden xl:flex items-center gap-1 text-[10px]">
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FFF0F2] dark:bg-[#182030] border border-[#E2C9CF]/70 dark:border-zinc-800 text-[#6B5B5F] dark:text-zinc-400">
-                {t('Items')}: <strong className="font-mono tabular-nums text-[#3C2F32] dark:text-zinc-100">{kpiSummary.totalProducts}</strong>
+            <div className="hidden xl:flex items-center gap-1 text-[11.5px]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFF0F2] dark:bg-[#182030] border border-[#E2C9CF]/70 dark:border-zinc-800 text-[#6B5B5F] dark:text-zinc-400">
+                {t('Items')}: <strong className="font-mono text-[11px] tabular-nums text-[#3C2F32] dark:text-zinc-100">{kpiSummary.totalProducts}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#DCFCE7] dark:bg-emerald-950/50 border border-[#0D7A4E]/25 dark:border-emerald-800 text-[#064E3B] dark:text-emerald-300">
-                {t('Avail')}: <strong className="font-mono tabular-nums">{kpiSummary.totalAvailableQty}</strong>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#DCFCE7] dark:bg-emerald-950/50 border border-[#0D7A4E]/25 dark:border-emerald-800 text-[#064E3B] dark:text-emerald-300">
+                {t('Avail')}: <strong className="font-mono text-[11px] tabular-nums">{kpiSummary.totalAvailableQty}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FEF3C7] dark:bg-amber-950/50 border border-[#B45309]/25 dark:border-amber-800 text-[#78350F] dark:text-amber-300">
-                {t('Low')}: <strong className="font-mono tabular-nums">{kpiSummary.lowStockCount}</strong>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FEF3C7] dark:bg-amber-950/50 border border-[#B45309]/25 dark:border-amber-800 text-[#78350F] dark:text-amber-300">
+                {t('Low')}: <strong className="font-mono text-[11px] tabular-nums">{kpiSummary.lowStockCount}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FFDADC] dark:bg-rose-950/50 border border-[#A8364B]/25 dark:border-rose-800 text-[#6E0523] dark:text-rose-300">
-                {t('Out')}: <strong className="font-mono tabular-nums">{kpiSummary.zeroStockCount}</strong>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFDADC] dark:bg-rose-950/50 border border-[#A8364B]/25 dark:border-rose-800 text-[#6E0523] dark:text-rose-300">
+                {t('Out')}: <strong className="font-mono text-[11px] tabular-nums">{kpiSummary.zeroStockCount}</strong>
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FED2FD]/70 dark:bg-purple-950/40 border border-[#765377]/25 dark:border-purple-800 text-[#654568] dark:text-purple-200">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FED2FD]/70 dark:bg-purple-950/40 border border-[#765377]/25 dark:border-purple-800 text-[#654568] dark:text-purple-200">
                 {canViewCost ? t('Value') : t('Retail')}:{' '}
-                <strong className="font-mono tabular-nums ltr-keep">
+                <strong className="font-mono text-[11px] tabular-nums ltr-keep">
                   {erpStore.formatMoney(kpiSummary.totalStockValue)}
                 </strong>
               </span>
@@ -1644,27 +1644,27 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('split')}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition ${
+              className={`px-2 py-1 rounded-sm text-[11px] font-semibold flex items-center gap-1 transition ${
                 viewMode === 'split'
                   ? 'bg-white dark:bg-[#1c2536] text-[#884D61] dark:text-cyan-300 border border-[#E2C9CF]/80 dark:border-zinc-700 shadow-2xs'
                   : 'text-[#6B5B5F] dark:text-zinc-400 hover:text-[#3C2F32] dark:hover:text-zinc-100'
               }`}
               title={t('Split-Pane Stock Master View')}
             >
-              <LayoutPanelLeft className="w-3 h-3" />
+              <LayoutPanelLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t('Split')}</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition ${
+              className={`px-2 py-1 rounded-sm text-[11px] font-semibold flex items-center gap-1 transition ${
                 viewMode === 'table'
                   ? 'bg-white dark:bg-[#1c2536] text-[#884D61] dark:text-cyan-300 border border-[#E2C9CF]/80 dark:border-zinc-700 shadow-2xs'
                   : 'text-[#6B5B5F] dark:text-zinc-400 hover:text-[#3C2F32] dark:hover:text-zinc-100'
               }`}
               title={t('Compact Single-Row Table View')}
             >
-              <Table2 className="w-3 h-3" />
+              <Table2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t('Table')}</span>
             </button>
           </div>
@@ -1673,14 +1673,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
-            className={`px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 border transition ${
+            className={`px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 border transition ${
               isFullscreen
                 ? 'bg-[#884D61] border-[#884D61] dark:bg-cyan-700 dark:border-cyan-700 text-white'
                 : 'bg-white/90 dark:bg-[#182030] border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-200 hover:bg-[#FFF0F2] dark:hover:bg-[#222d42]'
             }`}
             title={isFullscreen ? t('Exit Full Screen (Esc)') : t('Full Screen View')}
           >
-            {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3 text-[#884D61] dark:text-zinc-300" />}
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5 text-[#884D61] dark:text-zinc-300" />}
             <span className="hidden md:inline">{isFullscreen ? t('Exit Full') : t('Full Screen')}</span>
           </button>
 
@@ -1690,10 +1690,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigateModule('no_stock_service')}
-              className="px-2 py-0.5 rounded bg-white/90 dark:bg-[#182030] hover:bg-[#FFF0F2] dark:hover:bg-[#222d42] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-200 text-[10px] font-semibold flex items-center gap-1 transition"
+              className="px-2 py-1 rounded bg-white/90 dark:bg-[#182030] hover:bg-[#FFF0F2] dark:hover:bg-[#222d42] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-200 text-[11.5px] font-semibold flex items-center gap-1 transition"
               title={t('No Stock Services')}
             >
-              <Wrench className="w-3 h-3 text-[#765377] dark:text-indigo-400" />
+              <Wrench className="w-3.5 h-3.5 text-[#765377] dark:text-indigo-400" />
               <span className="hidden 2xl:inline">{t('Services')}</span>
             </button>
           )}
@@ -1701,20 +1701,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             type="button"
             onClick={handleExportExcel}
-            className="px-2 py-0.5 rounded bg-[#DCFCE7]/85 dark:bg-emerald-950/50 hover:bg-[#DCFCE7] dark:hover:bg-emerald-900/50 border border-[#0D7A4E]/35 dark:border-emerald-700 text-[#064E3B] dark:text-emerald-200 text-[10px] font-semibold flex items-center gap-1 transition"
+            className="px-2 py-1 rounded bg-[#DCFCE7]/85 dark:bg-emerald-950/50 hover:bg-[#DCFCE7] dark:hover:bg-emerald-900/50 border border-[#0D7A4E]/35 dark:border-emerald-700 text-[#064E3B] dark:text-emerald-200 text-[11.5px] font-semibold flex items-center gap-1 transition"
             title={t('Export Consolidated Stock Master to Excel (.xlsx)')}
           >
-            <FileSpreadsheet className="w-3 h-3" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#0D7A4E] dark:text-emerald-300" />
             <span className="hidden lg:inline">{t('Excel')}</span>
           </button>
 
           <button
             type="button"
             onClick={handlePrintStockReport}
-            className="px-2 py-0.5 rounded bg-white/90 dark:bg-cyan-950/70 hover:bg-[#FFF0F2] dark:hover:bg-cyan-900/70 border border-[#E2C9CF] dark:border-cyan-700/80 text-[#3C2F32] dark:text-cyan-200 text-[10px] font-semibold flex items-center gap-1 transition shrink-0"
+            className="px-2 py-1 rounded bg-white/90 dark:bg-cyan-950/70 hover:bg-[#FFF0F2] dark:hover:bg-cyan-900/70 border border-[#E2C9CF] dark:border-cyan-700/80 text-[#3C2F32] dark:text-cyan-200 text-[11.5px] font-semibold flex items-center gap-1 transition shrink-0"
             title={t('Print Stock List')}
           >
-            <Printer className="w-3 h-3 text-[#884D61] dark:text-cyan-300" />
+            <Printer className="w-3.5 h-3.5 text-[#884D61] dark:text-cyan-300" />
             <span>{t('Print')}</span>
           </button>
 
@@ -1722,9 +1722,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <button
               type="button"
               onClick={() => openAddModal()}
-              className="px-2.5 py-0.5 rounded bg-[#884D61] hover:bg-[#754052] dark:bg-cyan-700 dark:hover:bg-cyan-600 text-white text-[10px] font-bold flex items-center gap-1 transition shadow-xs"
+              className="px-2.5 py-1 rounded bg-[#884D61] hover:bg-[#754052] dark:bg-cyan-700 dark:hover:bg-cyan-600 text-white text-[11.5px] font-bold flex items-center gap-1 transition shadow-xs"
             >
-              <Plus className="w-3 h-3" /> {t('Add Product')}
+              <Plus className="w-3.5 h-3.5" /> {t('Add Product')}
             </button>
           )}
         </div>
@@ -1733,7 +1733,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`shrink-0 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold flex items-center justify-between gap-2 ${
+          className={`shrink-0 px-3 py-1 rounded-lg border text-[11.5px] font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'ok'
               ? 'bg-[#DCFCE7]/90 dark:bg-emerald-950/50 border-[#0D7A4E]/40 dark:border-emerald-700 text-[#064E3B] dark:text-emerald-200'
               : 'bg-[#FFDADC]/90 dark:bg-rose-950/50 border-[#A8364B]/40 dark:border-rose-700 text-[#6E0523] dark:text-rose-200'
@@ -1741,22 +1741,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         >
           <div className="flex items-center gap-1.5">
             {feedback.type === 'ok' ? (
-              <CheckCircle2 className="w-3 h-3 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             ) : (
-              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>{feedback.text}</span>
           </div>
           <button type="button" onClick={() => setFeedback(null)} className="opacity-70 hover:opacity-100">
-            <X className="w-3 h-3" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
       {/* Compact Single-Row Search & Filter Strip (Pink Lite Liquid Glass) */}
-      <div className="shrink-0 bg-[#FFF0F2]/80 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/75 dark:border-zinc-800 px-2 py-1.5 flex flex-wrap items-center gap-1.5">
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="w-3 h-3 text-[#6B5B5F] dark:text-zinc-400 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <div className="shrink-0 bg-[#FFF0F2]/80 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/75 dark:border-zinc-800 px-2.5 py-1.5 flex flex-wrap items-center gap-1.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-3.5 h-3.5 text-[#6B5B5F] dark:text-zinc-400 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
@@ -1800,16 +1800,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               }
             }}
             placeholder={t('Scan Barcode + Enter or search Name, Code, Barcode, Brand, IMEI... (F2 = Edit)')}
-            className="w-full ps-7 pe-5 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 text-base md:text-[10.5px] text-[#3C2F32] dark:text-zinc-100 placeholder:text-[#6B5B5F] dark:placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#884D61]/40 focus:border-[#884D61] dark:focus:border-cyan-500"
+            className="w-full h-[30px] ps-8 pe-6 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 text-base md:text-[12px] text-[#3C2F32] dark:text-zinc-100 placeholder:text-[#6B5B5F] dark:placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#884D61]/40 focus:border-[#884D61] dark:focus:border-cyan-500"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="absolute end-1.5 top-1/2 -translate-y-1/2 text-[#6B5B5F] hover:text-[#3C2F32] dark:text-zinc-400 dark:hover:text-zinc-200"
+              className="absolute end-2 top-1/2 -translate-y-1/2 text-[#6B5B5F] hover:text-[#3C2F32] dark:text-zinc-400 dark:hover:text-zinc-200"
               aria-label={t('Clear search')}
             >
-              <X className="w-3 h-3" />
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -1821,7 +1821,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             setActiveTab(e.target.value as any);
             setRowLimit(100);
           }}
-          className="px-1.5 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[10.5px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
+          className="h-[30px] px-2 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
           aria-label={t('Category')}
         >
           <option value="all">{t('All Categories')} ({kpiSummary.totalProducts})</option>
@@ -1837,7 +1837,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         <select
           value={brandFilter}
           onChange={(e) => setBrandFilter(e.target.value)}
-          className="px-1.5 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[10.5px] font-semibold text-[#3C2F32] dark:text-zinc-200 max-w-[120px] outline-none"
+          className="h-[30px] px-2 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-200 max-w-[140px] outline-none"
           aria-label={t('Brand')}
         >
           <option value="ALL">{t('All Brands')}</option>
@@ -1853,7 +1853,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <select
             value={effectiveSelectedBranchId}
             onChange={(e) => setBranchFilter(e.target.value)}
-            className="px-1.5 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[10.5px] font-semibold text-[#3C2F32] dark:text-zinc-200 max-w-[135px] outline-none"
+            className="h-[30px] px-2 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-200 max-w-[165px] outline-none"
             aria-label={t('Branch')}
           >
             {isAdmin && <option value="ALL">{t('All Branches')}</option>}
@@ -1865,11 +1865,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </select>
         ) : (
           <div
-            className="px-1.5 py-1 rounded bg-[#FFD9E2]/80 dark:bg-[#182030] border border-[#E2C9CF] dark:border-zinc-700 text-[10.5px] font-semibold text-[#664A52] dark:text-zinc-200 flex items-center gap-1"
+            className="h-[30px] px-2 py-1 rounded bg-[#FFD9E2]/80 dark:bg-[#182030] border border-[#E2C9CF] dark:border-zinc-700 text-[11px] font-semibold text-[#664A52] dark:text-zinc-200 flex items-center gap-1"
             title={t('Branch locked to your assigned branch')}
           >
-            <Lock className="w-2.5 h-2.5 text-[#884D61] dark:text-amber-400 shrink-0" />
-            <span className="truncate max-w-[115px]">{selectedActiveBranchLabel}</span>
+            <Lock className="w-3 h-3 text-[#884D61] dark:text-amber-400 shrink-0" />
+            <span className="truncate max-w-[130px]">{selectedActiveBranchLabel}</span>
           </div>
         )}
 
@@ -1877,7 +1877,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         <select
           value={stockFilter}
           onChange={(e) => setStockFilter(e.target.value as any)}
-          className="px-1.5 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[10.5px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
+          className="h-[30px] px-2 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
           aria-label={t('Stock Status')}
         >
           <option value="all">{t('All Stock')}</option>
@@ -1891,7 +1891,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as any)}
-          className="px-1.5 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[10.5px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
+          className="h-[30px] px-2 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
           aria-label={t('Sort By')}
         >
           <option value="name_asc">{t('Name A–Z')}</option>
@@ -1906,18 +1906,18 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <button
               type="button"
               onClick={() => handleOpenBatchBarcodePrint(checkedProducts)}
-              className="px-2 py-1 rounded bg-[#884D61] hover:bg-[#754052] dark:bg-cyan-700 dark:hover:bg-cyan-600 text-white text-[10px] font-bold flex items-center gap-1"
+              className="h-[30px] px-2.5 py-1 rounded bg-[#884D61] hover:bg-[#754052] dark:bg-cyan-700 dark:hover:bg-cyan-600 text-white text-[11px] font-bold flex items-center gap-1"
             >
-              <Barcode className="w-3 h-3" />
+              <Barcode className="w-3.5 h-3.5" />
               {t('Print Labels')} ({checkedProducts.length})
             </button>
             <button
               type="button"
               onClick={() => setSelectedForBarcode(new Set())}
-              className="p-1 rounded border border-[#E2C9CF] dark:border-zinc-700 text-[#6B5B5F] dark:text-zinc-300 hover:bg-[#FCE9ED] dark:hover:bg-[#1f293b]"
+              className="h-[30px] px-2 rounded border border-[#E2C9CF] dark:border-zinc-700 text-[#6B5B5F] dark:text-zinc-300 hover:bg-[#FCE9ED] dark:hover:bg-[#1f293b]"
               title={t('Clear Selection')}
             >
-              <X className="w-3 h-3" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
@@ -1935,7 +1935,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             onScroll={handleInventoryScroll}
             className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-white/40 dark:bg-[#0c1017]"
           >
-            <table className="w-full min-w-[1040px] table-fixed border-collapse text-[#3C2F32] dark:text-zinc-100 text-[11px] leading-snug">
+            <table className="w-full min-w-[1040px] table-fixed border-collapse text-[#3C2F32] dark:text-zinc-100 text-[12px] leading-[16px]">
               <colgroup>
                 {/* Exact proportional widths summing to 100% — comfortable readable single-row table */}
                 <col className="w-[2.4%]" />
@@ -1954,9 +1954,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 <col className="w-[6.8%]" />
                 <col className="w-[4.8%]" />
               </colgroup>
-              <thead className="sticky top-0 z-10 bg-[#FCE9ED] dark:bg-[#151b28] text-[10px] uppercase tracking-tight text-[#622D40] dark:text-zinc-200 border-b border-[#E2C9CF] dark:border-zinc-700">
-                <tr className="h-[28px]">
-                  <th className="px-1 py-1 text-center border-r border-[#EAD5D9]/80 dark:border-zinc-700/80">
+              <thead className="sticky top-0 z-10 bg-[#FCE9ED] dark:bg-[#151b28] text-[11px] leading-[14px] uppercase tracking-tight text-[#622D40] dark:text-zinc-200 border-b border-[#E2C9CF] dark:border-zinc-700">
+                <tr className="h-[30px]">
+                  <th className="px-1 py-1.5 text-center border-r border-[#EAD5D9]/80 dark:border-zinc-700/80">
                     <input
                       type="checkbox"
                       checked={visibleProducts.length > 0 && visibleProducts.every((p) => selectedForBarcode.has(p.uid))}
@@ -1965,49 +1965,49 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       aria-label={t('Select all visible products')}
                     />
                   </th>
-                  <th className="px-1.5 py-1 text-start font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Item Code')}>
+                  <th className="px-1.5 py-1.5 text-start font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Item Code')}>
                     {t('Code')}
                   </th>
-                  <th className="px-1.5 py-1 text-start font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Barcode')}>
+                  <th className="px-1.5 py-1.5 text-start font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Barcode')}>
                     {t('Barcode')}
                   </th>
-                  <th className="px-1.5 py-1 text-start font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Product Name + Spec')}>
+                  <th className="px-1.5 py-1.5 text-start font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Product Name + Spec')}>
                     {t('Product Name + Spec')}
                   </th>
-                  <th className="px-1.5 py-1 text-start font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Brand')}>
+                  <th className="px-1.5 py-1.5 text-start font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Brand')}>
                     {t('Brand')}
                   </th>
-                  <th className="px-1.5 py-1 text-start font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Category')}>
+                  <th className="px-1.5 py-1.5 text-start font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Category')}>
                     {t('Category')}
                   </th>
-                  <th className="px-1 py-1 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Opening Stock')}>
+                  <th className="px-1 py-1.5 text-right font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Opening Stock')}>
                     {t('Open')}
                   </th>
-                  <th className="px-1 py-1 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Purchased Qty')}>
+                  <th className="px-1 py-1.5 text-right font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Purchased Qty')}>
                     {t('Pur')}
                   </th>
-                  <th className="px-1 py-1 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Sold Qty')}>
+                  <th className="px-1 py-1.5 text-right font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Sold Qty')}>
                     {t('Sold')}
                   </th>
-                  <th className="px-1 py-1 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Returned Qty')}>
+                  <th className="px-1 py-1.5 text-right font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80" title={t('Returned Qty')}>
                     {t('Ret')}
                   </th>
-                  <th className="px-1 py-1 text-right font-extrabold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80 text-[#3C2F32] dark:text-white" title={t('Available Qty')}>
+                  <th className="px-1 py-1.5 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80 text-[#3C2F32] dark:text-white" title={t('Available Qty')}>
                     {t('Avail')}
                   </th>
                   <th
-                    className="px-1.5 py-1 text-right font-extrabold truncate border-r border-[#765377]/35 dark:border-amber-700/80 bg-[#FED2FD]/55 dark:bg-amber-950/75 text-[#654568] dark:text-amber-200"
+                    className="px-1.5 py-1.5 text-right font-bold truncate border-r border-[#765377]/35 dark:border-amber-700/80 bg-[#FED2FD]/55 dark:bg-amber-950/75 text-[#654568] dark:text-amber-200"
                     title={t('Purchase Cost + Price Code')}
                   >
                     {t('Cost+Code')}
                   </th>
-                  <th className="px-1.5 py-1 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80 text-[#0D7A4E] dark:text-emerald-300" title={t('Sell Price')}>
+                  <th className="px-1.5 py-1.5 text-right font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80 text-[#0D7A4E] dark:text-emerald-300" title={t('Sell Price')}>
                     {t('Sell')}
                   </th>
-                  <th className="px-1.5 py-1 text-right font-bold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80 text-[#3C2F32] dark:text-zinc-100" title={t('Total Stock Value')}>
+                  <th className="px-1.5 py-1.5 text-right font-semibold truncate border-r border-[#EAD5D9]/80 dark:border-zinc-700/80 text-[#3C2F32] dark:text-zinc-100" title={t('Total Stock Value')}>
                     {t('Total')}
                   </th>
-                  <th className="px-1 py-1 text-center font-bold truncate" title={t('Actions: Edit + Print')}>
+                  <th className="px-1 py-1.5 text-center font-semibold truncate" title={t('Actions: Edit + Print')}>
                     {t('Act')}
                   </th>
                 </tr>
@@ -2064,7 +2064,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         setDetailsTarget({ itemId: p.primaryItemId, module: p.detailModule, readOnly: true });
                       }}
                       title={t('Double-click row for Read-Only Stock & Purchase Details')}
-                      className={`h-[28px] cursor-pointer transition focus:outline-none ${
+                      className={`h-[30px] cursor-pointer transition focus:outline-none ${
                         isSelected
                           ? 'bg-[#F9AFC5]/40 dark:bg-cyan-950/85 ring-1 ring-inset ring-[#884D61]/60 dark:ring-cyan-400/70'
                           : 'odd:bg-white/90 even:bg-[#FFF8F8]/90 hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]'
@@ -2083,13 +2083,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         />
                       </td>
                       <td
-                        className="px-1.5 py-1 font-mono text-[10.5px] font-semibold text-[#884D61] dark:text-cyan-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
+                        className="px-1.5 py-1 font-mono text-[11px] font-semibold text-[#884D61] dark:text-cyan-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
                         title={p.itemCode}
                       >
                         {p.itemCode}
                       </td>
                       <td
-                        className="px-1.5 py-1 font-mono text-[10.5px] text-[#6B5B5F] dark:text-zinc-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
+                        className="px-1.5 py-1 font-mono text-[11px] text-[#6B5B5F] dark:text-zinc-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
                         title={p.barcode}
                       >
                         {p.barcode}
@@ -2098,9 +2098,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         className="px-1.5 py-1 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
                         title={fullTitleTooltip}
                       >
-                        <span className="font-bold text-[#3C2F32] dark:text-zinc-100">{p.productName}</span>
+                        <span className="font-semibold text-[#3C2F32] dark:text-zinc-100">{p.productName}</span>
                         {inlineSpec && (
-                          <span className="ms-1 text-[9.5px] font-medium text-[#6B5B5F] dark:text-zinc-400">
+                          <span className="ms-1 text-[10.5px] font-normal text-[#6B5B5F] dark:text-zinc-400">
                             {inlineSpec}
                           </span>
                         )}
@@ -2118,31 +2118,31 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         {p.category}
                       </td>
                       <td
-                        className="px-1 py-1 text-right font-mono tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
+                        className="px-1 py-1 text-right font-mono text-[11px] tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
                         title={`${t('Opening Stock')}: ${p.openingStockQty}`}
                       >
                         {p.openingStockQty}
                       </td>
                       <td
-                        className="px-1 py-1 text-right font-mono tabular-nums text-[#3C2F32] dark:text-zinc-200 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
+                        className="px-1 py-1 text-right font-mono text-[11px] tabular-nums text-[#3C2F32] dark:text-zinc-200 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
                         title={`${t('Purchased Qty')}: ${p.totalPurchasedQty}`}
                       >
                         {p.totalPurchasedQty}
                       </td>
                       <td
-                        className="px-1 py-1 text-right font-mono tabular-nums text-[#3C2F32] dark:text-zinc-200 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
+                        className="px-1 py-1 text-right font-mono text-[11px] tabular-nums text-[#3C2F32] dark:text-zinc-200 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
                         title={`${t('Sold Qty')}: ${p.totalSoldQty}`}
                       >
                         {p.totalSoldQty}
                       </td>
                       <td
-                        className="px-1 py-1 text-right font-mono tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
+                        className="px-1 py-1 text-right font-mono text-[11px] tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80"
                         title={`${t('Sales Return')}: ${p.salesReturnQty} • ${t('Purchase Return')}: ${p.purchaseReturnQty}`}
                       >
                         {p.returnedQty}
                       </td>
                       <td
-                        className={`px-1 py-1 text-right font-mono font-black tabular-nums truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ${qtyTone}`}
+                        className={`px-1 py-1 text-right font-mono text-[11.5px] font-bold tabular-nums truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ${qtyTone}`}
                         title={
                           p.noStockServiceWork
                             ? `${t('Available Qty')}: ${t('No Stock Service')}`
@@ -2156,7 +2156,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         ) : p.piecesPerBox && p.piecesPerBox > 1 ? (
                           <span className="inline-flex flex-col items-end leading-none">
                             <span>{p.availableStockQty}</span>
-                            <span className="text-[8.5px] font-semibold text-[#884D61] dark:text-cyan-400">
+                            <span className="text-[9.5px] font-semibold text-[#884D61] dark:text-cyan-400">
                               {splitPiecesToBoxesAndLoose(p.availableStockQty, p.piecesPerBox).fullBoxes}B+
                               {splitPiecesToBoxesAndLoose(p.availableStockQty, p.piecesPerBox).loosePieces}P
                             </span>
@@ -2166,23 +2166,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         )}
                       </td>
                       <td
-                        className="px-1.5 py-1 text-right font-mono tabular-nums truncate bg-[#FED2FD]/35 dark:bg-amber-950/35 border-r border-[#765377]/25 dark:border-amber-800/70 ltr-keep"
+                        className="px-1.5 py-1 text-right font-mono text-[11px] tabular-nums truncate bg-[#FED2FD]/35 dark:bg-amber-950/35 border-r border-[#765377]/25 dark:border-amber-800/70 ltr-keep"
                         title={costTooltip}
                       >
                         {canViewCost ? (
-                          <span className="font-extrabold text-[#654568] dark:text-amber-200">
+                          <span className="font-bold text-[#654568] dark:text-amber-200">
                             {costLabel}
                             {displayCostCode && (
-                              <span className="ms-1 text-[9.5px] font-black text-[#765377] dark:text-amber-300">
+                              <span className="ms-1 text-[10px] font-bold text-[#765377] dark:text-amber-300">
                                 {displayCostCode}
                               </span>
                             )}
                           </span>
                         ) : (
-                          <span className="font-bold text-[#654568] dark:text-amber-300">
+                          <span className="font-semibold text-[#654568] dark:text-amber-300">
                             {MASKED_COST_TEXT}
                             {canViewPricePoints && displayCostCode && (
-                              <span className="ms-1 text-[9.5px] font-black text-[#765377] dark:text-amber-300">
+                              <span className="ms-1 text-[10px] font-bold text-[#765377] dark:text-amber-300">
                                 {displayCostCode}
                               </span>
                             )}
@@ -2190,13 +2190,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         )}
                       </td>
                       <td
-                        className="px-1.5 py-1 text-right font-mono font-bold tabular-nums text-[#0D7A4E] dark:text-emerald-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
+                        className="px-1.5 py-1 text-right font-mono text-[11px] font-bold tabular-nums text-[#0D7A4E] dark:text-emerald-300 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
                         title={canViewSelling ? erpStore.formatMoney(p.sellingPrice) : t('Hidden')}
                       >
                         {canViewSelling ? erpStore.formatMoney(p.sellingPrice) : '—'}
                       </td>
                       <td
-                        className="px-1.5 py-1 text-right font-mono font-semibold tabular-nums text-[#3C2F32] dark:text-zinc-100 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
+                        className="px-1.5 py-1 text-right font-mono text-[11px] font-semibold tabular-nums text-[#3C2F32] dark:text-zinc-100 truncate border-r border-[#EAD5D9]/65 dark:border-zinc-800/80 ltr-keep"
                         title={canViewCost || canViewSelling ? erpStore.formatMoney(totalValueNum) : '—'}
                       >
                         {canViewCost || canViewSelling ? erpStore.formatMoney(totalValueNum) : '—'}
@@ -2213,7 +2213,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               className="p-1 rounded bg-[#FFF0F2] dark:bg-[#1a2232] hover:bg-[#FED2FD]/70 dark:hover:bg-amber-900/70 text-[#654568] dark:text-amber-200 border border-[#E2C9CF] dark:border-zinc-700 transition"
                               title={t('Edit Product (F2)')}
                             >
-                              <Edit3 className="w-3 h-3" />
+                              <Edit3 className="w-3.5 h-3.5" />
                             </button>
                           )}
                           <button
@@ -2222,7 +2222,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             className="p-1 rounded bg-[#FFF0F2] dark:bg-[#1a2232] hover:bg-[#FFD9E2] dark:hover:bg-cyan-900/70 text-[#884D61] dark:text-cyan-300 border border-[#E2C9CF] dark:border-zinc-700 transition"
                             title={t('Print Barcode')}
                           >
-                            <Printer className="w-3 h-3" />
+                            <Printer className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -2232,13 +2232,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </tbody>
             </table>
             {visibleProducts.length === 0 && (
-              <div className="p-6 text-center text-xs text-[#6B5B5F] dark:text-zinc-400">
+              <div className="p-6 text-center text-[12px] text-[#6B5B5F] dark:text-zinc-400">
                 {t('No products match the current search or filter criteria.')}
               </div>
             )}
           </div>
           {/* Compact Theme-Synced Footer Status Bar */}
-          <div className="shrink-0 px-2.5 py-1 bg-[#FCE9ED] dark:bg-[#151b28] border-t border-[#E2C9CF] dark:border-zinc-700 flex items-center justify-between gap-2 text-[11px] text-[#6B5B5F] dark:text-zinc-300">
+          <div className="shrink-0 px-3 py-1.5 bg-[#FCE9ED] dark:bg-[#151b28] border-t border-[#E2C9CF] dark:border-zinc-700 flex items-center justify-between gap-2 text-[11.5px] text-[#6B5B5F] dark:text-zinc-300">
             <div className="flex items-center gap-2.5 truncate">
               <span>
                 {t('Showing')} <strong className="font-mono text-[#3C2F32] dark:text-white">{visibleProducts.length}</strong> / <strong className="font-mono text-[#622D40] dark:text-zinc-200">{totalFilteredRows}</strong> {t('products')}
@@ -2258,17 +2258,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
         </div>
       ) : (
-      /* COMPACT SPLIT-PANE MASTER-DETAIL WORKSPACE (Narrow Products Sidebar + Full Detail Pane) */
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-1.5 overflow-hidden">
-        {/* LEFT PANE: Compact Consolidated Product Master List (ONE BARCODE = ONE ROW PER BRANCH) */}
+      /* COMPACT SPLIT-PANE MASTER-DETAIL WORKSPACE (Stitch 336px Sidebar + Clean Right Detail Cards) */
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden">
+        {/* LEFT PANE: Compact Consolidated Product Master List (336px Width) */}
         <div
-          className={`w-full lg:w-[310px] xl:w-[336px] 2xl:w-[360px] shrink-0 flex flex-col min-h-0 bg-white/75 dark:bg-[#0c1017] backdrop-blur-md rounded-lg border border-[#E2C9CF]/80 dark:border-zinc-800 shadow-[0_6px_24px_-8px_rgba(136,77,97,0.12)] overflow-hidden ${
+          className={`w-full lg:w-[320px] xl:w-[336px] shrink-0 flex flex-col min-h-0 bg-white/75 dark:bg-[#0c1017] backdrop-blur-md rounded-lg border border-[#E2C9CF]/80 dark:border-zinc-800 shadow-[0_6px_24px_-8px_rgba(136,77,97,0.12)] overflow-hidden ${
             mobileDetailOpen ? 'hidden lg:flex' : 'flex'
           }`}
         >
           {/* Left Panel Header + Barcode Multi-Select Actions */}
-          <div className="shrink-0 px-2.5 py-1.5 bg-[#FFF0F2] dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex items-center justify-between gap-1.5">
-            <label className="flex items-center gap-1.5 cursor-pointer select-none text-[10.5px] min-w-0">
+          <div className="shrink-0 px-3 py-2 bg-[#FFF0F2] dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 cursor-pointer select-none text-[13px] min-w-0">
               <input
                 type="checkbox"
                 checked={
@@ -2278,7 +2278,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 onChange={toggleSelectAllVisible}
                 className="rounded border-[#884D61]/50 dark:border-zinc-500 accent-[#884D61] dark:accent-cyan-400 shrink-0"
               />
-              <span className="font-bold text-[#3C2F32] dark:text-zinc-100 truncate">
+              <span className="font-semibold text-[#3C2F32] dark:text-zinc-100 truncate">
                 {t('Products')} ({visibleProducts.length}/{totalFilteredRows})
               </span>
             </label>
@@ -2289,7 +2289,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleOpenBatchBarcodePrint(checkedProducts)}
-                    className="px-1.5 py-0.5 rounded bg-[#884D61] hover:bg-[#754052] text-white text-[10px] font-bold flex items-center gap-1"
+                    className="px-2 py-0.5 rounded bg-[#884D61] hover:bg-[#754052] text-white text-[10.5px] font-bold flex items-center gap-1"
                     title={t('Print Multiple Barcodes')}
                   >
                     <Barcode className="w-3 h-3" />
@@ -2298,7 +2298,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedForBarcode(new Set())}
-                    className="px-1 py-0.5 rounded border border-[#E2C9CF] dark:border-zinc-700 text-[#6B5B5F] dark:text-zinc-300 hover:bg-[#FCE9ED] dark:hover:bg-[#1f293b] text-[10px]"
+                    className="px-1.5 py-0.5 rounded border border-[#E2C9CF] dark:border-zinc-700 text-[#6B5B5F] dark:text-zinc-300 hover:bg-[#FCE9ED] dark:hover:bg-[#1f293b] text-[10.5px]"
                     title={t('Clear Selection')}
                   >
                     <X className="w-3 h-3" />
@@ -2309,7 +2309,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleOpenSingleBarcodePrint(selectedProduct, 1)}
-                    className="px-1.5 py-0.5 rounded bg-white dark:bg-[#182030] hover:bg-[#FFD9E2]/60 dark:hover:bg-cyan-950/60 border border-[#E2C9CF] dark:border-zinc-700 text-[#884D61] dark:text-cyan-300 text-[10px] font-semibold flex items-center gap-1"
+                    className="px-2 py-0.5 rounded bg-white dark:bg-[#182030] hover:bg-[#FFD9E2]/60 dark:hover:bg-cyan-950/60 border border-[#E2C9CF] dark:border-zinc-700 text-[#884D61] dark:text-cyan-300 text-[10.5px] font-semibold flex items-center gap-1"
                     title={t('Print Selected Barcode')}
                   >
                     <Printer className="w-3 h-3" />
@@ -2355,9 +2355,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     setDetailsTarget({ itemId: p.primaryItemId, module: p.detailModule, readOnly: true });
                   }}
                   title={t('Double-click for Read-Only Stock & Purchase Details')}
-                  className={`px-2 py-1.5 cursor-pointer transition flex items-start gap-2 border-s-[3px] focus:outline-none ${
+                  className={`px-3 py-2 cursor-pointer transition flex items-start gap-2 border-s-4 focus:outline-none ${
                     isSelected
-                      ? 'bg-[#F9AFC5]/40 dark:bg-cyan-950/75 border-s-[#884D61] dark:border-s-cyan-400 ring-1 ring-inset ring-[#884D61]/25 dark:ring-cyan-500/40'
+                      ? 'bg-[#F9AFC5]/45 dark:bg-cyan-950/75 border-s-[#884D61] dark:border-s-cyan-400 ring-1 ring-inset ring-[#884D61]/25 dark:ring-cyan-500/40'
                       : 'border-s-transparent odd:bg-white/90 even:bg-[#FFF8F8]/80 hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]'
                   }`}
                 >
@@ -2366,16 +2366,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     checked={isChecked}
                     onClick={(e) => e.stopPropagation()}
                     onChange={() => toggleBarcodeCheckbox(p.uid)}
-                    className="mt-0.5 rounded border-[#884D61]/50 dark:border-zinc-500 accent-[#884D61] dark:accent-cyan-400 shrink-0"
+                    className="mt-1 rounded border-[#884D61]/50 dark:border-zinc-500 accent-[#884D61] dark:accent-cyan-400 shrink-0"
                     aria-label={`Select ${p.productName} for barcode printing`}
                   />
 
                   <div className="min-w-0 flex-1">
                     {/* Compact Line 1: Product Name + Available Stock */}
-                    <div className="flex items-start justify-between gap-1.5">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div
-                          className={`font-bold text-[11px] leading-snug truncate ${
+                          className={`font-semibold text-[12.5px] leading-[17px] truncate ${
                             isSelected ? 'text-[#884D61] dark:text-cyan-300' : 'text-[#3C2F32] dark:text-zinc-100'
                           }`}
                           title={p.productName}
@@ -2385,7 +2385,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         {p.arabicName && (
                           <div
                             dir="rtl"
-                            className="text-[9.5px] text-[#6B5B5F] dark:text-zinc-400 leading-tight truncate"
+                            className="text-[11.5px] leading-[15px] text-[#6B5B5F] dark:text-zinc-400 truncate"
                           >
                             {p.arabicName}
                           </div>
@@ -2393,7 +2393,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       </div>
                       <div className="text-end shrink-0 flex flex-col items-end">
                         <span
-                          className={`px-1.5 py-0.5 rounded-full font-mono font-black text-[11px] tabular-nums leading-none ${qtyBadgeTone}`}
+                          className={`inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded-full font-mono font-bold text-[11px] leading-[14px] tabular-nums ${qtyBadgeTone}`}
                           title={`${t('Barcode Available Qty')}: ${p.noStockServiceWork ? t('No Stock Service') : p.availableStockQty}${
                             !p.noStockServiceWork && p.productGroupBarcodeCount > 1
                               ? ` · ${t('Product Group Total')}: ${p.productGroupTotalQty} (${p.productGroupBarcodeCount} ${t('Barcodes')})`
@@ -2404,7 +2404,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         </span>
                         {!p.noStockServiceWork && p.productGroupBarcodeCount > 1 && (
                           <span
-                            className="mt-0.5 px-1 rounded bg-[#FFD9E2]/70 dark:bg-cyan-950/70 text-[8.5px] font-mono font-bold text-[#622D40] dark:text-cyan-300 leading-tight tabular-nums"
+                            className="mt-0.5 px-1 rounded bg-[#FFD9E2]/70 dark:bg-cyan-950/70 text-[9.5px] font-mono font-bold text-[#622D40] dark:text-cyan-300 leading-tight tabular-nums"
                             title={`${t('Product Group Total')}: ${p.productGroupTotalQty} (${p.productGroupBarcodeCount} ${t('Barcodes')})`}
                           >
                             Grp:{p.productGroupTotalQty}
@@ -2414,17 +2414,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </div>
 
                     {/* Compact Line 2: Barcode · P/S · Cost/Sell */}
-                    <div className="mt-0.5 flex items-center justify-between gap-1 text-[9.5px] font-mono tabular-nums text-[#6B5B5F] dark:text-zinc-400">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] leading-[14px] font-mono tabular-nums text-[#6B5B5F] dark:text-zinc-400">
                       <span className="truncate ltr-keep" title={`${p.itemCode} · ${p.barcode}`}>
                         {p.barcode !== '-' ? p.barcode : p.itemCode}
                       </span>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-[#6B5B5F] dark:text-zinc-300" title={`${t('Pur')}: ${p.totalPurchasedQty} · ${t('Sold')}: ${p.totalSoldQty}`}>
                           P:{p.totalPurchasedQty}/S:{p.totalSoldQty}
                         </span>
                         {canViewCost ? (
                           <span
-                            className="px-1 rounded bg-[#FED2FD]/55 dark:bg-amber-950/65 text-[#654568] dark:text-amber-200 font-bold ltr-keep"
+                            className="px-1 rounded bg-[#FED2FD]/55 dark:bg-amber-950/65 text-[#654568] dark:text-amber-200 font-semibold ltr-keep"
                             title={`${t('Purchase Cost')}: ${erpStore.formatMoney(p.purchaseCost)}${displayCostCode ? ` (${displayCostCode})` : ''}`}
                           >
                             {erpStore.formatMoney(p.purchaseCost)}
@@ -2432,7 +2432,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           </span>
                         ) : (
                           <span
-                            className="px-1 rounded bg-[#FCE9ED] dark:bg-[#1a2232] text-[#654568] dark:text-amber-300 font-bold ltr-keep"
+                            className="px-1 rounded bg-[#FCE9ED] dark:bg-[#1a2232] text-[#654568] dark:text-amber-300 font-semibold ltr-keep"
                             title={t('Purchase Cost hidden — Press F11 to show')}
                           >
                             {MASKED_COST_TEXT}
@@ -2440,7 +2440,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           </span>
                         )}
                         {canViewSelling && p.sellingPrice > 0 && (
-                          <span className="text-[#0D7A4E] dark:text-emerald-300 font-bold ltr-keep" title={t('Selling Price')}>
+                          <span className="text-[#884D61] dark:text-emerald-300 font-semibold ltr-keep" title={t('Selling Price')}>
                             {p.sellingPrice.toFixed(0)}
                           </span>
                         )}
@@ -2452,17 +2452,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             })}
 
             {visibleProducts.length === 0 && (
-              <div className="p-4 text-center text-[11px] text-[#6B5B5F] dark:text-zinc-400">
+              <div className="p-4 text-center text-[12px] text-[#6B5B5F] dark:text-zinc-400">
                 {t('No products match the current search or filter criteria.')}
               </div>
             )}
 
             {totalFilteredRows > rowLimit && (
-              <div className="p-1.5 flex justify-center bg-[#FCE9ED] dark:bg-[#151b28]">
+              <div className="p-2 flex justify-center bg-[#FCE9ED] dark:bg-[#151b28]">
                 <button
                   type="button"
                   onClick={() => setRowLimit((n) => n + 100)}
-                  className="px-2.5 py-0.5 rounded bg-white dark:bg-[#1c2536] hover:bg-[#FFF0F2] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[10.5px] font-semibold text-[#3C2F32] dark:text-zinc-100"
+                  className="px-3 py-1 rounded bg-white dark:bg-[#1c2536] hover:bg-[#FFF0F2] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-100"
                 >
                   {t('Show More Products')} ({totalFilteredRows - rowLimit})
                 </button>
@@ -2471,381 +2471,410 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
         </div>
 
-        {/* RIGHT PANE: Top = Selected Product Complete Stock Details (18 Fields + Branch Stock), Bottom = Purchase & Sales History */}
+        {/* RIGHT PANE: Clean 4-Card Stack (Header + 5 Tiles + [1fr_270px] Spec/Branch + Bottom Ledger) */}
         <div
-          className={`flex-1 min-w-0 flex flex-col min-h-0 gap-1.5 overflow-y-auto lg:overflow-hidden ${
+          className={`flex-1 min-w-0 flex flex-col min-h-0 gap-2 overflow-y-auto lg:overflow-hidden ${
             mobileDetailOpen ? 'flex' : 'hidden lg:flex'
           }`}
         >
           {selectedProduct ? (
             <>
               {/* Mobile Back-to-List Bar */}
-              <div className="lg:hidden shrink-0 flex items-center justify-between px-2.5 py-1.5 bg-white/85 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/80 dark:border-zinc-800">
+              <div className="lg:hidden shrink-0 flex items-center justify-between px-3 py-1.5 bg-white/85 dark:bg-[#10151f] backdrop-blur-md rounded-md border border-[#E2C9CF]/80 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setMobileDetailOpen(false)}
-                  className="text-[#884D61] dark:text-cyan-300 font-bold flex items-center gap-1 text-[11px]"
+                  className="text-[#884D61] dark:text-cyan-300 font-bold flex items-center gap-1 text-[12px]"
                 >
                   <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
                   {t('Back to Product List')}
                 </button>
-                <span className="font-mono text-[10px] text-[#6B5B5F] dark:text-zinc-400 ltr-keep">{selectedProduct.itemCode}</span>
+                <span className="font-mono text-[11px] text-[#6B5B5F] dark:text-zinc-400 ltr-keep">{selectedProduct.itemCode}</span>
               </div>
 
-              {/* TOP RIGHT: Compact Selected Product Complete Stock Details */}
-              <div className="shrink-0 bg-white/85 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/80 dark:border-zinc-800 shadow-[0_6px_24px_-8px_rgba(136,77,97,0.12)] overflow-hidden">
-                {/* Product Header + Primary Actions */}
-                <div className="px-2.5 py-1.5 bg-[#FFF0F2]/90 dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                      <h3 className="text-[12px] font-black text-[#3C2F32] dark:text-zinc-100 leading-tight truncate">
-                        {selectedProduct.productName}
-                      </h3>
-                      <span
-                        className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${
-                          selectedProduct.statusLabel === 'Available'
-                            ? 'bg-[#DCFCE7] dark:bg-emerald-950/60 border-[#0D7A4E]/30 dark:border-emerald-800 text-[#064E3B] dark:text-emerald-300'
-                            : selectedProduct.statusLabel === 'Low Stock'
-                            ? 'bg-[#FEF3C7] dark:bg-amber-950/60 border-[#B45309]/30 dark:border-amber-800 text-[#78350F] dark:text-amber-300'
-                            : selectedProduct.statusLabel === 'Service Work'
-                            ? 'bg-[#FFD9E2] dark:bg-indigo-950/60 border-[#884D61]/30 dark:border-indigo-800 text-[#664A52] dark:text-indigo-300'
-                            : 'bg-[#FFDADC] dark:bg-rose-950/60 border-[#A8364B]/30 dark:border-rose-800 text-[#6E0523] dark:text-rose-300'
-                        }`}
-                      >
-                        {t(selectedProduct.statusLabel)}
+              {/* 1. Selected Product Header Card */}
+              <div className="shrink-0 bg-white/85 dark:bg-[#10151f] backdrop-blur-md border border-[#E2C9CF]/80 dark:border-zinc-800 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-[0_4px_16px_-8px_rgba(136,77,97,0.1)]">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-[15px] leading-[20px] font-bold text-[#3C2F32] dark:text-zinc-100 truncate">
+                      {selectedProduct.productName}
+                    </h3>
+                    <span
+                      className={`text-[10px] leading-[12px] font-semibold px-2 py-0.5 rounded-full border ${
+                        selectedProduct.statusLabel === 'Available'
+                          ? 'bg-[#DCFCE7] dark:bg-emerald-950/60 border-[#0D7A4E]/30 dark:border-emerald-800 text-[#064E3B] dark:text-emerald-300'
+                          : selectedProduct.statusLabel === 'Low Stock'
+                          ? 'bg-[#FEF3C7] dark:bg-amber-950/60 border-[#B45309]/30 dark:border-amber-800 text-[#78350F] dark:text-amber-300'
+                          : selectedProduct.statusLabel === 'Service Work'
+                          ? 'bg-[#FFD9E2] dark:bg-indigo-950/60 border-[#884D61]/30 dark:border-indigo-800 text-[#664A52] dark:text-indigo-300'
+                          : 'bg-[#FFDADC] dark:bg-rose-950/60 border-[#A8364B]/30 dark:border-rose-800 text-[#6E0523] dark:text-rose-300'
+                      }`}
+                    >
+                      {t(selectedProduct.statusLabel)}
+                    </span>
+                    {selectedProduct.arabicName && (
+                      <span dir="rtl" className="text-[12.5px] font-medium text-[#6B5B5F] dark:text-zinc-300 truncate">
+                        {selectedProduct.arabicName}
                       </span>
-                      {selectedProduct.arabicName && (
-                        <span dir="rtl" className="text-[10.5px] font-semibold text-[#6B5B5F] dark:text-zinc-300 truncate">
-                          · {selectedProduct.arabicName}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0 text-[9.5px] text-[#6B5B5F] dark:text-zinc-400">
-                      <span>{selectedProduct.category}</span>
-                      {selectedProduct.brand && selectedProduct.brand !== '-' && (
-                        <span>· {t('Brand')}: <strong className="text-[#3C2F32] dark:text-zinc-200">{selectedProduct.brand}</strong></span>
-                      )}
-                      <span>· {t('Branch')}: <strong className="text-[#3C2F32] dark:text-zinc-200">{selectedProduct.branchName}</strong></span>
-                      {!selectedProduct.noStockServiceWork && selectedProduct.productGroupBarcodeCount > 1 && (
-                        <span className="px-1.5 py-0 rounded-full bg-[#FFD9E2]/80 dark:bg-cyan-950/75 border border-[#884D61]/30 dark:border-cyan-800 text-[#622D40] dark:text-cyan-200 font-semibold font-mono tabular-nums">
-                          {t('Group Total')}: {selectedProduct.productGroupTotalQty} ({selectedProduct.productGroupBarcodeCount} {t('Barcodes')})
-                        </span>
-                      )}
-                    </div>
+                    )}
                   </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0 text-[11.5px] leading-[16px] text-[#6B5B5F] dark:text-zinc-400">
+                    <span>{selectedProduct.category}</span>
+                    {selectedProduct.brand && selectedProduct.brand !== '-' && (
+                      <span>· {t('Brand')}: <strong className="font-semibold text-[#3C2F32] dark:text-zinc-200">{selectedProduct.brand}</strong></span>
+                    )}
+                    <span>· {t('Branch')}: <strong className="font-semibold text-[#3C2F32] dark:text-zinc-200">{selectedProduct.branchName}</strong></span>
+                    {!selectedProduct.noStockServiceWork && selectedProduct.productGroupBarcodeCount > 1 && (
+                      <span className="px-2 py-0 rounded-full bg-[#FFD9E2]/80 dark:bg-cyan-950/75 border border-[#884D61]/30 dark:border-cyan-800 text-[#622D40] dark:text-cyan-200 text-[10.5px] font-semibold font-mono tabular-nums">
+                        {t('Group Total')}: {selectedProduct.productGroupTotalQty} ({selectedProduct.productGroupBarcodeCount} {t('Barcodes')})
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-                  {/* Compact Action Buttons (Print Barcode, Reprint Barcode, Edit, Full Card, Archive) */}
-                  <div className="flex flex-wrap items-center gap-1 shrink-0">
+                {/* Compact Action Buttons (Print Barcode, Reprint Barcode, Edit, Full Card, Archive) */}
+                <div className="flex flex-wrap items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOpenSingleBarcodePrint(
+                        selectedProduct,
+                        Math.max(1, Math.min(20, selectedProduct.availableStockQty || 1))
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded bg-[#884D61] hover:bg-[#754052] text-white text-[11.5px] leading-[15px] font-semibold flex items-center gap-1 shadow-xs transition"
+                    title={t('Print existing barcode with English + Arabic name on Zebra GC420t')}
+                  >
+                    <Barcode className="w-3.5 h-3.5" />
+                    {t('Print Barcode')}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenSingleBarcodePrint(selectedProduct, 1)}
+                    className="px-2.5 py-1.5 rounded bg-white dark:bg-[#1c2536] hover:bg-[#FFF0F2] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-100 text-[11.5px] leading-[15px] font-semibold flex items-center gap-1 transition"
+                    title={t('Reprint 1 label using exact existing barcode')}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#884D61] dark:text-cyan-400" />
+                    {t('Reprint')}
+                  </button>
+
+                  {!isReadOnly && (
                     <button
                       type="button"
                       onClick={() =>
-                        handleOpenSingleBarcodePrint(
-                          selectedProduct,
-                          Math.max(1, Math.min(20, selectedProduct.availableStockQty || 1))
+                        requestEditModalWithPassword(
+                          selectedProduct.kind,
+                          selectedProduct.primaryRaw,
+                          selectedProduct.sourceItemIds,
+                          selectedProduct.branchId
                         )
                       }
-                      className="px-2.5 py-1 rounded-md bg-[#884D61] hover:bg-[#754052] text-white text-[10px] font-bold flex items-center gap-1 shadow-sm transition"
-                      title={t('Print existing barcode with English + Arabic name on Zebra GC420t')}
+                      className="px-2.5 py-1.5 rounded bg-white dark:bg-[#1c2536] hover:bg-[#FFF0F2] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-100 text-[11.5px] leading-[15px] font-semibold flex items-center gap-1 transition"
+                      title={t('Edit Product (F2)')}
                     >
-                      <Barcode className="w-3 h-3" />
-                      {t('Print Barcode')}
+                      <Edit3 className="w-3.5 h-3.5 text-[#6B5B5F] dark:text-amber-300" />
+                      {t('Edit')}
                     </button>
+                  )}
 
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDetailsTarget({
+                        itemId: selectedProduct.primaryItemId,
+                        module: selectedProduct.detailModule,
+                      })
+                    }
+                    className="px-2.5 py-1.5 rounded bg-white dark:bg-[#1c2536] hover:bg-[#FFF0F2] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-200 text-[11.5px] leading-[15px] font-semibold flex items-center gap-1 transition"
+                    title={t('Open Full Stock Card, Batches & IMEIs')}
+                  >
+                    <Eye className="w-3.5 h-3.5 text-[#6B5B5F] dark:text-zinc-300" />
+                    <span className="hidden sm:inline">{t('Stock Card')}</span>
+                  </button>
+
+                  {isAdmin && selectedDelCheck.allowed && (
                     <button
                       type="button"
-                      onClick={() => handleOpenSingleBarcodePrint(selectedProduct, 1)}
-                      className="px-2 py-1 rounded-md bg-white dark:bg-[#1c2536] hover:bg-[#FCE9ED] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-100 text-[10px] font-semibold flex items-center gap-1 transition"
-                      title={t('Reprint 1 label using exact existing barcode')}
-                    >
-                      <RotateCcw className="w-2.5 h-2.5 text-[#884D61] dark:text-cyan-400" />
-                      {t('Reprint')}
-                    </button>
-
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          requestEditModalWithPassword(
-                            selectedProduct.kind,
-                            selectedProduct.primaryRaw,
-                            selectedProduct.sourceItemIds,
-                            selectedProduct.branchId
-                          )
-                        }
-                        className="px-2 py-1 rounded-md bg-white dark:bg-[#1c2536] hover:bg-[#FCE9ED] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-100 text-[10px] font-semibold flex items-center gap-1 transition"
-                        title={t('Edit Product (F2)')}
-                      >
-                        <Edit3 className="w-2.5 h-2.5 text-[#884D61] dark:text-amber-300" />
-                        {t('Edit')}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDetailsTarget({
-                          itemId: selectedProduct.primaryItemId,
+                      onClick={() => {
+                        setArchiveTarget({
                           module: selectedProduct.detailModule,
-                        })
-                      }
-                      className="px-2 py-1 rounded-md bg-white dark:bg-[#1c2536] hover:bg-[#FCE9ED] dark:hover:bg-[#253147] border border-[#E2C9CF] dark:border-zinc-700 text-[#3C2F32] dark:text-zinc-200 text-[10px] font-semibold flex items-center gap-1 transition"
-                      title={t('Open Full Stock Card, Batches & IMEIs')}
+                          id: selectedProduct.primaryItemId,
+                          label: selectedProduct.productName,
+                        });
+                        setArchiveReason('');
+                      }}
+                      className="p-1.5 rounded bg-[#FFDADC]/80 dark:bg-rose-950/60 hover:bg-[#FFDADC] dark:hover:bg-rose-900/60 border border-[#A8364B]/30 dark:border-rose-800 text-[#6E0523] dark:text-rose-300 transition"
+                      title={t('Admin Archive / Soft Delete')}
                     >
-                      <Eye className="w-2.5 h-2.5 text-[#75575F] dark:text-zinc-300" />
-                      <span className="hidden sm:inline">{t('Stock Card')}</span>
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                  )}
+                </div>
+              </div>
 
-                    {isAdmin && selectedDelCheck.allowed && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setArchiveTarget({
-                            module: selectedProduct.detailModule,
-                            id: selectedProduct.primaryItemId,
-                            label: selectedProduct.productName,
-                          });
-                          setArchiveReason('');
-                        }}
-                        className="p-1 rounded-md bg-[#FFDADC]/80 dark:bg-rose-950/60 hover:bg-[#FFDADC] dark:hover:bg-rose-900/60 border border-[#A8364B]/30 dark:border-rose-800 text-[#6E0523] dark:text-rose-300 transition"
-                        title={t('Admin Archive / Soft Delete')}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
+              {/* 2. Standalone 5 Stock Counter Tiles */}
+              <div className="shrink-0 grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div className="bg-white/85 dark:bg-[#141b28] border border-[#E2C9CF]/85 dark:border-zinc-800 rounded px-2.5 py-1.5 text-center">
+                  <div className="text-[10px] leading-[12px] uppercase tracking-wider font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                    {t('Opening')}
+                  </div>
+                  <div className="font-mono font-bold text-[14px] leading-[20px] tabular-nums text-[#3C2F32] dark:text-zinc-200 mt-0.5">
+                    {selectedProduct.openingStockQty}
                   </div>
                 </div>
 
-                {/* Compact Ledger Flow Strip (Automatic Formula Breakdown) */}
-                <div className="px-2 py-1.5 bg-[#FFF8F8]/90 dark:bg-[#0d121b] border-b border-[#EAD5D9]/80 dark:border-zinc-800">
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-center">
-                    <div className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#141b28] border border-[#E2C9CF]/80 dark:border-zinc-800">
-                      <div className="text-[8.5px] uppercase tracking-wider text-[#6B5B5F] dark:text-zinc-400">{t('Opening')}</div>
-                      <div className="font-mono font-bold text-[11px] tabular-nums text-[#3C2F32] dark:text-zinc-200 leading-tight">
-                        {selectedProduct.openingStockQty}
-                      </div>
-                    </div>
-                    <div className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#141b28] border border-[#E2C9CF]/80 dark:border-zinc-800">
-                      <div className="text-[8.5px] uppercase tracking-wider text-[#6B5B5F] dark:text-zinc-400">{t('Purchased')}</div>
-                      <div className="font-mono font-bold text-[11px] tabular-nums text-[#0D7A4E] dark:text-blue-400 leading-tight">
-                        +{selectedProduct.totalPurchasedQty}
-                      </div>
-                    </div>
-                    <div className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#141b28] border border-[#E2C9CF]/80 dark:border-zinc-800">
-                      <div className="text-[8.5px] uppercase tracking-wider text-[#6B5B5F] dark:text-zinc-400">{t('Sold')}</div>
-                      <div className="font-mono font-bold text-[11px] tabular-nums text-[#A8364B] dark:text-rose-400 leading-tight">
-                        -{selectedProduct.totalSoldQty}
-                      </div>
-                    </div>
-                    <div className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#141b28] border border-[#E2C9CF]/80 dark:border-zinc-800">
-                      <div className="text-[8.5px] uppercase tracking-wider text-[#6B5B5F] dark:text-zinc-400">{t('Returned')}</div>
-                      <div
-                        className="font-mono font-bold text-[11px] tabular-nums text-[#B45309] dark:text-amber-400 leading-tight"
-                        title={`Sales Return: +${selectedProduct.salesReturnQty} | Purchase Return: -${selectedProduct.purchaseReturnQty}`}
-                      >
-                        {selectedProduct.returnedQty}
-                        <span className="text-[8.5px] font-normal text-[#6B5B5F] dark:text-zinc-400 ms-0.5">
-                          ({selectedProduct.salesReturnQty}/{selectedProduct.purchaseReturnQty})
-                        </span>
-                      </div>
-                    </div>
-                    <div
-                      className="col-span-2 sm:col-span-1 px-1.5 py-0.5 rounded-md bg-[#DCFCE7]/75 dark:bg-emerald-950/60 border border-[#0D7A4E]/35 dark:border-emerald-700"
-                      title={
-                        !selectedProduct.noStockServiceWork && selectedProduct.productGroupBarcodeCount > 1
-                          ? `${t('Barcode Stock')}: ${selectedProduct.availableStockQty} | ${t('Group Total')}: ${selectedProduct.productGroupTotalQty} (${selectedProduct.productGroupBarcodeCount} ${t('Barcodes')})`
-                          : `${t('Available Qty')}: ${selectedProduct.availableStockQty}`
-                      }
-                    >
-                      <div className="text-[8.5px] uppercase tracking-wider font-bold text-[#0D7A4E] dark:text-emerald-300">
-                        {!selectedProduct.noStockServiceWork && selectedProduct.productGroupBarcodeCount > 1
-                          ? t('Available (BC)')
-                          : t('Available')}
-                      </div>
-                      <div className="font-mono font-black text-xs tabular-nums text-[#064E3B] dark:text-emerald-200 leading-tight">
-                        {selectedProduct.noStockServiceWork
-                          ? 'SVC'
-                          : selectedProduct.piecesPerBox && selectedProduct.piecesPerBox > 1
-                          ? splitPiecesToBoxesAndLoose(selectedProduct.availableStockQty, selectedProduct.piecesPerBox).formattedLabel
-                          : selectedProduct.availableStockQty}
-                      </div>
-                    </div>
+                <div className="bg-white/85 dark:bg-[#141b28] border border-[#E2C9CF]/85 dark:border-zinc-800 rounded px-2.5 py-1.5 text-center">
+                  <div className="text-[10px] leading-[12px] uppercase tracking-wider font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                    {t('Purchased')}
+                  </div>
+                  <div className="font-mono font-bold text-[14px] leading-[20px] tabular-nums text-[#0D7A4E] dark:text-blue-400 mt-0.5">
+                    +{selectedProduct.totalPurchasedQty}
                   </div>
                 </div>
 
-                {/* Compact 18-Field Specification Grid + Branch-Wise Stock Table */}
-                <div className="p-2 grid grid-cols-1 xl:grid-cols-12 gap-2">
-                  {/* Left: Compact 18-Field Master Specification Grid */}
-                  <div className="xl:col-span-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-1 text-[10px]">
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('English Product Name')}</div>
-                      <div className="font-semibold text-[#3C2F32] dark:text-zinc-100 truncate" title={selectedProduct.englishName}>
-                        {selectedProduct.englishName}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Arabic / Secondary Name')}</div>
-                      <div dir="rtl" className="font-semibold text-[#3C2F32] dark:text-zinc-100 truncate" title={selectedProduct.arabicName}>
-                        {selectedProduct.arabicName || '-'}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Item Code')}</div>
-                      <div className="font-mono font-bold text-[#3C2F32] dark:text-zinc-100 ltr-keep truncate">
-                        {selectedProduct.itemCode}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Barcode Number')}</div>
-                      <div className="flex items-center gap-1">
-                        <span className="font-mono font-bold text-[#884D61] dark:text-cyan-300 ltr-keep truncate">
-                          {selectedProduct.barcode}
-                        </span>
-                        {selectedProduct.barcode !== '-' && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyBarcode(selectedProduct.barcode)}
-                            className="text-[#6B5B5F] hover:text-[#884D61] dark:text-zinc-400 dark:hover:text-cyan-300 shrink-0"
-                            title={t('Copy Barcode')}
-                          >
-                            {copiedBarcode ? <Check className="w-2.5 h-2.5 text-[#0D7A4E] dark:text-emerald-400" /> : <Copy className="w-2.5 h-2.5" />}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Brand')}</div>
-                      <div className="font-semibold text-[#3C2F32] dark:text-zinc-100 truncate">{selectedProduct.brand}</div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Category')}</div>
-                      <div className="font-semibold text-[#3C2F32] dark:text-zinc-100 truncate" title={selectedProduct.category}>
-                        {selectedProduct.category}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Branch Name')}</div>
-                      <div className="font-semibold text-[#3C2F32] dark:text-zinc-100 truncate">{selectedProduct.branchName}</div>
-                    </div>
-
-                    <div className="rounded bg-[#FED2FD]/65 dark:bg-amber-950/45 border border-[#765377]/35 dark:border-amber-800/70 px-1.5 py-0.5">
-                      <div className="text-[9px] font-bold text-[#654568] dark:text-amber-300 flex items-center justify-between gap-1">
-                        <span className="truncate">{t('Purchase Cost')}</span>
-                        {(canViewCost || canViewPricePoints) && (selectedProduct.costCode || selectedProduct.purchaseCost > 0) && (
-                          <span className="font-mono text-[8.5px] font-black px-1 rounded bg-[#765377]/20 dark:bg-amber-900 text-[#654568] dark:text-amber-100 ltr-keep">
-                            {selectedProduct.costCode || erpStore.generatePriceCodeForCost(selectedProduct.purchaseCost).priceCode}
-                          </span>
-                        )}
-                      </div>
-                      <div className="font-mono font-black text-[11px] text-right tabular-nums text-[#654568] dark:text-amber-100 ltr-keep leading-tight">
-                        {canViewCost ? (
-                          erpStore.formatMoney(selectedProduct.purchaseCost)
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[#654568]/90 dark:text-amber-300/90">
-                            <Lock className="w-2.5 h-2.5" /> {MASKED_COST_TEXT}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Average Purchase Cost')}</div>
-                      <div className="font-mono font-bold text-right tabular-nums text-[#3C2F32] dark:text-zinc-100 ltr-keep">
-                        {canViewCost ? (
-                          erpStore.formatMoney(selectedProduct.averagePurchaseCost)
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[#6B5B5F] dark:text-zinc-400">
-                            <Lock className="w-2.5 h-2.5" /> {MASKED_COST_TEXT}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">{t('Selling Price')}</div>
-                      <div className="font-mono font-bold tabular-nums text-[#0D7A4E] dark:text-emerald-300 ltr-keep">
-                        {canViewSelling ? erpStore.formatMoney(selectedProduct.sellingPrice) : '—'}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">
-                        {canViewCost ? t('Total Stock Value (Cost)') : t('Total Stock Value (Retail)')}
-                      </div>
-                      <div className="font-mono font-bold tabular-nums text-[#3C2F32] dark:text-zinc-100 ltr-keep">
-                        {erpStore.formatMoney(canViewCost ? selectedProduct.totalStockCostValue : selectedProduct.totalStockRetailValue)}
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#EAD5D9]/75 dark:border-zinc-800 pb-0.5">
-                      <div className="text-[9px] text-[#6B5B5F] dark:text-zinc-400">
-                        {canViewPricePoints ? t('Price Code / Spec') : t('Variant Spec')}
-                      </div>
-                      <div className="font-mono font-semibold text-[#3C2F32] dark:text-zinc-300 truncate">
-                        {[
-                          canViewPricePoints && selectedProduct.costCode ? selectedProduct.costCode : '',
-                          formatRamStorage(selectedProduct.ram, selectedProduct.storage),
-                          selectedProduct.color && selectedProduct.color !== 'No Color' ? selectedProduct.color : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || '—'}
-                      </div>
-                    </div>
+                <div className="bg-white/85 dark:bg-[#141b28] border border-[#E2C9CF]/85 dark:border-zinc-800 rounded px-2.5 py-1.5 text-center">
+                  <div className="text-[10px] leading-[12px] uppercase tracking-wider font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                    {t('Sold')}
                   </div>
+                  <div className="font-mono font-bold text-[14px] leading-[20px] tabular-nums text-[#A8364B] dark:text-rose-400 mt-0.5">
+                    -{selectedProduct.totalSoldQty}
+                  </div>
+                </div>
 
-                  {/* Right: Compact Branch-Wise Stock */}
-                  <div className="xl:col-span-4 border border-[#E2C9CF] dark:border-zinc-800 rounded-md overflow-hidden flex flex-col bg-[#FFF8F8] dark:bg-[#0d121b]">
-                    <div className="px-2.5 py-1.5 bg-[#FFF0F2] dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex items-center justify-between text-[10.5px] font-bold text-[#622D40] dark:text-zinc-200">
-                      <span>{t('Branch-Wise Stock')}</span>
-                    </div>
-                    <div className="max-h-[124px] overflow-y-auto">
-                      <table className="w-full table-fixed text-[10.5px]">
-                        <thead className="bg-[#FCE9ED]/85 dark:bg-[#151b28]/90 text-[10px] text-[#6B5B5F] dark:text-zinc-300 border-b border-[#EAD5D9] dark:border-zinc-800">
-                          <tr>
-                            <th className="w-[48%] text-start px-1.5 py-1 font-semibold truncate">{t('Branch')}</th>
-                            <th className="w-[17%] text-end px-1.5 py-1 font-semibold">{t('Pur')}</th>
-                            <th className="w-[17%] text-end px-1.5 py-1 font-semibold">{t('Sold')}</th>
-                            <th className="w-[18%] text-end px-1.5 py-1 font-semibold">{t('Avail')}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#EAD5D9]/65 dark:divide-zinc-800/70 font-mono tabular-nums">
-                          {selectedProduct.branchBreakdown.map((br) => (
-                            <tr key={br.branchId} className="odd:bg-white even:bg-[#FFF8F8] hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]">
-                              <td className="px-1.5 py-1 font-sans font-medium text-[#3C2F32] dark:text-zinc-200 truncate">
-                                {br.branchName}
-                              </td>
-                              <td className="px-1.5 py-1 text-end text-[#6B5B5F] dark:text-zinc-300">
-                                {br.purchasedQty}
-                              </td>
-                              <td className="px-1.5 py-1 text-end text-[#6B5B5F] dark:text-zinc-300">
-                                {br.soldQty}
-                              </td>
-                              <td className="px-1.5 py-1 text-end font-bold text-[#0D7A4E] dark:text-emerald-400">
-                                {br.availableQty}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                <div className="bg-white/85 dark:bg-[#141b28] border border-[#E2C9CF]/85 dark:border-zinc-800 rounded px-2.5 py-1.5 text-center">
+                  <div className="text-[10px] leading-[12px] uppercase tracking-wider font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                    {t('Returned')}
+                  </div>
+                  <div
+                    className="font-mono font-bold text-[14px] leading-[20px] tabular-nums text-[#B45309] dark:text-amber-400 mt-0.5"
+                    title={`Sales Return: +${selectedProduct.salesReturnQty} | Purchase Return: -${selectedProduct.purchaseReturnQty}`}
+                  >
+                    {selectedProduct.returnedQty}
+                    <span className="text-[11px] font-medium text-[#6B5B5F] dark:text-zinc-400 ms-1">
+                      ({selectedProduct.salesReturnQty}/{selectedProduct.purchaseReturnQty})
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className="col-span-2 sm:col-span-1 bg-[#DCFCE7]/70 dark:bg-emerald-950/60 border border-[#0D7A4E]/60 dark:border-emerald-700 rounded px-2.5 py-1.5 text-center"
+                  title={
+                    !selectedProduct.noStockServiceWork && selectedProduct.productGroupBarcodeCount > 1
+                      ? `${t('Barcode Stock')}: ${selectedProduct.availableStockQty} | ${t('Group Total')}: ${selectedProduct.productGroupTotalQty} (${selectedProduct.productGroupBarcodeCount} ${t('Barcodes')})`
+                      : `${t('Available Qty')}: ${selectedProduct.availableStockQty}`
+                  }
+                >
+                  <div className="text-[10px] leading-[12px] uppercase tracking-wider font-semibold text-[#064E3B] dark:text-emerald-300">
+                    {!selectedProduct.noStockServiceWork && selectedProduct.productGroupBarcodeCount > 1
+                      ? t('Available (BC)')
+                      : t('Available')}
+                  </div>
+                  <div className="font-mono font-bold text-[14px] leading-[20px] tabular-nums text-[#064E3B] dark:text-emerald-200 mt-0.5">
+                    {selectedProduct.noStockServiceWork
+                      ? 'SVC'
+                      : selectedProduct.piecesPerBox && selectedProduct.piecesPerBox > 1
+                      ? splitPiecesToBoxesAndLoose(selectedProduct.availableStockQty, selectedProduct.piecesPerBox).formattedLabel
+                      : selectedProduct.availableStockQty}
                   </div>
                 </div>
               </div>
 
-              {/* BOTTOM RIGHT: Compact Purchase History, Sales History, Returns & Adjustments, IMEIs */}
-              <div className="flex-1 min-h-[220px] bg-white/85 dark:bg-[#0c1017] backdrop-blur-md rounded-lg border border-[#E2C9CF]/80 dark:border-zinc-800 shadow-[0_6px_24px_-8px_rgba(136,77,97,0.12)] flex flex-col overflow-hidden">
+              {/* 3. Product Metadata Card + 270px Branch-Wise Stock Mini Table */}
+              <div className="shrink-0 grid grid-cols-1 xl:grid-cols-[1fr_270px] gap-2 items-start">
+                {/* Left: Clean 4-Column Specification Grid */}
+                <div className="bg-white/85 dark:bg-[#10151f] backdrop-blur-md border border-[#E2C9CF]/85 dark:border-zinc-800 rounded-md p-2.5 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('English Product Name')}
+                    </div>
+                    <div className="text-[12.5px] leading-[17px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate mt-0.5" title={selectedProduct.englishName}>
+                      {selectedProduct.englishName}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Arabic / Secondary Name')}
+                    </div>
+                    <div dir="rtl" className="text-[12.5px] leading-[17px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate mt-0.5" title={selectedProduct.arabicName}>
+                      {selectedProduct.arabicName || '-'}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Item Code')}
+                    </div>
+                    <div className="font-mono text-[12px] leading-[16px] font-medium text-[#3C2F32] dark:text-zinc-100 ltr-keep truncate mt-0.5">
+                      {selectedProduct.itemCode}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Barcode Number')}
+                    </div>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="font-mono text-[12px] leading-[16px] font-semibold text-[#884D61] dark:text-cyan-300 ltr-keep truncate">
+                        {selectedProduct.barcode}
+                      </span>
+                      {selectedProduct.barcode !== '-' && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyBarcode(selectedProduct.barcode)}
+                          className="text-[#6B5B5F] hover:text-[#884D61] dark:text-zinc-400 dark:hover:text-cyan-300 shrink-0"
+                          title={t('Copy Barcode')}
+                        >
+                          {copiedBarcode ? <Check className="w-3 h-3 text-[#0D7A4E] dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Brand')}
+                    </div>
+                    <div className="text-[12.5px] leading-[17px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate mt-0.5">
+                      {selectedProduct.brand}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Category')}
+                    </div>
+                    <div className="text-[12.5px] leading-[17px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate mt-0.5" title={selectedProduct.category}>
+                      {selectedProduct.category}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Branch Name')}
+                    </div>
+                    <div className="text-[12.5px] leading-[17px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate mt-0.5">
+                      {selectedProduct.branchName}
+                    </div>
+                  </div>
+
+                  <div className="rounded bg-[#FED2FD]/75 dark:bg-amber-950/45 border border-[#765377]/30 dark:border-amber-800/70 px-2 py-1">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#654568] dark:text-amber-300 flex items-center justify-between gap-1">
+                      <span className="truncate">{t('Purchase Cost')}</span>
+                      {(canViewCost || canViewPricePoints) && (selectedProduct.costCode || selectedProduct.purchaseCost > 0) && (
+                        <span className="font-mono text-[10px] font-bold px-1 rounded bg-[#765377]/15 dark:bg-amber-900 text-[#654568] dark:text-amber-100 ltr-keep">
+                          {selectedProduct.costCode || erpStore.generatePriceCodeForCost(selectedProduct.purchaseCost).priceCode}
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-mono text-[12px] leading-[16px] font-bold text-right tabular-nums text-[#654568] dark:text-amber-100 ltr-keep mt-0.5">
+                      {canViewCost ? (
+                        erpStore.formatMoney(selectedProduct.purchaseCost)
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[#654568] dark:text-amber-300/90">
+                          <Lock className="w-3 h-3" /> {MASKED_COST_TEXT}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Average Purchase Cost')}
+                    </div>
+                    <div className="font-mono text-[12px] leading-[16px] font-medium tabular-nums text-[#3C2F32] dark:text-zinc-100 ltr-keep mt-0.5">
+                      {canViewCost ? (
+                        erpStore.formatMoney(selectedProduct.averagePurchaseCost)
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[#6B5B5F] dark:text-zinc-400">
+                          <Lock className="w-3 h-3" /> {MASKED_COST_TEXT}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {t('Selling Price')}
+                    </div>
+                    <div className="font-mono text-[12px] leading-[16px] font-semibold tabular-nums text-[#884D61] dark:text-emerald-300 ltr-keep mt-0.5">
+                      {canViewSelling ? erpStore.formatMoney(selectedProduct.sellingPrice) : '—'}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {canViewCost ? t('Total Stock Value (Cost)') : t('Total Stock Value (Retail)')}
+                    </div>
+                    <div className="font-mono text-[12px] leading-[16px] font-medium tabular-nums text-[#3C2F32] dark:text-zinc-100 ltr-keep mt-0.5">
+                      {erpStore.formatMoney(canViewCost ? selectedProduct.totalStockCostValue : selectedProduct.totalStockRetailValue)}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="text-[10px] leading-[12px] font-semibold text-[#6B5B5F] dark:text-zinc-400">
+                      {canViewPricePoints ? t('Price Code / Spec') : t('Variant Spec')}
+                    </div>
+                    <div className="text-[11.5px] leading-[16px] font-medium text-[#3C2F32] dark:text-zinc-300 truncate mt-0.5">
+                      {[
+                        canViewPricePoints && selectedProduct.costCode ? selectedProduct.costCode : '',
+                        formatRamStorage(selectedProduct.ram, selectedProduct.storage),
+                        selectedProduct.color && selectedProduct.color !== 'No Color' ? selectedProduct.color : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Compact 270px Branch-Wise Stock Mini Table */}
+                <div className="border border-[#E2C9CF]/85 dark:border-zinc-800 rounded-md overflow-hidden flex flex-col bg-white/85 dark:bg-[#0d121b] backdrop-blur-md">
+                  <div className="px-3 py-1.5 bg-[#FFF0F2] dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex items-center justify-between text-[12.5px] leading-[17px] font-semibold text-[#3C2F32] dark:text-zinc-200">
+                    <span>{t('Branch-Wise Stock')}</span>
+                  </div>
+                  <div className="max-h-[126px] overflow-y-auto">
+                    <table className="w-full table-fixed text-[11.5px]">
+                      <thead className="bg-[#FFF0F2]/60 dark:bg-[#151b28]/90 text-[10px] leading-[12px] text-[#6B5B5F] dark:text-zinc-300 border-b border-[#EAD5D9] dark:border-zinc-800">
+                        <tr>
+                          <th className="w-[48%] text-start px-2 py-1.5 font-semibold truncate">{t('Branch')}</th>
+                          <th className="w-[17%] text-end px-1.5 py-1.5 font-semibold">{t('Pur')}</th>
+                          <th className="w-[17%] text-end px-1.5 py-1.5 font-semibold">{t('Sold')}</th>
+                          <th className="w-[18%] text-end px-2 py-1.5 font-semibold">{t('Avail')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EAD5D9]/65 dark:divide-zinc-800/70 font-mono text-[11px] tabular-nums">
+                        {selectedProduct.branchBreakdown.map((br) => (
+                          <tr key={br.branchId} className="odd:bg-white even:bg-[#FFF8F8] hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]">
+                            <td className="px-2 py-1.5 font-sans text-[11.5px] font-medium text-[#3C2F32] dark:text-zinc-200 truncate">
+                              {br.branchName}
+                            </td>
+                            <td className="px-1.5 py-1.5 text-end text-[#3C2F32] dark:text-zinc-300">
+                              {br.purchasedQty}
+                            </td>
+                            <td className="px-1.5 py-1.5 text-end text-[#3C2F32] dark:text-zinc-300">
+                              {br.soldQty}
+                            </td>
+                            <td className="px-2 py-1.5 text-end font-semibold text-[#0D7A4E] dark:text-emerald-400">
+                              {br.availableQty}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Bottom Tabbed Transaction Ledger Card */}
+              <div className="flex-1 min-h-[190px] bg-white/85 dark:bg-[#0c1017] backdrop-blur-md rounded-md border border-[#E2C9CF]/85 dark:border-zinc-800 shadow-[0_4px_16px_-8px_rgba(136,77,97,0.1)] flex flex-col overflow-hidden">
                 {/* History Section Tabs */}
-                <div className="shrink-0 px-2.5 pt-1 bg-[#FFF0F2]/90 dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex flex-wrap items-center justify-between gap-1.5">
+                <div className="shrink-0 px-3 bg-[#FFF0F2]/90 dark:bg-[#151b28] border-b border-[#E2C9CF] dark:border-zinc-700 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1 overflow-x-auto">
                     <button
                       type="button"
                       onClick={() => setHistoryTab('purchases')}
-                      className={`px-2.5 py-1.5 text-[11px] font-bold border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
+                      className={`px-2.5 py-2 text-[12px] leading-[16px] font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                         historyTab === 'purchases'
                           ? 'border-[#884D61] dark:border-cyan-400 text-[#884D61] dark:text-cyan-300'
                           : 'border-transparent text-[#6B5B5F] dark:text-zinc-400 hover:text-[#3C2F32] dark:hover:text-zinc-200'
@@ -2858,7 +2887,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setHistoryTab('sales')}
-                      className={`px-2.5 py-1.5 text-[11px] font-bold border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
+                      className={`px-2.5 py-2 text-[12px] leading-[16px] font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                         historyTab === 'sales'
                           ? 'border-[#0D7A4E] dark:border-emerald-400 text-[#0D7A4E] dark:text-emerald-300'
                           : 'border-transparent text-[#6B5B5F] dark:text-zinc-400 hover:text-[#3C2F32] dark:hover:text-zinc-200'
@@ -2871,7 +2900,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setHistoryTab('movements')}
-                      className={`px-2.5 py-1.5 text-[11px] font-bold border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
+                      className={`px-2.5 py-2 text-[12px] leading-[16px] font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                         historyTab === 'movements'
                           ? 'border-[#765377] dark:border-indigo-400 text-[#654568] dark:text-indigo-300'
                           : 'border-transparent text-[#6B5B5F] dark:text-zinc-400 hover:text-[#3C2F32] dark:hover:text-zinc-200'
@@ -2885,7 +2914,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setHistoryTab('imeis')}
-                        className={`px-2.5 py-1.5 text-[11px] font-bold border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
+                        className={`px-2.5 py-2 text-[12px] leading-[16px] font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
                           historyTab === 'imeis'
                             ? 'border-[#B45309] dark:border-amber-400 text-[#B45309] dark:text-amber-300'
                             : 'border-transparent text-[#6B5B5F] dark:text-zinc-400 hover:text-[#3C2F32] dark:hover:text-zinc-200'
@@ -2898,7 +2927,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   </div>
 
                   {/* Live Ledger Formula Verification Caption */}
-                  <div className="hidden xl:block pb-1 text-[10px] font-mono text-[#6B5B5F] dark:text-zinc-400 tabular-nums ltr-keep">
+                  <div className="hidden xl:block text-[11px] font-mono text-[#6B5B5F] dark:text-zinc-400 tabular-nums ltr-keep">
                     {selectedProduct.openingStockQty} + {selectedProduct.totalPurchasedQty} + {selectedProduct.salesReturnQty} − {selectedProduct.totalSoldQty} − {selectedProduct.purchaseReturnQty} = <strong className="text-[#0D7A4E] dark:text-emerald-400">{selectedProduct.availableStockQty}</strong>
                   </div>
                 </div>
@@ -2906,69 +2935,69 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 {/* History Table Content */}
                 <div className="flex-1 overflow-y-auto overflow-x-auto">
                   {historyTab === 'purchases' && (
-                    <table className="w-full min-w-[680px] table-fixed text-[11px] border-collapse">
-                      <thead className="sticky top-0 z-10 bg-[#FCE9ED] dark:bg-[#151b28] text-[10px] text-[#622D40] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
+                    <table className="w-full min-w-[680px] table-fixed text-[12px] border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[#FFF0F2]/80 dark:bg-[#151b28] text-[11px] leading-[14px] text-[#6B5B5F] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
                         <tr>
-                          <th className="w-[12%] text-start px-2 py-1.5 font-semibold truncate">{t('Date')}</th>
-                          <th className="w-[19%] text-start px-2 py-1.5 font-semibold truncate">{t('Supplier / Party')}</th>
-                          <th className="w-[14%] text-start px-2 py-1.5 font-semibold truncate">{t('Invoice #')}</th>
-                          <th className="w-[21%] text-start px-2 py-1.5 font-semibold truncate">{t('Item Name')}</th>
-                          <th className="w-[7%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Qty')}</th>
-                          <th className="w-[9%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Rate')}</th>
-                          <th className="w-[10%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Total')}</th>
-                          <th className="w-[8%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Branch')}</th>
+                          <th className="w-[12%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Date')}</th>
+                          <th className="w-[19%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Supplier / Party')}</th>
+                          <th className="w-[14%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Invoice #')}</th>
+                          <th className="w-[21%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Item Name')}</th>
+                          <th className="w-[7%] text-end px-2 py-1.5 font-semibold truncate">{t('Qty')}</th>
+                          <th className="w-[9%] text-end px-2 py-1.5 font-semibold truncate">{t('Rate')}</th>
+                          <th className="w-[10%] text-end px-2 py-1.5 font-semibold truncate">{t('Total')}</th>
+                          <th className="w-[8%] text-start px-2 py-1.5 font-semibold truncate">{t('Branch')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EAD5D9]/65 dark:divide-zinc-800/80">
                         {selectedProduct.purchaseHistory.map((ph) => (
                           <tr key={ph.id} className="odd:bg-white even:bg-[#FFF8F8] hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]">
-                            <td className="px-2 py-1.5 font-mono text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] text-[#3C2F32] dark:text-zinc-300 truncate ltr-keep">
                               {ph.purchaseDate}
                             </td>
-                            <td className="px-2 py-1.5 font-medium text-[#3C2F32] dark:text-zinc-100 truncate" title={ph.supplierName}>
+                            <td className="px-2.5 py-1.5 text-[12px] text-[#3C2F32] dark:text-zinc-100 truncate" title={ph.supplierName}>
                               {ph.supplierName}
                             </td>
-                            <td className="px-2 py-1.5 font-mono font-semibold text-[#884D61] dark:text-cyan-300 truncate ltr-keep" title={ph.invoiceNumber}>
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#884D61] dark:text-cyan-300 truncate ltr-keep" title={ph.invoiceNumber}>
                               {ph.invoiceNumber}
                             </td>
-                            <td className="px-2 py-1.5 text-[#3C2F32] dark:text-zinc-300 truncate" title={ph.itemName}>
+                            <td className="px-2.5 py-1.5 text-[12px] text-[#3C2F32] dark:text-zinc-300 truncate" title={ph.itemName}>
                               {ph.itemName}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono font-bold tabular-nums text-[#0D7A4E] dark:text-blue-400">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] font-semibold tabular-nums text-[#0D7A4E] dark:text-blue-400">
                               {ph.qty}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums text-[#3C2F32] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
                               {canViewCost ? erpStore.formatMoney(ph.purchaseRate) : MASKED_COST_TEXT}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono font-semibold tabular-nums text-[#3C2F32] dark:text-zinc-100 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] font-semibold tabular-nums text-[#3C2F32] dark:text-zinc-100 truncate ltr-keep">
                               {canViewCost ? erpStore.formatMoney(ph.totalAmount) : MASKED_COST_TEXT}
                             </td>
-                            <td className="px-1.5 py-1.5 text-[#6B5B5F] dark:text-zinc-400 truncate" title={ph.branchName}>
+                            <td className="px-2 py-1.5 text-[12px] text-[#6B5B5F] dark:text-zinc-400 truncate" title={ph.branchName}>
                               {ph.branchName}
                             </td>
                           </tr>
                         ))}
                         {selectedProduct.purchaseHistory.length === 0 && (
                           <tr>
-                            <td colSpan={8} className="px-3 py-5 text-center text-[#6B5B5F] dark:text-zinc-400">
+                            <td colSpan={8} className="px-3 py-6 text-center text-[12px] text-[#6B5B5F] dark:text-zinc-400">
                               {t('No purchase invoice records found for this product in the selected branch scope.')}
                             </td>
                           </tr>
                         )}
                       </tbody>
                       {selectedProduct.purchaseHistory.length > 0 && (
-                        <tfoot className="sticky bottom-0 bg-[#FCE9ED] dark:bg-[#151b28] border-t border-[#E2C9CF] dark:border-zinc-700 font-bold text-[#3C2F32] dark:text-zinc-100">
+                        <tfoot className="sticky bottom-0 bg-[#FFF0F2]/90 dark:bg-[#151b28] border-t border-[#E2C9CF] dark:border-zinc-700 font-semibold text-[#3C2F32] dark:text-zinc-100">
                           <tr>
-                            <td colSpan={4} className="px-2 py-1.5 text-end">
+                            <td colSpan={4} className="px-2.5 py-1.5 text-end text-[11px]">
                               {t('Total Purchased')}:
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums text-[#0D7A4E] dark:text-blue-400">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums text-[#0D7A4E] dark:text-blue-400">
                               {selectedProduct.totalPurchasedQty}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
                               {canViewCost ? `${t('Avg')} ${erpStore.formatMoney(selectedProduct.averagePurchaseCost)}` : MASKED_COST_TEXT}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums truncate ltr-keep">
                               {canViewCost ? erpStore.formatMoney(selectedProduct.totalPurchaseAmount) : MASKED_COST_TEXT}
                             </td>
                             <td />
@@ -2979,67 +3008,67 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   )}
 
                   {historyTab === 'sales' && (
-                    <table className="w-full min-w-[680px] table-fixed text-[11px] border-collapse">
-                      <thead className="sticky top-0 z-10 bg-[#FCE9ED] dark:bg-[#151b28] text-[10px] text-[#622D40] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
+                    <table className="w-full min-w-[680px] table-fixed text-[12px] border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[#FFF0F2]/80 dark:bg-[#151b28] text-[11px] leading-[14px] text-[#6B5B5F] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
                         <tr>
-                          <th className="w-[12%] text-start px-2 py-1.5 font-semibold truncate">{t('Date')}</th>
-                          <th className="w-[19%] text-start px-2 py-1.5 font-semibold truncate">{t('Customer')}</th>
-                          <th className="w-[14%] text-start px-2 py-1.5 font-semibold truncate">{t('Invoice #')}</th>
-                          <th className="w-[21%] text-start px-2 py-1.5 font-semibold truncate">{t('Product Name')}</th>
-                          <th className="w-[7%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Qty')}</th>
-                          <th className="w-[9%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Rate')}</th>
-                          <th className="w-[10%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Total')}</th>
-                          <th className="w-[8%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Branch')}</th>
+                          <th className="w-[12%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Date')}</th>
+                          <th className="w-[19%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Customer')}</th>
+                          <th className="w-[14%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Invoice #')}</th>
+                          <th className="w-[21%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Product Name')}</th>
+                          <th className="w-[7%] text-end px-2 py-1.5 font-semibold truncate">{t('Qty')}</th>
+                          <th className="w-[9%] text-end px-2 py-1.5 font-semibold truncate">{t('Rate')}</th>
+                          <th className="w-[10%] text-end px-2 py-1.5 font-semibold truncate">{t('Total')}</th>
+                          <th className="w-[8%] text-start px-2 py-1.5 font-semibold truncate">{t('Branch')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EAD5D9]/65 dark:divide-zinc-800/80">
                         {selectedProduct.salesHistory.map((sh) => (
                           <tr key={sh.id} className="odd:bg-white even:bg-[#FFF8F8] hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]">
-                            <td className="px-2 py-1.5 font-mono text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] text-[#3C2F32] dark:text-zinc-300 truncate ltr-keep">
                               {sh.saleDate}
                             </td>
-                            <td className="px-2 py-1.5 font-medium text-[#3C2F32] dark:text-zinc-100 truncate" title={sh.customerName}>
+                            <td className="px-2.5 py-1.5 text-[12px] text-[#3C2F32] dark:text-zinc-100 truncate" title={sh.customerName}>
                               {sh.customerName}
                             </td>
-                            <td className="px-2 py-1.5 font-mono font-semibold text-[#0D7A4E] dark:text-emerald-400 truncate ltr-keep" title={sh.invoiceNumber}>
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#0D7A4E] dark:text-emerald-400 truncate ltr-keep" title={sh.invoiceNumber}>
                               {sh.invoiceNumber}
                             </td>
-                            <td className="px-2 py-1.5 text-[#3C2F32] dark:text-zinc-300 truncate" title={sh.productName}>
+                            <td className="px-2.5 py-1.5 text-[12px] text-[#3C2F32] dark:text-zinc-300 truncate" title={sh.productName}>
                               {sh.productName}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono font-bold tabular-nums text-[#A8364B] dark:text-rose-400">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] font-semibold tabular-nums text-[#A8364B] dark:text-rose-400">
                               {sh.soldQty}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums text-[#3C2F32] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums text-[#3C2F32] dark:text-zinc-300 truncate ltr-keep">
                               {canViewSelling ? erpStore.formatMoney(sh.sellingRate) : '—'}
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono font-semibold tabular-nums text-[#3C2F32] dark:text-zinc-100 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] font-semibold tabular-nums text-[#3C2F32] dark:text-zinc-100 truncate ltr-keep">
                               {canViewSelling ? erpStore.formatMoney(sh.totalAmount) : '—'}
                             </td>
-                            <td className="px-1.5 py-1.5 text-[#6B5B5F] dark:text-zinc-400 truncate" title={sh.branchName}>
+                            <td className="px-2 py-1.5 text-[12px] text-[#6B5B5F] dark:text-zinc-400 truncate" title={sh.branchName}>
                               {sh.branchName}
                             </td>
                           </tr>
                         ))}
                         {selectedProduct.salesHistory.length === 0 && (
                           <tr>
-                            <td colSpan={8} className="px-3 py-5 text-center text-[#6B5B5F] dark:text-zinc-400">
+                            <td colSpan={8} className="px-3 py-6 text-center text-[12px] text-[#6B5B5F] dark:text-zinc-400">
                               {t('No posted sales invoice records found for this product in the selected branch scope.')}
                             </td>
                           </tr>
                         )}
                       </tbody>
                       {selectedProduct.salesHistory.length > 0 && (
-                        <tfoot className="sticky bottom-0 bg-[#FCE9ED] dark:bg-[#151b28] border-t border-[#E2C9CF] dark:border-zinc-700 font-bold text-[#3C2F32] dark:text-zinc-100">
+                        <tfoot className="sticky bottom-0 bg-[#FFF0F2]/90 dark:bg-[#151b28] border-t border-[#E2C9CF] dark:border-zinc-700 font-semibold text-[#3C2F32] dark:text-zinc-100">
                           <tr>
-                            <td colSpan={4} className="px-2 py-1.5 text-end">
+                            <td colSpan={4} className="px-2.5 py-1.5 text-end text-[11px]">
                               {t('Total Sold Quantity & Sales Amount')}:
                             </td>
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums text-[#A8364B] dark:text-rose-400">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums text-[#A8364B] dark:text-rose-400">
                               {selectedProduct.totalSoldQty}
                             </td>
                             <td />
-                            <td className="px-1.5 py-1.5 text-end font-mono tabular-nums text-[#0D7A4E] dark:text-emerald-400 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-end font-mono text-[11px] tabular-nums text-[#0D7A4E] dark:text-emerald-400 truncate ltr-keep">
                               {canViewSelling ? erpStore.formatMoney(selectedProduct.totalSalesAmount) : '—'}
                             </td>
                             <td />
@@ -3050,36 +3079,36 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   )}
 
                   {historyTab === 'movements' && (
-                    <table className="w-full min-w-[680px] table-fixed text-[11px] border-collapse">
-                      <thead className="sticky top-0 z-10 bg-[#FCE9ED] dark:bg-[#151b28] text-[10px] text-[#622D40] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
+                    <table className="w-full min-w-[680px] table-fixed text-[12px] border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[#FFF0F2]/80 dark:bg-[#151b28] text-[11px] leading-[14px] text-[#6B5B5F] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
                         <tr>
-                          <th className="w-[12%] text-start px-2 py-1.5 font-semibold truncate">{t('Date')}</th>
-                          <th className="w-[15%] text-start px-2 py-1.5 font-semibold truncate">{t('Type')}</th>
-                          <th className="w-[14%] text-start px-2 py-1.5 font-semibold truncate">{t('Ref #')}</th>
-                          <th className="w-[29%] text-start px-2 py-1.5 font-semibold truncate">{t('Party / Branch Route')}</th>
-                          <th className="w-[8%] text-end px-1.5 py-1.5 font-semibold truncate">{t('Qty')}</th>
-                          <th className="w-[11%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Status')}</th>
-                          <th className="w-[11%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Branch')}</th>
+                          <th className="w-[12%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Date')}</th>
+                          <th className="w-[15%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Type')}</th>
+                          <th className="w-[14%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Ref #')}</th>
+                          <th className="w-[29%] text-start px-2.5 py-1.5 font-semibold truncate">{t('Party / Branch Route')}</th>
+                          <th className="w-[8%] text-end px-2 py-1.5 font-semibold truncate">{t('Qty')}</th>
+                          <th className="w-[11%] text-start px-2 py-1.5 font-semibold truncate">{t('Status')}</th>
+                          <th className="w-[11%] text-start px-2 py-1.5 font-semibold truncate">{t('Branch')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EAD5D9]/65 dark:divide-zinc-800/80">
                         {selectedProduct.movementHistory.map((mv) => (
                           <tr key={mv.id} className="odd:bg-white even:bg-[#FFF8F8] hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]">
-                            <td className="px-2 py-1.5 font-mono text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
                               {mv.date}
                             </td>
-                            <td className="px-2 py-1.5 font-semibold text-[#3C2F32] dark:text-zinc-100 truncate">
+                            <td className="px-2.5 py-1.5 text-[12px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate">
                               {t(mv.type)}
                             </td>
-                            <td className="px-2 py-1.5 font-mono text-[#884D61] dark:text-cyan-300 truncate ltr-keep" title={mv.referenceNumber}>
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] text-[#884D61] dark:text-cyan-300 truncate ltr-keep" title={mv.referenceNumber}>
                               {mv.referenceNumber}
                             </td>
-                            <td className="px-2 py-1.5 text-[#3C2F32] dark:text-zinc-300 truncate" title={[mv.partyOrRoute, mv.notes].filter(Boolean).join(' — ')}>
+                            <td className="px-2.5 py-1.5 text-[12px] text-[#3C2F32] dark:text-zinc-300 truncate" title={[mv.partyOrRoute, mv.notes].filter(Boolean).join(' — ')}>
                               <div className="truncate">{mv.partyOrRoute}</div>
-                              {mv.notes && <div className="text-[9.5px] text-[#6B5B5F] dark:text-zinc-400 truncate">{mv.notes}</div>}
+                              {mv.notes && <div className="text-[10.5px] text-[#6B5B5F] dark:text-zinc-400 truncate">{mv.notes}</div>}
                             </td>
                             <td
-                              className={`px-1.5 py-1.5 text-end font-mono font-bold tabular-nums ${
+                              className={`px-2 py-1.5 text-end font-mono text-[11px] font-bold tabular-nums ${
                                 mv.signedQty > 0
                                   ? 'text-[#0D7A4E] dark:text-emerald-400'
                                   : mv.signedQty < 0
@@ -3089,17 +3118,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             >
                               {mv.signedQty > 0 ? `+${mv.signedQty}` : mv.signedQty < 0 ? mv.signedQty : mv.qty}
                             </td>
-                            <td className="px-1.5 py-1.5 text-[#6B5B5F] dark:text-zinc-300 truncate">
+                            <td className="px-2 py-1.5 text-[12px] text-[#6B5B5F] dark:text-zinc-300 truncate">
                               {mv.status}
                             </td>
-                            <td className="px-1.5 py-1.5 text-[#6B5B5F] dark:text-zinc-400 truncate" title={mv.branchName}>
+                            <td className="px-2 py-1.5 text-[12px] text-[#6B5B5F] dark:text-zinc-400 truncate" title={mv.branchName}>
                               {mv.branchName}
                             </td>
                           </tr>
                         ))}
                         {selectedProduct.movementHistory.length === 0 && (
                           <tr>
-                            <td colSpan={7} className="px-3 py-5 text-center text-[#6B5B5F] dark:text-zinc-400">
+                            <td colSpan={7} className="px-3 py-6 text-center text-[12px] text-[#6B5B5F] dark:text-zinc-400">
                               {t('No returns or manual stock adjustments recorded for this product.')}
                             </td>
                           </tr>
@@ -3109,28 +3138,28 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   )}
 
                   {historyTab === 'imeis' && selectedProduct.imeiUnits.length > 0 && (
-                    <table className="w-full min-w-[680px] table-fixed text-[11px] border-collapse">
-                      <thead className="sticky top-0 z-10 bg-[#FCE9ED] dark:bg-[#151b28] text-[10px] text-[#622D40] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
+                    <table className="w-full min-w-[680px] table-fixed text-[12px] border-collapse">
+                      <thead className="sticky top-0 z-10 bg-[#FFF0F2]/80 dark:bg-[#151b28] text-[11px] leading-[14px] text-[#6B5B5F] dark:text-zinc-300 border-b border-[#E2C9CF] dark:border-zinc-700">
                         <tr>
-                          <th className="w-[6%] text-start px-2 py-1.5 font-semibold">#</th>
-                          <th className="w-[34%] text-start px-2 py-1.5 font-semibold truncate">{t('IMEI 1 / IMEI 2')}</th>
-                          <th className="w-[12%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Status')}</th>
-                          <th className="w-[14%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Branch')}</th>
-                          <th className="w-[17%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Purchase Ref')}</th>
-                          <th className="w-[17%] text-start px-1.5 py-1.5 font-semibold truncate">{t('Sale Ref')}</th>
+                          <th className="w-[6%] text-start px-2.5 py-1.5 font-semibold">#</th>
+                          <th className="w-[34%] text-start px-2.5 py-1.5 font-semibold truncate">{t('IMEI 1 / IMEI 2')}</th>
+                          <th className="w-[12%] text-start px-2 py-1.5 font-semibold truncate">{t('Status')}</th>
+                          <th className="w-[14%] text-start px-2 py-1.5 font-semibold truncate">{t('Branch')}</th>
+                          <th className="w-[17%] text-start px-2 py-1.5 font-semibold truncate">{t('Purchase Ref')}</th>
+                          <th className="w-[17%] text-start px-2 py-1.5 font-semibold truncate">{t('Sale Ref')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EAD5D9]/65 dark:divide-zinc-800/80">
                         {selectedProduct.imeiUnits.map((u, idx) => (
                           <tr key={u.id} className="odd:bg-white even:bg-[#FFF8F8] hover:bg-[#FFF0F2] dark:odd:bg-[#0c1017] dark:even:bg-[#111722] dark:hover:bg-[#1a2334]">
-                            <td className="px-2 py-1.5 font-mono text-[#6B5B5F] dark:text-zinc-400">{idx + 1}</td>
-                            <td className="px-2 py-1.5 font-mono font-semibold text-[#3C2F32] dark:text-zinc-100 truncate ltr-keep">
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] text-[#6B5B5F] dark:text-zinc-400">{idx + 1}</td>
+                            <td className="px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-100 truncate ltr-keep">
                               {u.imei1 || '-'}
                               {u.imei2 ? ` / ${u.imei2}` : ''}
                             </td>
-                            <td className="px-1.5 py-1.5 truncate">
+                            <td className="px-2 py-1.5 truncate">
                               <span
-                                className={`font-semibold uppercase text-[10px] ${
+                                className={`font-semibold uppercase text-[10.5px] ${
                                   u.status === 'in_stock'
                                     ? 'text-[#0D7A4E] dark:text-emerald-400'
                                     : u.status === 'damaged'
@@ -3141,11 +3170,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                                 {u.status}
                               </span>
                             </td>
-                            <td className="px-1.5 py-1.5 text-[#3C2F32] dark:text-zinc-300 truncate">{u.branchName}</td>
-                            <td className="px-1.5 py-1.5 font-mono text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2 py-1.5 text-[12px] text-[#3C2F32] dark:text-zinc-300 truncate">{u.branchName}</td>
+                            <td className="px-2 py-1.5 font-mono text-[11px] text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
                               {u.purchaseInvoiceNumber || u.supplierName || '—'}
                             </td>
-                            <td className="px-1.5 py-1.5 font-mono text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
+                            <td className="px-2 py-1.5 font-mono text-[11px] text-[#6B5B5F] dark:text-zinc-300 truncate ltr-keep">
                               {u.saleInvoiceNumber || u.customerName || '—'}
                             </td>
                           </tr>
@@ -3157,10 +3186,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </div>
             </>
           ) : (
-            <div className="flex-1 bg-white/80 dark:bg-[#10151f] backdrop-blur-md rounded-lg border border-[#E2C9CF]/80 dark:border-zinc-800 flex flex-col items-center justify-center p-6 text-center text-[#6B5B5F] dark:text-zinc-400">
+            <div className="flex-1 bg-white/80 dark:bg-[#10151f] backdrop-blur-md rounded-md border border-[#E2C9CF]/80 dark:border-zinc-800 flex flex-col items-center justify-center p-6 text-center text-[#6B5B5F] dark:text-zinc-400">
               <Package className="w-8 h-8 text-[#884D61]/50 dark:text-zinc-600 mb-1.5" />
-              <div className="font-bold text-[#3C2F32] dark:text-zinc-200 text-[11px]">{t('No Product Selected')}</div>
-              <p className="text-[10px] mt-1 max-w-xs">
+              <div className="font-bold text-[#3C2F32] dark:text-zinc-200 text-[13px]">{t('No Product Selected')}</div>
+              <p className="text-[12px] mt-1 max-w-xs">
                 {t('Select any product from the left panel to view its consolidated stock ledger, branch breakdown, and purchase/sales history.')}
               </p>
             </div>
