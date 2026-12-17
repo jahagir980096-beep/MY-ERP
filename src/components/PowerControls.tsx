@@ -12,10 +12,11 @@ const bounded = (p: Promise<unknown>, ms: number) =>
 
 interface PowerControlsProps {
   compact?: boolean;
+  inline?: boolean;
 }
 
 /** PC Power controls: save data, verify fresh local backup, then ask Windows to shut down or restart (Windows Desktop EXE). */
-export const PowerControls: React.FC<PowerControlsProps> = ({ compact = false }) => {
+export const PowerControls: React.FC<PowerControlsProps> = ({ compact = false, inline = false }) => {
   const { t } = useLanguage();
   const [confirm, setConfirm] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,6 +54,53 @@ export const PowerControls: React.FC<PowerControlsProps> = ({ compact = false })
       void run(action);
     }
   };
+
+  if (inline) {
+    const inlineBtn =
+      'inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold text-white shadow-sm active:scale-95 disabled:opacity-60 transition whitespace-nowrap';
+    return (
+      <div className="relative inline-flex items-center gap-1.5 shrink-0">
+        {message && (
+          <div
+            onClick={() => setMessage('')}
+            title={t('Close')}
+            className="absolute bottom-full right-0 mb-1.5 z-50 w-56 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-lg text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 leading-snug cursor-pointer"
+          >
+            {message}
+          </div>
+        )}
+        <div className="login-glass-chip p-0.5 rounded-full inline-flex items-center gap-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onClick('shutdown')}
+            title={`${t('PC Power')} · ${t('Shutdown')}`}
+            className={`${inlineBtn} bg-rose-600 hover:bg-rose-500`}
+          >
+            {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Power className="w-3 h-3" />}
+            <span>{confirm === 'shutdown' ? t('Confirm?') : t('Shutdown')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onClick('restart')}
+            title={`${t('PC Power')} · ${t('Restart')}`}
+            className={`${inlineBtn} bg-amber-600 hover:bg-amber-500`}
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{confirm === 'restart' ? t('Confirm?') : t('Restart')}</span>
+          </button>
+        </div>
+        {busy &&
+          createPortal(
+            <div className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-950/70 text-white font-black text-sm">
+              {t('Saving data and backup… please wait')}
+            </div>,
+            document.body
+          )}
+      </div>
+    );
+  }
 
   const base = `flex-1 flex items-center justify-center gap-1.5 ${
     compact ? 'py-1.5 px-2 text-[11px]' : 'py-2.5 px-3 text-xs'

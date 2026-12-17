@@ -45,6 +45,7 @@ import {
   isPopupBlockedError,
 } from '../firebase';
 import { CloudLoadDiagnosticBanner } from './CloudLoadDiagnosticBanner';
+import { PowerControls } from './PowerControls';
 import {
   SoftwareBrandLogo,
   OFFICIAL_SOFTWARE_NAME,
@@ -1767,8 +1768,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </span>
         </div>
 
-        <div className="login-glass-chip px-3.5 py-1.5 rounded-full font-bold text-slate-900 dark:text-white text-[11px] whitespace-nowrap ltr-keep">
-          {OFFICIAL_SOFTWARE_NAME} v{APP_VERSION}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="login-glass-chip px-3 py-1.5 rounded-full font-bold text-slate-900 dark:text-white text-[11px] whitespace-nowrap ltr-keep">
+            {OFFICIAL_SOFTWARE_NAME} v{APP_VERSION}
+          </div>
+          {erpStore.settings.powerButtonsEnabled !== false && <PowerControls inline />}
         </div>
       </footer>
     </div>

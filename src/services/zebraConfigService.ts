@@ -315,15 +315,48 @@ function writeLocalCache(cfg: ZebraGC420tConfig): void {
 const MEDIA_OVERRIDE_KEY = `${LOCAL_CACHE_KEY}_device_media`;
 type MediaSettings = Pick<
   ZebraGC420tConfig,
-  'printMethod' | 'mediaType' | 'tearDivisionMode' | 'gapMarkHeight' | 'cutterMode'
+  'printMethod' | 'mediaType' | 'tearDivisionMode' | 'gapMarkHeight' | 'cutterMode' | 'darkness' | 'printDensity'
 >;
 
-/** Media settings chosen on this PC by non-admin staff; they win over the cloud default. */
+/** Media & darkness settings saved on this PC; they win over stale cloud snapshots until synced. */
 function readMediaOverride(): Partial<MediaSettings> {
   try {
+    if (typeof window === 'undefined') return {};
     return JSON.parse(window.localStorage.getItem(MEDIA_OVERRIDE_KEY) || '{}') || {};
   } catch {
     return {};
+  }
+}
+
+function writeMediaOverride(patch: Partial<MediaSettings>) {
+  try {
+    if (typeof window === 'undefined') return;
+    const merged = { ...readMediaOverride(), ...patch };
+    window.localStorage.setItem(MEDIA_OVERRIDE_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function clearMediaOverrideKeys(keys: (keyof MediaSettings)[]) {
+  try {
+    if (typeof window === 'undefined') return;
+    const existing = readMediaOverride();
+    let changed = false;
+    for (const k of keys) {
+      if (k in existing) {
+        delete existing[k];
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    if (Object.keys(existing).length === 0) {
+      window.localStorage.removeItem(MEDIA_OVERRIDE_KEY);
+    } else {
+      window.localStorage.setItem(MEDIA_OVERRIDE_KEY, JSON.stringify(existing));
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -446,12 +479,32 @@ class ZebraGC420tConfigStore {
   }
 
   saveDeviceMedia(media: Partial<MediaSettings>) {
-    try {
-      window.localStorage.setItem(MEDIA_OVERRIDE_KEY, JSON.stringify(media));
-    } catch {
-      // Storage unavailable: settings still apply until the page is reloaded
-    }
+    writeMediaOverride(media);
     this.setLocalPreview(media);
+  }
+
+  /**
+   * Permanently saves exact barcode darkness (0–30) so it NEVER snaps back to an older cloud value (e.g. 18).
+   * Always locks locally on this PC immediately, and also syncs to Firestore when called by an Admin.
+   */
+  async saveDarkness(
+    darkness: number,
+    currentUser?: EmployeeUser
+  ): Promise<{ savedToCloud: boolean; darkness: number; config: ZebraGC420tConfig }> {
+    const clamped = Math.round(clamp(Number(darkness), 0, 30, DEFAULT_ZEBRA_GC420T_CONFIG.darkness));
+    writeMediaOverride({ darkness: clamped });
+    this.setLocalPreview({ darkness: clamped });
+
+    const canSyncCloud = !currentUser || isAdminRole(currentUser.role);
+    if (!canSyncCloud) {
+      return { savedToCloud: false, darkness: clamped, config: this.current };
+    }
+    try {
+      const res = await this.saveToFirestore({ darkness: clamped }, currentUser);
+      return { savedToCloud: res.savedToCloud, darkness: res.config.darkness, config: res.config };
+    } catch {
+      return { savedToCloud: false, darkness: clamped, config: this.current };
+    }
   }
 
   async saveToFirestore(
@@ -462,9 +515,26 @@ class ZebraGC420tConfigStore {
       throw new Error('Only Admin or Super Admin can modify global Zebra GC420t barcode settings.');
     }
 
-    try {
-      window.localStorage.removeItem(MEDIA_OVERRIDE_KEY);
-    } catch {}
+    // Lock explicitly modified media/darkness keys locally first so stale onSnapshot events
+    // arriving during or after an offline write NEVER revert the user's chosen value.
+    const overridePatch: Partial<MediaSettings> = {};
+    const overrideKeys: (keyof MediaSettings)[] = [
+      'printMethod',
+      'mediaType',
+      'tearDivisionMode',
+      'gapMarkHeight',
+      'cutterMode',
+      'darkness',
+      'printDensity',
+    ];
+    for (const k of overrideKeys) {
+      if (nextRaw[k] !== undefined) {
+        (overridePatch as any)[k] = nextRaw[k];
+      }
+    }
+    if (Object.keys(overridePatch).length > 0) {
+      writeMediaOverride(overridePatch);
+    }
 
     const sanitized = sanitizeZebraGC420tConfig({
       ...this.current,
@@ -493,6 +563,11 @@ class ZebraGC420tConfigStore {
     try {
       const ref = doc(db, ZEBRA_CONFIG_COLLECTION, ZEBRA_CONFIG_DOC_ID);
       await setDoc(ref, sanitized, { merge: true });
+      // Only clear local override keys once Firestore actually persisted the exact saved values
+      const syncedKeys = Object.keys(overridePatch) as (keyof MediaSettings)[];
+      if (syncedKeys.length > 0) {
+        clearMediaOverrideKeys(syncedKeys);
+      }
       this.syncedFromCloud = true;
       this.syncError = null;
       this.emit();
@@ -535,11 +610,16 @@ export function useZebraGC420tConfig() {
     return zebraConfigStore.saveToFirestore(patch, currentUser);
   };
 
+  const saveDarkness = async (darkness: number, currentUser?: EmployeeUser) => {
+    return zebraConfigStore.saveDarkness(darkness, currentUser);
+  };
+
   return {
     config,
     syncedFromCloud: meta.syncedFromCloud,
     syncError: meta.syncError,
     saveConfig,
+    saveDarkness,
     setLocalPreview: (patch: Partial<ZebraGC420tConfig>) => zebraConfigStore.setLocalPreview(patch),
   };
 }

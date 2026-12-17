@@ -101,6 +101,7 @@ export interface ZebraBrowserPrintDetection {
 export interface ZebraConnectionStatus {
   connected: boolean;
   transport:
+    | 'windows_raw_usb'
     | 'zebra_browser_print'
     | 'browser_direct'
     | 'webusb'
@@ -1062,6 +1063,61 @@ class ZebraPrinterTransportManager {
       }
     }
 
+    // 0. Windows Desktop EXE native Raw USB Spooler (winspool.drv RAW passthrough — zero extra software needed)
+    const desktopPrinterBridge = (window as any)?.myErpDesktop?.printer;
+    if (
+      desktopPrinterBridge &&
+      typeof desktopPrinterBridge.sendRawWindowsUsb === 'function' &&
+      typeof desktopPrinterBridge.listSystemPrinters === 'function'
+    ) {
+      try {
+        const listed = await desktopPrinterBridge.listSystemPrinters();
+        const osPrinters: any[] = Array.isArray(listed?.printers) ? listed.printers : [];
+        const zebraMatch =
+          osPrinters.find((p) => /gc420t/i.test(`${p?.name || ''} ${p?.displayName || ''}`)) ||
+          osPrinters.find((p) => /gc420/i.test(`${p?.name || ''} ${p?.displayName || ''}`)) ||
+          osPrinters.find((p) =>
+            /zebra|zdesigner|zpl|gk420|gx420|zd\d{3}/i.test(
+              `${p?.name || ''} ${p?.displayName || ''} ${p?.description || ''}`
+            )
+          );
+        if (zebraMatch?.name) {
+          const dev: ZebraBrowserPrintDevice = {
+            name: `${zebraMatch.name} (Windows EXE Raw USB)`,
+            uid: String(zebraMatch.name),
+            connection: 'usb',
+            deviceType: 'printer',
+            provider: 'windows_raw_usb',
+          };
+          this.browserPrintCache = {
+            available: true,
+            baseUrl: 'windows-raw-usb://spooler',
+            device: dev,
+            allPrinters: osPrinters
+              .filter((p) => /zebra|zdesigner|gc420|zpl|gk420|gx420|zd\d{3}/i.test(`${p?.name || ''} ${p?.displayName || ''}`))
+              .map((p) => ({
+                name: String(p.name),
+                uid: String(p.name),
+                connection: 'usb',
+                deviceType: 'printer',
+                provider: 'windows_raw_usb',
+              })),
+            checkedAt: now,
+            error: null,
+          };
+          this.status = {
+            connected: true,
+            transport: 'windows_raw_usb',
+            deviceName: dev.name,
+            lastError: null,
+          };
+          return { ...this.browserPrintCache };
+        }
+      } catch {
+        // Fall through to Zebra Browser Print check
+      }
+    }
+
     const candidates = getZebraBrowserPrintCandidates();
     const probes = await Promise.all(candidates.map((origin) => probeZebraBrowserPrintOrigin(origin)));
     const hit = probes.find((p) => p !== null && p.device !== null) || probes.find((p) => p !== null);
@@ -1501,6 +1557,40 @@ class ZebraPrinterTransportManager {
         sent: true,
         transport: cfg.connectionType,
       };
+    }
+
+    // 0.5. Windows Desktop EXE Native Raw USB Spooler (winspool.drv RAW passthrough)
+    // Sends raw ZPL (^MTD / ^MTT, calibration, and labels) directly to the Windows Zebra USB printer on ANY USB port
+    // without requiring Zebra Browser Print or Zadig/WinUSB drivers.
+    const desktopPrinterBridge =
+      typeof window !== 'undefined' ? (window as any)?.myErpDesktop?.printer : null;
+    if (desktopPrinterBridge && typeof desktopPrinterBridge.sendRawWindowsUsb === 'function') {
+      try {
+        const preferredName =
+          this.browserPrintCache?.device?.provider === 'windows_raw_usb'
+            ? this.browserPrintCache.device.uid
+            : '';
+        const winRes = await desktopPrinterBridge.sendRawWindowsUsb({
+          printerName: preferredName,
+          dataText: zpl,
+          docTitle: 'MY ERP SHOP Zebra ZPL',
+        });
+        if (winRes?.ok) {
+          const resolvedName = winRes.printerName || preferredName || 'Zebra GC420t';
+          this.status = {
+            connected: true,
+            transport: 'windows_raw_usb',
+            deviceName: `${resolvedName} (Windows EXE Raw USB)`,
+            lastError: null,
+          };
+          return {
+            sent: true,
+            transport: 'windows_raw_usb',
+          };
+        }
+      } catch {
+        // Fall through to WebUSB / Browser Print if Windows spooler call fails
+      }
     }
 
     // 1. WebUSB (auto-rebinds previously paired Zebra USB printer if page reloaded or USB port changed)

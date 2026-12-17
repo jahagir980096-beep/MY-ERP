@@ -2591,6 +2591,18 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     </span>
                   </label>
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextVal = Math.max(0, activeConfig.darkness - 1);
+                        patchDraftConfig({ darkness: nextVal });
+                        void zebraConfigStore.saveDarkness(nextVal, currentUser);
+                      }}
+                      title={t('Decrease Darkness')}
+                      className="w-7 h-7 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
+                    >
+                      −
+                    </button>
                     <input
                       type="range"
                       min={0}
@@ -2602,8 +2614,22 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
                         patchDraftConfig({ darkness: nextVal });
                       }}
+                      onMouseUp={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
+                      onTouchEnd={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
                       className="flex-1 accent-indigo-600 cursor-pointer"
                     />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextVal = Math.min(30, activeConfig.darkness + 1);
+                        patchDraftConfig({ darkness: nextVal });
+                        void zebraConfigStore.saveDarkness(nextVal, currentUser);
+                      }}
+                      title={t('Increase Darkness')}
+                      className="w-7 h-7 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
+                    >
+                      +
+                    </button>
                     <input
                       type="number"
                       min={0}
@@ -2612,6 +2638,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       onChange={(e) => {
                         const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
                         patchDraftConfig({ darkness: nextVal });
+                        void zebraConfigStore.saveDarkness(nextVal, currentUser);
                       }}
                       className="w-14 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
                     />

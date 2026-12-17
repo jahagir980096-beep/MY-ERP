@@ -154,6 +154,19 @@ const printerBridge = Object.freeze({
         : { html: '' };
     return ipcRenderer.invoke('erp:printer:print-silent', safeOpts);
   },
+  sendRawWindowsUsb: (options) => {
+    const safeOpts =
+      options && typeof options === 'object'
+        ? {
+            printerName: typeof options.printerName === 'string' ? options.printerName.trim() : '',
+            dataText: typeof options.dataText === 'string' ? options.dataText : undefined,
+            dataBase64: typeof options.dataBase64 === 'string' ? options.dataBase64 : undefined,
+            docTitle: typeof options.docTitle === 'string' ? options.docTitle.trim().slice(0, 120) : undefined,
+            timeoutMs: options.timeoutMs,
+          }
+        : {};
+    return ipcRenderer.invoke('erp:printer:send-raw-usb', safeOpts);
+  },
 });
 
 const desktopBridge = Object.freeze({

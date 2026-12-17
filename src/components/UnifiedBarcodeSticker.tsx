@@ -1112,10 +1112,15 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         const hwRes = await applyZebraPrintMethodToHardware(res.config);
         setLastSwitchZpl(hwRes.zpl);
         emitMsg({
-          type: 'ok',
+          type: hwRes.sent ? 'ok' : 'err',
           text: hwRes.sent
-            ? t('Saved & switched Zebra GC420t NVRAM (^JUS): {summary}', { summary })
-            : t('Saved globally & synced: {summary}. Connect Zebra Browser Print or send .ZPL to lock in printer NVRAM.', { summary }),
+            ? t('Switched Zebra GC420t hardware NVRAM (^JUS) via {transport}: {summary}', {
+                transport: hwRes.transport === 'windows_raw_usb' ? 'Windows EXE Raw USB' : hwRes.transport,
+                summary,
+              })
+            : t('Saved setting ({summary}), but Web Browser cannot switch Zebra USB hardware directly. Open MY ERP SHOP Windows EXE app for 1-click Direct Thermal / Thermal Transfer switching (or download .ZPL).', {
+                summary,
+              }),
         });
       } else {
         zebraConfigStore.saveDeviceMedia(mergedPatch);
@@ -1262,6 +1267,24 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
           <div className="text-[9.5px] opacity-85">{t('With Wax / Resin Ribbon')}</div>
         </button>
       </div>
+
+      {/* Honest Hardware Capability Status: Windows EXE Direct USB vs Web Browser */}
+      {typeof window !== 'undefined' &&
+      Boolean((window as any)?.myErpDesktop?.printer?.sendRawWindowsUsb) ? (
+        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span>
+            {t('Windows EXE Direct USB Active — Direct Thermal (^MTD) & Thermal Transfer (^MTT) switch Zebra GC420t hardware directly over USB.')}
+          </span>
+        </div>
+      ) : (
+        <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[10.5px] font-semibold text-amber-900 dark:text-amber-200 flex items-start gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <span>
+            {t('Web Browser Note: Chrome/Edge cannot directly switch Zebra USB hardware between Direct Thermal & Thermal Transfer. Use the MY ERP SHOP Windows EXE app for real 1-click USB hardware switching (or use Download .ZPL).')}
+          </span>
+        </div>
+      )}
 
       <div className={`grid gap-2 ${compact ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-5'}`}>
         <div>
@@ -2124,6 +2147,114 @@ export const ZebraConnectionStatusStrip: React.FC<ZebraConnectionStatusStripProp
   );
 };
 
+interface BarcodeDarknessControlProps {
+  value?: number;
+  printDensity?: number;
+  currentUser?: EmployeeUser;
+  compact?: boolean;
+  onChanged?: (nextDarkness: number) => void;
+}
+
+/**
+ * Reusable Barcode Darkness control with - / Slider / + and permanent Save button.
+ * Persists via zebraConfigStore.saveDarkness() so the saved value stays locked and never snaps back to 18.
+ */
+export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
+  value = 15,
+  printDensity = 3,
+  currentUser,
+  compact = false,
+  onChanged,
+}) => {
+  const { t } = useLanguage();
+  const normalized = Math.max(0, Math.min(30, Math.round(Number(value ?? 15) || 0)));
+  const [draft, setDraft] = useState<number>(normalized);
+  const [saving, setSaving] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  useEffect(() => {
+    setDraft(normalized);
+  }, [normalized]);
+
+  const commitDarkness = async (target: number) => {
+    const clamped = Math.max(0, Math.min(30, Math.round(target)));
+    setDraft(clamped);
+    setSaving(true);
+    try {
+      await zebraConfigStore.saveDarkness(clamped, currentUser);
+      onChanged?.(clamped);
+      setSavedFlash(true);
+      window.setTimeout(() => setSavedFlash(false), 1800);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const stepBy = (delta: number) => {
+    const nextVal = Math.max(0, Math.min(30, draft + delta));
+    void commitDarkness(nextVal);
+  };
+
+  return (
+    <div className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'justify-end flex-1 min-w-[210px]'}`}>
+      <button
+        type="button"
+        disabled={saving || draft <= 0}
+        onClick={() => stepBy(-1)}
+        title={t('Decrease Darkness')}
+        aria-label={t('Decrease Darkness')}
+        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
+      >
+        −
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={30}
+        step={1}
+        aria-label={t('Barcode Darkness')}
+        value={draft}
+        onChange={(e) => {
+          const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+          setDraft(nextDarkness);
+          zebraConfigStore.setLocalPreview({ darkness: nextDarkness });
+          onChanged?.(nextDarkness);
+        }}
+        onMouseUp={() => void commitDarkness(draft)}
+        onTouchEnd={() => void commitDarkness(draft)}
+        onKeyUp={() => void commitDarkness(draft)}
+        className={`${compact ? 'w-20 sm:w-28' : 'w-24 sm:w-32'} accent-indigo-600 cursor-pointer`}
+      />
+      <button
+        type="button"
+        disabled={saving || draft >= 30}
+        onClick={() => stepBy(1)}
+        title={t('Increase Darkness')}
+        aria-label={t('Increase Darkness')}
+        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
+      >
+        +
+      </button>
+      <span className="font-mono font-black text-indigo-700 dark:text-indigo-300 tabular-nums whitespace-nowrap ltr-keep">
+        {draft}/30 · {computeBarcodeDarknessVisuals(draft, printDensity).label}
+      </span>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void commitDarkness(draft)}
+        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition ${
+          savedFlash
+            ? 'bg-emerald-600 text-white'
+            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+        }`}
+      >
+        <Save className="w-3 h-3" />
+        {savedFlash ? t('Saved') : t('Save')}
+      </button>
+    </div>
+  );
+};
+
 interface QuickBarcodeModalProps {
   item: UnifiedStickerItem | null;
   onClose: () => void;
@@ -2469,26 +2600,16 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex items-center gap-2 flex-1 min-w-[170px] justify-end">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px] justify-end">
               <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                 {t('Barcode Darkness')}:
               </span>
-              <input
-                type="range"
-                min={0}
-                max={30}
-                step={1}
-                aria-label={t('Barcode Darkness')}
+              <BarcodeDarknessControl
                 value={cfg.darkness ?? 15}
-                onChange={(e) => {
-                  const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
-                  void saveConfig({ darkness: nextDarkness }, currentUser);
-                }}
-                className="flex-1 max-w-[120px] accent-indigo-600 cursor-pointer"
+                printDensity={cfg.printDensity ?? 3}
+                currentUser={currentUser}
+                compact
               />
-              <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap ltr-keep">
-                {cfg.darkness ?? 15}/30 · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
-              </span>
             </div>
           </div>
 

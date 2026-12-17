@@ -12,6 +12,7 @@ import { erpStore } from '../services/erpStore';
 import { isAdminRole } from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
+  BarcodeDarknessControl,
   BarcodeSizeControlsBar,
   BarcodeStickerSettings,
   UnifiedBarcodeStickerCard,
@@ -333,25 +334,11 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
             <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
               {t('Barcode Darkness')}:
             </span>
-            <div className="flex items-center gap-2 flex-1 min-w-[180px] justify-end">
-              <input
-                type="range"
-                min={0}
-                max={30}
-                step={1}
-                aria-label={t('Barcode Darkness')}
-                value={effectiveStickerCfg.darkness ?? 15}
-                onChange={(e) => {
-                  const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
-                  void saveConfig({ darkness: nextDarkness }, currentUser);
-                }}
-                className="flex-1 max-w-[180px] accent-indigo-600 cursor-pointer"
-              />
-              <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap ltr-keep">
-                {effectiveStickerCfg.darkness ?? 15}/30 ·{' '}
-                {computeBarcodeDarknessVisuals(effectiveStickerCfg.darkness ?? 15, effectiveStickerCfg.printDensity ?? 3).label}
-              </span>
-            </div>
+            <BarcodeDarknessControl
+              value={effectiveStickerCfg.darkness ?? 15}
+              printDensity={effectiveStickerCfg.printDensity ?? 3}
+              currentUser={currentUser}
+            />
           </div>
 
           {showSettingsDrawer && (

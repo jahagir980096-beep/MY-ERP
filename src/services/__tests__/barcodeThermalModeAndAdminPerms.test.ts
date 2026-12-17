@@ -247,13 +247,15 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
     const restoredJson = extractJsonTextFromZip(zipBytes);
     expect(restoredJson).toBe(sampleSnapshot);
 
-    // App.tsx Exit Backup uses ZIP (not raw .json) and renders PowerControls ONLY outside on Login Dashboard (bottom-right), NOT inside Sidebar
+    // App.tsx Exit Backup uses ZIP (not raw .json) and does NOT render PowerControls inside Sidebar or as overlapping overlay
     const appSrc = readProjectFile('src/App.tsx');
     expect(appSrc).toContain("buildZipBackupFileName('MY_ERP_SHOP_ExitBackup')");
     expect(appSrc).toContain('writeZipBackupToLocalFolder');
-    expect(appSrc).toContain('erpStore.settings.powerButtonsEnabled !== false && (');
-    expect(appSrc).toContain('<PowerControls />');
-    expect(appSrc).not.toContain('<PowerControls compact');
+    expect(appSrc).not.toContain('<PowerControls');
+
+    // LoginScreen.tsx renders compact inline PowerControls cleanly inside footer right side
+    const loginSrc = readProjectFile('src/components/LoginScreen.tsx');
+    expect(loginSrc).toContain('erpStore.settings.powerButtonsEnabled !== false && <PowerControls inline />');
 
     // SettingsView.tsx exposes instant-save PC Power Controls ToggleRow in both General & Backup tabs and saves/restores ZIP
     const settingsSrc = readProjectFile('src/components/SettingsView.tsx');
@@ -304,7 +306,108 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
 
     const engineSrc = readProjectFile('src/services/zebraPrinterEngine.ts');
     expect(engineSrc).toContain('tryAutoReconnectWebUsb');
+    expect(engineSrc).toContain('sendRawWindowsUsb');
+  });
+
+  it('sends real raw ZPL (^MTD / ^MTT) directly through Windows EXE Raw USB Spooler (winspool.drv) and resolves Zebra printers safely', async () => {
+    const winRawMod = await import('../../../electron/windowsRawPrinter.cjs');
+    const resolveFn = winRawMod.resolveInstalledZebraPrinterName || winRawMod.default?.resolveInstalledZebraPrinterName;
+    expect(typeof resolveFn).toBe('function');
+
+    const installed = [
+      { name: 'EPSON TM-U220 Receipt', displayName: 'EPSON TM-U220 Receipt' },
+      { name: 'HP LaserJet A4', displayName: 'HP LaserJet A4' },
+      { name: 'ZDesigner GC420t', displayName: 'ZDesigner GC420t' },
+    ];
+    expect(resolveFn(installed, '')).toBe('ZDesigner GC420t');
+    expect(resolveFn(installed, 'Zebra GC420t')).toBe('ZDesigner GC420t');
+    // Never picks Epson receipt or HP A4 if no Zebra printer is installed
+    expect(resolveFn(installed.slice(0, 2), '')).toBe('');
+
+    // Verify Electron main & preload wire erp:printer:send-raw-usb -> sendRawWindowsUsb
+    const electronMainSrc = readProjectFile('electron/main.cjs');
+    const electronPreloadSrc = readProjectFile('electron/preload.cjs');
+    expect(electronMainSrc).toContain("ipcMain.handle('erp:printer:send-raw-usb'");
+    expect(electronPreloadSrc).toContain("ipcRenderer.invoke('erp:printer:send-raw-usb'");
+
+    // Simulate Windows EXE runtime sending Direct Thermal (^MTD) & Thermal Transfer (^MTT) over sendRawWindowsUsb
+    const capturedJobs: { printerName?: string; dataText?: string }[] = [];
+    const hadWindow = typeof (globalThis as any).window !== 'undefined';
+    const prevWindow = (globalThis as any).window;
+    const prevBridge = hadWindow ? (globalThis as any).window.myErpDesktop : undefined;
+    if (!hadWindow) {
+      (globalThis as any).window = { setTimeout, clearTimeout };
+    }
+    (globalThis as any).window.myErpDesktop = {
+      isDesktop: true,
+      printer: {
+        listSystemPrinters: async () => ({ ok: true, printers: installed }),
+        sendRawWindowsUsb: async (opts: any) => {
+          capturedJobs.push(opts);
+          return { ok: true, printerName: 'ZDesigner GC420t', bytesWritten: String(opts?.dataText || '').length };
+        },
+      },
+    };
+    try {
+      const { applyZebraPrintMethodToHardware, zebraPrinterTransport } = await import('../zebraPrinterEngine');
+      const det = await zebraPrinterTransport.detectBrowserPrint(true);
+      expect(det.available).toBe(true);
+      expect(det.device?.uid).toBe('ZDesigner GC420t');
+
+      const dtRes = await applyZebraPrintMethodToHardware({
+        ...DEFAULT_ZEBRA_GC420T_CONFIG,
+        printMethod: 'DIRECT_THERMAL',
+      });
+      expect(dtRes.sent).toBe(true);
+      expect(dtRes.transport).toBe('windows_raw_usb');
+      expect(capturedJobs[0].dataText).toContain('^MTD');
+      expect(capturedJobs[0].dataText).toContain('^JUS');
+
+      const ttRes = await applyZebraPrintMethodToHardware({
+        ...DEFAULT_ZEBRA_GC420T_CONFIG,
+        printMethod: 'THERMAL_TRANSFER',
+      });
+      expect(ttRes.sent).toBe(true);
+      expect(ttRes.transport).toBe('windows_raw_usb');
+      expect(capturedJobs[1].dataText).toContain('^MTT');
+      expect(capturedJobs[1].dataText).toContain('^JUS');
+    } finally {
+      if (!hadWindow) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window = prevWindow;
+        (globalThis as any).window.myErpDesktop = prevBridge;
+      }
+    }
+  });
+
+  it('persists exact Barcode Darkness via saveDarkness without reverting to 18 and renders - / + / Save across Purchase, Quick & Stock Master modals', async () => {
+    const res = await zebraConfigStore.saveDarkness(10);
+    expect(res.darkness).toBe(10);
+    expect(zebraConfigStore.getSnapshot().darkness).toBe(10);
+
+    const resLow = await zebraConfigStore.saveDarkness(6);
+    expect(resLow.darkness).toBe(6);
+    expect(zebraConfigStore.getSnapshot().darkness).toBe(6);
+
+    // Clamps cleanly within 0..30
+    const resMax = await zebraConfigStore.saveDarkness(99);
+    expect(resMax.darkness).toBe(30);
+    const resMin = await zebraConfigStore.saveDarkness(-5);
+    expect(resMin.darkness).toBe(0);
+
+    const purchaseSrc = readProjectFile('src/components/PurchaseManagementView.tsx');
+    expect(purchaseSrc).toContain('<BarcodeDarknessControl');
+
+    const stockModalSrc = readProjectFile('src/components/StockMasterBatchBarcodeModal.tsx');
+    expect(stockModalSrc).toContain('<BarcodeDarknessControl');
+
+    const stickerSrc = readProjectFile('src/components/UnifiedBarcodeSticker.tsx');
+    expect(stickerSrc).toContain('export const BarcodeDarknessControl');
+    expect(stickerSrc).toContain('zebraConfigStore.saveDarkness');
   });
 });
+
+
 
 

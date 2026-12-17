@@ -33,6 +33,10 @@ const {
   sendRawTcpPrintJob,
 } = require('./networkPrinter.cjs');
 const {
+  resolveInstalledZebraPrinterName,
+  sendRawBytesToWindowsPrinter,
+} = require('./windowsRawPrinter.cjs');
+const {
   saveDailyExcelAtomic,
   verifyDailyExcelFileOnDisk,
   scanAndListDailyExcelHistory,
@@ -566,6 +570,37 @@ function registerIpcHandlers() {
       port: safeOpts.port,
       dataBase64: typeof safeOpts.dataBase64 === 'string' ? safeOpts.dataBase64 : undefined,
       dataText: typeof safeOpts.dataText === 'string' ? safeOpts.dataText : undefined,
+      timeoutMs: safeOpts.timeoutMs,
+    });
+  });
+
+  // Direct Windows USB Raw ZPL Spooler (winspool.drv RAW passthrough) — sends ^MTD/^MTT & ZPL labels natively from Windows EXE
+  ipcMain.handle('erp:printer:send-raw-usb', async (event, options) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
+    const safeOpts = options && typeof options === 'object' ? options : {};
+    const requestedName = typeof safeOpts.printerName === 'string' ? safeOpts.printerName.trim() : '';
+    let resolvedName = '';
+    try {
+      const installed = await mainWindow.webContents.getPrintersAsync();
+      resolvedName = resolveInstalledZebraPrinterName(installed, requestedName);
+    } catch {
+      resolvedName = requestedName;
+    }
+    if (!resolvedName) {
+      return {
+        ok: false,
+        error: requestedName
+          ? `Installed Zebra printer "${requestedName}" was not found in Windows Printers & Scanners.`
+          : 'No installed Zebra GC420t / ZDesigner printer found in Windows Printers & Scanners.',
+      };
+    }
+    return sendRawBytesToWindowsPrinter({
+      printerName: resolvedName,
+      dataText: typeof safeOpts.dataText === 'string' ? safeOpts.dataText : undefined,
+      dataBase64: typeof safeOpts.dataBase64 === 'string' ? safeOpts.dataBase64 : undefined,
+      docTitle: typeof safeOpts.docTitle === 'string' ? safeOpts.docTitle : 'MY ERP SHOP Zebra ZPL',
       timeoutMs: safeOpts.timeoutMs,
     });
   });

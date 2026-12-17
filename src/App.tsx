@@ -62,7 +62,6 @@ import { UI_LANGUAGE_STORAGE_KEY, useLanguage } from './i18n/LanguageContext';
 import { CostVisibilityProvider } from './contexts/CostVisibilityContext';
 import { CancelGuardProvider } from './contexts/CancelGuardContext';
 import { CancelConfirmDialog } from './components/CancelConfirmDialog';
-import { PowerControls } from './components/PowerControls';
 import { applyUiFontStyle, applyUnifiedPrintStyle } from './services/unifiedPrintStyleService';
 import { SoftwareBrandLogo, OFFICIAL_SOFTWARE_NAME } from './components/SoftwareBrandLogo';
 import { clearAllViewStates } from './utils/viewStateRegistry';
@@ -1691,12 +1690,6 @@ export default function App() {
           onToggleTheme={handleSetGuestTheme}
           sessionNotice={forcedLogoutNotice}
         />
-        {/* PC Power Controls (Shutdown / Restart) — shown outside on Login Dashboard (bottom-right) */}
-        {erpStore.settings.powerButtonsEnabled !== false && (
-          <div className="fixed bottom-4 right-4 z-[60] w-72 max-w-[calc(100vw-2rem)] p-3 rounded-2xl border-2 border-slate-200/90 dark:border-slate-700/90 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl">
-            <PowerControls />
-          </div>
-        )}
       </>
     );
   }
