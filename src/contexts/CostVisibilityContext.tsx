@@ -32,7 +32,30 @@ import { EmployeeUser } from '../types/erp';
 import { isAdminRole, isReadOnlySupervisor } from '../services/security';
 
 export const MASKED_COST_TEXT = '****';
+const COST_REVEALED_STORAGE_KEY = 'myshoperp_cost_revealed_v1';
 const TOTAL_SALE_PROFIT_STORAGE_KEY = 'myshoperp_total_sale_profit_visible_v2';
+
+function readStoredCostRevealed(fallback = true): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return fallback;
+    const raw = window.localStorage.getItem(COST_REVEALED_STORAGE_KEY);
+    if (raw === 'false' || raw === '0') return false;
+    if (raw === 'true' || raw === '1') return true;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredCostRevealed(revealed: boolean): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(COST_REVEALED_STORAGE_KEY, revealed ? 'true' : 'false');
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function readStoredTotalSaleProfitVisible(): boolean {
   try {
@@ -65,7 +88,7 @@ export interface CostVisibilityContextValue {
 }
 
 const DEFAULT_COST_VISIBILITY_VALUE: CostVisibilityContextValue = {
-  isCostRevealed: false,
+  isCostRevealed: true,
   unlockedByName: null,
   passcodeModalOpen: false,
   requestToggleCost: () => {},
@@ -96,11 +119,13 @@ interface CostVisibilityProviderProps {
 
 export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
   currentUser,
-  defaultRevealed = false,
+  defaultRevealed = true,
   children,
 }) => {
-  // Axis 1: Purchase Cost visibility (defaults to hidden on Desktop login/switch; visible by default on Mobile Web where no F11 key exists)
-  const [isCostRevealed, setIsCostRevealed] = useState<boolean>(Boolean(defaultRevealed));
+  // Axis 1: Purchase Cost visibility (visible by default; user can hide/show anytime via button or F11, persisted locally)
+  const [isCostRevealed, setIsCostRevealed] = useState<boolean>(() =>
+    readStoredCostRevealed(Boolean(defaultRevealed))
+  );
 
   // Axis 2: Aggregate Total Sale Profit visibility (independent Admin ON/OFF switch)
   const [isTotalSaleProfitVisible, setIsTotalSaleProfitVisibleState] = useState<boolean>(
@@ -109,7 +134,6 @@ export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
 
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
-  const prevUserIdRef = useRef<string | undefined>(currentUser?.id);
 
   const canManageTotalSaleProfit = Boolean(
     currentUser && isAdminRole(currentUser.role) && !isReadOnlySupervisor(currentUser.role)
@@ -117,37 +141,38 @@ export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
   const canManageTotalSaleProfitRef = useRef(canManageTotalSaleProfit);
   canManageTotalSaleProfitRef.current = canManageTotalSaleProfit;
 
-  // Reset ONLY Purchase Cost whenever user logs out or switches accounts (never clobber initial mount)
-  useEffect(() => {
-    if (prevUserIdRef.current !== currentUser?.id) {
-      prevUserIdRef.current = currentUser?.id;
-      setIsCostRevealed(Boolean(defaultRevealed));
-    }
-  }, [currentUser?.id, defaultRevealed]);
-
-  // Sync Total Sale Profit ON/OFF across browser tabs if changed in another window
+  // Sync Cost & Total Sale Profit across browser tabs if changed in another window
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
+      if (e.key === COST_REVEALED_STORAGE_KEY) {
+        setIsCostRevealed(readStoredCostRevealed(Boolean(defaultRevealed)));
+      }
       if (e.key === TOTAL_SALE_PROFIT_STORAGE_KEY) {
         setIsTotalSaleProfitVisibleState(readStoredTotalSaleProfitVisible());
       }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [defaultRevealed]);
 
   const hideCost = useCallback(() => {
     setIsCostRevealed(false);
+    writeStoredCostRevealed(false);
   }, []);
 
   const showCost = useCallback(() => {
     if (!currentUserRef.current) return;
     setIsCostRevealed(true);
+    writeStoredCostRevealed(true);
   }, []);
 
   const toggleCost = useCallback(() => {
     if (!currentUserRef.current) return;
-    setIsCostRevealed((prev) => !prev);
+    setIsCostRevealed((prev) => {
+      const next = !prev;
+      writeStoredCostRevealed(next);
+      return next;
+    });
   }, []);
 
   const setTotalSaleProfitVisible = useCallback((visible: boolean) => {
@@ -184,7 +209,11 @@ export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
         if (!currentUserRef.current) return;
         e.preventDefault();
         e.stopPropagation();
-        setIsCostRevealed((prev) => !prev);
+        setIsCostRevealed((prev) => {
+          const next = !prev;
+          writeStoredCostRevealed(next);
+          return next;
+        });
       }
     };
 
