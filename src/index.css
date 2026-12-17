@@ -384,7 +384,12 @@
   height: 100%;
   min-height: 520px;
   overflow: hidden;
-  gap: 4px;
+  gap: 5px;
+  background: linear-gradient(135deg, #FFF8F8 0%, #FCE7EE 55%, rgba(255, 217, 225, 0.55) 100%);
+}
+
+html.dark .purchase-workspace {
+  background: #0f172a;
 }
 
 .purchase-workspace--fullscreen {
@@ -395,14 +400,14 @@
 
 .purchase-toolbar {
   flex-shrink: 0;
-  padding: 4px 8px;
+  padding: 5px 8px;
   gap: 4px;
 }
 
 .purchase-top-card {
   flex-shrink: 0;
-  padding: 4px 8px;
-  gap: 4px;
+  padding: 6px 8px;
+  gap: 5px;
 }
 
 .purchase-top-label {
@@ -439,9 +444,26 @@
   overflow: auto;
 }
 
+.purchase-grid-scroll::-webkit-scrollbar,
+.purchase-history-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.purchase-grid-scroll::-webkit-scrollbar-thumb,
+.purchase-history-scroll::-webkit-scrollbar-thumb {
+  background: rgba(164, 53, 93, 0.28);
+  border-radius: 9999px;
+}
+
+html.dark .purchase-grid-scroll::-webkit-scrollbar-thumb,
+html.dark .purchase-history-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+}
+
 .purchase-bottom-bar {
   flex-shrink: 0;
-  padding: 5px 8px;
+  padding: 6px 8px;
 }
 
 .purchase-bottom-label {
