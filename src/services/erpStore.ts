@@ -23587,7 +23587,12 @@ class ErpDataStore {
       const incomingSalaries = root.salaryPayments || root.salaries;
 
       if (Array.isArray(incomingEmployees) && incomingEmployees.length > 0) {
-        this.employees = this.migrateEmployees(mergeUnique(this.employees, incomingEmployees, false));
+        this.employees = this.migrateEmployees(mergeUnique(
+          this.employees,
+          // keep the current password/PIN when the backup does not carry one
+          incomingEmployees.map((x: any) => ({ ...this.employees.find((c) => c.id === x?.id), ...x })),
+          false
+        ));
       }
       this.mobilePhones = mergeUnique(this.mobilePhones, incomingMobiles).map(stampMobileCategory);
       this.watches = mergeUnique(this.watches, incomingWatches).map(stampWatchCategory);

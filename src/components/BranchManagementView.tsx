@@ -32,12 +32,13 @@ import { autoTranslateText } from '../services/autoTranslate';
 import { UnifiedBarcodeStickerCard, printBarcodeBatchWithZebraFallback, buildUnifiedStickerItem, BarcodeStickerSettings } from './UnifiedBarcodeSticker';
 import {
   useZebraGC420tConfig,
+  zebraConfigStore,
   ZebraCutterMode,
   ZebraMediaType,
   ZebraPrintMethod,
   ZebraTearDivisionMode,
 } from '../services/zebraConfigService';
-import { executeZebraCalibrate } from '../services/zebraPrinterEngine';
+import { applyZebraPrintMethodToHardware, executeZebraCalibrate } from '../services/zebraPrinterEngine';
 import { printerProfileStore } from '../services/printerProfileService';
 import { AdminPasswordConfirmModal } from './AdminPasswordConfirmModal';
 import { PhoneNumberInput } from './PhoneNumberInput';
@@ -257,11 +258,36 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
               printerBranchTarget.barcodePrinterConfig.printerName ||
               printerBranchTarget.barcodePrinterConfig.model ||
               'Zebra GC420t',
+            printMethod: printerBranchTarget.barcodePrinterConfig.printMethod,
+            mediaType: printerBranchTarget.barcodePrinterConfig.mediaType,
+            tearDivisionMode: printerBranchTarget.barcodePrinterConfig.tearDivisionMode,
+            gapMarkHeight: printerBranchTarget.barcodePrinterConfig.gapMarkHeight,
+            cutterMode: printerBranchTarget.barcodePrinterConfig.cutterMode,
           },
           { branchId: printerBranchTarget.id, scope: 'both', currentUser }
         ),
       ]);
-      setSuccessMsg(`Saved Printer & Zebra GC420t configuration for "${printerBranchTarget.name}".`);
+      const activeBranchId = erpStore.openedBranchId || erpStore.activeBranchId;
+      const shouldSyncGlobalZebra =
+        !activeBranchId || activeBranchId === 'ALL' || activeBranchId === printerBranchTarget.id;
+      let modeSummary = '';
+      if (shouldSyncGlobalZebra && printerBranchTarget.barcodePrinterConfig.printMethod) {
+        const savedZebra = await zebraConfigStore.saveToFirestore(
+          {
+            printMethod: printerBranchTarget.barcodePrinterConfig.printMethod,
+            mediaType: printerBranchTarget.barcodePrinterConfig.mediaType,
+            tearDivisionMode: printerBranchTarget.barcodePrinterConfig.tearDivisionMode,
+            gapMarkHeight: printerBranchTarget.barcodePrinterConfig.gapMarkHeight,
+            cutterMode: printerBranchTarget.barcodePrinterConfig.cutterMode,
+          },
+          currentUser
+        );
+        const hwRes = await applyZebraPrintMethodToHardware(savedZebra.config);
+        modeSummary = hwRes.sent
+          ? ` (${hwRes.methodLabel} written to printer NVRAM ^JUS)`
+          : ` (${hwRes.methodLabel} synced)`;
+      }
+      setSuccessMsg(`Saved Printer & Zebra GC420t configuration for "${printerBranchTarget.name}"${modeSummary}.`);
       setPrinterBranchTarget(null);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to save printer configuration.');
@@ -1904,6 +1930,8 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                         printer: res.deviceName || 'Zebra GC420t',
                       })
                     );
+                  } else {
+                    setCalibrateNotice(res.error || t('Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check.'));
                   }
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center gap-1.5"

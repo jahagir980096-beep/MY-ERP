@@ -457,6 +457,8 @@ export type SettingsSectionId =
   | 'desktop_updates';
 
 export interface ShopSettings {
+  /** Shutdown / Restart buttons for non-admin staff (on unless explicitly false) */
+  powerButtonsEnabled?: boolean;
   shopNameEn: string;
   shopNameAr?: string;
   companyName?: string;

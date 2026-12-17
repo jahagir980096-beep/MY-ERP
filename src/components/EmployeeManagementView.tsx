@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Users,
   Shield,
@@ -2557,8 +2558,8 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
       )}
 
       {/* Non-Destructive Branch Reassignment Modal */}
-      {reassignTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+      {reassignTarget && createPortal(
+        <div dir={dir} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <form onSubmit={handleReassignConfirm} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-bold text-sm">
@@ -2598,7 +2599,8 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Custom Role Builder Modal (Super Admin Only) */}

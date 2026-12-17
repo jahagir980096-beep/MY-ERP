@@ -309,6 +309,29 @@ function registerIpcHandlers() {
     timestamp: new Date().toISOString(),
   }));
 
+  ipcMain.handle('erp:power', async (event, options) => {
+    const action = options && options.action;
+    if (process.platform !== 'win32') return { ok: false, error: 'Windows only.' };
+    if (action !== 'shutdown' && action !== 'restart') return { ok: false, error: 'Unknown action.' };
+    if (!mainWindow || event.sender !== mainWindow.webContents) return { ok: false, error: 'Not allowed.' };
+    try {
+      const latest = path.join(app.getPath('userData'), 'auto-backups', 'latest-auto-backup.json');
+      // Require a backup written just now that reads back as valid JSON
+      if (fs.statSync(latest).mtimeMs < Number(options.backupStartedAt) - 2000) {
+        return { ok: false, error: 'No new backup was written, so Windows was left running.' };
+      }
+      JSON.parse(fs.readFileSync(latest, 'utf8'));
+    } catch {
+      return { ok: false, error: 'Backup could not be verified, so Windows was left running.' };
+    }
+    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'shutdown.exe');
+    return new Promise((resolve) => {
+      require('child_process').execFile(exe, [action === 'restart' ? '/r' : '/s', '/t', '0'], (err) =>
+        resolve(err ? { ok: false, error: err.message } : { ok: true })
+      );
+    });
+  });
+
   ipcMain.handle('erp:get-app-info', () => {
     const userDataDir = app.getPath('userData');
     const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());

@@ -284,8 +284,8 @@ export function isSuperAdmin(role: UserRole): boolean {
   return role === 'super_admin' || role === 'owner';
 }
 
-export function isAdminRole(role: UserRole): boolean {
-  return role === 'super_admin' || role === 'owner' || role === 'branch_admin';
+export function isAdminRole(role: UserRole | string): boolean {
+  return role === 'super_admin' || role === 'owner' || role === 'branch_admin' || role === 'admin';
 }
 
 export function isReadOnlySupervisor(role: UserRole): boolean {
@@ -422,8 +422,8 @@ export function canSupervisorConfirmDriver(role: UserRole, supervisorCanConfirm 
   return false;
 }
 
-export function canAuthorizeLossOrCorrection(role: UserRole): boolean {
-  return role === 'super_admin' || role === 'owner' || role === 'branch_admin';
+export function canAuthorizeLossOrCorrection(role: UserRole | string): boolean {
+  return isAdminRole(role);
 }
 
 export function canMutateData(role: UserRole): boolean {
@@ -435,18 +435,21 @@ export function canAccessDocumentCategory(role: UserRole, allowedRoles: UserRole
   return allowedRoles.includes(role);
 }
 
+const SUPER_ADMIN_ONLY_SETTINGS: ReadonlySet<SettingsSectionId> = new Set([
+  'price_code',
+  'profit_loss',
+  'security',
+  'data_migration',
+]);
+
 export function canModifySettingSection(role: UserRole, sectionId: SettingsSectionId): boolean {
   if (isReadOnlySupervisor(role)) return false;
   if (isSuperAdmin(role)) return true;
-  // Admin role can manage Branch Settings, Recharge Register Lines, Staff/User Management & Desktop Release Control
-  if (
-    isAdminRole(role) &&
-    (sectionId === 'branch_settings' ||
-      sectionId === 'user_role' ||
-      sectionId === 'recharge_lines' ||
-      sectionId === 'desktop_updates')
-  ) {
-    return true;
+  // All Admin roles (branch_admin, admin, owner, super_admin) can modify Barcode, Thermal Printer,
+  // Invoice Printing, Branch Settings, Staff/User Management, General, Backup & all standard Admin settings,
+  // while Super-Admin-only sensitive sections (Price Code, Profit/Loss, Security, Data Migration) stay locked.
+  if (isAdminRole(role)) {
+    return !SUPER_ADMIN_ONLY_SETTINGS.has(sectionId);
   }
   // Branch staff can only customize their personal appearance preferences
   if (sectionId === 'appearance') return true;

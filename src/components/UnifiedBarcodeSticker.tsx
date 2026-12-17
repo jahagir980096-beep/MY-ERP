@@ -13,6 +13,8 @@ import {
   WifiOff,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Download,
 } from 'lucide-react';
 import { BarcodeSvg, UNIFIED_LABEL_FONT_FAMILY } from './BarcodeSvg';
 import { cleanBarcodeSpecPart, sanitizeEnglishShopName } from '../utils/qrCode';
@@ -39,7 +41,10 @@ import {
   zebraConfigStore,
 } from '../services/zebraConfigService';
 import {
+  applyZebraPrintMethodToHardware,
   buildZebraConfigZpl,
+  copyZplToClipboard,
+  downloadZplFile,
   executeZebraCalibrate,
   renderBatchToZplGfa,
   renderLabelToZplGfa,
@@ -86,6 +91,7 @@ export interface BarcodeStickerSettings {
   marginRightMm?: number;
   printScale?: number;
   barcodeWidthScale?: number;
+  printMethod?: ZebraPrintMethod;
 }
 
 export interface UnifiedStickerItem {
@@ -224,6 +230,7 @@ export function zebraConfigToStickerSettings(cfg: ZebraGC420tConfig): BarcodeSti
     marginRightMm: cfg.marginRightMm,
     printScale: cfg.printScale,
     barcodeWidthScale: cfg.barcodeWidthScale,
+    printMethod: cfg.printMethod,
   };
 }
 
@@ -262,6 +269,7 @@ function stickerSettingsToZebraPatch(cfg: BarcodeStickerSettings): Partial<Zebra
     ...(cfg.marginRightMm !== undefined ? { marginRightMm: cfg.marginRightMm } : {}),
     ...(cfg.printScale !== undefined ? { printScale: cfg.printScale } : {}),
     ...(cfg.barcodeWidthScale !== undefined ? { barcodeWidthScale: cfg.barcodeWidthScale } : {}),
+    ...(cfg.printMethod !== undefined ? { printMethod: cfg.printMethod } : {}),
   };
 }
 
@@ -1005,18 +1013,20 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
 
 interface ZebraMediaSettingsPanelProps {
   currentUser?: EmployeeUser;
+  branchId?: string;
   compact?: boolean;
   onNotice?: (notice: { type: 'ok' | 'err'; text: string }) => void;
 }
 
 export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = ({
   currentUser,
+  branchId,
   compact = false,
   onNotice,
 }) => {
   const { t } = useLanguage();
   const { config: zebraCfg, saveConfig } = useZebraGC420tConfig();
-  const canEdit = !currentUser || isAdminRole(currentUser.role);
+  const isAdmin = !currentUser || isAdminRole(currentUser.role);
   const [draft, setDraft] = useState(() => ({
     printMethod: zebraCfg.printMethod || DEFAULT_ZEBRA_GC420T_CONFIG.printMethod,
     mediaType: zebraCfg.mediaType || DEFAULT_ZEBRA_GC420T_CONFIG.mediaType,
@@ -1029,6 +1039,7 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
   }));
   const [busy, setBusy] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
+  const [lastSwitchZpl, setLastSwitchZpl] = useState<string>('');
   const [localMsg, setLocalMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
@@ -1055,6 +1066,22 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
     onNotice?.(notice);
   };
 
+  const describeMediaSummary = (vals: typeof draft) => {
+    const modeLabel =
+      vals.printMethod === 'THERMAL_TRANSFER'
+        ? 'Thermal Transfer (^MTT)'
+        : 'Direct Thermal (^MTD)';
+    const mediaLabel =
+      vals.mediaType === 'BLACK_MARK'
+        ? 'Black Mark (^MNM)'
+        : vals.mediaType === 'CONTINUOUS'
+        ? 'Continuous (^MNN)'
+        : 'Label with Gaps (^MNY)';
+    const gapLabel = Number(vals.gapMarkHeight || 0.12).toFixed(2);
+    const cutterLabel = vals.cutterMode === 'NEVER' ? 'Cutter OFF' : `Cutter ${vals.cutterMode}`;
+    return `${modeLabel} · ${mediaLabel} · ${gapLabel} in · ${cutterLabel}`;
+  };
+
   const handleSave = async (override?: typeof draft) => {
     const nextVals = override || draft;
     setBusy(true);
@@ -1067,25 +1094,63 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         gapMarkHeight: Math.max(0.01, Math.min(1, Number(nextVals.gapMarkHeight) || 0.12)),
         cutterMode: nextVals.cutterMode,
       };
-      if (canEdit) {
+      const resolvedBranch = branchId || erpStore.openedBranchId || erpStore.activeBranchId || 'ALL';
+      const summary = describeMediaSummary(nextVals);
+      if (isAdmin) {
         const res = await saveConfig(mergedPatch, currentUser);
-        const nvramZpl = buildZebraConfigZpl(res.config, true);
-        const sendRes = await zebraPrinterTransport.sendRawZpl(nvramZpl, res.config);
+        await printerProfileStore.savePrinterProfile(
+          'barcode',
+          {
+            printMethod: mergedPatch.printMethod,
+            mediaType: mergedPatch.mediaType,
+            tearDivisionMode: mergedPatch.tearDivisionMode,
+            gapMarkHeight: mergedPatch.gapMarkHeight,
+            cutterMode: mergedPatch.cutterMode,
+          },
+          { branchId: resolvedBranch, scope: 'both', currentUser }
+        );
+        const hwRes = await applyZebraPrintMethodToHardware(res.config);
+        setLastSwitchZpl(hwRes.zpl);
         emitMsg({
           type: 'ok',
-          text: sendRes.sent
-            ? t('Zebra GC420t media settings saved & written to printer NVRAM (^JUS).')
-            : t('Zebra GC420t media settings saved (Direct Thermal · Label with Gaps · 0.12 · Cutter Never).'),
+          text: hwRes.sent
+            ? t('Saved & switched Zebra GC420t NVRAM (^JUS): {summary}', { summary })
+            : t('Saved globally & synced: {summary}. Connect Zebra Browser Print or send .ZPL to lock in printer NVRAM.', { summary }),
         });
       } else {
-        zebraConfigStore.setLocalPreview(mergedPatch);
-        emitMsg({ type: 'ok', text: t('Applied printer media settings for this session.') });
+        zebraConfigStore.saveDeviceMedia(mergedPatch);
+        await printerProfileStore.savePrinterProfile(
+          'barcode',
+          {
+            printMethod: mergedPatch.printMethod,
+            mediaType: mergedPatch.mediaType,
+            tearDivisionMode: mergedPatch.tearDivisionMode,
+            gapMarkHeight: mergedPatch.gapMarkHeight,
+            cutterMode: mergedPatch.cutterMode,
+          },
+          { branchId: resolvedBranch, scope: 'device', currentUser }
+        );
+        const localCfg = zebraConfigStore.getSnapshot();
+        const hwRes = await applyZebraPrintMethodToHardware(localCfg);
+        setLastSwitchZpl(hwRes.zpl);
+        emitMsg({
+          type: 'ok',
+          text: hwRes.sent
+            ? t('Saved on this PC & switched printer NVRAM (^JUS): {summary}', { summary })
+            : t('Saved on this PC: {summary}.', { summary }),
+        });
       }
     } catch (err: any) {
       emitMsg({ type: 'err', text: err?.message || t('Failed to save Zebra GC420t media settings.') });
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleQuickModeSwitch = async (nextMethod: ZebraPrintMethod) => {
+    const nextVals = { ...draft, printMethod: nextMethod };
+    setDraft(nextVals);
+    await handleSave(nextVals);
   };
 
   const handleCalibrate = async () => {
@@ -1101,6 +1166,7 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         cutterMode: draft.cutterMode,
       };
       const res = await executeZebraCalibrate(targetCfg);
+      setLastSwitchZpl(res.zpl);
       if (res.sent) {
         emitMsg({
           type: 'ok',
@@ -1161,23 +1227,57 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         </div>
       </div>
 
+      {/* Live 1-Click Direct Thermal (^MTD) vs Thermal Transfer (^MTT) Switch */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleQuickModeSwitch('DIRECT_THERMAL')}
+          className={`px-2.5 py-1.5 rounded-lg border text-left transition disabled:opacity-60 ${
+            draft.printMethod === 'DIRECT_THERMAL'
+              ? 'bg-cyan-600 border-cyan-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-400'
+          }`}
+        >
+          <div className="font-bold text-[11px] flex items-center justify-between gap-1">
+            <span>{t('Direct Thermal')}</span>
+            <span className="font-mono text-[10px] opacity-90 ltr-keep">^MTD</span>
+          </div>
+          <div className="text-[9.5px] opacity-85">{t('Without Ribbon (Thermal Stickers)')}</div>
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleQuickModeSwitch('THERMAL_TRANSFER')}
+          className={`px-2.5 py-1.5 rounded-lg border text-left transition disabled:opacity-60 ${
+            draft.printMethod === 'THERMAL_TRANSFER'
+              ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+          }`}
+        >
+          <div className="font-bold text-[11px] flex items-center justify-between gap-1">
+            <span>{t('Thermal Transfer')}</span>
+            <span className="font-mono text-[10px] opacity-90 ltr-keep">^MTT</span>
+          </div>
+          <div className="text-[9.5px] opacity-85">{t('With Wax / Resin Ribbon')}</div>
+        </button>
+      </div>
+
       <div className={`grid gap-2 ${compact ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-5'}`}>
         <div>
           <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Mode')}</label>
           <select
-            disabled={!canEdit}
             value={draft.printMethod}
             onChange={(e) => setDraft({ ...draft, printMethod: e.target.value as ZebraPrintMethod })}
             className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
           >
-            <option value="DIRECT_THERMAL">{t('Direct Thermal')}</option>
-            <option value="THERMAL_TRANSFER">{t('Thermal Transfer')}</option>
+            <option value="DIRECT_THERMAL">{t('Direct Thermal')} (^MTD)</option>
+            <option value="THERMAL_TRANSFER">{t('Thermal Transfer')} (^MTT)</option>
           </select>
         </div>
         <div>
           <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Media Type')}</label>
           <select
-            disabled={!canEdit}
             value={draft.mediaType}
             onChange={(e) => setDraft({ ...draft, mediaType: e.target.value as ZebraMediaType })}
             className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
@@ -1190,7 +1290,6 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         <div>
           <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Tear / Division Mode')}</label>
           <select
-            disabled={!canEdit}
             value={draft.tearDivisionMode}
             onChange={(e) => setDraft({ ...draft, tearDivisionMode: e.target.value as ZebraTearDivisionMode })}
             className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
@@ -1208,7 +1307,6 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
             min={0.01}
             max={1}
             step={0.01}
-            disabled={!canEdit}
             value={draft.gapMarkHeight}
             onChange={(e) => setDraft({ ...draft, gapMarkHeight: Number(e.target.value) || 0.12 })}
             className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-mono font-semibold tabular-nums text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
@@ -1217,7 +1315,6 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         <div>
           <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Cutter')}</label>
           <select
-            disabled={!canEdit}
             value={draft.cutterMode}
             onChange={(e) => setDraft({ ...draft, cutterMode: e.target.value as ZebraCutterMode })}
             className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-[11px] font-semibold text-slate-900 dark:text-white disabled:opacity-60"
@@ -1235,7 +1332,36 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
           {draft.mediaType === 'GAP_NOTCH' ? '^MNY' : draft.mediaType === 'BLACK_MARK' ? '^MNM' : '^MNN'} ·{' '}
           Gap {Number(draft.gapMarkHeight || 0.12).toFixed(2)} in · Cutter {draft.cutterMode === 'NEVER' ? 'OFF' : draft.cutterMode}
         </span>
-        {canEdit && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {lastSwitchZpl && (
+            <>
+              <button
+                type="button"
+                onClick={async () => {
+                  await copyZplToClipboard(lastSwitchZpl);
+                  emitMsg({ type: 'ok', text: t('Copied Zebra ZPL switch commands to clipboard.') });
+                }}
+                className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-bold flex items-center gap-1 transition"
+              >
+                <Copy className="w-3 h-3" />
+                {t('Copy ZPL')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const file =
+                    draft.printMethod === 'THERMAL_TRANSFER'
+                      ? 'zebra-gc420t-thermal-transfer-mtt.zpl'
+                      : 'zebra-gc420t-direct-thermal-mtd.zpl';
+                  downloadZplFile(lastSwitchZpl, file);
+                }}
+                className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[10px] font-bold flex items-center gap-1 transition"
+              >
+                <Download className="w-3 h-3" />
+                {t('Download .ZPL')}
+              </button>
+            </>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -1245,7 +1371,7 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
             <Save className="w-3 h-3" />
             {busy ? t('Saving...') : t('Save Media Settings')}
           </button>
-        )}
+        </div>
       </div>
 
       {!onNotice && localMsg && (
@@ -1374,6 +1500,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
       dir="ltr"
       data-barcode-darkness={String(cfg.darkness ?? 15)}
       data-barcode-density={String(cfg.printDensity ?? 3)}
+      data-print-method={cfg.printMethod || 'DIRECT_THERMAL'}
       className={`unified-sticker-card bg-white text-black flex flex-col justify-between overflow-hidden select-none shrink-0 ${
         showBorder ? 'border border-slate-300 rounded-sm shadow-xs' : ''
       }`}
@@ -1883,49 +2010,15 @@ export async function printBarcodeBatchWithZebraFallback(params: {
     };
   }
 
-  // STRICT NETWORK SAFETY: When LAN or Wi-Fi TCP is selected and fails (wrong IP / offline printer / timeout),
-  // NEVER auto-open Browser Print or OS Print Dialog so barcode labels cannot accidentally go to the Bill/A4 printer.
-  if (activeCfg.connectionType === 'lan_tcp' || activeCfg.connectionType === 'wifi_tcp') {
-    const targetDesc = activeCfg.ipAddress
-      ? `${activeCfg.ipAddress}:${activeCfg.port || 9100}`
-      : 'Zebra Network Printer';
-    return {
-      mode: 'network_error',
-      transport: sendRes.transport || activeCfg.connectionType,
-      deviceName: targetDesc,
-      totalLabels,
-      zpl,
-      error:
-        sendRes.error ||
-        `Unable to reach Zebra printer at ${targetDesc}. Print cancelled so barcode labels are not sent to another printer.`,
-    };
-  }
-
-  // Local USB / OS Driver mode -> use Electron Native Silent Print (if enabled) or Browser Print Dialog
-  if (onFallbackPrint) {
-    onFallbackPrint();
-  } else if (fallbackContainerEl) {
-    printUnifiedBarcodeStickers(
-      fallbackContainerEl,
-      zebraConfigToStickerSettings(activeCfg),
-      jobTitle,
-      effectivePrinterName,
-      {
-        silent: effectiveSilent,
-        strictSilentPrinter: effectiveSilent,
-        onSilentPrintError: params.onSilentPrintError,
-      }
-    );
-  } else if (typeof window !== 'undefined') {
-    window.print();
-  }
-
+  // DIRECT ONLY: never fall back to the Windows driver / print dialog, because the driver
+  // can switch the GC420t back to Thermal Transfer. Raw ZPL carries ^MTD on every label.
   return {
-    mode: 'browser_fallback',
-    transport: 'browser_direct',
-    deviceName: effectivePrinterName || 'Browser Print',
+    mode: 'network_error',
+    transport: sendRes.transport || activeCfg.connectionType,
+    deviceName: effectivePrinterName || 'Zebra GC420t',
     totalLabels,
     zpl,
+    error: 'Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check. ' + (sendRes.error && activeCfg.connectionType.endsWith('_tcp') ? sendRes.error : ''),
   };
 }
 
@@ -2255,12 +2348,103 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
             sizeSummary={`${cfg.widthMm}×${cfg.heightMm}mm`}
           />
 
-          {/* Live Barcode Darkness Slider (0-30) — Immediate Visual Preview + Zebra ~SD + OS Print */}
+          {/* Live Barcode Darkness Slider (0-30) + Quick Print Mode Switch (^MTD / ^MTT) */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
-            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-              {t('Barcode Darkness')}:
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                {t('Print Mode')}:
+              </span>
+              <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const effectiveMethod: ZebraPrintMethod = 'DIRECT_THERMAL';
+                    if (canEditGlobal) {
+                      const saved = await saveConfig({ printMethod: effectiveMethod }, currentUser);
+                      await printerProfileStore.savePrinterProfile(
+                        'barcode',
+                        { printMethod: effectiveMethod },
+                        { branchId: activeBranchForPrinter, scope: 'both', currentUser }
+                      );
+                      const hw = await applyZebraPrintMethodToHardware(saved.config);
+                      setZplNotice({
+                        type: 'ok',
+                        text: hw.sent
+                          ? t('Switched Zebra GC420t to Direct Thermal (^MTD · No Ribbon) & saved to NVRAM.')
+                          : t('Switched to Direct Thermal (^MTD · No Ribbon) and synced.'),
+                      });
+                    } else {
+                      zebraConfigStore.saveDeviceMedia({ printMethod: effectiveMethod });
+                      await printerProfileStore.savePrinterProfile(
+                        'barcode',
+                        { printMethod: effectiveMethod },
+                        { branchId: activeBranchForPrinter, scope: 'device', currentUser }
+                      );
+                      const hw = await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
+                      setZplNotice({
+                        type: 'ok',
+                        text: hw.sent
+                          ? t('Switched this PC printer to Direct Thermal (^MTD).')
+                          : t('Saved Direct Thermal (^MTD) on this PC.'),
+                      });
+                    }
+                  }}
+                  className={`px-2 py-0.5 text-[10px] font-bold transition ${
+                    (barcodeProfile.printMethod || zebraCfg.printMethod) !== 'THERMAL_TRANSFER'
+                      ? 'bg-cyan-600 text-white'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {t('Direct Thermal')} (^MTD)
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const effectiveMethod: ZebraPrintMethod = 'THERMAL_TRANSFER';
+                    if (canEditGlobal) {
+                      const saved = await saveConfig({ printMethod: effectiveMethod }, currentUser);
+                      await printerProfileStore.savePrinterProfile(
+                        'barcode',
+                        { printMethod: effectiveMethod },
+                        { branchId: activeBranchForPrinter, scope: 'both', currentUser }
+                      );
+                      const hw = await applyZebraPrintMethodToHardware(saved.config);
+                      setZplNotice({
+                        type: 'ok',
+                        text: hw.sent
+                          ? t('Switched Zebra GC420t to Thermal Transfer (^MTT · With Ribbon) & saved to NVRAM.')
+                          : t('Switched to Thermal Transfer (^MTT · With Ribbon) and synced.'),
+                      });
+                    } else {
+                      zebraConfigStore.saveDeviceMedia({ printMethod: effectiveMethod });
+                      await printerProfileStore.savePrinterProfile(
+                        'barcode',
+                        { printMethod: effectiveMethod },
+                        { branchId: activeBranchForPrinter, scope: 'device', currentUser }
+                      );
+                      const hw = await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
+                      setZplNotice({
+                        type: 'ok',
+                        text: hw.sent
+                          ? t('Switched this PC printer to Thermal Transfer (^MTT).')
+                          : t('Saved Thermal Transfer (^MTT) on this PC.'),
+                      });
+                    }
+                  }}
+                  className={`px-2 py-0.5 text-[10px] font-bold transition ${
+                    (barcodeProfile.printMethod || zebraCfg.printMethod) === 'THERMAL_TRANSFER'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {t('Thermal Transfer')} (^MTT)
+                </button>
+              </div>
+            </div>
             <div className="flex items-center gap-2 flex-1 min-w-[170px] justify-end">
+              <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                {t('Barcode Darkness')}:
+              </span>
               <input
                 type="range"
                 min={0}
@@ -2272,7 +2456,7 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
                   const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
                   void saveConfig({ darkness: nextDarkness }, currentUser);
                 }}
-                className="flex-1 max-w-[140px] accent-indigo-600 cursor-pointer"
+                className="flex-1 max-w-[120px] accent-indigo-600 cursor-pointer"
               />
               <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap ltr-keep">
                 {cfg.darkness ?? 15}/30 · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
@@ -2326,7 +2510,12 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
                 canViewPricePoints={canViewPricePoints}
                 readOnly={!canEditGlobal}
               />
-              <ZebraMediaSettingsPanel compact currentUser={currentUser} onNotice={setZplNotice} />
+              <ZebraMediaSettingsPanel
+                compact
+                currentUser={currentUser}
+                branchId={activeBranchForPrinter}
+                onNotice={setZplNotice}
+              />
             </div>
           )}
 

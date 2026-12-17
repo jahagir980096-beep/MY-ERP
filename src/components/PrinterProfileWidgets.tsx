@@ -39,10 +39,11 @@ import {
   testNetworkPrinterConnection,
 } from '../services/networkPrintTransport';
 import {
+  applyZebraPrintMethodToHardware,
   buildTestBarcodeItem,
   renderLabelToZplGfa,
 } from '../services/zebraPrinterEngine';
-import { zebraConfigStore } from '../services/zebraConfigService';
+import { zebraConfigStore, ZebraPrintMethod } from '../services/zebraConfigService';
 import { buildEpsonTmU220TestPrintEscPos } from '../services/epsonTmU220Engine';
 import type { DesktopSystemPrinter } from '../../electron/types';
 
@@ -580,6 +581,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
     barcodeProfile.ipAddress,
     barcodeProfile.port,
     barcodeProfile.silentPrint,
+    barcodeProfile.printMethod,
   ]);
 
   useEffect(() => {
@@ -703,6 +705,19 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
         kind === 'barcode'
           ? await savePrinterProfile('barcode', bcDraft, scope, currentUser)
           : await savePrinterProfile('bill', billDraft, scope, currentUser);
+
+      if (kind === 'barcode' && bcDraft.printMethod) {
+        if (isAdmin && scope === 'both') {
+          const zRes = await zebraConfigStore.saveToFirestore(
+            { printMethod: bcDraft.printMethod },
+            currentUser || undefined
+          );
+          await applyZebraPrintMethodToHardware(zRes.config);
+        } else {
+          zebraConfigStore.saveDeviceMedia({ printMethod: bcDraft.printMethod });
+          await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
+        }
+      }
 
       const savedName = kind === 'barcode' ? bcDraft.printerName : billDraft.printerName;
       notify(
@@ -896,6 +911,36 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                 <option value="webserial">{t('Serial Port (WebSerial)')}</option>
                 <option value="local_bridge">{t('Local Print Bridge (127.0.0.1:9100)')}</option>
               </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-[10.5px] font-semibold text-slate-500 mb-1">
+                {t('Zebra Print Mode (Direct Thermal vs Thermal Transfer)')}
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setBcDraft({ ...bcDraft, printMethod: 'DIRECT_THERMAL' as ZebraPrintMethod })}
+                  className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-bold transition ${
+                    (bcDraft.printMethod || zebraConfigStore.getSnapshot().printMethod) !== 'THERMAL_TRANSFER'
+                      ? 'bg-cyan-600 border-cyan-600 text-white'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {t('Direct Thermal')} (^MTD · {t('No Ribbon')})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBcDraft({ ...bcDraft, printMethod: 'THERMAL_TRANSFER' as ZebraPrintMethod })}
+                  className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-bold transition ${
+                    (bcDraft.printMethod || zebraConfigStore.getSnapshot().printMethod) === 'THERMAL_TRANSFER'
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {t('Thermal Transfer')} (^MTT · {t('With Ribbon')})
+                </button>
+              </div>
             </div>
           </div>
 

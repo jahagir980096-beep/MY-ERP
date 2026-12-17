@@ -834,6 +834,17 @@ export async function buildProtectedDailyExcelBackup(
     sheetRowCounts[def.name] = def.rows.length;
   }
 
+  // Complete copy of every collection (minus login secrets) so restore loses nothing.
+  // Base64 in chunks: an Excel cell holds at most 32,767 characters.
+  const fullJson = JSON.stringify(root, (k, v) =>
+    k === 'password' || k === 'passwordHash' || k === 'pin' ? undefined : v
+  );
+  const encoded = uint8ArrayToBase64(new TextEncoder().encode(fullJson));
+  const chunks: string[][] = [];
+  for (let i = 0; i < encoded.length; i += 30000) chunks.push([encoded.slice(i, i + 30000)]);
+  const fullSha = await computeSha256Hex(fullJson);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[fullSha], ...chunks]), '_FULL_DATA');
+
   const outArray = XLSX.write(wb, {
     bookType: 'xlsx',
     type: 'array',
@@ -849,6 +860,11 @@ export async function buildProtectedDailyExcelBackup(
   });
   if (!verification.valid) {
     throw new Error(`Excel backup self-verification failed: ${verification.reason || 'Corrupt output'}`);
+  }
+
+  // Read the complete copy back out of the finished file before calling it a backup
+  if ((await readFullDataFromWorkbook(XLSX.read(bytes, { type: 'array' }))) !== fullJson) {
+    throw new Error('Excel backup self-verification failed: complete data copy does not read back.');
   }
 
   return {
@@ -868,6 +884,19 @@ export async function buildProtectedDailyExcelBackup(
     branchId,
     branchName,
   };
+}
+
+/** Returns the complete JSON stored in a backup, null for old files, and throws if damaged. */
+export async function readFullDataFromWorkbook(wb: XLSX.WorkBook): Promise<string | null> {
+  const ws = wb.Sheets['_FULL_DATA'];
+  if (!ws) return null;
+  const [head, ...rows] = XLSX.utils.sheet_to_json<string[]>(ws, { header: 1 });
+  const binary = atob(rows.map((r) => r[0]).join(''));
+  const json = new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+  if ((await computeSha256Hex(json)) !== head?.[0]) {
+    throw new Error('The complete data copy inside this backup is damaged.');
+  }
+  return json;
 }
 
 const COUNTED_DATA_SHEETS = new Set([
@@ -1068,7 +1097,8 @@ export function appendLocalExcelBackupHistory(entry: DailyExcelBackupHistoryEntr
 
 export function getLastVerifiedExcelBackupSummary(): DailyExcelBackupHistoryEntry | null {
   const history = getLocalExcelBackupHistory();
-  return history.find((e) => e.status === 'verified' || e.status === 'recovered') || null;
+  // only entries that left a real file count (older web entries had none)
+  return history.find((e) => (e.status === 'verified' || e.status === 'recovered') && e.diskPath) || null;
 }
 
 export function hasDataChangedSinceLastExcelBackup(
@@ -1248,9 +1278,25 @@ export async function runAutomaticDailyExcelBackup(
       // Non-fatal — stays verified in local history & downloadable
     }
 
+    if (!savedFolderPath && trigger === 'manual') {
+      downloadProtectedExcelArtifact(artifact);
+      savedFolderPath = `Downloads/${artifact.fileName}`;
+    }
+    if (!savedFolderPath) {
+      const unsaved: DailyExcelBackupHistoryEntry = {
+        ...baseMeta,
+        status: 'failed',
+        vaultCopySaved: false,
+        mode: 'memory-verified',
+        errorMessage: 'No file was saved. Choose a backup folder, or press Backup Now.',
+      };
+      appendLocalExcelBackupHistory(unsaved);
+      return { ok: false, entry: unsaved, artifact };
+    }
+
     const webEntry: DailyExcelBackupHistoryEntry = {
       ...baseMeta,
-      vaultCopySaved: true,
+      vaultCopySaved: false,
       diskPath: savedFolderPath,
       mode: 'indexeddb-vault',
     };

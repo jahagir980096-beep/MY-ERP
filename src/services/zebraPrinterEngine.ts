@@ -36,12 +36,21 @@ export function resolveArabicLabelFontStack(family?: string): string {
 }
 
 /**
- * Maps Print Density (1–5) to 1-bit thermal monochrome luminance threshold (165–235).
- * Higher density captures thin anti-aliased edges cleanly as solid black dots on Zebra GC420t (203 DPI).
+ * Maps Print Density (1–5) and Print Method (DIRECT_THERMAL vs THERMAL_TRANSFER)
+ * to 1-bit thermal monochrome luminance threshold (158–235).
+ * Direct Thermal (^MTD) keeps full solid heat-burn density; Thermal Transfer (^MTT) trims
+ * anti-aliased haloing slightly for razor-sharp wax/resin ribbon transfer on Zebra GC420t (203 DPI).
  */
-export function resolveThermalMonochromeThreshold(printDensity?: number): number {
+export function resolveThermalMonochromeThreshold(
+  printDensity?: number,
+  printMethod?: ZebraPrintMethod
+): number {
   const d = Math.max(1, Math.min(5, Math.round(Number(printDensity) || 3)));
-  return Math.round(165 + (d - 1) * 17.5);
+  const base = Math.round(165 + (d - 1) * 17.5);
+  if (printMethod === 'THERMAL_TRANSFER') {
+    return Math.max(155, base - 6);
+  }
+  return base;
 }
 
 export type ZebraIssueCode =
@@ -201,6 +210,18 @@ export function buildZebraConfigZpl(cfg: ZebraGC420tConfig, saveToNvram = false)
     '^XZ',
   ];
   return lines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Generates an explicit Print Method switch ZPL command block (^MTD Direct Thermal or ^MTT Thermal Transfer)
+ * prefixed with ~JA (cancel stale buffer) and saved permanently to printer NVRAM (^JUS) so the
+ * Zebra GC420t immediately switches ribbon sensor & heat mode without requiring a reboot.
+ */
+export function buildZebraPrintMethodSwitchZpl(
+  cfg: ZebraGC420tConfig,
+  saveToNvram = true
+): string {
+  return ['~JA', buildZebraConfigZpl(cfg, saveToNvram).trim()].join('\r\n') + '\r\n';
 }
 
 /**
@@ -773,8 +794,8 @@ export async function renderLabelToZplGfa(
     ctx.fillText(truncateText(distText, footerInnerW), anchorX, Math.round(distY));
   }
 
-  // Threshold canvas RGBA -> 1-bit monochrome hex rows calibrated by printDensity (1–5)
-  const monoThreshold = resolveThermalMonochromeThreshold(cfg.printDensity);
+  // Threshold canvas RGBA -> 1-bit monochrome hex rows calibrated by printDensity (1–5) & printMethod
+  const monoThreshold = resolveThermalMonochromeThreshold(cfg.printDensity, cfg.printMethod);
   const imgData = ctx.getImageData(0, 0, widthDots, heightDots).data;
   const hexRows: string[] = [];
   for (let y = 0; y < heightDots; y++) {
@@ -1578,6 +1599,53 @@ export async function copyZplToClipboard(zpl: string): Promise<boolean> {
     // Clipboard unavailable
   }
   return false;
+}
+
+export function downloadZplFile(zpl: string, filename = 'zebra-gc420t-config.zpl'): boolean {
+  try {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    const blob = new Blob([zpl], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface ZebraPrintMethodApplyResult {
+  sent: boolean;
+  transport: string;
+  zpl: string;
+  methodCode: '^MTD' | '^MTT';
+  methodLabel: string;
+  error?: string;
+}
+
+export async function applyZebraPrintMethodToHardware(
+  cfg: ZebraGC420tConfig
+): Promise<ZebraPrintMethodApplyResult> {
+  const methodCode: '^MTD' | '^MTT' = cfg.printMethod === 'THERMAL_TRANSFER' ? '^MTT' : '^MTD';
+  const methodLabel =
+    cfg.printMethod === 'THERMAL_TRANSFER'
+      ? 'Thermal Transfer (^MTT · With Ribbon)'
+      : 'Direct Thermal (^MTD · No Ribbon)';
+  const zpl = buildZebraPrintMethodSwitchZpl(cfg, true);
+  const res = await zebraPrinterTransport.sendRawZpl(zpl, cfg);
+  return {
+    sent: res.sent,
+    transport: res.transport,
+    zpl,
+    methodCode,
+    methodLabel,
+    error: res.error,
+  };
 }
 
 export async function executeZebraCalibrate(

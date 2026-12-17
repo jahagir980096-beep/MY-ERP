@@ -17,7 +17,14 @@ import {
   EmployeeUser,
   EpsonTmU220HardwareConfig,
 } from '../types/erp';
-import type { ZebraConnectionType, ZebraGC420tConfig } from './zebraConfigService';
+import type {
+  ZebraConnectionType,
+  ZebraCutterMode,
+  ZebraGC420tConfig,
+  ZebraMediaType,
+  ZebraPrintMethod,
+  ZebraTearDivisionMode,
+} from './zebraConfigService';
 import { isAdminRole } from './security';
 
 export type PrinterKind = 'barcode' | 'bill';
@@ -40,6 +47,11 @@ export interface BarcodePrinterProfile {
   ipAddress?: string;
   port?: number;
   silentPrint?: boolean;
+  printMethod?: ZebraPrintMethod;
+  mediaType?: ZebraMediaType;
+  tearDivisionMode?: ZebraTearDivisionMode;
+  gapMarkHeight?: number;
+  cutterMode?: ZebraCutterMode;
   lastUsedAt?: string;
   updatedAt?: string;
   updatedBy?: string;
@@ -171,6 +183,33 @@ function sanitizeBillPaperSize(raw: unknown): BillProfilePaperSize {
   return '76mm';
 }
 
+function sanitizeOptionalPrintMethod(raw: unknown): ZebraPrintMethod | undefined {
+  if (raw === 'DIRECT_THERMAL' || raw === 'THERMAL_TRANSFER') return raw;
+  return undefined;
+}
+
+function sanitizeOptionalMediaType(raw: unknown): ZebraMediaType | undefined {
+  if (raw === 'GAP_NOTCH' || raw === 'BLACK_MARK' || raw === 'CONTINUOUS') return raw;
+  return undefined;
+}
+
+function sanitizeOptionalTearMode(raw: unknown): ZebraTearDivisionMode | undefined {
+  if (raw === 'NONE' || raw === 'TEAR_OFF' || raw === 'PEEL_OFF' || raw === 'CUTTER') return raw;
+  return undefined;
+}
+
+function sanitizeOptionalCutterMode(raw: unknown): ZebraCutterMode | undefined {
+  if (raw === 'NEVER' || raw === 'AFTER_EACH_LABEL' || raw === 'AFTER_BATCH') return raw;
+  return undefined;
+}
+
+function sanitizeOptionalGapMarkHeight(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.max(0.01, Math.min(1, Math.round(n * 100) / 100));
+}
+
 function cleanPrinterName(raw: unknown, fallback: string): string {
   if (typeof raw !== 'string') return fallback;
   const trimmed = raw.trim().slice(0, 80);
@@ -234,6 +273,16 @@ function sanitizePartialBarcode(raw?: Partial<BarcodePrinterProfile> | null): Pa
   if (typeof raw.ipAddress === 'string') out.ipAddress = sanitizeIpAddress(raw.ipAddress);
   if (raw.port !== undefined) out.port = sanitizePrinterPort(raw.port);
   if (typeof raw.silentPrint === 'boolean') out.silentPrint = raw.silentPrint;
+  const pm = sanitizeOptionalPrintMethod(raw.printMethod);
+  if (pm) out.printMethod = pm;
+  const mt = sanitizeOptionalMediaType(raw.mediaType);
+  if (mt) out.mediaType = mt;
+  const tm = sanitizeOptionalTearMode(raw.tearDivisionMode);
+  if (tm) out.tearDivisionMode = tm;
+  const gmh = sanitizeOptionalGapMarkHeight(raw.gapMarkHeight);
+  if (gmh !== undefined) out.gapMarkHeight = gmh;
+  const cm = sanitizeOptionalCutterMode(raw.cutterMode);
+  if (cm) out.cutterMode = cm;
   if (typeof raw.lastUsedAt === 'string') out.lastUsedAt = raw.lastUsedAt.slice(0, 50);
   if (typeof raw.updatedAt === 'string') out.updatedAt = raw.updatedAt.slice(0, 50);
   if (typeof raw.updatedBy === 'string') out.updatedBy = raw.updatedBy.slice(0, 100);
@@ -445,6 +494,11 @@ export function mergeBarcodeProfileIntoZebraConfig(
     ipAddress,
     port,
     silentPrint,
+    printMethod: barcodeProfile.printMethod || baseZebraCfg.printMethod,
+    mediaType: barcodeProfile.mediaType || baseZebraCfg.mediaType,
+    tearDivisionMode: barcodeProfile.tearDivisionMode || baseZebraCfg.tearDivisionMode,
+    gapMarkHeight: barcodeProfile.gapMarkHeight ?? baseZebraCfg.gapMarkHeight,
+    cutterMode: barcodeProfile.cutterMode || baseZebraCfg.cutterMode,
   };
 }
 
@@ -627,6 +681,21 @@ class PrinterProfileStore {
         silentPrint: Boolean(
           picked?.silentPrint ?? cloudBranch?.silentPrint ?? branchBarcodeCfg?.silentPrint ?? false
         ),
+        printMethod: sanitizeOptionalPrintMethod(
+          picked?.printMethod ?? cloudBranch?.printMethod ?? branchBarcodeCfg?.printMethod
+        ),
+        mediaType: sanitizeOptionalMediaType(
+          picked?.mediaType ?? cloudBranch?.mediaType ?? branchBarcodeCfg?.mediaType
+        ),
+        tearDivisionMode: sanitizeOptionalTearMode(
+          picked?.tearDivisionMode ?? cloudBranch?.tearDivisionMode ?? branchBarcodeCfg?.tearDivisionMode
+        ),
+        gapMarkHeight: sanitizeOptionalGapMarkHeight(
+          picked?.gapMarkHeight ?? cloudBranch?.gapMarkHeight ?? branchBarcodeCfg?.gapMarkHeight
+        ),
+        cutterMode: sanitizeOptionalCutterMode(
+          picked?.cutterMode ?? cloudBranch?.cutterMode ?? branchBarcodeCfg?.cutterMode
+        ),
         lastUsedAt: picked?.lastUsedAt,
         updatedAt: picked?.updatedAt,
         updatedBy: picked?.updatedBy,
@@ -743,6 +812,15 @@ class PrinterProfileStore {
         ipAddress: sanitizeIpAddress(p.ipAddress !== undefined ? p.ipAddress : existingBarcode.ipAddress),
         port: sanitizePrinterPort(p.port !== undefined ? p.port : existingBarcode.port),
         silentPrint: p.silentPrint !== undefined ? Boolean(p.silentPrint) : Boolean(existingBarcode.silentPrint),
+        printMethod: sanitizeOptionalPrintMethod(p.printMethod !== undefined ? p.printMethod : existingBarcode.printMethod),
+        mediaType: sanitizeOptionalMediaType(p.mediaType !== undefined ? p.mediaType : existingBarcode.mediaType),
+        tearDivisionMode: sanitizeOptionalTearMode(
+          p.tearDivisionMode !== undefined ? p.tearDivisionMode : existingBarcode.tearDivisionMode
+        ),
+        gapMarkHeight: sanitizeOptionalGapMarkHeight(
+          p.gapMarkHeight !== undefined ? p.gapMarkHeight : existingBarcode.gapMarkHeight
+        ),
+        cutterMode: sanitizeOptionalCutterMode(p.cutterMode !== undefined ? p.cutterMode : existingBarcode.cutterMode),
         updatedAt: now,
         updatedBy: actor,
       };

@@ -62,6 +62,7 @@ import { UI_LANGUAGE_STORAGE_KEY, useLanguage } from './i18n/LanguageContext';
 import { CostVisibilityProvider } from './contexts/CostVisibilityContext';
 import { CancelGuardProvider } from './contexts/CancelGuardContext';
 import { CancelConfirmDialog } from './components/CancelConfirmDialog';
+import { PowerControls } from './components/PowerControls';
 import { applyUiFontStyle, applyUnifiedPrintStyle } from './services/unifiedPrintStyleService';
 import { SoftwareBrandLogo, OFFICIAL_SOFTWARE_NAME } from './components/SoftwareBrandLogo';
 import { clearAllViewStates } from './utils/viewStateRegistry';
@@ -1680,12 +1681,20 @@ export default function App() {
       );
     }
     return (
-      <LoginScreen
-        onAuthenticated={handleAuthenticated}
-        themeMode={guestThemeMode}
-        onToggleTheme={handleSetGuestTheme}
-        sessionNotice={forcedLogoutNotice}
-      />
+      <>
+        <LoginScreen
+          onAuthenticated={handleAuthenticated}
+          themeMode={guestThemeMode}
+          onToggleTheme={handleSetGuestTheme}
+          sessionNotice={forcedLogoutNotice}
+        />
+        {/* Desktop EXE only; the admin switch in Settings also hides these */}
+        {(window as any).myErpDesktop?.power && erpStore.settings.powerButtonsEnabled !== false && (
+          <div className="fixed bottom-3 right-3 z-[60] w-60 max-w-[calc(100vw-1.5rem)] p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg text-[11px]">
+            <PowerControls />
+          </div>
+        )}
+      </>
     );
   }
 

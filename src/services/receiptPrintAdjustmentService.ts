@@ -177,7 +177,13 @@ export function computeReceiptPrintMetrics(
   const basePrintable = getSafePrintableWidthForRoll(rollWidthMm, adj.widthFitMode, adj.customWidthMm);
   // Respect horizontal page margins so contentWidth never exceeds (rollWidth - marginLeft - marginRight)
   const availableAfterMargins = Math.max(40, rollWidthMm - adj.marginLeftMm - adj.marginRightMm);
-  const contentWidthMm = Math.round(Math.min(basePrintable, availableAfterMargins) * 10) / 10;
+  // Margins come out of the printable head width (not only the paper width), so
+  // left margin + content + right margin always fits on the print head.
+  const fitted =
+    adj.widthFitMode === 'custom_mm'
+      ? basePrintable
+      : basePrintable - adj.marginLeftMm - adj.marginRightMm;
+  const contentWidthMm = Math.round(Math.max(40, Math.min(fitted, availableAfterMargins)) * 10) / 10;
 
   const scaleFactor = adj.scalePercent / 100;
   // If scale > 1, shrink pre-scale width by 1/scale so final visual width remains <= contentWidthMm (zero right clip).
@@ -211,7 +217,7 @@ export function computeReceiptPrintMetrics(
       min-width: 0 !important;
       overflow: visible !important;
       box-sizing: border-box !important;
-      margin: 0 auto !important;
+      margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
     }
@@ -224,7 +230,7 @@ export function computeReceiptPrintMetrics(
       max-width: ${unscaledWidthMm}mm !important;
       margin-top: 0 !important;
       margin-bottom: 0 !important;
-      margin-left: auto !important;
+      margin-left: 0 !important;
       margin-right: auto !important;
       padding-left: ${padLeftMm}mm !important;
       padding-right: ${padRightMm}mm !important;
@@ -237,8 +243,8 @@ export function computeReceiptPrintMetrics(
       background: #ffffff !important;
       ${
         transformCss
-          ? `transform: ${transformCss} !important; transform-origin: top center !important;`
-          : 'transform: none !important; transform-origin: top center !important;'
+          ? `transform: ${transformCss} !important; transform-origin: top left !important;`
+          : 'transform: none !important; transform-origin: top left !important;'
       }
     }
     .print-receipt-58mm *, .print-receipt-76mm *, .print-receipt-80mm * {

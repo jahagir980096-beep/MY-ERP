@@ -15,12 +15,14 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { createZip } from '../utils/zipStore';
 import { erpStore } from '../services/erpStore';
 import { EmployeeUser } from '../types/erp';
 import {
   DAILY_EXCEL_BACKUP_FOLDER,
   DailyExcelBackupHistoryEntry,
   downloadProtectedExcelArtifact,
+  buildProtectedDailyExcelBackup,
   getDesktopExcelBackupBridge,
   getLocalExcelBackupHistory,
   runAutomaticDailyExcelBackup,
@@ -143,6 +145,33 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
     }
   };
 
+  const handleFullZipBackup = async () => {
+    setBusy(true);
+    setStatusMsg(null);
+    setErrorMsg(null);
+    try {
+      const snapshotJson = erpStore.exportFullDatabase();
+      const excel = await buildProtectedDailyExcelBackup(snapshotJson, { trigger: 'manual' });
+      const zip = createZip([
+        { name: 'database.json', data: new TextEncoder().encode(snapshotJson) },
+        { name: excel.fileName, data: excel.bytes },
+      ]);
+      const url = URL.createObjectURL(new Blob([zip as unknown as BlobPart], { type: 'application/zip' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MY-ERP-FULL-BACKUP-${excel.backupDate}-${Date.now()}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setStatusMsg(`Full backup ZIP sent to Downloads: ${a.download}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Full backup failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleRunBackupNow = async (alsoDownload: boolean) => {
     setBusy(true);
     setStatusMsg(null);
@@ -159,7 +188,7 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
         force: true,
       });
       if (res.ok) {
-        if (alsoDownload && res.artifact) {
+        if (alsoDownload && res.artifact && !res.entry.diskPath?.startsWith('Downloads/')) {
           downloadProtectedExcelArtifact(res.artifact);
         }
         setStatusMsg(
@@ -398,6 +427,15 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
             >
               <FolderOpen className="w-3.5 h-3.5" />
               Choose Backup Folder
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleFullZipBackup()}
+              className="px-3 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Full Backup ZIP (Database + Excel)
             </button>
             <button
               type="button"

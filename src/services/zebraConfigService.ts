@@ -312,10 +312,28 @@ function writeLocalCache(cfg: ZebraGC420tConfig): void {
   }
 }
 
+const MEDIA_OVERRIDE_KEY = `${LOCAL_CACHE_KEY}_device_media`;
+type MediaSettings = Pick<
+  ZebraGC420tConfig,
+  'printMethod' | 'mediaType' | 'tearDivisionMode' | 'gapMarkHeight' | 'cutterMode'
+>;
+
+/** Media settings chosen on this PC by non-admin staff; they win over the cloud default. */
+function readMediaOverride(): Partial<MediaSettings> {
+  try {
+    return JSON.parse(window.localStorage.getItem(MEDIA_OVERRIDE_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
 type Listener = (cfg: ZebraGC420tConfig, meta: { syncedFromCloud: boolean; syncError: string | null }) => void;
 
 class ZebraGC420tConfigStore {
-  private current: ZebraGC420tConfig = readLocalCache();
+  private current: ZebraGC420tConfig = sanitizeZebraGC420tConfig({
+    ...readLocalCache(),
+    ...readMediaOverride(),
+  });
   private syncedFromCloud = false;
   private syncError: string | null = null;
   private listeners = new Set<Listener>();
@@ -352,7 +370,10 @@ class ZebraGC420tConfigStore {
       ref,
       (snap) => {
         if (snap.exists()) {
-          const next = sanitizeZebraGC420tConfig(snap.data() as Partial<ZebraGC420tConfig>);
+          const next = sanitizeZebraGC420tConfig({
+            ...(snap.data() as Partial<ZebraGC420tConfig>),
+            ...readMediaOverride(),
+          });
           this.current = next;
           writeLocalCache(next);
         }
@@ -424,6 +445,15 @@ class ZebraGC420tConfigStore {
     this.emit();
   }
 
+  saveDeviceMedia(media: Partial<MediaSettings>) {
+    try {
+      window.localStorage.setItem(MEDIA_OVERRIDE_KEY, JSON.stringify(media));
+    } catch {
+      // Storage unavailable: settings still apply until the page is reloaded
+    }
+    this.setLocalPreview(media);
+  }
+
   async saveToFirestore(
     nextRaw: Partial<ZebraGC420tConfig>,
     currentUser?: EmployeeUser
@@ -431,6 +461,10 @@ class ZebraGC420tConfigStore {
     if (currentUser && !isAdminRole(currentUser.role)) {
       throw new Error('Only Admin or Super Admin can modify global Zebra GC420t barcode settings.');
     }
+
+    try {
+      window.localStorage.removeItem(MEDIA_OVERRIDE_KEY);
+    } catch {}
 
     const sanitized = sanitizeZebraGC420tConfig({
       ...this.current,

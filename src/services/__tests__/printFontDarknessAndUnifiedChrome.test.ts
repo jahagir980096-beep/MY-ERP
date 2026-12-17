@@ -135,11 +135,12 @@ describe('MY ERP SHOP — Bill Font, Print Darkness, Barcode Darkness & Unified 
     expect(cssByLevel[4]).toContain(':not(.barcode-sticker)');
   });
 
-  it('centers receipts with symmetric margins for Auto Fix and keeps barcode default darkness crisp with thin middle text', () => {
+  it('fits receipts cleanly within printable head width with symmetric margins and keeps barcode default darkness crisp with thin middle text', () => {
     const receiptAdjSrc = readSrc('src/services/receiptPrintAdjustmentService.ts');
-    expect(receiptAdjSrc).toContain('margin-left: auto !important;');
+    expect(receiptAdjSrc).toContain('margin-left: 0 !important;');
     expect(receiptAdjSrc).toContain('margin-right: auto !important;');
-    expect(receiptAdjSrc).toContain('transform-origin: top center !important;');
+    expect(receiptAdjSrc).toContain('transform-origin: top left !important;');
+    expect(receiptAdjSrc).toContain('basePrintable - adj.marginLeftMm - adj.marginRightMm');
     expect(DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT.marginLeftMm).toBe(
       DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT.marginRightMm
     );

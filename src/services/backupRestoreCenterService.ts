@@ -18,7 +18,7 @@ import { UserRole } from '../types/erp';
 import {
   computeSha256Hex,
   runAutomaticDailyExcelBackup,
-  verifyExcelBackupBytes,
+  verifyExcelBackupBytes, readFullDataFromWorkbook,
 } from './dailyExcelBackupService';
 import {
   loadLatestSilentLocalAutoBackup,
@@ -160,6 +160,14 @@ export async function parseAndPreviewExcelBackup(
   }
 
   const wb = XLSX.read(bytes, { type: 'array' });
+
+  try {
+    const fullJson = await readFullDataFromWorkbook(wb);
+    if (fullJson) return buildRestorePreviewFromJson(fullJson, 'excel', fileName, sha256);
+  } catch (err) {
+    const failed = await buildRestorePreviewFromJson('{}', 'excel', fileName, sha256);
+    return { ...failed, error: err instanceof Error ? err.message : 'Damaged backup file.' };
+  }
 
   const branches = readSheetRows(wb, 'BRANCHES');
   const employees = readSheetRows(wb, 'EMPLOYEES');

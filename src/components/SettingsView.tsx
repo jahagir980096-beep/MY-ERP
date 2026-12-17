@@ -1434,6 +1434,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* 1. GENERAL SETTINGS */}
           {activeSection === 'general' && (
             <div className="space-y-4 text-xs">
+              {isAdmin && (
+                <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-800 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={settings.powerButtonsEnabled !== false}
+                    onChange={(e) => setSettings({ ...settings, powerButtonsEnabled: e.target.checked })}
+                  />
+                  {t('Show Shutdown / Restart buttons on the login screen (press Save after changing)')}
+                </label>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Owner Name')}</label>

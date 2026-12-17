@@ -4359,7 +4359,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         setPurchaseBarcodeNotice({
                           type: 'warn',
                           text: t(
-                            'Zebra Browser Print is disconnected — opened browser print fallback. Check Zebra Browser Print service & USB cable to print directly to Zebra GC420t.'
+                            res.error || 'Zebra is not connected, so nothing was printed. Start Zebra Browser Print, then press Check.'
                           ),
                         });
                       }

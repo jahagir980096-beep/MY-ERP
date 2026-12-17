@@ -212,6 +212,10 @@ const desktopBridge = Object.freeze({
   /**
    * Allowlisted Silent Local Disk Auto-Backup bridge (crash-safe atomic write & recovery).
    */
+  power: Object.freeze({
+    run: (action, backupStartedAt) => ipcRenderer.invoke('erp:power', { action, backupStartedAt }),
+  }),
+
   autoBackup: Object.freeze({
     save: (jsonContent, fileName) => {
       if (typeof jsonContent !== 'string' || !jsonContent.trim()) {
