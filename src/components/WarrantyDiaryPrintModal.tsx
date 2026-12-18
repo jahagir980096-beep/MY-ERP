@@ -350,17 +350,16 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
           branchTitle={branch.shopName || branch.name}
           branchId={branch.id}
           currentUser={currentUser}
-          printerKind={settings.paperSize === '52x25mm' ? 'barcode' : 'bill'}
-          activePaperLabel={settings.paperSize}
+          printerKind="bill"
+          activePaperLabel={settings.paperSize === '52x25mm' ? 'A4' : settings.paperSize}
           formatOptions={[
             { id: 'A4', label: 'A4 Sheet' },
             { id: 'A5', label: 'A5 / Half-A4' },
             { id: '76mm', label: '76mm TM-U220' },
             { id: '80mm', label: '80mm POS' },
             { id: '58mm', label: '58mm (57.5mm)' },
-            { id: '52x25mm', label: '52×25mm Zebra' },
           ]}
-          activeFormatId={settings.paperSize}
+          activeFormatId={settings.paperSize === '52x25mm' ? 'A4' : settings.paperSize}
           onSelectFormat={(id) => updateField('paperSize', id as WarrantyDiaryPaperSize)}
           activeRollWidthMm={
             settings.paperSize === '58mm' ? 58 : settings.paperSize === '80mm' ? 80 : 76
@@ -464,7 +463,6 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
                 <option value="thermal_58mm">58mm Thermal</option>
                 <option value="thermal_76mm">76mm Thermal</option>
                 <option value="thermal_80mm">80mm Thermal</option>
-                <option value="zebra_gc420t">Zebra GC420t (52×25mm)</option>
                 <option value="system_dialog">{wd.printSystemDialogOption}</option>
               </select>
 
@@ -620,7 +618,6 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
                       <option value="thermal_58mm">58mm Thermal Receipt</option>
                       <option value="thermal_76mm">76mm Thermal Receipt</option>
                       <option value="thermal_80mm">80mm Thermal Receipt</option>
-                      <option value="zebra_gc420t">Zebra GC420t (52x25mm Label)</option>
                       <option value="system_dialog">{wd.printSystemDialogOption}</option>
                     </select>
                   </div>
@@ -654,7 +651,7 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
                       {wd.printPaperSize}
                     </label>
                     <select
-                      value={settings.paperSize}
+                      value={settings.paperSize === '52x25mm' ? 'A4' : settings.paperSize}
                       onChange={(e) =>
                         updateField('paperSize', e.target.value as WarrantyDiaryPaperSize)
                       }
@@ -665,7 +662,6 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
                       <option value="76mm">76mm (Epson TM-U220)</option>
                       <option value="80mm">80mm Thermal</option>
                       <option value="58mm">58mm Thermal</option>
-                      <option value="52x25mm">52×25mm (Zebra GC420t)</option>
                       <option value="custom">{wd.printCustomPaper}</option>
                     </select>
                   </div>

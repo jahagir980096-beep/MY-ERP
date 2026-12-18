@@ -2485,6 +2485,8 @@ export interface ExpenseProductStockItem {
   id: string;
   branchId: string;
   productName: string;
+  itemCode?: string;
+  barcode?: string;
   purchaseQuantity: number;
   purchasePrice: number;
   totalCost: number;
@@ -2493,6 +2495,10 @@ export interface ExpenseProductStockItem {
   supplier: string;
   invoiceReference: string;
   expenseStatus: 'in_stock' | 'partially_used' | 'consumed';
+  lastExpenseOutDate?: string;
+  lastExpenseOutInvoice?: string;
+  sourceStockModule?: 'mobile' | 'watch' | 'accessory';
+  sourceStockItemId?: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -2504,6 +2510,9 @@ export interface ExpenseOutRecord {
   branchId: string;
   expenseProductId: string;
   productName: string;
+  itemCode?: string;
+  barcode?: string;
+  invoiceReference?: string;
   quantityOut: number;
   unitCost: number;
   totalCost: number;

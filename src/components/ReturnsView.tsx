@@ -546,6 +546,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="p-2.5">{t('Return #')}</th>
+                    <th className="p-2.5">{t('Date')}</th>
                     <th className="p-2.5">{t('Orig Inv')}</th>
                     <th className="p-2.5">{t('Customer')}</th>
                     <th className="p-2.5">{t('Items & Barcode')}</th>
@@ -570,6 +571,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
                       }`}
                     >
                       <td className="p-2.5 font-mono text-slate-900 dark:text-white font-bold ltr-keep whitespace-nowrap">{r.returnNumber}</td>
+                      <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap ltr-keep">{r.returnDate || '-'}</td>
                       <td className="p-2.5 font-mono text-cyan-600 dark:text-cyan-400 ltr-keep whitespace-nowrap">{r.originalInvoiceNumber}</td>
                       <td className="p-2.5 text-slate-700 dark:text-slate-300">{r.customerName}</td>
                       <td className="p-2.5">
@@ -612,7 +614,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
                     );
                   })}
                   {scopedSalesReturns.length === 0 && (
-                    <tr><td colSpan={7} className="p-6 text-center text-slate-500">{t('No sales returns recorded yet.')}</td></tr>
+                    <tr><td colSpan={8} className="p-6 text-center text-slate-500">{t('No sales returns recorded yet.')}</td></tr>
                   )}
                 </tbody>
               </table>

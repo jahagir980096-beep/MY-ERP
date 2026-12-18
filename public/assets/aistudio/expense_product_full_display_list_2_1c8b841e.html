@@ -1,0 +1,986 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Expense Product — Full Display List | My Shop ERP</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#1E6F43',
+        'on-success': '#FFFFFF',
+        'success-container': '#DDF5E6',
+        'on-success-container': '#134B2D',
+        'warning': '#8C5300',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF0D6',
+        'on-warning-container': '#5C3500',
+        'light-primary': '#873B1E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#A65233',
+        'light-on-primary-container': '#FFE6DE',
+        'light-secondary': '#7F5445',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEC5B1',
+        'light-on-secondary-container': '#7A4F40',
+        'light-tertiary': '#005B5F',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#00767A',
+        'light-on-tertiary-container': '#A2FAFE',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#231916',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#E8D6D0',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF1EC',
+        'light-surface-container': '#FDEAE3',
+        'light-surface-container-high': '#F7E4DE',
+        'light-surface-container-highest': '#F1DFD8',
+        'light-on-surface': '#231916',
+        'light-surface-variant': '#F8DDD4',
+        'light-on-surface-variant': '#55433D',
+        'light-outline': '#88726C',
+        'light-outline-variant': '#DBC1B9',
+        'light-inverse-surface': '#392E2A',
+        'light-inverse-on-surface': '#FFEDE7',
+        'light-inverse-primary': '#FFB59C',
+        'dark-primary': '#FFB59C',
+        'dark-on-primary': '#5B1A01',
+        'dark-primary-container': '#A65233',
+        'dark-on-primary-container': '#FFE6DE',
+        'dark-secondary': '#F2BAA7',
+        'dark-on-secondary': '#4A271A',
+        'dark-secondary-container': '#673F31',
+        'dark-on-secondary-container': '#E3AC99',
+        'dark-tertiary': '#7DD5D9',
+        'dark-on-tertiary': '#003739',
+        'dark-tertiary-container': '#00767A',
+        'dark-on-tertiary-container': '#A2FAFE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1A110E',
+        'dark-on-background': '#F1DFD8',
+        'dark-surface': '#1A110E',
+        'dark-surface-dim': '#1A110E',
+        'dark-surface-bright': '#423732',
+        'dark-surface-container-lowest': '#150C09',
+        'dark-surface-container-low': '#231916',
+        'dark-surface-container': '#271D1A',
+        'dark-surface-container-high': '#322824',
+        'dark-surface-container-highest': '#3D322E',
+        'dark-on-surface': '#F1DFD8',
+        'dark-surface-variant': '#55433D',
+        'dark-on-surface-variant': '#DBC1B9',
+        'dark-outline': '#A38C84',
+        'dark-outline-variant': '#55433D',
+        'dark-inverse-surface': '#F1DFD8',
+        'dark-inverse-on-surface': '#392E2A',
+        'dark-inverse-primary': '#974729',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+
+  <!-- Root App Shell: min-h-screen (never h-screen) -->
+  <div class="min-h-[1024px] flex flex-col bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Brand & Branch Context Bar -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-low border-b border-light-outline-variant">
+      <div class="px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <button id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+          </button>
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[22px] text-light-primary" aria-hidden="true">storefront</span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">My Shop ERP</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <div class="hidden sm:flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant">
+            <span class="material-symbols-outlined text-[16px] text-light-tertiary" aria-hidden="true">location_on</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+              Currently Working In: <strong class="font-semibold text-light-on-surface">MAGIC PHONE - SAHANIYA 1 (BR-02)</strong>
+            </span>
+          </div>
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm">QAR Active</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Sub-toolbar matching ERP navigation bar -->
+      <div class="px-gutter-lg py-gutter-xs bg-light-surface-container border-t border-light-outline-variant flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container-high font-label text-label-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-sm">Dashboard</span>
+          </button>
+          <span class="text-light-outline-variant" aria-hidden="true">/</span>
+          <button type="button" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container-high font-label text-label-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+            <span data-design-text-token="label-sm">Back</span>
+          </button>
+          <span class="text-light-outline-variant" aria-hidden="true">/</span>
+          <span data-design-text-token="label-sm" class="px-gutter-sm py-1 font-label text-label-sm text-light-primary">
+            10. Advanced Stock Master — Expense Product
+          </span>
+        </div>
+        <div class="hidden md:flex items-center gap-gutter-sm">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Full Display Mode</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Body: Sidebar + Full-Display Content -->
+    <div class="flex-1 flex min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- Left Navigation Sidebar -->
+      <aside id="erp-sidebar" class="hidden lg:flex lg:flex-col w-72 shrink-0 bg-light-surface-container-low border-r border-light-outline-variant justify-between">
+        <nav aria-label="ERP Modules" class="p-gutter-md flex flex-col gap-gutter-xs">
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+            <span data-design-text-token="body-sm">1. Dashboard</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">point_of_sale</span>
+            <span data-design-text-token="body-sm">2. POST SALE</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">smartphone</span>
+            <span data-design-text-token="body-sm">3. Mobile &amp; Spare Parts</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">watch</span>
+            <span data-design-text-token="body-sm">4. Watches</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">build</span>
+            <span data-design-text-token="body-sm">5. Mobile Repairing</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="body-sm">6. Warranty Paper Creator</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shopping_cart</span>
+            <span data-design-text-token="body-sm">7. Purchase Entry</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">assignment_return</span>
+            <span data-design-text-token="body-sm">8. Purchase Return</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">keyboard_return</span>
+            <span data-design-text-token="body-sm">9. Sales Return</span>
+          </a>
+          <a href="#" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg">10. Advanced Stock Master</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">fact_check</span>
+            <span data-design-text-token="body-sm">11. Stock Checking</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">group</span>
+            <span data-design-text-token="body-sm">12. Customers</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">local_shipping</span>
+            <span data-design-text-token="body-sm">13. Suppliers</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">payments</span>
+            <span data-design-text-token="body-sm">15. Payment Vouchers</span>
+          </a>
+          <a href="#" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance_wallet</span>
+            <span data-design-text-token="body-sm">18. Cashbook</span>
+          </a>
+          <a href="#" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant hover:bg-light-surface-container font-body text-body-sm transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">summarize</span>
+              <span data-design-text-token="body-sm">19. Daily Cash Statement</span>
+            </span>
+            <span data-design-text-token="label-sm" class="px-1.5 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">ON</span>
+          </a>
+        </nav>
+
+        <div class="p-gutter-lg border-t border-light-outline-variant bg-light-surface-container">
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">By Jahagir</p>
+          <p data-design-text-token="body-sm" class="font-mono text-body-sm text-light-on-surface-variant tabular-nums">+9779886961869</p>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary mt-1">MY ERP SHOP</p>
+        </div>
+      </aside>
+
+      <!-- Full-Display Workspace -->
+      <main class="flex-1 flex flex-col min-w-0 bg-light-surface">
+        <div class="flex-1 p-gutter-xl pb-32 flex flex-col gap-gutter-xl max-w-full">
+
+          <!-- Page Title & Summary Metrics -->
+          <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-xs">
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">
+                EXPENSE PRODUCT — Shop Consumables &amp; Separate Stock
+              </h1>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                Plastic Bags, Price Rolls, Packaging Materials — kept strictly separate from normal saleable POS stock.
+              </p>
+            </div>
+
+            <!-- Live Cost & Count Summary Cards -->
+            <div class="grid grid-cols-3 gap-gutter-md shrink-0">
+              <div class="px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+                <p data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Total Items</p>
+                <p id="stat-total-items" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface tabular-nums">5</p>
+              </div>
+              <div class="px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+                <p data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Pending Cost</p>
+                <p id="stat-pending-cost" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary tabular-nums">QAR 365.00</p>
+              </div>
+              <div class="px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+                <p data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Selected Cost</p>
+                <p id="stat-selected-cost" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-tertiary tabular-nums">QAR 0.00</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Add New Expense Product Bar (Auto-calculates item total cost live) -->
+          <section aria-label="Add Expense Product" class="p-gutter-lg rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+            <form id="add-expense-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-gutter-md items-end">
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="lg:col-span-4 flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Product Name</span>
+                <input id="input-name" type="text" required placeholder="e.g. Plastic Bags (Medium)" class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+              </label>
+
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Purchase Qty</span>
+                <input id="input-qty" type="number" min="1" step="1" value="1" required class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+              </label>
+
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Unit Cost (QAR)</span>
+                <input id="input-price" type="number" min="0" step="0.01" value="0" required class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-md tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+              </label>
+
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Supplier</span>
+                <input id="input-supplier" type="text" placeholder="Supplier name" class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+              </label>
+
+              <div class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                  Auto Cost: <strong id="live-preview-cost" class="text-light-primary font-mono">QAR 0.00</strong>
+                </span>
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_circle</span>
+                  <span data-design-text-token="label-lg">Add Product</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Expense Selection Filter Panel & Full-Display Selectable List -->
+          <section aria-label="Expense Products List" class="flex flex-col gap-gutter-md">
+            <div class="p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest flex flex-col gap-gutter-md">
+              <div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">filter_alt</span>
+                  <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Expense Selection Filter</h2>
+                  <span id="filter-match-count" data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums">5 shown</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-xs">
+                  <button id="btn-select-filtered" type="button" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">check_box</span>
+                    <span data-design-text-token="label-sm">Select Filtered</span>
+                  </button>
+                  <button id="btn-deselect-filtered" type="button" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">check_box_outline_blank</span>
+                    <span data-design-text-token="label-sm">Deselect Filtered</span>
+                  </button>
+                  <button id="btn-reset-filters" type="button" class="inline-flex items-center gap-1 px-gutter-sm py-1 rounded text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low transition-colors duration-state-change">
+                    <span class="material-symbols-outlined text-[15px]" aria-hidden="true">restart_alt</span>
+                    <span data-design-text-token="label-sm">Reset</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-gutter-md items-end">
+                <div class="lg:col-span-4 flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Search Item / Invoice</span>
+                  <div class="relative flex items-center">
+                    <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+                    <input id="search-input" type="search" placeholder="Product, supplier, or invoice..." class="w-full pl-9 pr-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+                  </div>
+                </div>
+
+                <label class="lg:col-span-3 flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Supplier</span>
+                  <select id="filter-supplier" class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+                    <option value="all">All Suppliers</option>
+                    <option value="Doha Packaging Co.">Doha Packaging Co.</option>
+                    <option value="Al-Rayyan Stationery">Al-Rayyan Stationery</option>
+                    <option value="Qatar Pack &amp; Seal">Qatar Pack &amp; Seal</option>
+                    <option value="Gulf Mobile Supplies">Gulf Mobile Supplies</option>
+                  </select>
+                </label>
+
+                <label class="lg:col-span-2 flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Selection State</span>
+                  <select id="filter-selection" class="w-full px-gutter-md py-gutter-sm rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none">
+                    <option value="all">All Rows</option>
+                    <option value="selected">Selected Only</option>
+                    <option value="unselected">Unselected Only</option>
+                  </select>
+                </label>
+
+                <div class="lg:col-span-3 flex flex-col gap-gutter-xs">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Expense Status</span>
+                  <div class="flex items-center gap-gutter-xs">
+                    <button type="button" data-filter="all" class="filter-tab flex-1 px-gutter-sm py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface font-label text-label-sm">
+                      <span data-design-text-token="label-sm">All</span>
+                    </button>
+                    <button type="button" data-filter="Pending" class="filter-tab flex-1 px-gutter-sm py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">
+                      <span data-design-text-token="label-sm">Pending</span>
+                    </button>
+                    <button type="button" data-filter="Expensed" class="filter-tab flex-1 px-gutter-sm py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">
+                      <span data-design-text-token="label-sm">Expensed</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Selectable Table Component -->
+            <div data-component-id="table-selectable" data-component-type="table" data-component-variant="selectable" class="w-full overflow-x-auto rounded-md border border-light-outline-variant bg-light-surface-container-lowest">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    <th scope="col" class="w-12 px-gutter-md py-gutter-md text-center">
+                      <input id="select-all-checkbox" type="checkbox" aria-label="Select all pending expense items" class="w-4 h-4 rounded-sm border-light-outline text-light-primary focus:ring-light-primary cursor-pointer">
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm">Product Name</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant text-right">
+                      <span data-design-text-token="label-sm">Purchase Qty</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant text-right">
+                      <span data-design-text-token="label-sm">Unit Price</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-primary text-right">
+                      <span data-design-text-token="label-sm">Item Cost (Auto)</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant text-right">
+                      <span data-design-text-token="label-sm">Avail Qty</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm">Purchase Date</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm">Supplier</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm">Invoice Ref</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm">Expense Status</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-md font-label text-label-sm uppercase text-light-on-surface-variant text-right">
+                      <span data-design-text-token="label-sm">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="expense-table-body" class="divide-y divide-light-outline-variant">
+                  <!-- Populated cleanly via JS -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+        </div>
+
+        <!-- Sticky Bottom Bar: Individual Selection Expense OR Expense All -->
+        <footer class="sticky bottom-0 z-20 bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span id="selected-count-badge" data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-sm tabular-nums">
+                <span data-design-text-token="label-sm">0</span>
+              </span>
+              <span id="bottom-selection-summary" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">
+                Select items above to expense individually, or use Expense All
+              </span>
+            </div>
+
+            <button id="btn-clear-selection" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" hidden class="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Clear Selection</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <button id="btn-expense-selected" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" disabled class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-40 disabled:pointer-events-none">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">checklist</span>
+              <span id="label-expense-selected" data-design-text-token="label-lg">Expense Selected (QAR 0.00)</span>
+            </button>
+
+            <button id="btn-expense-all" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-40 disabled:pointer-events-none">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">done_all</span>
+              <span id="label-expense-all" data-design-text-token="label-lg">Expense All (QAR 365.00)</span>
+            </button>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Initial branch consumable records
+      var expenseItems = [
+        {
+          id: 1,
+          name: 'Plastic Bags (Medium Pack)',
+          purchaseQty: 5,
+          unitPrice: 18.00,
+          availableQty: 5,
+          purchaseDate: '17-Dec-26',
+          supplier: 'Doha Packaging Co.',
+          invoiceRef: 'INV-8841',
+          status: 'Pending',
+          selected: true
+        },
+        {
+          id: 2,
+          name: 'Thermal Price Rolls (58mm)',
+          purchaseQty: 10,
+          unitPrice: 12.50,
+          availableQty: 10,
+          purchaseDate: '17-Dec-26',
+          supplier: 'Al-Rayyan Stationery',
+          invoiceRef: 'INV-8845',
+          status: 'Pending',
+          selected: true
+        },
+        {
+          id: 3,
+          name: 'Bubble Wrap Roll (50m)',
+          purchaseQty: 2,
+          unitPrice: 45.00,
+          availableQty: 2,
+          purchaseDate: '16-Dec-26',
+          supplier: 'Qatar Pack & Seal',
+          invoiceRef: 'INV-8852',
+          status: 'Pending',
+          selected: false
+        },
+        {
+          id: 4,
+          name: 'SIM Ejector & Cleaning Kit',
+          purchaseQty: 4,
+          unitPrice: 15.00,
+          availableQty: 4,
+          purchaseDate: '15-Dec-26',
+          supplier: 'Gulf Mobile Supplies',
+          invoiceRef: 'INV-8859',
+          status: 'Pending',
+          selected: false
+        },
+        {
+          id: 5,
+          name: 'Receipt Paper Rolls (80mm)',
+          purchaseQty: 6,
+          unitPrice: 20.00,
+          availableQty: 6,
+          purchaseDate: '12-Dec-26',
+          supplier: 'Al-Rayyan Stationery',
+          invoiceRef: 'INV-8810',
+          status: 'Expensed',
+          selected: false
+        }
+      ];
+
+      var activeFilter = 'all';
+      var searchQuery = '';
+      var nextId = 6;
+
+      // DOM References
+      var tableBody = document.getElementById('expense-table-body');
+      var selectAllCheckbox = document.getElementById('select-all-checkbox');
+      var statTotalItems = document.getElementById('stat-total-items');
+      var statPendingCost = document.getElementById('stat-pending-cost');
+      var statSelectedCost = document.getElementById('stat-selected-cost');
+      var selectedCountBadge = document.getElementById('selected-count-badge');
+      var bottomSummary = document.getElementById('bottom-selection-summary');
+      var btnClearSelection = document.getElementById('btn-clear-selection');
+      var btnExpenseSelected = document.getElementById('btn-expense-selected');
+      var labelExpenseSelected = document.getElementById('label-expense-selected');
+      var btnExpenseAll = document.getElementById('btn-expense-all');
+      var labelExpenseAll = document.getElementById('label-expense-all');
+
+      // Form References
+      var addForm = document.getElementById('add-expense-form');
+      var inputName = document.getElementById('input-name');
+      var inputQty = document.getElementById('input-qty');
+      var inputPrice = document.getElementById('input-price');
+      var inputSupplier = document.getElementById('input-supplier');
+      var livePreviewCost = document.getElementById('live-preview-cost');
+      var searchInput = document.getElementById('search-input');
+
+      // Mobile sidebar toggle
+      var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+      var erpSidebar = document.getElementById('erp-sidebar');
+      if (mobileMenuBtn && erpSidebar) {
+        mobileMenuBtn.addEventListener('click', function () {
+          erpSidebar.classList.toggle('hidden');
+        });
+      }
+
+      // Format currency consistently in QAR
+      function formatQAR(amount) {
+        return 'QAR ' + Number(amount).toFixed(2);
+      }
+
+      // Calculate individual item cost automatically
+      function getItemTotalCost(item) {
+        return item.purchaseQty * item.unitPrice;
+      }
+
+      // Live preview cost in the Add Product bar
+      function updateLiveFormPreview() {
+        var qty = parseFloat(inputQty.value) || 0;
+        var price = parseFloat(inputPrice.value) || 0;
+        livePreviewCost.textContent = formatQAR(qty * price);
+      }
+
+      inputQty.addEventListener('input', updateLiveFormPreview);
+      inputPrice.addEventListener('input', updateLiveFormPreview);
+
+      // Update summary KPIs and bottom sticky bar
+      function updateTotalsAndButtons() {
+        var pendingItems = expenseItems.filter(function (item) {
+          return item.status === 'Pending';
+        });
+        var selectedItems = pendingItems.filter(function (item) {
+          return item.selected;
+        });
+
+        var pendingTotalCost = pendingItems.reduce(function (sum, item) {
+          return sum + getItemTotalCost(item);
+        }, 0);
+
+        var selectedTotalCost = selectedItems.reduce(function (sum, item) {
+          return sum + getItemTotalCost(item);
+        }, 0);
+
+        statTotalItems.textContent = String(expenseItems.length);
+        statPendingCost.textContent = formatQAR(pendingTotalCost);
+        statSelectedCost.textContent = formatQAR(selectedTotalCost);
+
+        // Update bottom bar badge and text
+        selectedCountBadge.querySelector('span').textContent = String(selectedItems.length);
+        if (selectedItems.length > 0) {
+          bottomSummary.textContent = selectedItems.length + ' item(s) selected for expense • ' + formatQAR(selectedTotalCost);
+          btnClearSelection.hidden = false;
+          btnExpenseSelected.disabled = false;
+        } else {
+          bottomSummary.textContent = 'Select individual items above or expense all pending items';
+          btnClearSelection.hidden = true;
+          btnExpenseSelected.disabled = true;
+        }
+
+        labelExpenseSelected.textContent = 'Expense Selected (' + formatQAR(selectedTotalCost) + ')';
+        labelExpenseAll.textContent = 'Expense All (' + formatQAR(pendingTotalCost) + ')';
+        btnExpenseAll.disabled = pendingItems.length === 0;
+
+        // Sync header Select-All checkbox
+        if (pendingItems.length > 0 && selectedItems.length === pendingItems.length) {
+          selectAllCheckbox.checked = true;
+          selectAllCheckbox.indeterminate = false;
+        } else if (selectedItems.length > 0) {
+          selectAllCheckbox.checked = false;
+          selectAllCheckbox.indeterminate = true;
+        } else {
+          selectAllCheckbox.checked = false;
+          selectAllCheckbox.indeterminate = false;
+        }
+      }
+
+      var activeSupplier = 'all';
+      var activeSelection = 'all';
+      var filterSupplierEl = document.getElementById('filter-supplier');
+      var filterSelectionEl = document.getElementById('filter-selection');
+      var filterMatchCountEl = document.getElementById('filter-match-count');
+      var btnSelectFiltered = document.getElementById('btn-select-filtered');
+      var btnDeselectFiltered = document.getElementById('btn-deselect-filtered');
+      var btnResetFilters = document.getElementById('btn-reset-filters');
+
+      function getFilteredItems() {
+        var query = searchQuery.trim().toLowerCase();
+        return expenseItems.filter(function (item) {
+          var matchesStatus = activeFilter === 'all' || item.status === activeFilter;
+          var matchesSupplier = activeSupplier === 'all' || item.supplier === activeSupplier;
+          var matchesSelection =
+            activeSelection === 'all' ||
+            (activeSelection === 'selected' && item.status === 'Pending' && item.selected) ||
+            (activeSelection === 'unselected' && (item.status !== 'Pending' || !item.selected));
+          var matchesQuery =
+            !query ||
+            item.name.toLowerCase().indexOf(query) !== -1 ||
+            item.supplier.toLowerCase().indexOf(query) !== -1 ||
+            item.invoiceRef.toLowerCase().indexOf(query) !== -1;
+          return matchesStatus && matchesSupplier && matchesSelection && matchesQuery;
+        });
+      }
+
+      // Render the full-display table
+      function renderTable() {
+        var filtered = getFilteredItems();
+        if (filterMatchCountEl) {
+          filterMatchCountEl.textContent = filtered.length + ' shown';
+        }
+
+        tableBody.innerHTML = '';
+
+        if (filtered.length === 0) {
+          var emptyRow = document.createElement('tr');
+          emptyRow.innerHTML =
+            '<td colspan="11" class="px-gutter-xl py-section text-center font-body text-body-md text-light-on-surface-variant">' +
+            'No matching expense products found for this branch.' +
+            '</td>';
+          tableBody.appendChild(emptyRow);
+          updateTotalsAndButtons();
+          return;
+        }
+
+        filtered.forEach(function (item) {
+          var isPending = item.status === 'Pending';
+          var rowTotalCost = getItemTotalCost(item);
+          var tr = document.createElement('tr');
+          tr.setAttribute('aria-selected', item.selected && isPending ? 'true' : 'false');
+          tr.className =
+            (item.selected && isPending ? 'bg-light-surface-container-low ' : '') +
+            'hover:bg-light-surface-container-low transition-colors duration-state-change';
+
+          var statusBadgeHtml = isPending
+            ? '<span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm"><span data-design-text-token="label-sm">Pending</span></span>'
+            : '<span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm"><span data-design-text-token="label-sm">Expensed</span></span>';
+
+          var checkboxHtml = isPending
+            ? '<input type="checkbox" data-action="toggle-select" data-id="' + item.id + '" ' + (item.selected ? 'checked' : '') + ' aria-label="Select ' + item.name + '" class="w-4 h-4 rounded-sm border-light-outline text-light-primary focus:ring-light-primary cursor-pointer">'
+            : '<span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check_circle</span>';
+
+          var actionHtml = isPending
+            ? '<div class="inline-flex items-center justify-end gap-gutter-xs">' +
+                '<button type="button" data-action="expense-one" data-id="' + item.id + '" class="px-gutter-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change">Expense</button>' +
+                '<button type="button" data-action="delete" data-id="' + item.id + '" aria-label="Delete ' + item.name + '" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-error transition-colors duration-state-change"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span></button>' +
+              '</div>'
+            : '<span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Completed</span>';
+
+          tr.innerHTML =
+            '<td class="px-gutter-md py-gutter-md text-center">' + checkboxHtml + '</td>' +
+            '<td class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface"><span data-design-text-token="body-md">' + item.name + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface text-right tabular-nums"><span data-design-text-token="mono-md">' + item.purchaseQty + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface-variant text-right tabular-nums"><span data-design-text-token="mono-md">' + formatQAR(item.unitPrice) + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-primary text-right tabular-nums"><span data-design-text-token="mono-md">' + formatQAR(rowTotalCost) + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface text-right tabular-nums"><span data-design-text-token="mono-md">' + item.availableQty + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-body text-body-sm text-light-on-surface-variant tabular-nums"><span data-design-text-token="body-sm">' + item.purchaseDate + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-body text-body-sm text-light-on-surface"><span data-design-text-token="body-sm">' + item.supplier + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface-variant"><span data-design-text-token="mono-md">' + item.invoiceRef + '</span></td>' +
+            '<td class="px-gutter-md py-gutter-md">' + statusBadgeHtml + '</td>' +
+            '<td class="px-gutter-md py-gutter-md text-right">' + actionHtml + '</td>';
+
+          tableBody.appendChild(tr);
+        });
+
+        updateTotalsAndButtons();
+      }
+
+      // Event Delegation for table checkboxes and row actions
+      tableBody.addEventListener('click', function (event) {
+        var target = event.target.closest('[data-action]');
+        if (!target) return;
+
+        var action = target.getAttribute('data-action');
+        var id = Number(target.getAttribute('data-id'));
+
+        if (action === 'toggle-select') {
+          expenseItems.forEach(function (item) {
+            if (item.id === id && item.status === 'Pending') {
+              item.selected = target.checked;
+            }
+          });
+          renderTable();
+        } else if (action === 'expense-one') {
+          expenseItems.forEach(function (item) {
+            if (item.id === id) {
+              item.status = 'Expensed';
+              item.selected = false;
+            }
+          });
+          renderTable();
+        } else if (action === 'delete') {
+          expenseItems = expenseItems.filter(function (item) {
+            return item.id !== id;
+          });
+          renderTable();
+        }
+      });
+
+      // Header Select All Pending
+      selectAllCheckbox.addEventListener('change', function () {
+        var checked = selectAllCheckbox.checked;
+        expenseItems.forEach(function (item) {
+          if (item.status === 'Pending') {
+            item.selected = checked;
+          }
+        });
+        renderTable();
+      });
+
+      // Clear Selection
+      btnClearSelection.addEventListener('click', function () {
+        expenseItems.forEach(function (item) {
+          item.selected = false;
+        });
+        renderTable();
+      });
+
+      // Helper: show confirmation and close back to Advanced Stock Master
+      function closeExpenseViewAfterAction(message) {
+        bottomSummary.textContent = message + ' — Returning to Advanced Stock Master...';
+        setTimeout(function () {
+          window.location.href = '../advanced-stock-master/AdvancedStockMaster.html';
+        }, 700);
+      }
+
+      // Expense Selected Items -> then close
+      btnExpenseSelected.addEventListener('click', function () {
+        var count = 0;
+        expenseItems.forEach(function (item) {
+          if (item.status === 'Pending' && item.selected) {
+            item.status = 'Expensed';
+            item.selected = false;
+            count++;
+          }
+        });
+        renderTable();
+        if (count > 0) {
+          closeExpenseViewAfterAction(count + ' item(s) expensed');
+        }
+      });
+
+      // Expense All Pending Items -> then close
+      btnExpenseAll.addEventListener('click', function () {
+        var count = 0;
+        expenseItems.forEach(function (item) {
+          if (item.status === 'Pending') {
+            item.status = 'Expensed';
+            item.selected = false;
+            count++;
+          }
+        });
+        renderTable();
+        if (count > 0) {
+          closeExpenseViewAfterAction('All ' + count + ' item(s) expensed');
+        }
+      });
+
+      // Add New Expense Product
+      addForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var name = inputName.value.trim();
+        var qty = parseInt(inputQty.value, 10) || 1;
+        var price = parseFloat(inputPrice.value) || 0;
+        var supplier = inputSupplier.value.trim() || 'Direct Cash Purchase';
+
+        if (!name) return;
+
+        expenseItems.unshift({
+          id: nextId++,
+          name: name,
+          purchaseQty: qty,
+          unitPrice: price,
+          availableQty: qty,
+          purchaseDate: '17-Dec-26',
+          supplier: supplier,
+          invoiceRef: 'INV-' + (8860 + nextId),
+          status: 'Pending',
+          selected: true
+        });
+
+        addForm.reset();
+        inputQty.value = '1';
+        inputPrice.value = '0';
+        updateLiveFormPreview();
+        renderTable();
+      });
+
+      // Search & Filter Panel Controls
+      searchInput.addEventListener('input', function () {
+        searchQuery = searchInput.value;
+        renderTable();
+      });
+
+      if (filterSupplierEl) {
+        filterSupplierEl.addEventListener('change', function () {
+          activeSupplier = filterSupplierEl.value;
+          renderTable();
+        });
+      }
+
+      if (filterSelectionEl) {
+        filterSelectionEl.addEventListener('change', function () {
+          activeSelection = filterSelectionEl.value;
+          renderTable();
+        });
+      }
+
+      if (btnSelectFiltered) {
+        btnSelectFiltered.addEventListener('click', function () {
+          var visibleIds = getFilteredItems().map(function (i) { return i.id; });
+          expenseItems.forEach(function (item) {
+            if (visibleIds.indexOf(item.id) !== -1 && item.status === 'Pending') {
+              item.selected = true;
+            }
+          });
+          renderTable();
+        });
+      }
+
+      if (btnDeselectFiltered) {
+        btnDeselectFiltered.addEventListener('click', function () {
+          var visibleIds = getFilteredItems().map(function (i) { return i.id; });
+          expenseItems.forEach(function (item) {
+            if (visibleIds.indexOf(item.id) !== -1) {
+              item.selected = false;
+            }
+          });
+          renderTable();
+        });
+      }
+
+      var filterTabs = document.querySelectorAll('.filter-tab');
+      function updateFilterTabClasses(activeValue) {
+        filterTabs.forEach(function (t) {
+          var isActive = t.getAttribute('data-filter') === activeValue;
+          t.className = isActive
+            ? 'filter-tab flex-1 px-gutter-sm py-gutter-sm rounded bg-light-inverse-surface text-light-inverse-on-surface font-label text-label-sm'
+            : 'filter-tab flex-1 px-gutter-sm py-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low';
+        });
+      }
+
+      filterTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          activeFilter = tab.getAttribute('data-filter');
+          updateFilterTabClasses(activeFilter);
+          renderTable();
+        });
+      });
+
+      if (btnResetFilters) {
+        btnResetFilters.addEventListener('click', function () {
+          searchQuery = '';
+          activeFilter = 'all';
+          activeSupplier = 'all';
+          activeSelection = 'all';
+          searchInput.value = '';
+          if (filterSupplierEl) filterSupplierEl.value = 'all';
+          if (filterSelectionEl) filterSelectionEl.value = 'all';
+          updateFilterTabClasses('all');
+          renderTable();
+        });
+      }
+
+      // Initial render
+      updateLiveFormPreview();
+      renderTable();
+    })();
+  </script>
+
+
+</body></html>

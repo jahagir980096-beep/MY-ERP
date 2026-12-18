@@ -81,6 +81,7 @@ import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { WarrantyField } from './WarrantyField';
 import { UnifiedAddProductModal, UnifiedCreatedProduct } from './UnifiedAddProductModal';
 import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
+import { triggerSavedToast } from '../services/notifySave';
 import {
   formatProductDisplayName,
   formatRamStorage,
@@ -103,6 +104,7 @@ interface GridRow {
   itemId?: string;
   itemType?: TransactionType;
   isExpenseProduct?: boolean;
+  linkedExpenseProductId?: string;
   itemCode: string;
   barcode: string;
   batchBarcode?: string;
@@ -1713,6 +1715,68 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     };
   };
 
+  const resolveExpenseBranchId = (): string => {
+    if (selectedBranchId && selectedBranchId !== 'ALL') return selectedBranchId;
+    if (currentUser.branchId && currentUser.branchId !== 'ALL') return currentUser.branchId;
+    if (erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL') return erpStore.activeBranchId;
+    return erpStore.getDefaultBranchId();
+  };
+
+  const syncRowToExpenseProductStock = (
+    er: GridRow,
+    overrideInvoiceRef?: string
+  ): string | undefined => {
+    const productName = er.description.trim() || er.itemCode.trim() || er.barcode.trim();
+    const qty = Math.max(0, Number(er.qty) || 0);
+    if (!productName || qty <= 0) return er.linkedExpenseProductId;
+    const targetExpBranchId = resolveExpenseBranchId();
+    const supLabel = selectedSupplier?.name || supplierQuery.trim() || 'Walk-in Supplier';
+    const invRef =
+      overrideInvoiceRef ||
+      supplierBillNumber.trim() ||
+      invoiceNumber.trim() ||
+      `PUR-${Date.now().toString().slice(-6)}`;
+    const landed = computeRowLanded(er);
+    const unitPrice = Math.max(0, Number(landed.newCostQr || er.supplierCost || 0));
+
+    if (er.linkedExpenseProductId) {
+      const existing = expenseProductAndAtmService
+        .listExpenseProducts(targetExpBranchId)
+        .find((p) => p.id === er.linkedExpenseProductId);
+      if (existing) {
+        try {
+          expenseProductAndAtmService.updateExpenseProduct(existing.id, {
+            productName,
+            itemCode: er.itemCode.trim(),
+            barcode: er.barcode.trim(),
+            purchaseQuantity: qty,
+            purchasePrice: unitPrice,
+            supplier: supLabel,
+            invoiceReference: invRef,
+            updatedBy: currentUser.name,
+          });
+        } catch {
+          // Already partially/fully expensed — keep existing record without duplicating
+        }
+        return existing.id;
+      }
+    }
+
+    const created = expenseProductAndAtmService.recordExpenseProductPurchase({
+      branchId: targetExpBranchId,
+      productName,
+      itemCode: er.itemCode.trim(),
+      barcode: er.barcode.trim(),
+      purchaseQuantity: qty,
+      purchasePrice: unitPrice,
+      purchaseDate,
+      supplier: supLabel,
+      invoiceReference: invRef,
+      createdBy: currentUser.name,
+    });
+    return created.id;
+  };
+
   const handleSavePurchase = async (targetStatus: 'posted' | 'unposted') => {
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -1721,37 +1785,30 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       return;
     }
     const expenseMarkedRows = rows.filter(
-      (r) => r.isExpenseProduct && (r.description.trim() || r.itemCode.trim()) && Number(r.qty || 0) > 0
+      (r) =>
+        r.isExpenseProduct &&
+        (r.description.trim() || r.itemCode.trim() || r.barcode.trim()) &&
+        Number(r.qty || 0) > 0
     );
     const normalMarkedRows = rows.filter(
-      (r) => !r.isExpenseProduct && (r.description.trim() || r.itemCode.trim())
+      (r) => !r.isExpenseProduct && (r.description.trim() || r.itemCode.trim() || r.barcode.trim())
     );
 
-    if (expenseMarkedRows.length > 0 && targetStatus === 'posted') {
-      const supLabel = selectedSupplier?.name || supplierQuery.trim() || 'Walk-in Supplier';
-      const invRef = supplierBillNumber.trim() || invoiceNumber.trim() || `PUR-${Date.now().toString().slice(-6)}`;
-      for (const er of expenseMarkedRows) {
-        const landed = computeRowLanded(er);
-        expenseProductAndAtmService.recordExpenseProductPurchase({
-          branchId: selectedBranchId,
-          productName: er.description.trim() || er.itemCode.trim(),
-          purchaseQuantity: Math.max(1, Number(er.qty) || 1),
-          purchasePrice: Math.max(0, Number(landed.newCostQr || er.supplierCost || 0)),
-          purchaseDate,
-          supplier: supLabel,
-          invoiceReference: invRef,
-          createdBy: currentUser.name,
-        });
-      }
-      if (normalMarkedRows.length === 0) {
+    if (expenseMarkedRows.length > 0 && normalMarkedRows.length === 0) {
+      try {
+        for (const er of expenseMarkedRows) {
+          syncRowToExpenseProductStock(er);
+        }
         setRows([createBlankRow()]);
-        setSuccessMsg(
-          t('{count} Expense Product(s) saved directly to EXPENSE PRODUCT Stock.', {
-            count: expenseMarkedRows.length,
-          })
-        );
-        return;
+        const msg = t('{count} Expense Product(s) saved directly to EXPENSE PRODUCT Stock.', {
+          count: expenseMarkedRows.length,
+        });
+        setSuccessMsg(msg);
+        triggerSavedToast(msg);
+      } catch (err: any) {
+        setErrorMsg(err?.message || 'Failed to save Expense Product(s).');
       }
+      return;
     }
 
     const payload = buildPurchasePayload(targetStatus);
@@ -1794,14 +1851,29 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         saved = await erpStore.postPurchaseInvoice(payload, currentUser.name, currentUser.role);
       }
 
+      if (expenseMarkedRows.length > 0) {
+        const finalInvRef = saved.supplierBillNumber || saved.invoiceNumber;
+        for (const er of expenseMarkedRows) {
+          syncRowToExpenseProductStock(er, finalInvRef);
+        }
+      }
+
       handleLoadPurchase(saved);
+      const expenseSuffix =
+        expenseMarkedRows.length > 0
+          ? ` (+${expenseMarkedRows.length} Expense Product(s) synced to Expense Stock)`
+          : '';
       setSuccessMsg(
-        isSavingExistingEdit
+        (isSavingExistingEdit
           ? t('Purchase {inv} saved. Marked as Recheck.', { inv: saved.invoiceNumber })
           : saved.status === 'posted'
           ? `${saved.goodsReceiptOnly ? 'Goods Receipt' : 'Purchase'} ${saved.invoiceNumber} POSTED cleanly (${totalQtyAllItems} units, Grand Total QAR ${saved.totalAmount.toFixed(2)}).`
-          : `Purchase ${saved.invoiceNumber} saved as UNPOSTED draft. Click "Save & Post" when ready.`
+          : `Purchase ${saved.invoiceNumber} saved as UNPOSTED draft. Click "Save & Post" when ready.`) +
+          expenseSuffix
       );
+      if (expenseMarkedRows.length > 0) {
+        triggerSavedToast(`${expenseMarkedRows.length} Expense Product(s) synced to Expense Stock`);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to save purchase.');
     }
@@ -2739,9 +2811,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   <tr>
                     <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 text-center w-[58px] whitespace-nowrap">{t('Del')}</th>
                     <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 text-center w-[32px] whitespace-nowrap">{t('Sr No')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[80px] whitespace-nowrap">{t('Item Code')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[140px] whitespace-nowrap">{t('Item Code')}</th>
                     <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[76px] whitespace-nowrap">{t('BarCode')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[155px] whitespace-nowrap">{t('Description')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[280px] whitespace-nowrap">{t('Description')}</th>
                     {showColorCol && (
                       <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[88px] w-24 text-center whitespace-nowrap">{t('Color')}</th>
                     )}
@@ -3489,12 +3561,56 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             data-erp-row-expense-btn="true"
                             onClick={(e) => {
                               e.stopPropagation();
-                              updateRowField(idx, { isExpenseProduct: !row.isExpenseProduct });
+                              if (!row.isExpenseProduct) {
+                                let linkedId = row.linkedExpenseProductId;
+                                const hasItemIdentity = Boolean(
+                                  row.description.trim() || row.itemCode.trim() || row.barcode.trim()
+                                );
+                                if (hasItemIdentity && Number(row.qty || 0) > 0) {
+                                  try {
+                                    linkedId = syncRowToExpenseProductStock(row);
+                                    const label =
+                                      row.description.trim() ||
+                                      row.itemCode.trim() ||
+                                      row.barcode.trim();
+                                    setSuccessMsg(
+                                      t('"{item}" added automatically to EXPENSE PRODUCT Stock.', {
+                                        item: label,
+                                      })
+                                    );
+                                    triggerSavedToast(`Expense Product synced: ${label}`);
+                                  } catch (err: any) {
+                                    setErrorMsg(err?.message || 'Failed to sync Expense Product.');
+                                  }
+                                }
+                                updateRowField(idx, {
+                                  isExpenseProduct: true,
+                                  linkedExpenseProductId: linkedId,
+                                });
+                              } else {
+                                if (row.linkedExpenseProductId) {
+                                  try {
+                                    const existing = expenseProductAndAtmService
+                                      .listExpenseProducts(resolveExpenseBranchId())
+                                      .find((p) => p.id === row.linkedExpenseProductId);
+                                    if (
+                                      existing &&
+                                      existing.availableQuantity === existing.purchaseQuantity
+                                    ) {
+                                      expenseProductAndAtmService.deleteExpenseProduct(existing.id);
+                                    }
+                                  } catch {}
+                                }
+                                updateRowField(idx, {
+                                  isExpenseProduct: false,
+                                  linkedExpenseProductId: undefined,
+                                });
+                              }
                             }}
                             title={
                               row.isExpenseProduct
-                                ? t('Marked as EXPENSE PRODUCT — will go directly to Expense Product Stock on Save & Post')
-                                : t('Click to mark this item as EXPENSE PRODUCT (Bags, Price Rolls, Consumables)')
+                                ? t('Synced to EXPENSE PRODUCT Stock (updates on Save / Save & Post)')
+                                : t('Click to send this item automatically to EXPENSE PRODUCT Stock (Bags, Price Rolls, Consumables)')
                             }
                             className={`px-1.5 py-0.5 rounded-[5px] text-[9.5px] font-bold uppercase transition whitespace-nowrap ${
                               row.isExpenseProduct

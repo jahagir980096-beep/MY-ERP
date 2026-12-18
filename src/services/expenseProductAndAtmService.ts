@@ -107,12 +107,16 @@ class ExpenseProductAndAtmService {
   recordExpenseProductPurchase(params: {
     branchId: string;
     productName: string;
+    itemCode?: string;
+    barcode?: string;
     purchaseQuantity: number;
     purchasePrice: number;
     purchaseDate: string;
     supplier: string;
     invoiceReference: string;
     createdBy: string;
+    sourceStockModule?: 'mobile' | 'watch' | 'accessory';
+    sourceStockItemId?: string;
   }): ExpenseProductStockItem {
     const productName = (params.productName || '').trim();
     if (!productName) throw new Error('Expense product name is required.');
@@ -125,10 +129,14 @@ class ExpenseProductAndAtmService {
     }
 
     const now = new Date().toISOString();
+    const cleanItemCode = (params.itemCode || '').trim();
+    const cleanBarcode = (params.barcode || '').trim();
     const item: ExpenseProductStockItem = {
       id: genId('EXP-PROD'),
       branchId: params.branchId,
       productName,
+      itemCode: cleanItemCode || undefined,
+      barcode: cleanBarcode || undefined,
       purchaseQuantity: qty,
       purchasePrice: price,
       totalCost: round2(qty * price),
@@ -137,6 +145,8 @@ class ExpenseProductAndAtmService {
       supplier: (params.supplier || 'Walk-in Supplier').trim(),
       invoiceReference: (params.invoiceReference || '').trim(),
       expenseStatus: 'in_stock',
+      sourceStockModule: params.sourceStockModule,
+      sourceStockItemId: params.sourceStockItemId,
       createdAt: now,
       updatedAt: now,
       createdBy: params.createdBy || 'System',
@@ -166,6 +176,26 @@ class ExpenseProductAndAtmService {
     }
 
     const now = new Date().toISOString();
+    const outDate = params.date || now.slice(0, 10);
+    const record: ExpenseOutRecord = {
+      id: genId('EXP-OUT'),
+      branchId: item.branchId,
+      expenseProductId: item.id,
+      productName: item.productName,
+      itemCode: item.itemCode,
+      barcode: item.barcode,
+      invoiceReference: item.invoiceReference || undefined,
+      quantityOut: qtyOut,
+      unitCost: item.purchasePrice,
+      totalCost: round2(qtyOut * item.purchasePrice),
+      date: outDate,
+      remarks: (params.remarks || '').trim(),
+      issuedBy: params.issuedBy || 'System',
+      status: 'active',
+      expenseEntryId: params.expenseEntryId,
+      createdAt: now,
+    };
+
     item.availableQuantity = round2(item.availableQuantity - qtyOut);
     item.expenseStatus =
       item.availableQuantity <= 0
@@ -173,23 +203,9 @@ class ExpenseProductAndAtmService {
         : item.availableQuantity < item.purchaseQuantity
         ? 'partially_used'
         : 'in_stock';
+    item.lastExpenseOutDate = outDate;
+    item.lastExpenseOutInvoice = record.id;
     item.updatedAt = now;
-
-    const record: ExpenseOutRecord = {
-      id: genId('EXP-OUT'),
-      branchId: item.branchId,
-      expenseProductId: item.id,
-      productName: item.productName,
-      quantityOut: qtyOut,
-      unitCost: item.purchasePrice,
-      totalCost: round2(qtyOut * item.purchasePrice),
-      date: params.date || now.slice(0, 10),
-      remarks: (params.remarks || '').trim(),
-      issuedBy: params.issuedBy || 'System',
-      status: 'active',
-      expenseEntryId: params.expenseEntryId,
-      createdAt: now,
-    };
 
     this.expenseOutRecords = [record, ...this.expenseOutRecords];
     this.persist();
@@ -203,8 +219,12 @@ class ExpenseProductAndAtmService {
       throw new Error('Expense Out transaction is already cancelled.');
     }
 
-    const item = this.expenseProducts.find((p) => p.id === rec.expenseProductId);
     const now = new Date().toISOString();
+    rec.status = 'cancelled';
+    rec.cancelledAt = now;
+    rec.cancelledBy = cancelledBy || 'System';
+
+    const item = this.expenseProducts.find((p) => p.id === rec.expenseProductId);
     if (item) {
       item.availableQuantity = round2(Math.min(item.purchaseQuantity, item.availableQuantity + rec.quantityOut));
       item.expenseStatus =
@@ -213,12 +233,14 @@ class ExpenseProductAndAtmService {
           : item.availableQuantity < item.purchaseQuantity
           ? 'partially_used'
           : 'in_stock';
+      const remainingActive = this.expenseOutRecords.find(
+        (r) => r.expenseProductId === item.id && r.status === 'active'
+      );
+      item.lastExpenseOutDate = remainingActive?.date;
+      item.lastExpenseOutInvoice = remainingActive?.id;
       item.updatedAt = now;
     }
 
-    rec.status = 'cancelled';
-    rec.cancelledAt = now;
-    rec.cancelledBy = cancelledBy || 'System';
     this.persist();
     return rec;
   }
@@ -227,6 +249,8 @@ class ExpenseProductAndAtmService {
     expenseProductId: string,
     updates: {
       productName?: string;
+      itemCode?: string;
+      barcode?: string;
       purchaseQuantity?: number;
       purchasePrice?: number;
       supplier?: string;
@@ -253,6 +277,12 @@ class ExpenseProductAndAtmService {
     if (nextPrice < 0) throw new Error('Purchase price cannot be negative.');
 
     item.productName = nextName;
+    if (updates.itemCode !== undefined) {
+      item.itemCode = updates.itemCode.trim() || undefined;
+    }
+    if (updates.barcode !== undefined) {
+      item.barcode = updates.barcode.trim() || undefined;
+    }
     item.purchaseQuantity = nextQty;
     item.purchasePrice = nextPrice;
     item.totalCost = round2(nextQty * nextPrice);
@@ -269,6 +299,14 @@ class ExpenseProductAndAtmService {
     item.updatedAt = new Date().toISOString();
     this.persist();
     return item;
+  }
+
+  deleteExpenseProduct(id: string): void {
+    const item = this.expenseProducts.find((p) => p.id === id);
+    if (!item) throw new Error('Expense product not found.');
+    item.isDeleted = true;
+    item.updatedAt = new Date().toISOString();
+    this.persist();
   }
 
   updateExpenseOut(

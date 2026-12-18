@@ -925,7 +925,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
           branchTitle={voucher.branchName}
           branchId={branch?.id || voucher.branchId}
           currentUser={currentUser}
-          printerKind={printerTarget === 'zebra_gc420t' ? 'barcode' : 'bill'}
+          printerKind="bill"
           activePaperLabel={
             printerTarget === 'a4_standard'
               ? 'A4'
@@ -935,9 +935,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                   ? '76mm'
                   : printerTarget === 'thermal_58mm'
                     ? '58mm'
-                    : printerTarget === 'epson_tm_u220'
-                      ? '76mm Text'
-                      : '52×25mm'
+                    : '76mm Text'
           }
           formatOptions={[
             { id: 'a4_standard', label: 'A4 Sheet' },
@@ -945,15 +943,13 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
             { id: 'thermal_80mm', label: '80mm POS' },
             { id: 'thermal_58mm', label: '58mm (57.5mm)' },
             { id: 'epson_tm_u220', label: 'TM-U220 Text' },
-            { id: 'zebra_gc420t', label: 'Zebra 52×25mm' },
           ]}
-          activeFormatId={printerTarget}
+          activeFormatId={printerTarget === 'zebra_gc420t' ? 'a4_standard' : printerTarget}
           onSelectFormat={(id) => setPrinterTarget(id as VoucherPrinterTarget)}
           activeRollWidthMm={
             printerTarget === 'thermal_58mm' ? 58 : printerTarget === 'thermal_80mm' ? 80 : 76
           }
           onPrinterProfileApplied={(prof) => {
-            if (printerTarget === 'zebra_gc420t') return;
             const billProf = prof as BillPrinterProfile;
             if (billProf.paperSize === 'A4' || billProf.paperSize === 'HALF_A4') {
               setPrinterTarget('a4_standard');

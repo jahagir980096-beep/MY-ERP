@@ -4833,7 +4833,6 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <h2 className="text-sm font-extrabold flex items-center gap-2"><Printer className="w-4 h-4 text-blue-600" /> {t('Supported Printers & Shortcuts')}</h2>
                   <ul className="space-y-1 text-slate-600 dark:text-slate-300">
                     <li>• <strong>Epson TM-U220</strong> — Direct Text-Only Cash Receipt Voucher (40-Col)</li>
-                    <li>• <strong>Zebra GC420t</strong> — 52×25 mm Barcode Sticker (ZPL Preserved)</li>
                     <li>• <strong>Thermal POS</strong> — 58mm / 76mm / 80mm Bilingual Cash Receipts</li>
                     <li>• <strong>A4 / PDF</strong> — Official Bilingual Store Receipt (#9E0B57) &amp; Detailed Accounting Voucher</li>
                   </ul>
