@@ -41,6 +41,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
+import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
 import { EmployeeUser } from '../types/erp';
 import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, isSuperAdmin, isReadOnlySupervisor, normalizeDisplayedPriceCode, canEditSellingPrice, canEditBarcodePrintPrice } from '../services/security';
 import {
@@ -118,6 +119,7 @@ interface InventoryViewProps {
   initialTab?: 'all' | 'mobiles' | 'watches' | 'general_accessories' | 'service';
   pendingRepairingAction?: { mode: 'add_repairing' } | { mode: 'edit_repairing'; itemId: string } | null;
   onConsumedPendingAction?: () => void;
+  onReturnAfterRepairingModal?: () => void;
   onBack?: () => void;
   registerStepBack?: (handler: (() => boolean) | null) => void;
   onNavigateModule?: (mod: any) => void;
@@ -129,6 +131,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   initialTab = 'all',
   pendingRepairingAction,
   onConsumedPendingAction,
+  onReturnAfterRepairingModal,
   onBack,
   registerStepBack,
   onNavigateModule,
@@ -180,6 +183,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [batchBarcodeQueue, setBatchBarcodeQueue] = useState<BatchBarcodeQueueItem[] | null>(null);
   const [singlePrintCopies, setSinglePrintCopies] = useState(1);
   const [expensePanelModalOpen, setExpensePanelModalOpen] = useState(false);
+  const [expenseTick, setExpenseTick] = useState(0);
+  const [showSidebarExpenseStock, setShowSidebarExpenseStock] = useState(true);
+
+  useEffect(() => {
+    return expenseProductAndAtmService.subscribe(() => setExpenseTick((v) => v + 1));
+  }, []);
 
   // Add / Edit Product Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -377,10 +386,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   const isArchiveModalDirty = Boolean(archiveTarget && archiveReason.trim().length > 0);
 
+  const openedFromRepairingRef = useRef(false);
+
+  const returnToRepairingCallerIfNeeded = () => {
+    if (openedFromRepairingRef.current && onReturnAfterRepairingModal) {
+      openedFromRepairingRef.current = false;
+      onReturnAfterRepairingModal();
+    }
+  };
+
   const { requestClose: requestCloseProductModal } = useDirtyCloseGuard({
     isOpen: modalOpen,
     isDirty: isProductModalDirty,
-    onClose: () => setModalOpen(false),
+    onClose: () => {
+      setModalOpen(false);
+      returnToRepairingCallerIfNeeded();
+    },
     enableEscape: true,
   });
 
@@ -396,8 +417,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   // Step-by-step Back / Escape handler: unwind open modals, item details & fullscreen one step at a time
   const handleInternalStepBack = (): boolean => {
+    if (pendingEditRequest) {
+      setPendingEditRequest(null);
+      returnToRepairingCallerIfNeeded();
+      return true;
+    }
     if (printLabelItem) {
       setPrintLabelItem(null);
+      returnToRepairingCallerIfNeeded();
       return true;
     }
     if (batchBarcodeQueue) {
@@ -1145,6 +1172,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   useEffect(() => {
     if (!pendingRepairingAction || isReadOnly) return;
     if (pendingRepairingAction.mode === 'add_repairing') {
+      openedFromRepairingRef.current = true;
       setActiveTab('service');
       openAddModal('service');
       onConsumedPendingAction?.();
@@ -1152,7 +1180,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       const target = erpStore.accessories.find((a) => !a.isDeleted && a.id === pendingRepairingAction.itemId);
       setActiveTab('service');
       if (target) {
+        openedFromRepairingRef.current = true;
         requestEditModalWithPassword('service', target, [target.id], target.branchId);
+      } else {
+        openedFromRepairingRef.current = false;
+        onReturnAfterRepairingModal?.();
       }
       onConsumedPendingAction?.();
     }
@@ -1545,6 +1577,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       setFeedback({ type: 'ok', text: `${editingId ? 'Updated' : 'Added'} product "${savedTitle}" cleanly.` });
       setModalOpen(false);
+      if (!openBarcodeAfter) {
+        returnToRepairingCallerIfNeeded();
+      }
       if (openBarcodeAfter) {
         const activeTargetBranch =
           branchFilter !== 'ACTIVE' && branchFilter !== 'ALL' ? branchFilter : erpStore.activeBranchId;
@@ -1579,6 +1614,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     effectiveSelectedBranchId === 'ALL'
       ? t('All Branches')
       : erpStore.getBranchName(effectiveSelectedBranchId);
+
+  // Live branch-isolated Expense Product Stock items (shown automatically in Stock Master sidebar & top badge)
+  const branchExpenseStockItems = useMemo(() => {
+    void expenseTick;
+    return expenseProductAndAtmService.listExpenseProducts(effectiveSelectedBranchId);
+  }, [effectiveSelectedBranchId, expenseTick]);
+
+  const branchPendingExpenseStockItems = useMemo(
+    () => branchExpenseStockItems.filter((it) => Number(it.availableQuantity || 0) > 0 && it.expenseStatus !== 'consumed'),
+    [branchExpenseStockItems]
+  );
+
+  const branchPendingExpenseQty = useMemo(
+    () => branchPendingExpenseStockItems.reduce((sum, it) => sum + Math.max(0, Number(it.availableQuantity || 0)), 0),
+    [branchPendingExpenseStockItems]
+  );
 
   return (
     <div
@@ -1709,7 +1760,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             type="button"
             onClick={() => setExpensePanelModalOpen((v) => !v)}
-            className={`px-2.5 py-1 rounded text-[11.5px] font-bold flex items-center gap-1 transition shadow-xs ${
+            className={`px-2.5 py-1 rounded text-[11.5px] font-bold flex items-center gap-1.5 transition shadow-xs ${
               expensePanelModalOpen
                 ? 'bg-[#873B1E] text-white ring-2 ring-[#873B1E]/35'
                 : 'bg-[#B45309] hover:bg-[#92400E] dark:bg-amber-700 dark:hover:bg-amber-600 text-white'
@@ -1718,6 +1769,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>{t('Expense Stock')}</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-white/25 text-white font-mono text-[10px] font-bold tabular-nums">
+              {branchPendingExpenseStockItems.length}
+            </span>
           </button>
 
           {!isReadOnly && (
@@ -1829,6 +1883,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         <select
           value={activeTab}
           onChange={(e) => {
+            if (e.target.value === 'expense_stock') {
+              setExpensePanelModalOpen(true);
+              return;
+            }
             setActiveTab(e.target.value as any);
             setRowLimit(100);
           }}
@@ -1842,6 +1900,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <option value="service">{t('Repairing Parts')} ({kpiSummary.serviceUnits})</option>
           <option value="damaged">{t('Damaged')} ({kpiSummary.damagedCount})</option>
           <option value="imei_records">{t('IMEI Records')}</option>
+          <option value="expense_stock">
+            {t('Expense Stock')} ({branchPendingExpenseStockItems.length}/{branchExpenseStockItems.length})
+          </option>
         </select>
 
         {/* Brand Filter */}
@@ -2477,6 +2538,76 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 >
                   {t('Show More Products')} ({totalFilteredRows - rowLimit})
                 </button>
+              </div>
+            )}
+          </div>
+
+          {/* Automatic Live Expense Stock Section in Stock Master Side Panel */}
+          <div className="shrink-0 border-t-2 border-[#DBC1B9] dark:border-amber-900/60 bg-[#FFF8F6] dark:bg-[#151210]">
+            <div className="px-3 py-1.5 bg-[#FFF1EC] dark:bg-[#231916] border-b border-[#DBC1B9]/70 dark:border-amber-900/40 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSidebarExpenseStock((v) => !v)}
+                className="flex items-center gap-1.5 text-left min-w-0"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-[#873B1E] dark:text-amber-400 shrink-0" />
+                <span className="text-[11.5px] font-bold text-[#873B1E] dark:text-amber-300 truncate">
+                  {t('Expense Stock')} ({branchPendingExpenseStockItems.length})
+                </span>
+                {branchPendingExpenseQty > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#873B1E]/15 dark:bg-amber-900/50 text-[#873B1E] dark:text-amber-200 font-mono text-[10px] font-bold tabular-nums">
+                    Qty: {branchPendingExpenseQty}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpensePanelModalOpen(true)}
+                className="px-2 py-0.5 rounded bg-[#873B1E] hover:bg-[#A65233] text-white text-[10px] font-bold shrink-0 transition"
+              >
+                {t('Open')}
+              </button>
+            </div>
+            {showSidebarExpenseStock && (
+              <div className="max-h-40 overflow-y-auto divide-y divide-[#DBC1B9]/55 dark:divide-zinc-800">
+                {branchExpenseStockItems.length === 0 ? (
+                  <div className="px-3 py-2 text-[11px] text-[#6B5B5F] dark:text-zinc-400">
+                    {t('No expense items in stock for this branch.')}
+                  </div>
+                ) : (
+                  branchExpenseStockItems.map((expItem) => {
+                    const isPending = Number(expItem.availableQuantity || 0) > 0 && expItem.expenseStatus !== 'consumed';
+                    return (
+                      <button
+                        key={expItem.id}
+                        type="button"
+                        onClick={() => setExpensePanelModalOpen(true)}
+                        className="w-full text-left px-3 py-1.5 hover:bg-[#FFF1EC] dark:hover:bg-[#231916] transition flex items-center justify-between gap-2"
+                        title={t('Click to open Expense Stock list')}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-semibold text-[#231916] dark:text-zinc-100 truncate">
+                            {expItem.productName}
+                          </div>
+                          <div className="text-[10px] font-mono text-[#6B5B5F] dark:text-zinc-400 truncate">
+                            {expItem.barcode || expItem.itemCode || expItem.invoiceReference || '—'}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <span
+                            className={`inline-block px-1.5 py-0.2 rounded-full font-mono text-[10px] font-bold tabular-nums ${
+                              isPending
+                                ? 'bg-[#FFF0D6] dark:bg-amber-950/70 text-[#78350F] dark:text-amber-300'
+                                : 'bg-[#DCFCE7] dark:bg-emerald-950/70 text-[#064E3B] dark:text-emerald-300'
+                            }`}
+                          >
+                            {isPending ? `Qty ${expItem.availableQuantity}` : t('Expensed')}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             )}
           </div>
@@ -5220,7 +5351,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             setPendingEditRequest(null);
             openEditModal(req.type, req.item, req.sourceItemIds, req.branchId);
           }}
-          onCancel={() => setPendingEditRequest(null)}
+          onCancel={() => {
+            setPendingEditRequest(null);
+            returnToRepairingCallerIfNeeded();
+          }}
         />
       )}
 
@@ -5272,7 +5406,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       <QuickUnifiedBarcodeModal
         item={printLabelItem}
-        onClose={() => setPrintLabelItem(null)}
+        onClose={() => {
+          setPrintLabelItem(null);
+          returnToRepairingCallerIfNeeded();
+        }}
         canViewPricePoints={canViewPricePoints}
         currentUser={currentUser}
         defaultCopies={singlePrintCopies}

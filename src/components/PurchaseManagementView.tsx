@@ -90,6 +90,11 @@ import {
 import { useCostVisibility, MASKED_COST_TEXT } from '../contexts/CostVisibilityContext';
 import { CostVisibilityToggleButton } from './CostVisibilityControls';
 import { useErpShortcutListener } from '../utils/keyboardShortcuts';
+import {
+  ERP_BACK_LOCKED_LIGHT_CLASS,
+  ERP_ENTRY_LOCK_NOTICE,
+  getErpKeyBtnClass,
+} from '../utils/erpToolbarTheme';
 
 interface PurchaseManagementViewProps {
   currentUser: EmployeeUser;
@@ -97,6 +102,8 @@ interface PurchaseManagementViewProps {
   onBack?: () => void;
   hideInlineBack?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  onEntryLockChange?: (locked: boolean) => void;
+  registerStepBack?: (handler: (() => boolean) | null) => void;
 }
 
 interface GridRow {
@@ -208,6 +215,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   onBack,
   hideInlineBack = false,
   onDirtyChange,
+  onEntryLockChange,
+  registerStepBack,
 }) => {
   const { t, dir, isRtl } = useLanguage();
   const { isCostRevealed, showCost } = useCostVisibility();
@@ -452,6 +461,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setPurchaseCancelModalOpen(false);
     setPendingCancelAction(null);
     handleCancelPurchaseForm();
+    onEntryLockChange?.(false);
     onDirtyChange?.(false);
     if (action === 'back') {
       onBack?.();
@@ -484,6 +494,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     onDirtyChange?.(Boolean(dirty));
     return () => onDirtyChange?.(false);
   }, [hasDirtyPurchaseItems, showAddItemModal, onDirtyChange]);
+
+  useEffect(() => {
+    onEntryLockChange?.(Boolean(isEditingLoaded && !isReadOnly));
+    return () => onEntryLockChange?.(false);
+  }, [isEditingLoaded, isReadOnly, onEntryLockChange]);
 
   const selectedSupplier = useMemo(() => {
     if (partyId === 'CASH_SUPPLIER') return null;
@@ -541,18 +556,60 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   }, [lockedPurchaseType]);
 
   const scopedPurchases = useMemo(() => {
-    return erpStore.getPurchasesByCategory(categoryScope).filter((p) => {
-      if (!historySearch.trim()) return true;
-      const q = historySearch.toLowerCase();
-      return (
-        p.invoiceNumber.toLowerCase().includes(q) ||
-        (p.supplierBillNumber || '').toLowerCase().includes(q) ||
-        p.partyName.toLowerCase().includes(q) ||
-        p.purchaseDate.includes(q) ||
-        (p.items || []).some((it) => (it.distributorName || '').toLowerCase().includes(q))
-      );
-    });
+    const toDayScore = (p: PurchaseInvoice): number => {
+      const pd = (p.purchaseDate || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(pd)) {
+        const ms = Date.parse(`${pd.slice(0, 10)}T00:00:00Z`);
+        if (Number.isFinite(ms)) return ms;
+      }
+      const cr = Date.parse(p.createdAt || '');
+      if (Number.isFinite(cr)) {
+        const d = new Date(cr);
+        return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      }
+      return 0;
+    };
+    const toCreatedScore = (p: PurchaseInvoice): number => {
+      const cr = Date.parse(p.createdAt || '');
+      return Number.isFinite(cr) ? cr : 0;
+    };
+    return erpStore
+      .getPurchasesByCategory(categoryScope)
+      .filter((p) => {
+        if (!historySearch.trim()) return true;
+        const q = historySearch.toLowerCase();
+        return (
+          p.invoiceNumber.toLowerCase().includes(q) ||
+          (p.supplierBillNumber || '').toLowerCase().includes(q) ||
+          p.partyName.toLowerCase().includes(q) ||
+          p.purchaseDate.includes(q) ||
+          (p.items || []).some(
+            (it) =>
+              (it.distributorName || '').toLowerCase().includes(q) ||
+              (it.nameEn || '').toLowerCase().includes(q) ||
+              (it.isExpenseProduct && 'expense'.includes(q))
+          )
+        );
+      })
+      .sort((a, b) => {
+        const dayDiff = toDayScore(b) - toDayScore(a);
+        if (dayDiff !== 0) return dayDiff;
+        const createdDiff = toCreatedScore(b) - toCreatedScore(a);
+        if (createdDiff !== 0) return createdDiff;
+        const timeDiff = (b.purchaseTime || '').localeCompare(a.purchaseTime || '');
+        if (timeDiff !== 0) return timeDiff;
+        return (b.invoiceNumber || '').localeCompare(a.invoiceNumber || '');
+      });
   }, [erpStore.storeVersion, erpStore.purchases, historySearch, erpStore.activeBranchId, categoryScope]);
+
+  const formatPurchaseHistoryStamp = (p: PurchaseInvoice): string => {
+    const pd = (p.purchaseDate || '').trim();
+    const createdDay = p.createdAt ? String(p.createdAt).slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(pd) && pd !== createdDay) {
+      return formatInvoiceTimestamp(undefined, pd, p.purchaseTime);
+    }
+    return formatInvoiceTimestamp(p.createdAt, p.purchaseDate, p.purchaseTime);
+  };
 
   const purchaseHistoryScrollRef = useRef<HTMLDivElement>(null);
   const isPurchaseOverlayOpen = Boolean(
@@ -595,7 +652,14 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   });
 
   const activeBranch = erpStore.branches.find((b) => b.id === selectedBranchId) || erpStore.branches[0];
-  const showColorCol = !(purchaseType === 'mobile' && !mobileColorEnabled);
+  const isRowMobileForColor = (r: GridRow): boolean =>
+    !r.isExpenseProduct && (r.itemType ? r.itemType === 'mobile' : purchaseType === 'mobile');
+  const showColorCol =
+    mobileColorEnabled &&
+    (purchaseType === 'mobile'
+      ? rows.some((r) => isRowMobileForColor(r)) ||
+        rows.every((r) => !r.description.trim() && !r.barcode.trim())
+      : rows.some((r) => r.itemType === 'mobile' && !r.isExpenseProduct));
   const imeiEnabledForDept =
     purchaseType === 'mobile' &&
     erpStore.settings.imeiTrackingEnabled !== false &&
@@ -719,6 +783,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       const rowDiscPct = it.discountPercent ?? (grossForeign > 0 ? Number(((rowDiscForeign / grossForeign) * 100).toFixed(1)) : 0);
       return {
         rowId: it.itemId || `loaded-${idx}`,
+        itemId: it.itemId,
+        itemType: it.itemType,
+        isExpenseProduct: Boolean(it.isExpenseProduct),
+        linkedExpenseProductId: it.linkedExpenseProductId,
         itemCode: it.productCode || '',
         barcode: it.barcode || '',
         batchBarcode: it.batchBarcode || it.barcode || '',
@@ -750,7 +818,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           return live.priceCode || fallback;
         })(),
         priceCodeEdited: Boolean(it.priceCodeEdited),
-        color: it.color || '',
+        color: it.isExpenseProduct ? '' : (it.color || ''),
         warranty: it.warranty || erpStore.settings.defaultWarrantyPeriod || '1 Year',
         distributorName: it.distributorName || '',
         storage: it.storage || '',
@@ -867,11 +935,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     if (e.key === 'F5') {
       e.preventDefault();
       e.stopPropagation();
-      handleNewPurchase();
+      if (!isReadOnly && !isEditingLoaded) {
+        handleNewPurchase();
+      }
     } else if (e.key === 'F2') {
       e.preventDefault();
       e.stopPropagation();
-      handleEditAction();
+      if (!isReadOnly && !isEditingLoaded && loadedPurchaseId) {
+        handleEditAction();
+      }
     } else if (e.key === 'F7') {
       if (rowQuickSticker) {
         // Let QuickUnifiedBarcodeModal's own F7 handler trigger Zebra GC420t label print
@@ -895,7 +967,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     } else if (e.key === 'F3') {
       e.preventDefault();
       e.stopPropagation();
-      requestPurchaseCancel('reset');
+      if (isEditingLoaded && !isReadOnly) {
+        requestPurchaseCancel('reset');
+      }
     }
   };
 
@@ -977,6 +1051,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           const nextRow: GridRow = match
             ? {
                 rowId: 'row-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5),
+                itemId: match.id,
+                itemType: match.itemType === 'watch' ? 'watch' : match.itemType === 'mobile' ? 'mobile' : 'accessory',
                 itemCode: match.productCode || match.barcode,
                 barcode: match.barcode,
                 batchBarcode: mb?.batchBarcode || match.barcode,
@@ -997,7 +1073,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 serialNumber: '',
                 priceCode: nextPriceCode,
                 priceCodeEdited: false,
-                color: showColorCol ? (mb?.color || (match.raw as any)?.color || '') : 'No Color',
+                color: match.itemType === 'mobile' && mobileColorEnabled ? (mb?.color || (match.raw as any)?.color || '') : '',
                 warranty: mb?.warrantyPeriod || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                 storage: (match.raw as any)?.storage || match.storage || '',
                 ram: (match.raw as any)?.ram || match.ram || '',
@@ -1327,7 +1403,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           supplierCost: row.supplierCost > 0 ? row.supplierCost : Number((unitCost / rate).toFixed(2)),
           sellingPrice: row.sellingPrice > 0 ? row.sellingPrice : (mb?.sellingPrice ?? p.sellingPrice ?? 0),
           barcodePrintPrice: row.barcodePrintPrice ?? mb?.barcodePrintPrice ?? p.barcodePrintPrice ?? p.mrp,
-          color: row.color || mb?.color || (p.raw as any)?.color || '',
+          color: p.itemType === 'mobile' ? (row.color || mb?.color || (p.raw as any)?.color || '') : '',
           warranty: row.warranty || mb?.warrantyPeriod || p.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
           storage: row.storage || p.storage || '',
           ram: row.ram || p.ram || '',
@@ -1368,7 +1444,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         model: row.model || match.model || '',
         sellingPrice: row.sellingPrice || match.sellingPrice || 0,
         barcodePrintPrice: row.barcodePrintPrice ?? match.barcodePrintPrice ?? match.mrp,
-        color: row.color || match.color || '',
+        color: (row.itemType || matchedType) === 'mobile' ? (row.color || match.color || '') : '',
         warranty: row.warranty || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
         availableStock: match.availableStock,
       });
@@ -1549,7 +1625,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       return null;
     }
 
-    const validRows = rows.filter((r) => !r.isExpenseProduct && (r.description.trim() || r.itemCode.trim()));
+    const validRows = rows.filter((r) => r.description.trim() || r.itemCode.trim() || r.barcode.trim());
     if (validRows.length === 0) {
       setErrorMsg('Enter at least one line item in the purchase grid.');
       return null;
@@ -1567,7 +1643,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         setErrorMsg('Please enter a valid non-negative supplier purchase cost before saving.');
         return null;
       }
-      if (imeiEnabledForDept && r.imei1.trim() && erpStore.checkImeiExistsInStock(r.imei1.trim())) {
+      if (!r.isExpenseProduct && imeiEnabledForDept && r.imei1.trim() && erpStore.checkImeiExistsInStock(r.imei1.trim())) {
         setErrorMsg(`Duplicate IMEI Blocked: IMEI ${r.imei1.trim()} is already active in stock.`);
         return null;
       }
@@ -1620,13 +1696,19 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         model: r.model.trim() || r.description.trim(),
         ram: r.ram?.trim() || undefined,
         storage: r.storage?.trim() || undefined,
-        color: resolvedRowType === 'mobile' && !mobileColorEnabled ? 'No Color' : (r.color?.trim() || undefined),
+        color: r.isExpenseProduct
+          ? undefined
+          : resolvedRowType === 'mobile' && !mobileColorEnabled
+          ? 'No Color'
+          : resolvedRowType === 'mobile'
+          ? (r.color?.trim() || undefined)
+          : undefined,
         unit: r.unit || 'PCS',
         unitMode: String(r.unit || 'PCS').toUpperCase() === 'BOX' ? 'box' : 'piece',
         boxQty: String(r.unit || 'PCS').toUpperCase() === 'BOX' ? r.qty : undefined,
         piecesPerBox: normalizePiecesPerBox(r.piecesPerBox) > 1 ? normalizePiecesPerBox(r.piecesPerBox) : undefined,
-        imei1: imeiEnabledForDept && r.imei1.trim() ? r.imei1.trim() : undefined,
-        imei2: imeiEnabledForDept && r.imei2.trim() ? r.imei2.trim() : undefined,
+        imei1: !r.isExpenseProduct && imeiEnabledForDept && r.imei1.trim() ? r.imei1.trim() : undefined,
+        imei2: !r.isExpenseProduct && imeiEnabledForDept && r.imei2.trim() ? r.imei2.trim() : undefined,
         serialNumber: r.serialNumber.trim() || undefined,
         barcode: resolvedBarcode,
         warranty: r.warranty?.trim() || erpStore.settings.defaultWarrantyPeriod || '1 Year',
@@ -1641,10 +1723,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             : r.convertedQty || r.qty
         ),
         unitCost: landed.unitCostQr,
-        sellingPrice: resolvedSell,
+        sellingPrice: r.isExpenseProduct ? 0 : resolvedSell,
         newCost: landed.newCostQr,
-        barcodePrintPrice: resolvedBarcodePrice,
-        mrp: resolvedBarcodePrice,
+        barcodePrintPrice: r.isExpenseProduct ? undefined : resolvedBarcodePrice,
+        mrp: r.isExpenseProduct ? undefined : resolvedBarcodePrice,
         purchaseCost: landed.newCostQr,
         costCode: resolvedPriceCode,
         priceCode: resolvedPriceCode,
@@ -1653,6 +1735,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         discountPercent: r.discPct || 0,
         discount: rowDiscQr,
         total: landed.rowTotalForeign,
+        ...(r.isExpenseProduct ? { isExpenseProduct: true } : {}),
+        ...(r.linkedExpenseProductId ? { linkedExpenseProductId: r.linkedExpenseProductId } : {}),
       };
     });
 
@@ -1777,6 +1861,57 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     return created.id;
   };
 
+  const handleToggleRowExpense = (idx: number) => {
+    const row = rows[idx];
+    if (!row || !isEditingLoaded || isReadOnly) return;
+    if (!row.isExpenseProduct) {
+      let linkedId = row.linkedExpenseProductId;
+      const hasItemIdentity = Boolean(
+        row.description.trim() || row.itemCode.trim() || row.barcode.trim()
+      );
+      if (hasItemIdentity && Number(row.qty || 0) > 0) {
+        try {
+          linkedId = syncRowToExpenseProductStock(row);
+          const label =
+            row.description.trim() ||
+            row.itemCode.trim() ||
+            row.barcode.trim();
+          setSuccessMsg(
+            t('"{item}" added automatically to EXPENSE PRODUCT Stock.', {
+              item: label,
+            })
+          );
+          triggerSavedToast(`Expense Product synced: ${label}`);
+        } catch (err: any) {
+          setErrorMsg(err?.message || 'Failed to sync Expense Product.');
+        }
+      }
+      updateRowField(idx, {
+        isExpenseProduct: true,
+        linkedExpenseProductId: linkedId,
+        color: '',
+      });
+    } else {
+      if (row.linkedExpenseProductId) {
+        try {
+          const existing = expenseProductAndAtmService
+            .listExpenseProducts(resolveExpenseBranchId())
+            .find((p) => p.id === row.linkedExpenseProductId);
+          if (
+            existing &&
+            existing.availableQuantity === existing.purchaseQuantity
+          ) {
+            expenseProductAndAtmService.deleteExpenseProduct(existing.id);
+          }
+        } catch {}
+      }
+      updateRowField(idx, {
+        isExpenseProduct: false,
+        linkedExpenseProductId: undefined,
+      });
+    }
+  };
+
   const handleSavePurchase = async (targetStatus: 'posted' | 'unposted') => {
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -1790,31 +1925,33 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         (r.description.trim() || r.itemCode.trim() || r.barcode.trim()) &&
         Number(r.qty || 0) > 0
     );
-    const normalMarkedRows = rows.filter(
-      (r) => !r.isExpenseProduct && (r.description.trim() || r.itemCode.trim() || r.barcode.trim())
-    );
-
-    if (expenseMarkedRows.length > 0 && normalMarkedRows.length === 0) {
-      try {
-        for (const er of expenseMarkedRows) {
-          syncRowToExpenseProductStock(er);
-        }
-        setRows([createBlankRow()]);
-        const msg = t('{count} Expense Product(s) saved directly to EXPENSE PRODUCT Stock.', {
-          count: expenseMarkedRows.length,
-        });
-        setSuccessMsg(msg);
-        triggerSavedToast(msg);
-      } catch (err: any) {
-        setErrorMsg(err?.message || 'Failed to save Expense Product(s).');
-      }
-      return;
-    }
 
     const payload = buildPurchasePayload(targetStatus);
     if (!payload) return;
 
     try {
+      // Sync expense-marked rows BEFORE saving invoice so linkedExpenseProductId is persisted directly on PurchaseInvoice.items
+      if (expenseMarkedRows.length > 0) {
+        const finalInvRef = payload.supplierBillNumber || payload.invoiceNumber;
+        const linkedMap = new Map<string, string>();
+        for (const er of expenseMarkedRows) {
+          const syncedId = syncRowToExpenseProductStock(er, finalInvRef);
+          if (syncedId) {
+            linkedMap.set(er.rowId, syncedId);
+          }
+        }
+        if (linkedMap.size > 0) {
+          const rowIdByItemIdx = rows
+            .filter((r) => r.description.trim() || r.itemCode.trim() || r.barcode.trim())
+            .map((r) => r.rowId);
+          payload.items = payload.items.map((it, idx) => {
+            const rid = rowIdByItemIdx[idx];
+            const syncedId = rid ? linkedMap.get(rid) : undefined;
+            return syncedId ? { ...it, isExpenseProduct: true, linkedExpenseProductId: syncedId } : it;
+          });
+        }
+      }
+
       if (attachmentDataUrl && attachmentName) {
         const docRec = erpStore.saveDocument(
           {
@@ -1849,13 +1986,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         saved = await erpStore.updatePurchaseInvoice(loadedPurchaseId, payload, currentUser.name, currentUser.role);
       } else {
         saved = await erpStore.postPurchaseInvoice(payload, currentUser.name, currentUser.role);
-      }
-
-      if (expenseMarkedRows.length > 0) {
-        const finalInvRef = saved.supplierBillNumber || saved.invoiceNumber;
-        for (const er of expenseMarkedRows) {
-          syncRowToExpenseProductStock(er, finalInvRef);
-        }
       }
 
       handleLoadPurchase(saved);
@@ -2056,6 +2186,74 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     }
   };
 
+  // Step-by-step Back unwind for Purchase Entry modals/overlays so pressing Back closes modal first
+  const handleInternalStepBack = (): boolean => {
+    if (purchaseCancelModalOpen) {
+      setPurchaseCancelModalOpen(false);
+      setPendingCancelAction(null);
+      return true;
+    }
+    if (rowQuickSticker) {
+      setRowQuickSticker(null);
+      return true;
+    }
+    if (barcodeModalOpen) {
+      setBarcodeModalOpen(false);
+      return true;
+    }
+    if (previewPurchase) {
+      setPreviewPurchase(null);
+      return true;
+    }
+    if (detailsModalTarget) {
+      setDetailsModalTarget(null);
+      return true;
+    }
+    if (showAddItemModal) {
+      setShowAddItemModal(false);
+      return true;
+    }
+    if (showItemsListModal) {
+      setShowItemsListModal(false);
+      return true;
+    }
+    if (showNewSupplier) {
+      setShowNewSupplier(false);
+      return true;
+    }
+    if (editAuthModal.open) {
+      setEditAuthModal({ open: false, targetPurchase: null });
+      return true;
+    }
+    if (costOverrideTarget) {
+      setCostOverrideTarget(null);
+      return true;
+    }
+    if (deleteModal) {
+      setDeleteModal(null);
+      return true;
+    }
+    if (lockModal) {
+      setLockModal(null);
+      return true;
+    }
+    if (gridColorModal) {
+      setGridColorModal(null);
+      return true;
+    }
+    if (isFullScreen) {
+      setIsFullScreen(false);
+      return true;
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    if (!registerStepBack) return;
+    registerStepBack(handleInternalStepBack);
+    return () => registerStepBack(null);
+  });
+
   return (
     <div
       dir={dir}
@@ -2065,41 +2263,64 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           : 'purchase-workspace flex-1 min-h-0 p-1 rounded-xl text-[12px]'
       }
     >
-      {/* 1. COMPACT TOP ACTION TOOLBAR (Light Pink Liquid Glass) */}
+      {/* 1. COMPACT TOP ACTION TOOLBAR (Unified ERP Key Colors & Strict Mode-Aware ON/OFF States) */}
       <div className="purchase-toolbar bg-[#FFF0F2]/85 dark:bg-slate-900/95 backdrop-blur-md border border-[#DBC0C5]/80 dark:border-slate-800 rounded-xl flex flex-wrap items-center justify-between shadow-sm">
+        {(() => {
+          const canF5New = !isReadOnly && !isEditingLoaded;
+          const canF2Edit = !isReadOnly && !isEditingLoaded && Boolean(loadedPurchaseId);
+          const canF3Undo = isEditingLoaded && !isReadOnly;
+          const canSaveNow = isEditingLoaded && !isReadOnly;
+          const canDeleteRecord = !isReadOnly && isAdmin && !isEditingLoaded && Boolean(loadedPurchaseId);
+          const canAddProduct = isEditingLoaded && !isReadOnly;
+          const canAddSupplier = isEditingLoaded && !isReadOnly;
+          const canItemsList = isEditingLoaded && !isReadOnly;
+          const canPrintBarcode = printableBarcodeRows.length > 0;
+          const canReprint = Boolean(loadedPurchaseId || printableBarcodeRows.length > 0 || scopedPurchases.length > 0);
+          return (
         <div className="flex flex-wrap items-center gap-1">
           {onBack && !hideInlineBack && (
             <button
               type="button"
+              disabled={isEditingLoaded}
+              title={isEditingLoaded ? t(ERP_ENTRY_LOCK_NOTICE) : t('Back')}
               onClick={() => {
+                if (isEditingLoaded) return;
                 if (hasDirtyPurchaseItems) {
                   requestPurchaseCancel('back');
                   return;
                 }
                 onBack();
               }}
-              className="h-6 px-2 rounded-full erp-back-btn font-semibold text-[11px] leading-none whitespace-nowrap shrink-0 transition"
+              className={`h-6 px-2 rounded-full border font-semibold text-[11px] leading-none whitespace-nowrap shrink-0 flex items-center gap-1 transition ${
+                isEditingLoaded ? ERP_BACK_LOCKED_LIGHT_CLASS : 'erp-back-btn'
+              }`}
             >
-              <ArrowLeft className={`w-3 h-3 ${isRtl ? 'rotate-180' : ''}`} />
+              {isEditingLoaded ? (
+                <Lock className="w-3 h-3" />
+              ) : (
+                <ArrowLeft className={`w-3 h-3 ${isRtl ? 'rotate-180' : ''}`} />
+              )}
               <span>{t('Back')}</span>
             </button>
           )}
 
           <button
             type="button"
-            disabled={isReadOnly}
+            disabled={!canF5New}
             onClick={handleNewPurchase}
-            className="h-6 px-2 rounded-full border border-[#DBC0C5] dark:border-rose-700/70 bg-[#FFD9E1] hover:bg-[#FFC7D4] dark:bg-rose-950/80 dark:hover:bg-rose-900/80 text-[#5F002B] dark:text-rose-100 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition shadow-2xs"
+            title={canF5New ? t('Start New Purchase (F5)') : t('Entry already active — press F3 Cancel / Undo first')}
+            className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('f5New', canF5New)}`}
           >
-            <FilePlus2 className="w-3 h-3 text-[#A4355D] dark:text-rose-300 shrink-0" />
+            <FilePlus2 className="w-3 h-3 shrink-0" />
             <span>{t('F5 New')}</span>
           </button>
 
           {loadedPurchaseId && editingExistingPurchaseId === loadedPurchaseId && isEditingLoaded && !isReadOnly ? (
             <button
               type="button"
+              disabled={!canSaveNow}
               onClick={() => handleSavePurchase(loadedStatus === 'posted' ? 'posted' : 'unposted')}
-              className="h-6 px-2.5 rounded-full bg-[#15803D] hover:bg-[#166534] text-white font-semibold text-[11px] leading-none flex items-center gap-1 shadow-sm whitespace-nowrap shrink-0 transition"
+              className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('savePost', canSaveNow)}`}
             >
               <Save className="w-3 h-3 shrink-0" />
               <span>{t('Save')}</span>
@@ -2107,21 +2328,24 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           ) : (
             <button
               type="button"
-              disabled={isReadOnly}
+              disabled={!canF2Edit}
               onClick={handleEditAction}
-              className="h-6 px-2 rounded-full bg-white dark:bg-slate-800 hover:bg-[#F7E3E6] dark:hover:bg-slate-700 border border-[#DBC0C5] dark:border-slate-700 text-[#23191B] dark:text-slate-100 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition"
+              title={canF2Edit ? t('Edit Selected Purchase (F2)') : t('Select a saved purchase in View-Only mode to Edit (F2)')}
+              className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
             >
-              <Edit3 className="w-3 h-3 text-[#A4355D] dark:text-cyan-400 shrink-0" />
+              <Edit3 className="w-3 h-3 shrink-0" />
               <span>{t('F2 Edit')}</span>
             </button>
           )}
 
           <button
             type="button"
+            disabled={!canF3Undo}
             onClick={() => requestPurchaseCancel('reset')}
-            className="h-6 px-2 rounded-full bg-[#FDE9EC] dark:bg-amber-950/60 hover:bg-[#F7E3E6] dark:hover:bg-amber-900/60 border border-[#DBC0C5] dark:border-amber-700 text-[#554246] dark:text-amber-300 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+            title={canF3Undo ? t('Cancel / Undo Entry & Unlock Back (F3)') : t('Active only during F5 New or F2 Edit')}
+            className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
           >
-            <Ban className="w-3 h-3 text-[#A4355D] dark:text-amber-400 shrink-0" />
+            <Ban className="w-3 h-3 shrink-0" />
             <span>{t('F3 Cancel / Undo')}</span>
           </button>
 
@@ -2171,18 +2395,18 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             <>
               <button
                 type="button"
-                disabled={!isEditingLoaded}
+                disabled={!canSaveNow}
                 onClick={() => handleSavePurchase('posted')}
-                className="h-6 px-2.5 rounded-full bg-[#15803D] hover:bg-[#166534] text-white font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition shadow-sm"
+                className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('savePost', canSaveNow)}`}
               >
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
                 <span>{goodsReceiptOnly ? t('Post Goods Receipt') : t('Save & Post')}</span>
               </button>
               <button
                 type="button"
-                disabled={!isEditingLoaded}
+                disabled={!canSaveNow}
                 onClick={() => handleSavePurchase('unposted')}
-                className="h-6 px-2 rounded-full bg-[#FEF3C7] dark:bg-amber-950/70 hover:bg-[#FDE68A] dark:hover:bg-amber-900 border border-[#DBC0C5] dark:border-amber-600 text-[#78350F] dark:text-amber-200 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition"
+                className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('saveDraft', canSaveNow)}`}
               >
                 <Save className="w-3 h-3 shrink-0" />
                 <span>{t('Save Unposted')}</span>
@@ -2192,10 +2416,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
           <button
             type="button"
-            disabled={isReadOnly || !isAdmin}
+            disabled={!canDeleteRecord}
             onClick={handleDeleteAction}
-            title={!isAdmin ? t('Admin Only: Delete restricted to Administrators') : t('Archive / Delete Purchase')}
-            className="h-6 px-2 rounded-full bg-[#FFDAD6] dark:bg-rose-950/50 hover:bg-[#FFC7C0] dark:hover:bg-rose-900/60 border border-[#DBC0C5] dark:border-rose-700 text-[#93000A] dark:text-rose-300 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition"
+            title={!isAdmin ? t('Admin Only: Delete restricted to Administrators') : canDeleteRecord ? t('Archive / Delete Purchase') : t('Select a saved purchase in View-Only mode to Delete')}
+            className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('delete', canDeleteRecord)}`}
           >
             <Trash2 className="w-3 h-3 shrink-0" />
             <span>{t('Delete')} {!isAdmin ? `(${t('Admin')})` : ''}</span>
@@ -2206,9 +2430,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           {!isReadOnly && (
             <button
               type="button"
-              disabled={!isEditingLoaded}
+              disabled={!canAddProduct}
               onClick={openAddItemDialog}
-              className="h-6 px-2.5 rounded-full bg-[#392D30] hover:bg-[#4A2030] active:bg-[#23191B] text-[#FFECEF] border border-[#392D30] dark:bg-black dark:hover:bg-neutral-800 dark:border-neutral-600 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition shadow-sm"
+              className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('utility', canAddProduct)}`}
             >
               <Plus className="w-3 h-3 stroke-[2.5] shrink-0" />
               <span>{t('Add New Product')}</span>
@@ -2218,8 +2442,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           {erpStore.settings.allowInlineNewSupplier !== false && !isReadOnly && (
             <button
               type="button"
+              disabled={!canAddSupplier}
               onClick={() => setShowNewSupplier(!showNewSupplier)}
-              className="h-6 px-2 rounded-full bg-[#FFB9CA]/75 dark:bg-indigo-950/60 hover:bg-[#FFB9CA] dark:hover:bg-indigo-900/70 border border-[#DBC0C5] dark:border-indigo-700 text-[#3E1522] dark:text-indigo-300 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+              className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('utility', canAddSupplier)}`}
             >
               <UserPlus className="w-3 h-3 shrink-0" />
               <span>{t('Add New Supplier')}</span>
@@ -2228,34 +2453,38 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
           <button
             type="button"
-            disabled={!isEditingLoaded || isReadOnly}
+            disabled={!canItemsList}
             onClick={() => setShowItemsListModal(true)}
-            className="h-6 px-2 rounded-full bg-white dark:bg-slate-800 hover:bg-[#F7E3E6] dark:hover:bg-slate-700 border border-[#DBC0C5] dark:border-slate-700 text-[#23191B] dark:text-slate-100 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-40 transition"
+            className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('utility', canItemsList)}`}
           >
-            <ListChecks className="w-3 h-3 text-[#A4355D] dark:text-emerald-400 shrink-0" />
+            <ListChecks className="w-3 h-3 shrink-0" />
             <span>{t('Items List')}</span>
           </button>
 
           <button
             type="button"
+            disabled={!canReprint}
             onClick={handleOpenPrintInvoice}
             title={t('Print / Re-Print Purchase Invoice (F8)')}
-            className="h-6 px-2 rounded-full bg-white dark:bg-slate-800 hover:bg-[#F7E3E6] dark:hover:bg-slate-700 border border-[#DBC0C5] dark:border-slate-700 text-[#23191B] dark:text-slate-100 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+            className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('f8Print', canReprint)}`}
           >
-            <Printer className="w-3 h-3 text-[#A4355D] dark:text-cyan-400 shrink-0" />
+            <Printer className="w-3 h-3 shrink-0" />
             <span>{t('F8 Re-Print')}</span>
           </button>
 
           <button
             type="button"
+            disabled={!canPrintBarcode}
             onClick={handleOpenPrintBarcodes}
             title={t('Print Barcode Labels (F7)')}
-            className="h-6 px-2 rounded-full bg-white dark:bg-slate-800 hover:bg-[#F7E3E6] dark:hover:bg-slate-700 border border-[#DBC0C5] dark:border-slate-700 text-[#23191B] dark:text-slate-100 font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+            className={`h-6 px-2.5 rounded-full border font-semibold text-[11px] leading-none flex items-center gap-1 whitespace-nowrap shrink-0 transition ${getErpKeyBtnClass('f7Barcode', canPrintBarcode)}`}
           >
-            <BarcodeIcon className="w-3 h-3 text-[#A4355D] dark:text-amber-400 shrink-0" />
+            <BarcodeIcon className="w-3 h-3 shrink-0" />
             <span>{t('F7 Print Barcode')}</span>
           </button>
         </div>
+          );
+        })()}
 
         {/* Purchase Creation Timestamp + Full-Screen Toggle */}
         <div className="flex items-center gap-1 ms-auto shrink-0">
@@ -2445,6 +2674,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-mono font-semibold text-[11.5px] leading-4 text-[#A4355D] dark:text-cyan-300 truncate ltr-keep">{p.invoiceNumber}</span>
                       <div className="flex items-center gap-0.5 shrink-0">
+                        {(() => {
+                          const expCount = (p.items || []).filter((it) => it.isExpenseProduct).length;
+                          if (expCount === 0) return null;
+                          return (
+                            <span className="text-[9px] leading-none font-bold uppercase px-1 py-0.5 rounded-[4px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700">
+                              {expCount > 1 ? `${t('EXP')}×${expCount}` : t('EXP')}
+                            </span>
+                          );
+                        })()}
                         {p.needsRecheck && (
                           <span className="text-[9.5px] leading-none font-semibold uppercase px-1 py-0.5 rounded-[4px] bg-[#FFDAD6] dark:bg-rose-950 text-[#93000A] dark:text-rose-200 border border-[#BA1A1A]/35 dark:border-rose-700">
                             {t('Recheck')}
@@ -2480,8 +2718,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       {p.partyName}
                     </div>
                     <div className="flex items-center justify-between gap-1 text-[10.5px] leading-tight font-mono text-[#554246] dark:text-slate-400 mt-0.5 tabular-nums ltr-keep">
-                      <span className="truncate" title={formatInvoiceTimestamp(p.createdAt, p.purchaseDate, p.purchaseTime)}>
-                        {formatInvoiceTimestamp(p.createdAt, p.purchaseDate, p.purchaseTime)}
+                      <span className="truncate" title={formatPurchaseHistoryStamp(p)}>
+                        {formatPurchaseHistoryStamp(p)}
                       </span>
                       <span className="font-semibold text-[#23191B] dark:text-slate-200 shrink-0">QR {p.totalAmount.toFixed(2)}</span>
                     </div>
@@ -2872,7 +3110,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         onDoubleClick={() => openRowProductDetails(row, true)}
                         title={t('Double-click row for Read-Only Stock & Purchase Details')}
                         className={`transition ${
-                          activeRowIdx === idx ? 'bg-[#FFD9E1]/35 dark:bg-cyan-950/20' : 'hover:bg-[#FFF0F2]/80 dark:hover:bg-slate-800/30'
+                          row.isExpenseProduct
+                            ? 'bg-amber-50/75 dark:bg-amber-950/25'
+                            : activeRowIdx === idx
+                            ? 'bg-[#FFD9E1]/35 dark:bg-cyan-950/20'
+                            : 'hover:bg-[#FFF0F2]/80 dark:hover:bg-slate-800/30'
                         }`}
                       >
                         {/* 1. Del / Details / Barcode */}
@@ -2994,7 +3236,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
                                           priceCode: m.priceCode,
                                           priceCodeEdited: false,
-                                          color: (m.raw as any)?.color || '',
+                                          color: m.itemType === 'mobile' ? ((m.raw as any)?.color || '') : '',
                                           warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                                           storage: (m.raw as any)?.storage || m.storage || '',
                                           ram: (m.raw as any)?.ram || m.ram || '',
@@ -3077,23 +3319,48 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                           />
                         </td>
 
-                        {/* 5. Description (Live Autocomplete & Secondary Language) */}
+                        {/* 5. Description (Live Autocomplete & Secondary Language + Always-Visible Expense Toggle) */}
                         <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 relative">
-                          <input
-                            ref={(el) => { cellRefs.current[`${idx}-description`] = el; }}
-                            type="text"
-                            disabled={disabled}
-                            value={row.description}
-                            onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'description' })}
-                            onChange={(e) => {
-                              updateRowField(idx, { description: e.target.value });
-                              setActiveSuggestCell({ rowIdx: idx, field: 'description' });
-                            }}
-                            onBlur={() => setTimeout(() => setActiveSuggestCell((c) => (c?.rowIdx === idx && c.field === 'description' ? null : c)), 180)}
-                            onKeyDown={(e) => handleCellKeyDown(e, idx, 'description')}
-                            placeholder={t('Type product name...')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold text-slate-900 dark:text-white outline-none leading-tight"
-                          />
+                          <div className="flex items-center gap-1">
+                            <input
+                              ref={(el) => { cellRefs.current[`${idx}-description`] = el; }}
+                              type="text"
+                              disabled={disabled}
+                              value={row.description}
+                              onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'description' })}
+                              onChange={(e) => {
+                                updateRowField(idx, { description: e.target.value });
+                                setActiveSuggestCell({ rowIdx: idx, field: 'description' });
+                              }}
+                              onBlur={() => setTimeout(() => setActiveSuggestCell((c) => (c?.rowIdx === idx && c.field === 'description' ? null : c)), 180)}
+                              onKeyDown={(e) => handleCellKeyDown(e, idx, 'description')}
+                              placeholder={t('Type product name...')}
+                              className="flex-1 min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold text-slate-900 dark:text-white outline-none leading-tight"
+                            />
+                            {(row.description.trim() || row.itemCode.trim() || row.barcode.trim() || row.isExpenseProduct) && (
+                              <button
+                                type="button"
+                                disabled={disabled}
+                                data-erp-inline-expense-btn="true"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleRowExpense(idx);
+                                }}
+                                title={
+                                  row.isExpenseProduct
+                                    ? t('Marked as EXPENSE PRODUCT (saved in this bill & synced to Expense Stock)')
+                                    : t('Click to mark this item as EXPENSE PRODUCT (Bags, Price Rolls, Consumables)')
+                                }
+                                className={`shrink-0 px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold uppercase transition whitespace-nowrap ${
+                                  row.isExpenseProduct
+                                    ? 'bg-amber-600 text-white shadow-2xs ring-1 ring-amber-400'
+                                    : 'bg-[#FDE9EC] dark:bg-slate-800 text-[#7D1747] dark:text-slate-300 border border-[#DBC0C5] dark:border-slate-700 hover:bg-amber-100 hover:text-amber-800 hover:border-amber-400'
+                                } disabled:opacity-60`}
+                              >
+                                {row.isExpenseProduct ? `✓ ${t('EXPENSE')}` : t('EXPENSE')}
+                              </button>
+                            )}
+                          </div>
                           {row.description.trim() && (
                             <div className="px-1 text-[10px] leading-tight text-slate-500 dark:text-slate-400 truncate flex items-center gap-1" dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}>
                               {formatRamStorage(row.ram, row.storage) && (
@@ -3102,9 +3369,14 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 </span>
                               )}
                               <span>{row.localName || autoTranslateText(row.description.trim(), effectiveLocalLang)}</span>
-                              {row.availableStock !== undefined && (
+                              {row.availableStock !== undefined && !row.isExpenseProduct && (
                                 <span className="px-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[9px] font-semibold ltr-keep">
                                   {t('Stk')}:{row.availableStock}
+                                </span>
+                              )}
+                              {row.isExpenseProduct && (
+                                <span className="px-1 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-mono text-[9px] font-bold ltr-keep">
+                                  {t('Expense Stock')}
                                 </span>
                               )}
                               {row.batchNumber && (
@@ -3115,10 +3387,77 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             </div>
                           )}
                           {!disabled && activeSuggestCell?.rowIdx === idx && activeSuggestCell.field === 'description' && row.description.trim().length > 0 && (() => {
+                            const qDesc = row.description.trim().toLowerCase();
                             const matches = erpStore.searchProductsFast(row.description, selectedBranchId, 'all', { includeZeroStock: true, limit: 15 });
-                            if (matches.length === 0) return null;
+                            const existingBcs = new Set(matches.map((m) => (m.barcode || '').trim().toLowerCase()).filter(Boolean));
+                            const expMatches = expenseProductAndAtmService
+                              .listExpenseProducts(resolveExpenseBranchId())
+                              .filter((ep) => {
+                                const hit =
+                                  (ep.productName || '').toLowerCase().includes(qDesc) ||
+                                  (ep.barcode || '').toLowerCase().includes(qDesc) ||
+                                  (ep.itemCode || '').toLowerCase().includes(qDesc);
+                                if (!hit) return false;
+                                const bc = (ep.barcode || '').trim().toLowerCase();
+                                return !bc || !existingBcs.has(bc);
+                              })
+                              .reduce<typeof expenseProductAndAtmService extends never ? never : ReturnType<typeof expenseProductAndAtmService.listExpenseProducts>>((acc, ep) => {
+                                const key = (ep.barcode || ep.itemCode || ep.productName).trim().toLowerCase();
+                                if (!acc.some((x) => (x.barcode || x.itemCode || x.productName).trim().toLowerCase() === key)) {
+                                  acc.push(ep);
+                                }
+                                return acc;
+                              }, [])
+                              .slice(0, 8);
+                            if (matches.length === 0 && expMatches.length === 0) return null;
                             return (
-                              <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-96 z-50 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
+                              <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-96 z-50 bg-[#FFFFFF] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
+                                {expMatches.map((ep) => (
+                                  <div
+                                    key={`exp-${ep.id}`}
+                                    role="button"
+                                    tabIndex={0}
+                                    data-erp-nav-row="true"
+                                    onMouseDown={(ev) => ev.preventDefault()}
+                                    onClick={() => {
+                                      updateRowField(idx, {
+                                        itemType: 'accessory',
+                                        isExpenseProduct: true,
+                                        itemCode: ep.itemCode || ep.barcode || '',
+                                        barcode: ep.barcode || '',
+                                        batchBarcode: ep.barcode || '',
+                                        description: ep.productName,
+                                        localName: autoTranslateText(ep.productName, effectiveLocalLang),
+                                        brand: 'Shop Expense',
+                                        model: ep.productName,
+                                        unit: 'PCS',
+                                        supplierCost: currRate > 0 ? Number((ep.purchasePrice / currRate).toFixed(2)) : ep.purchasePrice,
+                                        sellingPrice: 0,
+                                        barcodePrintPrice: undefined,
+                                        color: '',
+                                        warranty: 'No Warranty',
+                                        availableStock: ep.availableQuantity,
+                                      });
+                                      setActiveSuggestCell(null);
+                                    }}
+                                    className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2 py-1.5 flex items-center justify-between gap-2 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 cursor-pointer text-[11px]`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="font-semibold text-slate-900 dark:text-white truncate">{ep.productName}</span>
+                                        <span className="px-1 py-0.5 rounded bg-amber-600 text-white text-[9px] font-bold uppercase shrink-0">
+                                          {t('EXPENSE')}
+                                        </span>
+                                      </div>
+                                      <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400">
+                                        {ep.barcode || ep.itemCode || '—'} · {t('Expense Stock')}: {ep.availableQuantity}
+                                      </div>
+                                    </div>
+                                    <div className="text-right font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0 ltr-keep">
+                                      QR {Number(ep.purchasePrice || 0).toFixed(2)}
+                                    </div>
+                                  </div>
+                                ))}
                                 {matches.map((m) => {
                                   const secTitle = resolveTranslatedName(m.nameEn, effectiveLocalLang, m.translations, m.localName);
                                   const mCost = Number(m.purchasePrice || 0);
@@ -3151,7 +3490,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
                                             priceCode: m.priceCode,
                                             priceCodeEdited: false,
-                                            color: (m.raw as any)?.color || '',
+                                            color: m.itemType === 'mobile' ? ((m.raw as any)?.color || '') : '',
                                             warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                                             storage: (m.raw as any)?.storage || m.storage || '',
                                             ram: (m.raw as any)?.ram || m.ram || '',
@@ -3229,32 +3568,38 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                           })()}
                         </td>
 
-                        {/* Color */}
+                        {/* Color — shown ONLY for Mobile Phone rows (hidden for Plastic Bags, Accessories, Watches & Expense items) */}
                         {showColorCol && (
                           <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[88px]">
-                            <select
-                              ref={(el) => { cellRefs.current[`${idx}-color`] = el; }}
-                              disabled={disabled}
-                              value={row.color || ''}
-                              onChange={(e) => {
-                                if (e.target.value === '__ADD_NEW_COLOR__') {
-                                  setGridColorModal({ rowIdx: idx, value: '' });
-                                  return;
-                                }
-                                updateRowField(idx, { color: e.target.value });
-                              }}
-                              onKeyDown={(e) => handleCellKeyDown(e, idx, 'color')}
-                              className="w-full min-w-[80px] bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-center text-base md:text-[11.5px] font-semibold text-slate-800 dark:text-slate-200 outline-none"
-                            >
-                              <option value="">{t('Color')}</option>
-                              {managedColors.map((col) => (
-                                <option key={col} value={col}>{col}</option>
-                              ))}
-                              {row.color && !managedColors.includes(row.color) && (
-                                <option value={row.color}>{row.color}</option>
-                              )}
-                              <option value="__ADD_NEW_COLOR__">{t('+ Add New Color / Name')}</option>
-                            </select>
+                            {isRowMobileForColor(row) ? (
+                              <select
+                                ref={(el) => { cellRefs.current[`${idx}-color`] = el; }}
+                                disabled={disabled}
+                                value={row.color || ''}
+                                onChange={(e) => {
+                                  if (e.target.value === '__ADD_NEW_COLOR__') {
+                                    setGridColorModal({ rowIdx: idx, value: '' });
+                                    return;
+                                  }
+                                  updateRowField(idx, { color: e.target.value });
+                                }}
+                                onKeyDown={(e) => handleCellKeyDown(e, idx, 'color')}
+                                className="w-full min-w-[80px] bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-center text-base md:text-[11.5px] font-semibold text-slate-800 dark:text-slate-200 outline-none"
+                              >
+                                <option value="">{t('Color')}</option>
+                                {managedColors.map((col) => (
+                                  <option key={col} value={col}>{col}</option>
+                                ))}
+                                {row.color && !managedColors.includes(row.color) && (
+                                  <option value={row.color}>{row.color}</option>
+                                )}
+                                <option value="__ADD_NEW_COLOR__">{t('+ Add New Color / Name')}</option>
+                              </select>
+                            ) : (
+                              <span className="block text-center text-[11px] text-slate-400 dark:text-slate-600 select-none">
+                                —
+                              </span>
+                            )}
                           </td>
                         )}
 
@@ -3561,51 +3906,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             data-erp-row-expense-btn="true"
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (!row.isExpenseProduct) {
-                                let linkedId = row.linkedExpenseProductId;
-                                const hasItemIdentity = Boolean(
-                                  row.description.trim() || row.itemCode.trim() || row.barcode.trim()
-                                );
-                                if (hasItemIdentity && Number(row.qty || 0) > 0) {
-                                  try {
-                                    linkedId = syncRowToExpenseProductStock(row);
-                                    const label =
-                                      row.description.trim() ||
-                                      row.itemCode.trim() ||
-                                      row.barcode.trim();
-                                    setSuccessMsg(
-                                      t('"{item}" added automatically to EXPENSE PRODUCT Stock.', {
-                                        item: label,
-                                      })
-                                    );
-                                    triggerSavedToast(`Expense Product synced: ${label}`);
-                                  } catch (err: any) {
-                                    setErrorMsg(err?.message || 'Failed to sync Expense Product.');
-                                  }
-                                }
-                                updateRowField(idx, {
-                                  isExpenseProduct: true,
-                                  linkedExpenseProductId: linkedId,
-                                });
-                              } else {
-                                if (row.linkedExpenseProductId) {
-                                  try {
-                                    const existing = expenseProductAndAtmService
-                                      .listExpenseProducts(resolveExpenseBranchId())
-                                      .find((p) => p.id === row.linkedExpenseProductId);
-                                    if (
-                                      existing &&
-                                      existing.availableQuantity === existing.purchaseQuantity
-                                    ) {
-                                      expenseProductAndAtmService.deleteExpenseProduct(existing.id);
-                                    }
-                                  } catch {}
-                                }
-                                updateRowField(idx, {
-                                  isExpenseProduct: false,
-                                  linkedExpenseProductId: undefined,
-                                });
-                              }
+                              handleToggleRowExpense(idx);
                             }}
                             title={
                               row.isExpenseProduct

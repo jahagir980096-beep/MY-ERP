@@ -307,7 +307,19 @@ function broadcastOfflineProgress(payload) {
   }
 }
 
+function isAuthorizedMainWindowSender(event) {
+  return Boolean(
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    mainWindow.webContents &&
+    event &&
+    event.sender === mainWindow.webContents
+  );
+}
+
 function registerIpcHandlers() {
+  const userSelectedUpdateFiles = new Set();
+
   ipcMain.handle('erp:ping', () => ({
     ok: true,
     timestamp: new Date().toISOString(),
@@ -317,7 +329,7 @@ function registerIpcHandlers() {
     const action = options && options.action;
     if (process.platform !== 'win32') return { ok: false, error: 'Windows only.' };
     if (action !== 'shutdown' && action !== 'restart') return { ok: false, error: 'Unknown action.' };
-    if (!mainWindow || event.sender !== mainWindow.webContents) return { ok: false, error: 'Not allowed.' };
+    if (!isAuthorizedMainWindowSender(event)) return { ok: false, error: 'Not allowed.' };
     try {
       const latest = path.join(app.getPath('userData'), 'auto-backups', 'latest-auto-backup.json');
       // Require a backup written just now that reads back as valid JSON
@@ -336,7 +348,10 @@ function registerIpcHandlers() {
     });
   });
 
-  ipcMain.handle('erp:get-app-info', () => {
+  ipcMain.handle('erp:get-app-info', (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return null;
+    }
     const userDataDir = app.getPath('userData');
     const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
     return {
@@ -356,7 +371,10 @@ function registerIpcHandlers() {
     };
   });
 
-  ipcMain.handle('erp:open-external', async (_event, targetUrl) => {
+  ipcMain.handle('erp:open-external', async (event, targetUrl) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     if (typeof targetUrl !== 'string' || !targetUrl.trim()) {
       return { ok: false, error: 'Invalid URL' };
     }
@@ -372,15 +390,20 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('erp:updater:get-status', () => {
+  ipcMain.handle('erp:updater:get-status', (event) => {
+    if (!isAuthorizedMainWindowSender(event)) return null;
     return desktopUpdater ? desktopUpdater.getStatus() : null;
   });
 
-  ipcMain.handle('erp:updater:get-logs', () => {
+  ipcMain.handle('erp:updater:get-logs', (event) => {
+    if (!isAuthorizedMainWindowSender(event)) return { logFilePath: '', entries: [] };
     return desktopUpdater ? desktopUpdater.getLogs() : { logFilePath: '', entries: [] };
   });
 
-  ipcMain.handle('erp:updater:check', async (_event, options) => {
+  ipcMain.handle('erp:updater:check', async (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     if (!desktopUpdater) {
       return { ok: false, error: 'Updater not initialized.' };
     }
@@ -392,21 +415,30 @@ function registerIpcHandlers() {
     return desktopUpdater.checkForUpdates(safeOpts);
   });
 
-  ipcMain.handle('erp:updater:download', async () => {
+  ipcMain.handle('erp:updater:download', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     if (!desktopUpdater) {
       return { ok: false, error: 'Updater not initialized.' };
     }
     return desktopUpdater.downloadUpdate();
   });
 
-  ipcMain.handle('erp:updater:install', async () => {
+  ipcMain.handle('erp:updater:install', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     if (!desktopUpdater) {
       return { ok: false, error: 'Updater not initialized.' };
     }
     return desktopUpdater.installAndRestart();
   });
 
-  ipcMain.handle('erp:updater:download-online-zip', async (_event, options) => {
+  ipcMain.handle('erp:updater:download-online-zip', async (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     if (!desktopUpdater) {
       return { ok: false, error: 'Updater not initialized.' };
     }
@@ -424,12 +456,16 @@ function registerIpcHandlers() {
   });
 
   // --- Offline ZIP & Offline EXE Update IPC Handlers (Zero Internet Required) ---
-  ipcMain.handle('erp:updater:offline-state', () => {
+  ipcMain.handle('erp:updater:offline-state', (event) => {
+    if (!isAuthorizedMainWindowSender(event)) return null;
     const userDataDir = app.getPath('userData');
     return getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
   });
 
-  ipcMain.handle('erp:updater:select-file', async (_event, kind) => {
+  ipcMain.handle('erp:updater:select-file', async (event, kind) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, canceled: false, filePath: '', error: 'Unauthorized IPC caller.' };
+    }
     const isExe = kind === 'exe';
     const result = await dialog.showOpenDialog(mainWindow || undefined, {
       title: isExe
@@ -443,52 +479,100 @@ function registerIpcHandlers() {
     if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
       return { ok: false, canceled: true, filePath: '' };
     }
-    return { ok: true, canceled: false, filePath: result.filePaths[0] };
+    const resolvedPickedPath = path.resolve(result.filePaths[0]);
+    userSelectedUpdateFiles.add(resolvedPickedPath);
+    return { ok: true, canceled: false, filePath: resolvedPickedPath };
   });
 
-  ipcMain.handle('erp:updater:validate-zip', (_event, filePath) => {
+  ipcMain.handle('erp:updater:validate-zip', (event, filePath) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.', checks: [], warnings: [] };
+    }
     if (typeof filePath !== 'string' || !filePath.trim()) {
       return { ok: false, error: 'Please select a .zip update file first.', checks: [], warnings: [] };
     }
+    const resolvedPath = path.resolve(filePath.trim());
+    if (!userSelectedUpdateFiles.has(resolvedPath)) {
+      return {
+        ok: false,
+        error: 'Only .zip files explicitly chosen through the file picker can be validated.',
+        checks: [],
+        warnings: [],
+      };
+    }
     const userDataDir = app.getPath('userData');
     const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
-    return validateOfflineZipPackage(filePath.trim(), {
+    return validateOfflineZipPackage(resolvedPath, {
       currentVersion: state.installedVersion,
       currentBuildNumber: state.buildNumber,
     });
   });
 
-  ipcMain.handle('erp:updater:install-zip', (_event, filePath) => {
+  ipcMain.handle('erp:updater:install-zip', (event, filePath) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, rolledBack: false, error: 'Unauthorized IPC caller.' };
+    }
     if (typeof filePath !== 'string' || !filePath.trim()) {
       return { ok: false, rolledBack: false, error: 'Please select a valid .zip update file.' };
     }
+    const resolvedPath = path.resolve(filePath.trim());
+    if (!userSelectedUpdateFiles.has(resolvedPath)) {
+      return {
+        ok: false,
+        rolledBack: false,
+        error: 'Only .zip files explicitly chosen through the file picker can be installed.',
+      };
+    }
     const userDataDir = app.getPath('userData');
-    return installOfflineZipPackage(filePath.trim(), {
+    return installOfflineZipPackage(resolvedPath, {
       appDataDir: userDataDir,
       fallbackInfo: getOfflineFallbackInfo(),
       onProgress: (progress) => broadcastOfflineProgress(progress),
     });
   });
 
-  ipcMain.handle('erp:updater:validate-exe', (_event, filePath) => {
+  ipcMain.handle('erp:updater:validate-exe', (event, filePath) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.', checks: [], warnings: [] };
+    }
     if (typeof filePath !== 'string' || !filePath.trim()) {
       return { ok: false, error: 'Please select a Windows .exe installer file first.', checks: [], warnings: [] };
     }
+    const resolvedPath = path.resolve(filePath.trim());
+    if (!userSelectedUpdateFiles.has(resolvedPath)) {
+      return {
+        ok: false,
+        error: 'Only .exe installer files explicitly chosen through the file picker can be validated.',
+        checks: [],
+        warnings: [],
+      };
+    }
     const userDataDir = app.getPath('userData');
     const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
-    return validateOfflineExePackage(filePath.trim(), {
+    return validateOfflineExePackage(resolvedPath, {
       currentVersion: state.installedVersion,
       existingInstallPath: app.getPath('exe'),
       userDataPath: userDataDir,
     });
   });
 
-  ipcMain.handle('erp:updater:install-exe', async (_event, filePath) => {
+  ipcMain.handle('erp:updater:install-exe', async (event, filePath) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, launched: false, error: 'Unauthorized IPC caller.' };
+    }
     if (typeof filePath !== 'string' || !filePath.trim()) {
       return { ok: false, launched: false, error: 'Please select a valid .exe installer file.' };
     }
+    const resolvedPath = path.resolve(filePath.trim());
+    if (!userSelectedUpdateFiles.has(resolvedPath)) {
+      return {
+        ok: false,
+        launched: false,
+        error: 'Only .exe installer files explicitly chosen through the file picker can be launched.',
+      };
+    }
     const userDataDir = app.getPath('userData');
-    return installOfflineExePackage(filePath.trim(), {
+    return installOfflineExePackage(resolvedPath, {
       appDataDir: userDataDir,
       fallbackInfo: getOfflineFallbackInfo(),
       beforeLaunch: closeLocalServerSafely,
@@ -501,7 +585,10 @@ function registerIpcHandlers() {
     });
   });
 
-  ipcMain.handle('erp:updater:rollback', (_event, options) => {
+  ipcMain.handle('erp:updater:rollback', (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     const userDataDir = app.getPath('userData');
     const safeOpts = options && typeof options === 'object' ? options : {};
     const actorName = typeof safeOpts.actorName === 'string' ? safeOpts.actorName.trim().slice(0, 100) : undefined;
@@ -521,7 +608,10 @@ function registerIpcHandlers() {
     });
   });
 
-  ipcMain.handle('erp:updater:restart-app', async () => {
+  ipcMain.handle('erp:updater:restart-app', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     await closeLocalServerSafely();
     setImmediate(() => {
       app.relaunch();
@@ -531,11 +621,11 @@ function registerIpcHandlers() {
   });
 
   // --- Windows / OS Installed Printers, Silent Print & Raw TCP LAN/Wi-Fi Print IPC ---
-  ipcMain.handle('erp:printer:list-system', async () => {
+  ipcMain.handle('erp:printer:list-system', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, printers: [], error: 'Unauthorized IPC caller.' };
+    }
     try {
-      if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.webContents) {
-        return { ok: false, printers: [], error: 'Main window unavailable.' };
-      }
       const rawList = await mainWindow.webContents.getPrintersAsync();
       const printers = (Array.isArray(rawList) ? rawList : []).map((p) => ({
         name: String(p.name || ''),
@@ -554,7 +644,10 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('erp:printer:test-tcp', async (_event, options) => {
+  ipcMain.handle('erp:printer:test-tcp', async (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     const safeOpts = options && typeof options === 'object' ? options : {};
     return testTcpPrinterConnection({
       ipAddress: typeof safeOpts.ipAddress === 'string' ? safeOpts.ipAddress : '',
@@ -563,7 +656,10 @@ function registerIpcHandlers() {
     });
   });
 
-  ipcMain.handle('erp:printer:send-tcp', async (_event, options) => {
+  ipcMain.handle('erp:printer:send-tcp', async (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, bytesSent: 0, error: 'Unauthorized IPC caller.' };
+    }
     const safeOpts = options && typeof options === 'object' ? options : {};
     return sendRawTcpPrintJob({
       ipAddress: typeof safeOpts.ipAddress === 'string' ? safeOpts.ipAddress : '',
@@ -576,7 +672,7 @@ function registerIpcHandlers() {
 
   // Direct Windows USB Raw ZPL Spooler (winspool.drv RAW passthrough) — sends ^MTD/^MTT & ZPL labels natively from Windows EXE
   ipcMain.handle('erp:printer:send-raw-usb', async (event, options) => {
-    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+    if (!isAuthorizedMainWindowSender(event)) {
       return { ok: false, error: 'Unauthorized IPC caller.' };
     }
     const safeOpts = options && typeof options === 'object' ? options : {};
@@ -605,7 +701,10 @@ function registerIpcHandlers() {
     });
   });
 
-  ipcMain.handle('erp:printer:print-silent', async (_event, options) => {
+  ipcMain.handle('erp:printer:print-silent', async (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, silent: true, error: 'Unauthorized IPC caller.' };
+    }
     const safeOpts = options && typeof options === 'object' ? options : {};
     const html = typeof safeOpts.html === 'string' ? safeOpts.html : '';
     const requestedPrinter = typeof safeOpts.printerName === 'string' ? safeOpts.printerName.trim() : '';
@@ -698,7 +797,10 @@ function registerIpcHandlers() {
   });
 
   // Crash-Safe Silent Local Disk Auto-Backup (atomic temp-file + rename so power cuts never corrupt/delete data)
-  ipcMain.handle('erp:auto-backup:save', async (_event, options) => {
+  ipcMain.handle('erp:auto-backup:save', async (event, options) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     try {
       const safeOpts = options && typeof options === 'object' ? options : {};
       const jsonContent = typeof safeOpts.jsonContent === 'string' ? safeOpts.jsonContent : '';
@@ -757,7 +859,10 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('erp:auto-backup:load-latest', async () => {
+  ipcMain.handle('erp:auto-backup:load-latest', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     try {
       const backupDir = path.join(app.getPath('userData'), 'auto-backups');
       if (!fs.existsSync(backupDir)) {
@@ -821,21 +926,33 @@ function registerIpcHandlers() {
   };
 
   // Automatic Daily Read-Only Excel (.xlsx) Backup IPC handlers (MY_ERP_BACKUPS/ERP_BACKUP_YYYY-MM-DD.xlsx)
-  ipcMain.handle('erp:excel-backup:save', async (_event, payload) => {
+  ipcMain.handle('erp:excel-backup:save', async (event, payload) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     return saveDailyExcelAtomic(getExcelBackupBaseDir(), payload);
   });
 
-  ipcMain.handle('erp:excel-backup:list-history', async () => {
+  ipcMain.handle('erp:excel-backup:list-history', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, files: [], error: 'Unauthorized IPC caller.' };
+    }
     return scanAndListDailyExcelHistory(getExcelBackupBaseDir());
   });
 
-  ipcMain.handle('erp:excel-backup:verify-file', async (_event, fileName) => {
+  ipcMain.handle('erp:excel-backup:verify-file', async (event, fileName) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     return verifyDailyExcelFileOnDisk(getExcelBackupBaseDir(), fileName, {
       autoRecoverFromVault: true,
     });
   });
 
-  ipcMain.handle('erp:excel-backup:choose-folder', async () => {
+  ipcMain.handle('erp:excel-backup:choose-folder', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     try {
       const picked = await dialog.showOpenDialog(mainWindow || undefined, {
         title: 'Select MY ERP SHOP Excel Backup Folder',
@@ -858,7 +975,10 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('erp:excel-backup:open-folder', async () => {
+  ipcMain.handle('erp:excel-backup:open-folder', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
     try {
       const folderPath = path.join(getExcelBackupBaseDir(), 'MY_ERP_BACKUPS');
       fs.mkdirSync(folderPath, { recursive: true });
@@ -872,7 +992,8 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.on('erp:lifecycle:final-backup-done', (_event, result) => {
+  ipcMain.on('erp:lifecycle:final-backup-done', (event, result) => {
+    if (!isAuthorizedMainWindowSender(event)) return;
     if (typeof resolvePendingFinalBackup === 'function') {
       const done = resolvePendingFinalBackup;
       resolvePendingFinalBackup = null;

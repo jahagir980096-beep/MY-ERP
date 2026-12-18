@@ -85,6 +85,11 @@ import {
   isEditableElement,
   matchErpShortcutEvent,
 } from './utils/keyboardShortcuts';
+import {
+  ERP_BACK_LOCKED_DARK_CLASS,
+  ERP_BACK_LOCKED_LIGHT_CLASS,
+  ERP_ENTRY_LOCK_NOTICE,
+} from './utils/erpToolbarTheme';
 import { emitSaveStatus, clearSaveStatus } from './services/notifySave';
 import {
   LocalBackupFolderStatus,
@@ -256,6 +261,7 @@ export default function App() {
   const [cloudConnecting, setCloudConnecting] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSectionId | undefined>(undefined);
   const [isWorkspaceDirty, setIsWorkspaceDirty] = useState(false);
+  const [isEntrySessionLocked, setIsEntrySessionLocked] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutStageMessage, setLogoutStageMessage] = useState<string>('');
@@ -290,11 +296,13 @@ export default function App() {
     moduleId?: ModuleId;
     recordId?: string;
     settingsSection?: SettingsSectionId;
+    fromSidebar?: boolean;
     isStepBack?: boolean;
   } | null>(null);
   const [pendingInventoryAction, setPendingInventoryAction] = useState<
     { mode: 'add_repairing' } | { mode: 'edit_repairing'; itemId: string } | null
   >(null);
+  const [inventoryReturnToModule, setInventoryReturnToModule] = useState<ModuleId | null>(null);
   const [adminPortalTarget, setAdminPortalTarget] = useState<{
     type: 'supervisor' | 'driver';
     staffId: string | null;
@@ -2189,7 +2197,7 @@ export default function App() {
   const executeNavigate = (
     moduleId: ModuleId,
     recordId?: string,
-    options?: { settingsSection?: SettingsSectionId }
+    options?: { settingsSection?: SettingsSectionId; fromSidebar?: boolean }
   ) => {
     captureCurrentScrollPositions();
     if (recordId) {
@@ -2200,6 +2208,9 @@ export default function App() {
     } else {
       setSettingsInitialSection(undefined);
     }
+    if (moduleId !== 'inventory') {
+      setInventoryReturnToModule(null);
+    }
 
     const nextEntry: Omit<NavStackEntry, 'timestamp'> = {
       module: moduleId,
@@ -2207,7 +2218,29 @@ export default function App() {
       branchId: erpStore.activeBranchId,
       openedBranchId: erpStore.openedBranchId,
     };
-    const nextStack = pushNavStep(navStackRef.current, nextEntry);
+
+    // Top-level Left Sidebar switches anchor onto the current branch Dashboard root
+    // so switching between unrelated sidebar modules (e.g. Advanced Stock Master -> Purchase Entry)
+    // makes Back return cleanly to Dashboard instead of bouncing back to an unrelated module.
+    let baseStack = navStackRef.current;
+    if (options?.fromSidebar) {
+      let lastDashIdx = -1;
+      for (let i = baseStack.length - 1; i >= 0; i--) {
+        if (baseStack[i].module === 'dashboard') {
+          lastDashIdx = i;
+          break;
+        }
+      }
+      baseStack =
+        lastDashIdx >= 0
+          ? baseStack.slice(0, lastDashIdx + 1)
+          : [createRootNavEntry({ branchId: erpStore.activeBranchId, openedBranchId: erpStore.openedBranchId })];
+    }
+
+    const nextStack =
+      options?.fromSidebar && moduleId === 'dashboard'
+        ? baseStack
+        : pushNavStep(baseStack, nextEntry);
     const didPush =
       nextStack.length !== navStackRef.current.length ||
       nextStack[nextStack.length - 1]?.module !== activeModule;
@@ -2239,7 +2272,23 @@ export default function App() {
 
     setAccessBanner(null);
     setIsWorkspaceDirty(false);
+    setIsEntrySessionLocked(false);
     setActiveModule(moduleId);
+    setSidebarOpen(false);
+  };
+
+  const handleReturnFromInventoryAction = () => {
+    const returnTarget = inventoryReturnToModule;
+    setInventoryReturnToModule(null);
+    setPendingInventoryAction(null);
+    if (!returnTarget) return;
+    if (navStackRef.current.length > 1 && navStackRef.current[navStackRef.current.length - 1]?.module === 'inventory') {
+      navStackRef.current = navStackRef.current.slice(0, -1);
+      setNavHistoryTick((v) => v + 1);
+    }
+    setAccessBanner(null);
+    setIsWorkspaceDirty(false);
+    setActiveModule(returnTarget);
     setSidebarOpen(false);
   };
 
@@ -2297,11 +2346,22 @@ export default function App() {
     pendingSidebarFocusRestoreRef.current = target.module === 'dashboard' && Boolean(lastClickedSidebarModuleRef.current);
     setAccessBanner(null);
     setIsWorkspaceDirty(false);
+    setIsEntrySessionLocked(false);
     setActiveModule(target.module);
     setSidebarOpen(false);
   };
 
+  const notifyEntrySessionLocked = () => {
+    const msg = t(ERP_ENTRY_LOCK_NOTICE);
+    setAccessBanner(msg);
+    setTimeout(() => setAccessBanner((prev) => (prev === msg ? null : prev)), 4000);
+  };
+
   const handleStepForward = () => {
+    if (isEntrySessionLocked) {
+      notifyEntrySessionLocked();
+      return;
+    }
     if (forwardStackRef.current.length === 0) return;
     captureCurrentScrollPositions();
     const nextForward = [...forwardStackRef.current];
@@ -2403,6 +2463,15 @@ export default function App() {
       return;
     }
 
+    // 1B. Global F5 / F2 Entry-Session Back Lock:
+    // While F5 New or F2 Edit is active, direct Back is strictly locked until F3 Cancel / Undo or Save completes.
+    if (isEntrySessionLocked && !confirmedClose) {
+      notifyEntrySessionLocked();
+      setSidebarOpen(false);
+      resyncHistoryIfOverlayClosed();
+      return;
+    }
+
     // 2. If already at root Dashboard with single-item stack — exit opened branch if any
     if (navStackRef.current.length <= 1 && activeModule === 'dashboard') {
       if (isAdmin && erpStore.openedBranchId) {
@@ -2449,7 +2518,7 @@ export default function App() {
   const handleNavigate = (
     moduleId: ModuleId,
     recordId?: string,
-    options?: { settingsSection?: SettingsSectionId }
+    options?: { settingsSection?: SettingsSectionId; fromSidebar?: boolean }
   ) => {
     if (moduleId === ('security' as any) || moduleId === 'backup_restore') {
       // Allow security deep links cleanly
@@ -2470,8 +2539,18 @@ export default function App() {
       setTimeout(() => setAccessBanner(null), 5000);
       return;
     }
+    if (moduleId !== activeModule && isEntrySessionLocked) {
+      notifyEntrySessionLocked();
+      setSidebarOpen(false);
+      return;
+    }
     if (moduleId !== activeModule && isWorkspaceDirty) {
-      setPendingNavConfirm({ moduleId, recordId, settingsSection: options?.settingsSection });
+      setPendingNavConfirm({
+        moduleId,
+        recordId,
+        settingsSection: options?.settingsSection,
+        fromSidebar: options?.fromSidebar,
+      });
       setSidebarOpen(false);
       return;
     }
@@ -2480,6 +2559,10 @@ export default function App() {
 
   const handleOpenSupervisorPortal = (supervisorId?: string | null) => {
     if (!isAdmin) return;
+    if (isEntrySessionLocked) {
+      notifyEntrySessionLocked();
+      return;
+    }
     setAdminPortalTarget({ type: 'supervisor', staffId: supervisorId || null });
     setSidebarOpen(false);
     executeNavigate('supervisor_portal');
@@ -2487,6 +2570,10 @@ export default function App() {
 
   const handleOpenDriverPortal = (driverId?: string | null) => {
     if (!isAdmin) return;
+    if (isEntrySessionLocked) {
+      notifyEntrySessionLocked();
+      return;
+    }
     setAdminPortalTarget({ type: 'driver', staffId: driverId || null });
     setSidebarOpen(false);
     executeNavigate('driver_portal');
@@ -2494,6 +2581,10 @@ export default function App() {
 
   const handleQuickBranchSelect = (nextBr: string) => {
     if (!nextBr) return;
+    if (isEntrySessionLocked) {
+      notifyEntrySessionLocked();
+      return;
+    }
     // STRICT BRANCH LOCK: Only Admin / Super Admin can switch branches or select All Branches
     if (!isAdmin) {
       setAccessBanner(t('Access Restricted: Only Admin / Super Admin can switch branches.'));
@@ -2598,8 +2689,8 @@ export default function App() {
             isAdmin={isAdmin}
             isDarkActive={isDarkActive}
             openedBranchId={erpStore.openedBranchId}
-            canStepBack={canStepBackNow}
-            canStepForward={navHistoryTick >= 0 && forwardStackRef.current.length > 0}
+            canStepBack={canStepBackNow && !isEntrySessionLocked}
+            canStepForward={navHistoryTick >= 0 && forwardStackRef.current.length > 0 && !isEntrySessionLocked}
             canAccess={canAccess}
             onNavigate={handleNavigate}
             onStepBack={() => handleStepBack()}
@@ -2660,7 +2751,7 @@ export default function App() {
                 return <AuditLogsView currentUser={currentUser} initialTab="audit" />;
               }
               if (activeModule === 'shop_money_access') {
-                return <ShopMoneyAccessView currentUser={currentUser} />;
+                return <ShopMoneyAccessView currentUser={currentUser} onEntryLockChange={setIsEntrySessionLocked} />;
               }
               if (activeModule === 'stock_checking') {
                 return <StockCheckingView currentUser={currentUser} onBack={() => handleStepBack()} />;
@@ -2672,10 +2763,16 @@ export default function App() {
                 return <StockHistoryView currentUser={currentUser} />;
               }
               if (activeModule === 'warranty_diary') {
-                return <WarrantyDiaryView currentUser={currentUser} />;
+                return <WarrantyDiaryView currentUser={currentUser} onEntryLockChange={setIsEntrySessionLocked} />;
               }
               if (activeModule === 'recharge_management') {
-                return <RechargeManagementView currentUser={currentUser} onBack={() => handleStepBack()} />;
+                return (
+                  <RechargeManagementView
+                    currentUser={currentUser}
+                    onBack={() => handleStepBack()}
+                    onEntryLockChange={setIsEntrySessionLocked}
+                  />
+                );
               }
               return (
                 <DailyCashManagementView currentUser={currentUser} onDirtyChange={setIsWorkspaceDirty} />
@@ -2848,7 +2945,10 @@ export default function App() {
               if (target.isStepBack) {
                 performStepBackNow();
               } else if (target.moduleId) {
-                executeNavigate(target.moduleId, target.recordId, { settingsSection: target.settingsSection });
+                executeNavigate(target.moduleId, target.recordId, {
+                  settingsSection: target.settingsSection,
+                  fromSidebar: target.fromSidebar,
+                });
               }
             }}
           />
@@ -2901,9 +3001,14 @@ export default function App() {
               <button
                 type="button"
                 data-erp-global-dashboard-btn="true"
+                disabled={isEntrySessionLocked}
                 onClick={() => handleNavigate('dashboard')}
-                title={t('Go to Dashboard')}
-                className="shrink-0 px-2 py-1 rounded-lg bg-white/14 hover:bg-white/24 border border-[#E9B7C8]/35 text-white font-bold flex items-center gap-1 liquid-glass-btn-press whitespace-nowrap"
+                title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : t('Go to Dashboard')}
+                className={`shrink-0 px-2 py-1 rounded-lg border font-bold flex items-center gap-1 whitespace-nowrap transition ${
+                  isEntrySessionLocked
+                    ? ERP_BACK_LOCKED_DARK_CLASS
+                    : 'bg-white/14 hover:bg-white/24 border-[#E9B7C8]/35 text-white liquid-glass-btn-press'
+                }`}
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">{tr.nav.dashboard}</span>
@@ -2911,19 +3016,28 @@ export default function App() {
               <button
                 type="button"
                 data-erp-global-back-btn="true"
+                disabled={isEntrySessionLocked}
                 onClick={() => handleStepBack()}
-                title={`${tr.back}: ${prevLabel} (Alt+B)`}
-                className="shrink-0 px-2 py-1 rounded-lg bg-white/14 hover:bg-white/24 border border-[#E9B7C8]/35 text-white font-bold flex items-center gap-1 liquid-glass-btn-press whitespace-nowrap"
+                title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : `${tr.back}: ${prevLabel} (Alt+B)`}
+                className={`shrink-0 px-2 py-1 rounded-lg border font-bold flex items-center gap-1 whitespace-nowrap transition ${
+                  isEntrySessionLocked
+                    ? ERP_BACK_LOCKED_DARK_CLASS
+                    : 'bg-white/14 hover:bg-white/24 border-[#E9B7C8]/35 text-white liquid-glass-btn-press'
+                }`}
               >
-                <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+                {isEntrySessionLocked ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : (
+                  <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+                )}
                 <span className="hidden sm:inline">{tr.back}</span>
               </button>
               <button
                 type="button"
                 data-erp-global-forward-btn="true"
                 onClick={handleStepForward}
-                disabled={!canGoForwardNow}
-                title={t('Forward')}
+                disabled={!canGoForwardNow || isEntrySessionLocked}
+                title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : t('Forward')}
                 className="shrink-0 px-2 py-1 rounded-lg bg-white/14 hover:bg-white/24 disabled:opacity-40 disabled:cursor-not-allowed border border-[#E9B7C8]/35 text-white font-bold flex items-center gap-1 liquid-glass-btn-press whitespace-nowrap"
               >
                 <ArrowRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
@@ -2944,11 +3058,16 @@ export default function App() {
                   {activeDisplayTitle}
                 </span>
               </div>
-              {isWorkspaceDirty && (
+              {isEntrySessionLocked ? (
+                <span className="hidden sm:inline-flex shrink-0 items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/25 border border-amber-300/60 text-amber-100 text-[10px] font-bold">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  {t('Press F3 Undo to unlock Back')}
+                </span>
+              ) : isWorkspaceDirty ? (
                 <span className="hidden sm:inline-flex shrink-0 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/50 text-amber-100 text-[10px] font-bold">
                   {t('Unsaved Changes')}
                 </span>
-              )}
+              ) : null}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
@@ -2965,8 +3084,14 @@ export default function App() {
               {isAdmin && erpStore.openedBranchId && (
                 <button
                   type="button"
+                  disabled={isEntrySessionLocked}
                   onClick={() => requestBranchExit('dashboard')}
-                  className="px-2.5 py-1 rounded-lg bg-[#F8E9EF] hover:bg-white text-[#4A102D] font-black flex items-center gap-1 shadow-sm liquid-glass-btn-press whitespace-nowrap"
+                  title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : t('Back to Admin Dashboard')}
+                  className={`px-2.5 py-1 rounded-lg font-black flex items-center gap-1 shadow-sm whitespace-nowrap transition ${
+                    isEntrySessionLocked
+                      ? ERP_BACK_LOCKED_DARK_CLASS
+                      : 'bg-[#F8E9EF] hover:bg-white text-[#4A102D] liquid-glass-btn-press'
+                  }`}
                 >
                   <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
                   <span className="hidden sm:inline">{t('Back to Admin Dashboard')}</span>
@@ -3030,9 +3155,14 @@ export default function App() {
               <button
                 type="button"
                 data-erp-global-dashboard-btn="true"
+                disabled={isEntrySessionLocked}
                 onClick={() => handleNavigate('dashboard')}
-                className="shrink-0 h-9 px-2 rounded-xl liquid-glass-control border text-[#4A102D] dark:text-slate-200 text-xs font-bold flex items-center gap-1 liquid-glass-btn-press"
-                title={t('Go to Dashboard')}
+                className={`shrink-0 h-9 px-2 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${
+                  isEntrySessionLocked
+                    ? ERP_BACK_LOCKED_LIGHT_CLASS
+                    : 'liquid-glass-control text-[#4A102D] dark:text-slate-200 liquid-glass-btn-press'
+                }`}
+                title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : t('Go to Dashboard')}
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">{tr.nav.dashboard}</span>
@@ -3042,11 +3172,20 @@ export default function App() {
                 <button
                   type="button"
                   data-erp-global-back-btn="true"
+                  disabled={isEntrySessionLocked}
                   onClick={() => handleStepBack()}
-                  className="shrink-0 h-9 px-2 rounded-xl erp-back-btn text-xs font-bold liquid-glass-btn-press"
-                  title={`${tr.back}: ${prevStepLabel} (Alt+B)`}
+                  className={`shrink-0 h-9 px-2 rounded-xl text-xs font-bold flex items-center gap-1 transition ${
+                    isEntrySessionLocked
+                      ? `border ${ERP_BACK_LOCKED_LIGHT_CLASS}`
+                      : 'erp-back-btn liquid-glass-btn-press'
+                  }`}
+                  title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : `${tr.back}: ${prevStepLabel} (Alt+B)`}
                 >
-                  <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+                  {isEntrySessionLocked ? (
+                    <Lock className="w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+                  )}
                   <span className="hidden sm:inline">{tr.back}</span>
                 </button>
               )}
@@ -3055,9 +3194,9 @@ export default function App() {
                 type="button"
                 data-erp-global-forward-btn="true"
                 onClick={handleStepForward}
-                disabled={!canGoForwardHeader}
+                disabled={!canGoForwardHeader || isEntrySessionLocked}
                 className="shrink-0 h-9 px-2 rounded-xl liquid-glass-control border text-[#4A102D] dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold flex items-center gap-1 liquid-glass-btn-press"
-                title={t('Forward')}
+                title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : t('Forward')}
               >
                 <ArrowRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
               </button>
@@ -3313,8 +3452,14 @@ export default function App() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={isEntrySessionLocked}
                 onClick={() => requestBranchExit('dashboard')}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F8E9EF] text-[#4A102D] hover:bg-white font-black text-[11px] shadow liquid-glass-btn-press"
+                title={isEntrySessionLocked ? t(ERP_ENTRY_LOCK_NOTICE) : t('Back to Admin Dashboard')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-black text-[11px] shadow transition ${
+                  isEntrySessionLocked
+                    ? ERP_BACK_LOCKED_DARK_CLASS
+                    : 'bg-[#F8E9EF] text-[#4A102D] hover:bg-white liquid-glass-btn-press'
+                }`}
               >
                 <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
                 {t('Back to Admin Dashboard')}
@@ -3641,7 +3786,7 @@ export default function App() {
                     if (sidebarNavRef.current) {
                       savedSidebarScrollTopRef.current = sidebarNavRef.current.scrollTop;
                     }
-                    handleNavigate(item.id);
+                    handleNavigate(item.id, undefined, { fromSidebar: true });
                   }}
                   className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl text-[11.5px] xl:text-xs font-semibold liquid-glass-nav-item focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7D1747] ${
                     isActive
@@ -3749,18 +3894,18 @@ export default function App() {
 
             {/* 2. Sales / Billing (Unified All-in-One) & Strict Category-Isolated Shortcuts */}
             {(activeModule === 'sales_billing' || activeModule === 'invoice') && (
-              <SalesBillingView key="sales-unified" currentUser={currentUser} categoryScope="all" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
+              <SalesBillingView key="sales-unified" currentUser={currentUser} categoryScope="all" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} onEntryLockChange={setIsEntrySessionLocked} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
             )}
             {activeModule === 'mobile_sales' && (
-              <SalesBillingView key="sales-mobile" currentUser={currentUser} initialDepartment="mobile" categoryScope="mobile" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
+              <SalesBillingView key="sales-mobile" currentUser={currentUser} initialDepartment="mobile" categoryScope="mobile" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} onEntryLockChange={setIsEntrySessionLocked} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
             )}
             {activeModule === 'watch_sales' && (
-              <SalesBillingView key="sales-watch" currentUser={currentUser} initialDepartment="watch" categoryScope="watch" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
+              <SalesBillingView key="sales-watch" currentUser={currentUser} initialDepartment="watch" categoryScope="watch" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} onEntryLockChange={setIsEntrySessionLocked} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
             )}
 
             {/* 3. Mobile Department (Strict Mobile Only) */}
             {activeModule === 'mobile_accessories' && (
-              <SalesBillingView key="dept-mobile" currentUser={currentUser} initialDepartment="mobile" categoryScope="mobile" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
+              <SalesBillingView key="dept-mobile" currentUser={currentUser} initialDepartment="mobile" categoryScope="mobile" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} onEntryLockChange={setIsEntrySessionLocked} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
             )}
 
             {/* 4. Watch Department (Strict Watch Only — Luxury Watch Boutique Liquid Glass Design) */}
@@ -3774,7 +3919,7 @@ export default function App() {
                   <span className="text-[10px] font-bold uppercase opacity-90">{t('Strict Watch Inventory')}</span>
                 </div>
                 <div className="flex-1 min-h-0 flex flex-col">
-                  <SalesBillingView key="dept-watch" currentUser={currentUser} initialDepartment="watch" categoryScope="watch" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
+                  <SalesBillingView key="dept-watch" currentUser={currentUser} initialDepartment="watch" categoryScope="watch" onNavigateModule={handleNavigate} onDirtyChange={setIsWorkspaceDirty} onEntryLockChange={setIsEntrySessionLocked} hideInlineBack onBack={() => handleStepBack({ confirmedClose: true })} />
                 </div>
               </div>
             )}
@@ -3792,10 +3937,12 @@ export default function App() {
                 currentUser={currentUser}
                 onNavigateModule={handleNavigate}
                 onOpenAddRepairingStock={() => {
+                  setInventoryReturnToModule('mobile_repairing');
                   setPendingInventoryAction({ mode: 'add_repairing' });
                   handleNavigate('inventory');
                 }}
                 onOpenEditRepairingStock={(itemId) => {
+                  setInventoryReturnToModule('mobile_repairing');
                   setPendingInventoryAction({ mode: 'edit_repairing', itemId });
                   handleNavigate('inventory');
                 }}
@@ -3818,8 +3965,12 @@ export default function App() {
                     : 'all'
                 }
                 onDirtyChange={setIsWorkspaceDirty}
+                onEntryLockChange={setIsEntrySessionLocked}
                 hideInlineBack
                 onBack={() => handleStepBack({ confirmedClose: true })}
+                registerStepBack={(fn) => {
+                  subViewStepBackRef.current = fn;
+                }}
               />
             )}
 
@@ -3840,6 +3991,7 @@ export default function App() {
                 initialTab={activeModule === 'mobile_phones' ? 'mobiles' : activeModule === 'watches' ? 'watches' : 'all'}
                 pendingRepairingAction={pendingInventoryAction}
                 onConsumedPendingAction={() => setPendingInventoryAction(null)}
+                onReturnAfterRepairingModal={inventoryReturnToModule ? handleReturnFromInventoryAction : undefined}
                 onNavigateModule={handleNavigate}
                 onDirtyChange={setIsWorkspaceDirty}
                 registerStepBack={(fn) => {
@@ -3886,6 +4038,7 @@ export default function App() {
               <PaymentVoucherView
                 currentUser={currentUser}
                 onDirtyChange={setIsWorkspaceDirty}
+                onEntryLockChange={setIsEntrySessionLocked}
               />
             )}
 
@@ -3913,6 +4066,7 @@ export default function App() {
                 currentUser={currentUser}
                 onBack={() => handleStepBack({ confirmedClose: true })}
                 onDirtyChange={setIsWorkspaceDirty}
+                onEntryLockChange={setIsEntrySessionLocked}
                 onNavigateModule={handleNavigate}
               />
             )}
@@ -3922,6 +4076,7 @@ export default function App() {
               <ShopMoneyAccessView
                 currentUser={currentUser}
                 onDirtyChange={setIsWorkspaceDirty}
+                onEntryLockChange={setIsEntrySessionLocked}
               />
             )}
 
@@ -3930,6 +4085,7 @@ export default function App() {
               <WarrantyDiaryView
                 currentUser={currentUser}
                 onDirtyChange={setIsWorkspaceDirty}
+                onEntryLockChange={setIsEntrySessionLocked}
               />
             )}
 
@@ -4326,7 +4482,10 @@ export default function App() {
           if (target.isStepBack) {
             performStepBackNow();
           } else if (target.moduleId) {
-            executeNavigate(target.moduleId, target.recordId, { settingsSection: target.settingsSection });
+            executeNavigate(target.moduleId, target.recordId, {
+              settingsSection: target.settingsSection,
+              fromSidebar: target.fromSidebar,
+            });
           }
         }}
       />

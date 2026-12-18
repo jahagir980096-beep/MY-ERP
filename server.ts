@@ -185,16 +185,21 @@ function isAuthorizedLocalUpdateRole(roleRaw: string | undefined): boolean {
   return ALLOWED_LOCAL_UPDATE_ROLES.has(r);
 }
 
-function resolveRequestBranchScope(req: express.Request): { isRestricted: boolean; branchId: string } {
+function resolveRequestBranchScope(
+  req: express.Request,
+  verified: VerifiedFirebaseToken | null
+): { isRestricted: boolean; branchId: string } {
   const roleHeader = typeof req.headers['x-erp-role'] === 'string' ? req.headers['x-erp-role'].trim() : '';
   const branchHeader = typeof req.headers['x-erp-branch-id'] === 'string' ? req.headers['x-erp-branch-id'].trim() : '';
+  const cleanBranch = branchHeader && branchHeader !== 'ALL' ? branchHeader : '';
+  // Fail-closed: omitting x-erp-role never grants global admin scope
   if (!roleHeader) {
-    return { isRestricted: false, branchId: '' };
+    return { isRestricted: true, branchId: '' };
   }
-  if (isAdminSyncRole(roleHeader)) {
+  // Global unrestricted scope requires BOTH an admin role header AND a verified non-anonymous Admin Firebase token
+  if (isAdminSyncRole(roleHeader) && isVerifiedAdminFirebaseToken(verified)) {
     return { isRestricted: false, branchId: branchHeader };
   }
-  const cleanBranch = branchHeader && branchHeader !== 'ALL' ? branchHeader : '';
   return { isRestricted: true, branchId: cleanBranch };
 }
 
@@ -373,6 +378,31 @@ async function verifyFirebaseIdToken(req: express.Request): Promise<VerifiedFire
   }
 }
 
+const BOOTSTRAP_ADMIN_EMAIL = 'jahagir8525@gmail.com';
+
+function isVerifiedAdminFirebaseToken(verified: VerifiedFirebaseToken | null): boolean {
+  if (!verified) return false;
+  const provider = String(verified.firebase?.sign_in_provider || '').trim().toLowerCase();
+  if (!provider || provider === 'anonymous') return false;
+  const tokenEmail = String(verified.email || '').trim().toLowerCase();
+  if (!tokenEmail || !verified.email_verified) return false;
+  if (tokenEmail === BOOTSTRAP_ADMIN_EMAIL) return true;
+  const cloudRec = readCloudRecord();
+  if (cloudRec.connected && !cloudRec.revoked && cloudRec.email) {
+    if (cloudRec.email.trim().toLowerCase() === tokenEmail) return true;
+  }
+  const syncState = readSharedSyncState();
+  const users = Array.isArray(syncState?.collections?.users) ? syncState.collections.users : [];
+  for (const u of users) {
+    if (!u || typeof u !== 'object' || u.isDeleted) continue;
+    if (u.active === false) continue;
+    if (!isAdminSyncRole(u.role)) continue;
+    const uEmail = String(u.email || '').trim().toLowerCase();
+    if (uEmail && uEmail === tokenEmail) return true;
+  }
+  return false;
+}
+
 async function requireAuthenticatedUser(
   req: express.Request,
   res: express.Response
@@ -380,6 +410,20 @@ async function requireAuthenticatedUser(
   const verified = await verifyFirebaseIdToken(req);
   if (!verified) {
     res.status(401).json({ ok: false, error: 'Authentication required. Sign in to access this endpoint.' });
+    return null;
+  }
+  return verified;
+}
+
+async function requireVerifiedAdminUser(
+  req: express.Request,
+  res: express.Response,
+  forbiddenMessage = 'Access Denied: Verified Admin Google/Firebase account is required.'
+): Promise<VerifiedFirebaseToken | null> {
+  const verified = await requireAuthenticatedUser(req, res);
+  if (!verified) return null;
+  if (!isVerifiedAdminFirebaseToken(verified)) {
+    res.status(403).json({ ok: false, error: forbiddenMessage });
     return null;
   }
   return verified;
@@ -457,10 +501,17 @@ function writeSharedSyncState(state: { updatedAt: string; collections: Record<st
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), usb=(), payment=()');
+    // Block any stray uploaded/reference HTML files under /assets/aistudio/ from executing on same origin
+    if (/^\/assets\/aistudio\/.+\.html?$/i.test(req.path)) {
+      return res.status(404).type('text/plain').send('Not Found');
+    }
     next();
   });
 
@@ -470,14 +521,35 @@ async function startServer() {
     res.json({ ok: true, service: 'my-erp-shop', timestamp: new Date().toISOString() });
   });
 
-  // Permanent Admin-Managed Google Cloud Status (shared safely across authorized PCs/devices)
-  app.get('/api/cloud/admin-status', (_req, res) => {
+  // Permanent Admin-Managed Google Cloud Status (full email/details returned only to authenticated sessions)
+  app.get('/api/cloud/admin-status', async (req, res) => {
     const rec = readCloudRecord();
-    res.json({ ok: true, status: sanitizeCloudStatusForClient(rec) });
+    const verified = await verifyFirebaseIdToken(req);
+    const fullStatus = sanitizeCloudStatusForClient(rec);
+    if (!verified) {
+      return res.json({
+        ok: true,
+        status: {
+          ...fullStatus,
+          email: '',
+          displayName: '',
+          connectedAt: '',
+          connectedBy: '',
+          lastSyncAt: '',
+          lastBackupAt: '',
+          revokedReason: '',
+        },
+      });
+    }
+    res.json({ ok: true, status: fullStatus });
   });
 
   app.post('/api/cloud/admin-connect', async (req, res) => {
-    const verified = await requireAuthenticatedUser(req, res);
+    const verified = await requireVerifiedAdminUser(
+      req,
+      res,
+      'Only a verified Admin or Super Admin Google account can connect or manage the global backup Gmail Account.'
+    );
     if (!verified) return;
 
     const { role, email, displayName, connectedBy } = req.body || {};
@@ -512,7 +584,11 @@ async function startServer() {
   });
 
   app.post('/api/cloud/admin-disconnect', async (req, res) => {
-    const verified = await requireAuthenticatedUser(req, res);
+    const verified = await requireVerifiedAdminUser(
+      req,
+      res,
+      'Access Denied: Only verified Admin users can disconnect or remove the linked Gmail ID.'
+    );
     if (!verified) return;
 
     const { role, revokedReason } = req.body || {};
@@ -549,7 +625,7 @@ async function startServer() {
     const verified = await requireAuthenticatedUser(req, res);
     if (!verified) return;
     const state = readSharedSyncState();
-    const scope = resolveRequestBranchScope(req);
+    const scope = resolveRequestBranchScope(req, verified);
     const cleanedCols = sanitizeRelayMasterCollections(state.collections || {});
     const collections = scope.isRestricted
       ? filterCollectionsForBranch(cleanedCols, scope.branchId)
@@ -566,7 +642,7 @@ async function startServer() {
       if (!collections || typeof collections !== 'object' || Array.isArray(collections)) {
         return res.status(400).json({ ok: false, error: 'Missing collections payload.' });
       }
-      const scope = resolveRequestBranchScope(req);
+      const scope = resolveRequestBranchScope(req, verified);
       const existing = readSharedSyncState();
       const mergedCollections: Record<string, any> = Object.assign(
         Object.create(null),
@@ -735,15 +811,19 @@ async function startServer() {
     }
   });
 
-  // Helper: enforce Admin / Super Admin role on sensitive database migration endpoints
+  // Helper: enforce verified Admin / Super Admin role on sensitive database migration endpoints (fail-closed)
   const requireAdminMigrationAccess = async (
     req: express.Request,
     res: express.Response
   ): Promise<VerifiedFirebaseToken | null> => {
-    const verified = await requireAuthenticatedUser(req, res);
+    const verified = await requireVerifiedAdminUser(
+      req,
+      res,
+      'Only a verified Admin or Super Admin account can execute database migration endpoints. (केवल सत्यापित Admin / Super Admin ही .mdb माइग्रेशन चला सकते हैं।)'
+    );
     if (!verified) return null;
     const roleHeader = typeof req.headers['x-erp-role'] === 'string' ? req.headers['x-erp-role'].trim() : '';
-    if (roleHeader && !isAdminSyncRole(roleHeader)) {
+    if (!roleHeader || !isAdminSyncRole(roleHeader)) {
       res.status(403).json({
         ok: false,
         error:
@@ -881,6 +961,15 @@ async function startServer() {
     const ipAddress = rawIp.slice(0, 64);
 
     const now = Date.now();
+    if (adminActionRateMap.size > 1000) {
+      for (const [k, v] of adminActionRateMap.entries()) {
+        if (now >= v.resetAt) adminActionRateMap.delete(k);
+      }
+      if (adminActionRateMap.size > 2000) {
+        const firstKey = adminActionRateMap.keys().next().value;
+        if (firstKey !== undefined) adminActionRateMap.delete(firstKey);
+      }
+    }
     const entry = adminActionRateMap.get(ipAddress);
     if (entry && now < entry.resetAt) {
       entry.count += 1;
@@ -910,21 +999,40 @@ async function startServer() {
     existingInstallPath: __dirname,
   });
 
-  app.get('/api/updates/state', (_req, res) => {
+  const sanitizeServerUpdateStateForHttp = (state: any, includeHistory: boolean) => {
+    if (!state || typeof state !== 'object') return state;
+    const safeHistory =
+      includeHistory && Array.isArray(state.history)
+        ? state.history.map((item: any) =>
+            item && typeof item === 'object'
+              ? { ...item, backupPath: '', preRollbackBackupPath: '' }
+              : item
+          )
+        : [];
+    return {
+      ...state,
+      existingInstallPath: '',
+      userDataPath: '',
+      lastBackupPath: '',
+      history: safeHistory,
+    };
+  };
+
+  app.get('/api/updates/state', async (req, res) => {
     try {
       ensureDataDir();
+      const verified = await verifyFirebaseIdToken(req);
       const state = offlineUpdater.getInstalledUpdateState(
         SERVER_UPDATES_DIR,
         getServerUpdateFallbackInfo()
       );
-      return res.json({ ok: true, state });
+      return res.json({ ok: true, state: sanitizeServerUpdateStateForHttp(state, Boolean(verified)) });
     } catch (err: any) {
       return res.status(500).json({ ok: false, error: err?.message || 'Failed to read update state.' });
     }
   });
 
-  // Helper: allow any authenticated active ERP employee (all 4 branches) to run local-computer
-  // Offline ZIP validation, installation, and password-verified rollback WITHOUT granting Admin ERP access.
+  // Helper: allow authenticated ERP employees with an explicit valid role to validate local ZIP packages (fail-closed).
   const requireAuthorizedLocalUpdateAccess = async (
     req: express.Request,
     res: express.Response
@@ -932,7 +1040,7 @@ async function startServer() {
     const verified = await requireAuthenticatedUser(req, res);
     if (!verified) return null;
     const roleHeader = typeof req.headers['x-erp-role'] === 'string' ? req.headers['x-erp-role'].trim() : '';
-    if (roleHeader && !isAuthorizedLocalUpdateRole(roleHeader)) {
+    if (!roleHeader || !isAuthorizedLocalUpdateRole(roleHeader)) {
       res.status(403).json({
         ok: false,
         error: 'Unauthorized ERP role for local Software Update Center.',
@@ -975,11 +1083,17 @@ async function startServer() {
     }
   );
 
+  // Server-wide live web bundle replacement requires a verified Admin Google/Firebase account
+  // (Desktop PCs install branch-local updates via Electron IPC instead of modifying the shared web server).
   app.post(
     '/api/updates/install-zip',
     express.raw({ type: '*/*', limit: '180mb' }),
     async (req, res) => {
-      const verified = await requireAuthorizedLocalUpdateAccess(req, res);
+      const verified = await requireVerifiedAdminUser(
+        req,
+        res,
+        'Only a verified Admin Google account can install a server-wide web update ZIP.'
+      );
       if (!verified) return;
       try {
         const rawFilename = String(req.headers['x-file-name'] || 'update-package.zip').trim().slice(0, 200);
@@ -1007,7 +1121,11 @@ async function startServer() {
   );
 
   app.post('/api/updates/rollback', async (req, res) => {
-    const verified = await requireAuthorizedLocalUpdateAccess(req, res);
+    const verified = await requireVerifiedAdminUser(
+      req,
+      res,
+      'Only a verified Admin Google account can roll back the live web server bundle.'
+    );
     if (!verified) return;
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -1139,10 +1257,16 @@ async function startServer() {
     return res.status(status).json(result);
   });
 
-  // --- Read-Only Verified Project Export ZIP Download Route (Strictly Allowlisted & Path-Confined) ---
+  // --- Admin-Only Verified Project Export ZIP Download Route (Strictly Allowlisted & Path-Confined) ---
   const PROJECT_EXPORT_DIR = path.resolve(__dirname, 'release-exports');
   const ALLOWED_PROJECT_ZIP_NAME_RE = /^MY-ERP-SHOP-(?:Project-)?v\d+\.\d+\.\d+\.zip(\.sha256)?$/;
-  app.get('/api/exports/project-zip/:fileName', (req, res) => {
+  app.get('/api/exports/project-zip/:fileName', async (req, res) => {
+    const verified = await requireVerifiedAdminUser(
+      req,
+      res,
+      'Access Denied: Only a verified Admin account can download source export ZIP archives.'
+    );
+    if (!verified) return;
     const fileName = String(req.params.fileName || '').trim();
     if (!ALLOWED_PROJECT_ZIP_NAME_RE.test(fileName)) {
       return res.status(400).json({ ok: false, error: 'Invalid export archive filename.' });
@@ -1440,7 +1564,6 @@ async function startServer() {
       const totalChunks = Math.max(1, Math.ceil(resolved.size / WIN_INSTALLER_CHUNK_BYTES));
       const safeFileJson = JSON.stringify(fileName);
       const safeOfflineZip = `MY-ERP-SHOP-Update-v${APP_VERSION}-build-${APP_BUILD_NUMBER}.zip`;
-      const safeProjectZip = `MY-ERP-SHOP-v${APP_VERSION}.zip`;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       return res.status(200).send(`<!doctype html>
@@ -1480,7 +1603,6 @@ async function startServer() {
     <a class="btn secondary" href="/api/releases/win-installer/latest.yml">latest.yml</a>
     <a class="btn secondary" href="/api/releases/win-installer/${fileName}.blockmap">.blockmap</a>
     <a class="btn secondary" href="/api/releases/offline-zip/${safeOfflineZip}">Offline ZIP</a>
-    <a class="btn secondary" href="/api/exports/project-zip/${safeProjectZip}">Source ZIP</a>
   </div>
 </div>
 <script>

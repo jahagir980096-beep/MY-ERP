@@ -1503,7 +1503,11 @@ export async function refreshOfflineUpdateState(): Promise<OfflineUpdaterStateSn
   }
   if (typeof fetch === 'function') {
     try {
-      const resp = await fetch('/api/updates/state', { method: 'GET', cache: 'no-store' });
+      const resp = await fetch('/api/updates/state', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: await getServerUpdateAuthHeaders(),
+      });
       if (resp.ok) {
         const data = (await resp.json()) as { ok?: boolean; state?: OfflineUpdaterStateSnapshot };
         if (data?.ok && data.state) {

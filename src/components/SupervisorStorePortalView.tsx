@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   LayoutDashboard,
@@ -50,6 +50,7 @@ import {
   Trash2,
   Save,
   Image as ImageIcon,
+  Undo2,
 } from 'lucide-react';
 import type {
   BranchCashCollection,
@@ -88,6 +89,11 @@ import { compressShopLogoFile } from '../utils/shopLogoUpload';
 import { autoTranslateText } from '../services/autoTranslate';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
+import {
+  ERP_BACK_LOCKED_DARK_CLASS,
+  ERP_ENTRY_LOCK_NOTICE,
+  getErpKeyBtnClass,
+} from '../utils/erpToolbarTheme';
 
 export interface SupervisorStorePortalViewProps {
   currentUser: EmployeeUser;
@@ -151,8 +157,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   const [navIndex, setNavIndex] = useState(0);
   const pt = useCallback((key: PortalTranslationKey) => translatePortal(activeLang, key), [activeLang]);
   const t = useCallback((text: string) => translatePortalText(activeLang, text), [activeLang]);
+  const newEntryModeRef = useRef(false);
+  const showToastRef = useRef<(type: 'ok' | 'err', text: string) => void>(() => {});
   const setActiveModule = useCallback(
     (next: SupModuleId) => {
+      if (newEntryModeRef.current && next !== activeModule) {
+        showToastRef.current('err', ERP_ENTRY_LOCK_NOTICE);
+        return;
+      }
       setActiveModuleState(next);
       setNavHistory((prev) => {
         const sliced = prev.slice(0, navIndex + 1);
@@ -162,17 +174,25 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         return updated;
       });
     },
-    [navIndex],
+    [navIndex, activeModule],
   );
   const canGoBack = navIndex > 0;
   const canGoForward = navIndex < navHistory.length - 1;
   const handleNavBack = useCallback(() => {
+    if (newEntryModeRef.current) {
+      showToastRef.current('err', ERP_ENTRY_LOCK_NOTICE);
+      return;
+    }
     if (navIndex <= 0) return;
     const nextIdx = navIndex - 1;
     setNavIndex(nextIdx);
     setActiveModuleState(navHistory[nextIdx]);
   }, [navHistory, navIndex]);
   const handleNavForward = useCallback(() => {
+    if (newEntryModeRef.current) {
+      showToastRef.current('err', ERP_ENTRY_LOCK_NOTICE);
+      return;
+    }
     if (navIndex >= navHistory.length - 1) return;
     const nextIdx = navIndex + 1;
     setNavIndex(nextIdx);
@@ -215,6 +235,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
   // Default VIEW ONLY Mode — F5 unlocks New Entry Mode
   const [newEntryMode, setNewEntryMode] = useState(false);
+  newEntryModeRef.current = newEntryMode;
   const [selectedDate, setSelectedDate] = useState(() => getQatarDateTimeParts().date);
   const [searchTerm, setSearchTerm] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -382,6 +403,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     setToast({ type, text });
     setTimeout(() => setToast(null), 4200);
   }, []);
+  showToastRef.current = showToast;
 
   useEffect(() => {
     if (storeProfileDirty) return;
@@ -887,6 +909,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F5') {
         e.preventDefault();
+        if (newEntryMode) return;
         setNewEntryMode(true);
         showToast('ok', 'New Entry Mode Unlocked (F5) — You can now create new entries.');
       } else if (e.key === 'F8') {
@@ -900,6 +923,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         }
       } else if (e.key === 'F2') {
         e.preventDefault();
+        if (newEntryMode) return;
         const v = scopedVouchers.find((x) => x.approvalStatus !== 'cancelled');
         if (v) {
           openEditVoucherModal(v);
@@ -1372,19 +1396,27 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             <button
               type="button"
               onClick={handleNavBack}
-              disabled={!canGoBack}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-35 disabled:pointer-events-none"
-              title={pt('back')}
+              disabled={!canGoBack || newEntryMode}
+              className={
+                newEntryMode
+                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-35 disabled:pointer-events-none'
+              }
+              title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('back')}
               aria-label={pt('back')}
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              {newEntryMode ? <Lock className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
               onClick={handleNavForward}
-              disabled={!canGoForward}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-35 disabled:pointer-events-none"
-              title={pt('forward')}
+              disabled={!canGoForward || newEntryMode}
+              className={
+                newEntryMode
+                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-35 disabled:pointer-events-none'
+              }
+              title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('forward')}
               aria-label={pt('forward')}
             >
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1393,10 +1425,22 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {onReturnToErp && (
             <button
               type="button"
-              onClick={onReturnToErp}
-              className="inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold"
+              disabled={newEntryMode}
+              onClick={() => {
+                if (newEntryMode) {
+                  showToast('err', ERP_ENTRY_LOCK_NOTICE);
+                  return;
+                }
+                onReturnToErp();
+              }}
+              title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('main_erp')}
+              className={`inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                newEntryMode
+                  ? ERP_BACK_LOCKED_DARK_CLASS
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> {pt('main_erp')}
+              {newEntryMode ? <Lock className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />} {pt('main_erp')}
             </button>
           )}
         </div>
@@ -1418,13 +1462,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
+            disabled={newEntryMode}
             onClick={() => setActiveModule('dashboard')}
             className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border text-xs font-bold touch-manipulation transition-colors ${
-              activeModule === 'dashboard'
+              newEntryMode
+                ? ERP_BACK_LOCKED_DARK_CLASS
+                : activeModule === 'dashboard'
                 ? 'bg-white/25 text-white border-white/40'
                 : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
             }`}
-            title={pt('sup_mod_dashboard')}
+            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('sup_mod_dashboard')}
             aria-label={pt('sup_mod_dashboard')}
           >
             <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
@@ -1433,16 +1480,31 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
           <button
             type="button"
-            onClick={() => setNewEntryMode((v) => !v)}
-            className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-              newEntryMode
-                ? 'bg-emerald-500 text-white border-emerald-300 shadow-sm'
-                : 'bg-white/10 text-pink-100 border-white/20 hover:bg-white/20'
-            }`}
-            title="Default VIEW ONLY. Press F5 for New Entry Mode."
+            disabled={newEntryMode}
+            onClick={() => {
+              if (newEntryMode) return;
+              setNewEntryMode(true);
+              showToast('ok', 'New Entry Mode Unlocked (F5) — You can now create new entries.');
+            }}
+            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f5New', !newEntryMode)}`}
+            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : 'Press F5 for New Entry Mode.'}
           >
-            {newEntryMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            {newEntryMode ? pt('entry_mode_f5') : pt('view_only_f5')}
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>F5 {t('New')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!newEntryMode}
+            onClick={() => {
+              if (!newEntryMode) return;
+              setNewEntryMode(false);
+              showToast('ok', 'Returned to VIEW ONLY Mode');
+            }}
+            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f3Undo', newEntryMode)}`}
+            title="Press F3 to Undo & unlock Back"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            <span>F3 {t('Undo')}</span>
           </button>
 
           <button
@@ -1538,11 +1600,19 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             {onReturnToErp && (
               <button
                 type="button"
+                disabled={newEntryMode}
                 onClick={() => {
+                  if (newEntryMode) {
+                    showToast('err', ERP_ENTRY_LOCK_NOTICE);
+                    return;
+                  }
                   setMobileOpen(false);
                   onReturnToErp();
                 }}
-                className="shrink-0 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-bold"
+                title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('main_erp')}
+                className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold ${
+                  newEntryMode ? ERP_BACK_LOCKED_DARK_CLASS : 'bg-white/15 hover:bg-white/25'
+                }`}
               >
                 {pt('main_erp')}
               </button>
@@ -3408,13 +3478,24 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-extrabold">{t('Add Store Account (F5)')}</h2>
-                  <button
-                    type="button"
-                    onClick={() => setNewEntryMode((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-pink-600 text-white text-[11px] font-bold"
-                  >
-                    {newEntryMode ? t('Unlocked (F5)') : t('Press F5 to Unlock')}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={newEntryMode}
+                      onClick={() => setNewEntryMode(true)}
+                      className={getErpKeyBtnClass('f5New', !newEntryMode)}
+                    >
+                      {t('Press F5 to Unlock')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!newEntryMode}
+                      onClick={() => setNewEntryMode(false)}
+                      className={getErpKeyBtnClass('f3Undo', newEntryMode)}
+                    >
+                      F3 {t('Undo')}
+                    </button>
+                  </div>
                 </div>
                 {!newEntryMode ? (
                   <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 p-3 text-xs text-amber-900 dark:text-amber-200">
@@ -3474,8 +3555,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     />
                     <button
                       type="submit"
-                      disabled={!canManageStore}
-                      className="w-full py-2 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-bold"
+                      disabled={!canManageStore || !newEntryMode}
+                      className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canManageStore && newEntryMode)}`}
                     >
                       {t('Save Store Account')}
                     </button>
@@ -3527,9 +3608,24 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-extrabold">{t('Record Store Payment (F5)')}</h2>
-                    <button type="button" onClick={() => setNewEntryMode((v) => !v)} className="px-2.5 py-1 rounded bg-pink-600 text-white text-[11px] font-bold">
-                      {newEntryMode ? t('Unlocked (F5)') : t('Press F5 to Unlock')}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={newEntryMode}
+                        onClick={() => setNewEntryMode(true)}
+                        className={getErpKeyBtnClass('f5New', !newEntryMode)}
+                      >
+                        {t('Press F5 to Unlock')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!newEntryMode}
+                        onClick={() => setNewEntryMode(false)}
+                        className={getErpKeyBtnClass('f3Undo', newEntryMode)}
+                      >
+                        F3 {t('Undo')}
+                      </button>
+                    </div>
                   </div>
                   {!newEntryMode ? (
                     <p className="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl border border-amber-200">{t('VIEW ONLY (Press F5 to Create)')}</p>
@@ -3567,7 +3663,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <input type="text" value={payReceiptNo} onChange={(e) => setPayReceiptNo(e.target.value)} placeholder="Store Receipt #" className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2" />
                       </div>
                       <textarea rows={2} value={payNotes} onChange={(e) => setPayNotes(e.target.value)} placeholder={t('Remarks / Notes')} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2" />
-                      <button type="submit" disabled={!canRecordStorePay} className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                      <button
+                        type="submit"
+                        disabled={!canRecordStorePay || !newEntryMode}
+                        className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePay && newEntryMode)}`}
+                      >
                         {t('Save Actual Store Payment')}
                       </button>
                     </form>
@@ -3630,9 +3730,24 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-extrabold">{t('Add Store Purchase Bill (F5)')}</h2>
-                  <button type="button" onClick={() => setNewEntryMode((v) => !v)} className="px-2.5 py-1 rounded bg-pink-600 text-white text-[11px] font-bold">
-                    {newEntryMode ? t('Unlocked (F5)') : t('Press F5 to Unlock')}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={newEntryMode}
+                      onClick={() => setNewEntryMode(true)}
+                      className={getErpKeyBtnClass('f5New', !newEntryMode)}
+                    >
+                      {t('Press F5 to Unlock')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!newEntryMode}
+                      onClick={() => setNewEntryMode(false)}
+                      className={getErpKeyBtnClass('f3Undo', newEntryMode)}
+                    >
+                      F3 {t('Undo')}
+                    </button>
+                  </div>
                 </div>
                 {!newEntryMode ? (
                   <p className="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl border border-amber-200">{t('VIEW ONLY (Press F5 to Create)')}</p>
@@ -3657,7 +3772,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       {authorizedBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
                     <textarea rows={2} value={purNotes} onChange={(e) => setPurNotes(e.target.value)} placeholder={t('Remarks / Notes')} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2" />
-                    <button type="submit" disabled={!canRecordStorePurchase} className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold">
+                    <button
+                      type="submit"
+                      disabled={!canRecordStorePurchase || !newEntryMode}
+                      className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePurchase && newEntryMode)}`}
+                    >
                       {t('Save Store Purchase Bill')}
                     </button>
                   </form>

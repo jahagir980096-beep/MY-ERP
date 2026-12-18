@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Truck,
@@ -35,6 +35,7 @@ import {
   Search,
   Eye,
   FileText,
+  Undo2,
 } from 'lucide-react';
 import type {
   BranchCashCollection,
@@ -63,6 +64,11 @@ import {
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
+import {
+  ERP_BACK_LOCKED_DARK_CLASS,
+  ERP_ENTRY_LOCK_NOTICE,
+  getErpKeyBtnClass,
+} from '../utils/erpToolbarTheme';
 
 export interface DriverPortalViewProps {
   currentUser: EmployeeUser;
@@ -121,8 +127,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   );
   const pt = useCallback((key: PortalTranslationKey) => translatePortal(activeLang, key), [activeLang]);
   const t = useCallback((text: string) => translatePortalText(activeLang, text), [activeLang]);
+  const newEntryModeRef = useRef(false);
+  const showFeedbackRef = useRef<(type: 'ok' | 'err', text: string) => void>(() => {});
   const setActiveNav = useCallback(
     (next: DriverNavModule) => {
+      if (newEntryModeRef.current && next !== 'new_collection') {
+        showFeedbackRef.current('err', ERP_ENTRY_LOCK_NOTICE);
+        return;
+      }
       setActiveNavState(next);
       setNavHistory((prev) => {
         const sliced = prev.slice(0, navIndex + 1);
@@ -137,12 +149,20 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   const canGoBack = navIndex > 0;
   const canGoForward = navIndex < navHistory.length - 1;
   const handleNavBack = useCallback(() => {
+    if (newEntryModeRef.current) {
+      showFeedbackRef.current('err', ERP_ENTRY_LOCK_NOTICE);
+      return;
+    }
     if (navIndex <= 0) return;
     const nextIdx = navIndex - 1;
     setNavIndex(nextIdx);
     setActiveNavState(navHistory[nextIdx]);
   }, [navHistory, navIndex]);
   const handleNavForward = useCallback(() => {
+    if (newEntryModeRef.current) {
+      showFeedbackRef.current('err', ERP_ENTRY_LOCK_NOTICE);
+      return;
+    }
     if (navIndex >= navHistory.length - 1) return;
     const nextIdx = navIndex + 1;
     setNavIndex(nextIdx);
@@ -186,6 +206,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
   // Part 4: Default VIEW ONLY mode; F5 enables New Entry Mode
   const [newEntryMode, setNewEntryMode] = useState(false);
+  newEntryModeRef.current = newEntryMode;
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDate, setSelectedDate] = useState(() => getQatarDateTimeParts().date);
 
@@ -224,6 +245,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     setStatusToast({ type, text });
     setTimeout(() => setStatusToast(null), 4000);
   }, []);
+  showFeedbackRef.current = showFeedback;
+  const handleReturnToErpGuarded = useCallback(() => {
+    if (newEntryModeRef.current) {
+      showFeedback('err', ERP_ENTRY_LOCK_NOTICE);
+      return;
+    }
+    onReturnToErp?.();
+  }, [onReturnToErp, showFeedback]);
 
   useEffect(() => {
     erpStore.ensureModuleCollectionsBound('driver_collection');
@@ -424,12 +453,13 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F5') {
         e.preventDefault();
+        if (newEntryMode) return;
         if (!canCollectCash) {
           showFeedback('err', 'New Cash Collection permission not enabled.');
           return;
         }
-        setNewEntryMode(true);
         setActiveNav('new_collection');
+        setNewEntryMode(true);
         showFeedback('ok', 'New Entry Mode Unlocked (F5)');
       } else if (e.key === 'Escape' || e.key === 'F3') {
         if (document.querySelector('[data-erp-cancel-confirm-dialog="true"]')) {
@@ -759,19 +789,27 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             <button
               type="button"
               onClick={handleNavBack}
-              disabled={!canGoBack}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none"
-              title={pt('back')}
+              disabled={!canGoBack || newEntryMode}
+              className={
+                newEntryMode
+                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none'
+              }
+              title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('back')}
               aria-label={pt('back')}
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              {newEntryMode ? <Lock className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
               onClick={handleNavForward}
-              disabled={!canGoForward}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none"
-              title={pt('forward')}
+              disabled={!canGoForward || newEntryMode}
+              className={
+                newEntryMode
+                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none'
+              }
+              title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('forward')}
               aria-label={pt('forward')}
             >
               <ArrowRight className="w-3.5 h-3.5" />
@@ -780,10 +818,16 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {onReturnToErp && (
             <button
               type="button"
-              onClick={onReturnToErp}
-              className="inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold"
+              disabled={newEntryMode}
+              onClick={handleReturnToErpGuarded}
+              title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('main_erp')}
+              className={`inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                newEntryMode
+                  ? ERP_BACK_LOCKED_DARK_CLASS
+                  : 'bg-white/15 hover:bg-white/25 text-white'
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> {pt('main_erp')}
+              {newEntryMode ? <Lock className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />} {pt('main_erp')}
             </button>
           )}
         </div>
@@ -805,36 +849,51 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
+            disabled={newEntryMode}
             onClick={() => setActiveNav('dashboard')}
             className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border text-xs font-bold touch-manipulation transition-colors ${
-              activeNav === 'dashboard'
+              newEntryMode
+                ? ERP_BACK_LOCKED_DARK_CLASS
+                : activeNav === 'dashboard'
                 ? 'bg-white/25 text-white border-white/40'
                 : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
             }`}
-            title={pt('drv_mod_dashboard')}
+            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('drv_mod_dashboard')}
             aria-label={pt('drv_mod_dashboard')}
           >
             <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden md:inline">{pt('drv_mod_dashboard')}</span>
           </button>
 
-          {/* View Only / New Entry Mode Indicator */}
+          {/* Unified F5 New + F3 Undo Mode Controls */}
           <button
             type="button"
+            disabled={!canCollectCash || newEntryMode}
             onClick={() => {
-              if (!canCollectCash) return;
-              setNewEntryMode((v) => !v);
-              if (!newEntryMode) setActiveNav('new_collection');
+              if (!canCollectCash || newEntryMode) return;
+              setActiveNav('new_collection');
+              setNewEntryMode(true);
+              showFeedback('ok', 'New Entry Mode Unlocked (F5)');
             }}
-            className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-              newEntryMode
-                ? 'bg-emerald-500 text-white border-emerald-300'
-                : 'bg-white/10 text-pink-100 border-white/20 hover:bg-white/20'
-            }`}
-            title="Press F5 for New Entry Mode"
+            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f5New', canCollectCash && !newEntryMode)}`}
+            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : 'Press F5 for New Entry Mode'}
           >
-            {newEntryMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            {newEntryMode ? pt('entry_mode_f5') : pt('view_only_f5')}
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>F5 {t('New')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!newEntryMode}
+            onClick={() => {
+              if (!newEntryMode) return;
+              setNewEntryMode(false);
+              showFeedback('ok', 'Returned to VIEW ONLY Mode');
+            }}
+            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f3Undo', newEntryMode)}`}
+            title="Press F3 to Undo & unlock Back"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            <span>F3 {t('Undo')}</span>
           </button>
 
           <button
@@ -1663,16 +1722,29 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   <h2 className="text-base font-extrabold">{t('New Cash Collection Entry')}</h2>
                   <p className="text-xs text-slate-500">{t('Default mode is VIEW ONLY. Press F5 to unlock entry form.')}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setNewEntryMode((v) => !v)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-                    newEntryMode ? 'bg-emerald-600 text-white' : 'bg-pink-600 text-white'
-                  }`}
-                >
-                  {newEntryMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                  {newEntryMode ? t('Unlocked (F5)') : t('Press F5 to Unlock')}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!canCollectCash || newEntryMode}
+                    onClick={() => {
+                      if (!canCollectCash || newEntryMode) return;
+                      setNewEntryMode(true);
+                    }}
+                    className={getErpKeyBtnClass('f5New', canCollectCash && !newEntryMode)}
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    {t('Press F5 to Unlock')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!newEntryMode}
+                    onClick={() => setNewEntryMode(false)}
+                    className={getErpKeyBtnClass('f3Undo', newEntryMode)}
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    F3 {t('Undo')}
+                  </button>
+                </div>
               </div>
 
               {!newEntryMode ? (
@@ -1740,13 +1812,15 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setNewEntryMode(false)}
-                      className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold"
+                      className={getErpKeyBtnClass('f3Undo', newEntryMode)}
                     >
-                      {t('Cancel (Esc)')}
+                      <Undo2 className="w-3.5 h-3.5" />
+                      {t('Cancel (F3)')}
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-bold"
+                      disabled={!canCollectCash || !newEntryMode}
+                      className={getErpKeyBtnClass('savePost', canCollectCash && newEntryMode)}
                     >
                       {t('Save Cash Entry')}
                     </button>

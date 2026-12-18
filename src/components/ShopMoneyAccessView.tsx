@@ -32,10 +32,12 @@ import {
   ShopMoneyExcessPrintModal,
   ShopMoneyPrintPayload,
 } from './ShopMoneyExcessPrintModal';
+import { getErpKeyBtnClass } from '../utils/erpToolbarTheme';
 
 interface ShopMoneyAccessViewProps {
   currentUser: EmployeeUser;
   onDirtyChange?: (dirty: boolean) => void;
+  onEntryLockChange?: (locked: boolean) => void;
   onBack?: () => void;
 }
 
@@ -61,6 +63,7 @@ function formatDisplayDate(ymd: string): string {
 export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
   currentUser,
   onDirtyChange,
+  onEntryLockChange,
 }) => {
   const { language, setLanguage, dir, isRtl, supportedLanguages, t } = useLanguage();
   const [, setStoreTick] = useState(0);
@@ -396,22 +399,37 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
     }, 40);
   };
 
-  // Keyboard shortcuts: F5 (New Entry), F2 (Edit — requires logged-in employee password), Escape (close modal / cancel)
+  useEffect(() => {
+    onEntryLockChange?.(mode === 'NEW' || mode === 'EDIT');
+    return () => onEntryLockChange?.(false);
+  }, [mode, onEntryLockChange]);
+
+  // Keyboard shortcuts: F5 (New Entry), F2 (Edit — requires logged-in employee password), F3 / Escape (Cancel / Undo -> View-Only)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (printPayload) return;
       if (e.key === 'F5') {
         e.preventDefault();
         e.stopPropagation();
-        if (adjustTarget || passwordTarget) return;
+        if (adjustTarget || passwordTarget || mode !== 'VIEW') return;
         enterNewEntryMode();
         return;
       }
       if (e.key === 'F2') {
         e.preventDefault();
         e.stopPropagation();
-        if (adjustTarget || passwordTarget) return;
+        if (adjustTarget || passwordTarget || mode !== 'VIEW') return;
         requestEditWithPassword();
+        return;
+      }
+      if (e.key === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (adjustTarget || passwordTarget) return;
+        if (mode === 'NEW' || mode === 'EDIT') {
+          resetToViewOnly();
+          setFeedback({ type: 'info', message: t('shopMoneyExcess.fbBackToViewOnly') });
+        }
         return;
       }
       if (e.key === 'Escape') {
@@ -966,12 +984,25 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
         <div className="xl:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
           {/* Toolbar & Filters */}
           <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+            {(() => {
+              const isEntryActive = mode === 'NEW' || mode === 'EDIT';
+              const canF5New = perms.create && !isEntryActive;
+              const canF2Edit =
+                perms.edit &&
+                !isEntryActive &&
+                Boolean(selectedRecord) &&
+                selectedRecord?.settlementStatus !== 'ADJUSTED';
+              const canF3Undo = isEntryActive;
+              const canPrintRegister = perms.print && filteredRecords.length > 0;
+              return (
             <div className="flex flex-wrap items-center gap-2">
               {perms.create && (
                 <button
                   type="button"
+                  disabled={!canF5New}
                   onClick={enterNewEntryMode}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+                  title={canF5New ? t('shopMoneyExcess.newEntryBtn') : 'Entry active — press F3 Cancel / Undo first'}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${getErpKeyBtnClass('f5New', canF5New)}`}
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t('shopMoneyExcess.newEntryBtn')}</span>
@@ -982,20 +1013,36 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                 <button
                   type="button"
                   onClick={() => requestEditWithPassword()}
-                  disabled={!selectedRecord || selectedRecord.settlementStatus === 'ADJUSTED'}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold transition-colors"
+                  disabled={!canF2Edit}
+                  title={canF2Edit ? t('shopMoneyExcess.editBtn') : 'Select an unadjusted record in View-Only mode to Edit (F2)'}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>{t('shopMoneyExcess.editBtn')}</span>
                 </button>
               )}
 
+              <button
+                type="button"
+                disabled={!canF3Undo}
+                onClick={() => {
+                  resetToViewOnly();
+                  setLastSavedRecord(null);
+                  setFeedback({ type: 'info', message: t('shopMoneyExcess.fbBackToViewOnly') });
+                }}
+                title={canF3Undo ? 'Cancel / Undo Entry & Unlock Back (F3)' : 'Active only during F5 New or F2 Edit'}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>F3 Cancel / Undo</span>
+              </button>
+
               {perms.print && (
                 <button
                   type="button"
                   onClick={handlePrintRegister}
-                  disabled={filteredRecords.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold transition-colors"
+                  disabled={!canPrintRegister}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f8Print', canPrintRegister)}`}
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{t('shopMoneyExcess.printRegisterBtn')}</span>
@@ -1029,6 +1076,8 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   : t('shopMoneyExcess.modeView')}
               </div>
             </div>
+              );
+            })()}
 
             {/* Filter Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
@@ -1435,12 +1484,12 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                 />
               </div>
 
-              {/* Buttons: Save + (Print shown ONLY after successful save) + Clear */}
+              {/* Buttons: Save + (Print shown ONLY after successful save) + Clear (F3) */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="submit"
                   disabled={mode === 'VIEW' || isSaving}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${getErpKeyBtnClass('savePost', mode !== 'VIEW' && !isSaving)}`}
                 >
                   <Save className="w-4 h-4" />
                   <span>
@@ -1457,7 +1506,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handlePrintRecord(lastSavedRecord.id)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${getErpKeyBtnClass('f8Print', true)}`}
                   >
                     <Printer className="w-4 h-4" />
                     <span>{t('shopMoneyExcess.printBtn')}</span>
@@ -1466,14 +1515,15 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
 
                 <button
                   type="button"
+                  disabled={mode === 'VIEW'}
                   onClick={() => {
                     resetToViewOnly();
                     setLastSavedRecord(null);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold transition-colors"
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${getErpKeyBtnClass('f3Undo', mode !== 'VIEW')}`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{t('shopMoneyExcess.clearBtn')}</span>
+                  <span>{t('shopMoneyExcess.clearBtn')} (F3)</span>
                 </button>
               </div>
             </form>

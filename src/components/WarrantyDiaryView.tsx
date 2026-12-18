@@ -57,11 +57,16 @@ import {
   WarrantyDiaryPrintModal,
   WarrantyPrintScopeMode,
 } from './WarrantyDiaryPrintModal';
+import {
+  ERP_ENTRY_LOCK_NOTICE,
+  getErpKeyBtnClass,
+} from '../utils/erpToolbarTheme';
 
 interface WarrantyDiaryViewProps {
   currentUser: EmployeeUser;
   onDirtyChange?: (dirty: boolean) => void;
   onBack?: () => void;
+  onEntryLockChange?: (locked: boolean) => void;
 }
 
 type ActiveSection =
@@ -286,6 +291,7 @@ function defaultStatusForNewRow(type: WarrantyDiaryEntryType): WarrantyDiaryStat
 export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
   currentUser,
   onDirtyChange,
+  onEntryLockChange,
 }) => {
   // Strictly uses global language state — NO local language switcher inside this module.
   const { tr, dir, isRtl } = useLanguage();
@@ -339,6 +345,11 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
   // DEFAULT VIEW-ONLY MODE: opens on 'all' (no editable inputs exposed by default)
   const [activeSection, setActiveSection] = useState<ActiveSection>('all');
+  const isEntryActive = activeSection === 'new_entry';
+  useEffect(() => {
+    onEntryLockChange?.(isEntryActive);
+    return () => onEntryLockChange?.(false);
+  }, [isEntryActive, onEntryLockChange]);
   const [inspectedEntryId, setInspectedEntryId] = useState<string | null>(null);
   const [selectedPrintIds, setSelectedPrintIds] = useState<string[]>([]);
 
@@ -699,7 +710,12 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
   const requestUndo = () => {
     if (activeSection !== 'new_entry') return;
     if (undoStack.length === 0) {
-      showToast('error', wd.toastNothingToUndo || 'Nothing to undo.');
+      setActiveSection('all');
+      setActiveDraftEntryId(null);
+      setFormError(null);
+      setDuplicateAlert(null);
+      setActiveProductSearchRowId(null);
+      showToast('success', wd.viewOnlyBadge || 'Returned to View-Only Mode');
       return;
     }
     const topAction = undoStack[undoStack.length - 1];
@@ -820,6 +836,7 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
       if (e.key === 'F5') {
         e.preventDefault();
         e.stopPropagation();
+        if (activeSection === 'new_entry') return;
         if (perms.create && effectiveBranchId) {
           openFreshNewEntryForm();
         }
@@ -2290,30 +2307,30 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
               {perms.create && (
                 <button
                   type="button"
+                  disabled={isEntryActive}
                   onClick={() => openFreshNewEntryForm()}
-                  className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                  className={getErpKeyBtnClass('f5New', !isEntryActive)}
+                  title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.f5NewEntryShortcut}
                 >
                   <Plus className="h-3 w-3" />
                   {wd.f5NewEntryShortcut}
                 </button>
               )}
-              {activeSection === 'new_entry' && (
-                <button
-                  type="button"
-                  onClick={requestUndo}
-                  disabled={undoStack.length === 0}
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45"
-                  title={wd.btnUndoF3 || 'Undo (F3)'}
-                >
-                  <Undo2 className="h-3 w-3" />
-                  <span>{wd.btnUndoF3 || 'Undo (F3)'}</span>
-                  {undoStack.length > 0 && (
-                    <span className="rounded bg-amber-200/80 px-1 text-[9px] font-black">
-                      {undoStack.length}
-                    </span>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={requestUndo}
+                disabled={!isEntryActive}
+                className={getErpKeyBtnClass('f3Undo', isEntryActive)}
+                title={wd.btnUndoF3 || 'Undo (F3)'}
+              >
+                <Undo2 className="h-3 w-3" />
+                <span>{wd.btnUndoF3 || 'Undo (F3)'}</span>
+                {isEntryActive && undoStack.length > 0 && (
+                  <span className="rounded bg-black/20 px-1 text-[9px] font-black">
+                    {undoStack.length}
+                  </span>
+                )}
+              </button>
             </div>
             <p className="truncate text-[10px] text-slate-500">{wd.moduleSubtitle}</p>
           </div>
@@ -2388,8 +2405,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('all')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navAllRecords}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'all'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -2405,12 +2424,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
         {perms.create && (
           <button
             type="button"
+            disabled={isEntryActive}
             onClick={() => openFreshNewEntryForm()}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-              activeSection === 'new_entry'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
-            }`}
+            title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navNewEntry}
+            className={getErpKeyBtnClass('f5New', !isEntryActive)}
           >
             <PlusCircle className="h-3.5 w-3.5" />
             <span>{activeDraftEntryId ? wd.formHeadingEdit : wd.navNewEntry}</span>
@@ -2419,8 +2436,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('sending')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.statusSendingItem}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'sending'
               ? 'bg-blue-600 text-white shadow-sm'
               : 'border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
@@ -2435,8 +2454,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('pending')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.statusPendingItem}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'pending'
               ? 'bg-amber-600 text-white shadow-sm'
               : 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
@@ -2451,8 +2472,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('received')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.statusReceivingItem}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'received'
               ? 'bg-teal-600 text-white shadow-sm'
               : 'border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
@@ -2467,8 +2490,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('change_received')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.statusChangeItemReceived}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'change_received'
               ? 'bg-emerald-600 text-white shadow-sm'
               : 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -2483,8 +2508,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('return_received')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.statusReturnBillReceived}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'return_received'
               ? 'bg-violet-600 text-white shadow-sm'
               : 'border border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
@@ -2499,8 +2526,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('contacts')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navContacts}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'contacts'
               ? 'bg-slate-800 text-white shadow-sm'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -2515,8 +2544,10 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() => setActiveSection('reports')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navReports}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
             activeSection === 'reports'
               ? 'bg-slate-800 text-white shadow-sm'
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -2528,6 +2559,7 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
 
         <button
           type="button"
+          disabled={isEntryActive}
           onClick={() =>
             openPrintModalWith(
               visibleTableEntries.length > 0 ? visibleTableEntries : allBranchEntries,
@@ -2536,7 +2568,8 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
               wd.moduleTitle
             )
           }
-          className="ms-auto inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+          title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navPrint}
+          className={`ms-auto ${getErpKeyBtnClass('f8Print', !isEntryActive)}`}
         >
           <Printer className="h-3.5 w-3.5" />
           <span>{wd.navPrint}</span>
@@ -2587,8 +2620,8 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
               <button
                 type="button"
                 onClick={requestUndo}
-                disabled={undoStack.length === 0}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45"
+                disabled={!isEntryActive}
+                className={getErpKeyBtnClass('f3Undo', isEntryActive)}
                 title={wd.btnUndoF3 || 'Undo (F3)'}
               >
                 <Undo2 className="h-3 w-3" />
@@ -2597,17 +2630,19 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
               <button
                 type="button"
                 onClick={() => openFreshNewEntryForm({ type: entryType, preserveUndo: true })}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                className={getErpKeyBtnClass('utility', isEntryActive)}
               >
                 <RotateCcw className="h-3 w-3" />
                 {wd.btnClearForm}
               </button>
               <button
                 type="button"
+                disabled={isEntryActive}
                 onClick={() => setActiveSection('all')}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navAllRecords}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-400 cursor-not-allowed opacity-55"
               >
-                <X className="h-3.5 w-3.5" />
+                <Lock className="h-3 w-3" />
                 {wd.navAllRecords}
               </button>
             </div>

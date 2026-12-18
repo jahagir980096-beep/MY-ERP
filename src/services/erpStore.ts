@@ -1863,7 +1863,9 @@ class ErpDataStore {
   async fetchAdminCloudStatus(): Promise<void> {
     if (!this.isOnline || typeof fetch === 'undefined') return;
     try {
-      const res = await fetch('/api/cloud/admin-status');
+      const res = await fetch('/api/cloud/admin-status', {
+        headers: await this.getApiAuthHeaders(),
+      });
       if (!res.ok) return;
       const json = await res.json();
       if (json?.ok && json.status) {
@@ -3396,9 +3398,35 @@ class ErpDataStore {
   getPurchasesByCategory(category: CategoryFilterScope | string, branchOverride?: string): PurchaseInvoice[] {
     const scope = normalizeCategoryScope(category);
     const lookup = this.buildCategoryCatalogLookup();
+    const toDayScore = (p: PurchaseInvoice): number => {
+      const pd = (p.purchaseDate || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(pd)) {
+        const ms = Date.parse(`${pd.slice(0, 10)}T00:00:00Z`);
+        if (Number.isFinite(ms)) return ms;
+      }
+      const cr = Date.parse(p.createdAt || '');
+      if (Number.isFinite(cr)) {
+        const d = new Date(cr);
+        return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      }
+      return 0;
+    };
+    const toCreatedScore = (p: PurchaseInvoice): number => {
+      const cr = Date.parse(p.createdAt || '');
+      return Number.isFinite(cr) ? cr : 0;
+    };
     return this.filterByBranch(this.purchases, branchOverride)
       .map((p) => stampPurchaseCategory(p, lookup))
-      .filter((p) => isStrictPurchaseInCategory(p, scope, lookup));
+      .filter((p) => isStrictPurchaseInCategory(p, scope, lookup))
+      .sort((a, b) => {
+        const dayDiff = toDayScore(b) - toDayScore(a);
+        if (dayDiff !== 0) return dayDiff;
+        const createdDiff = toCreatedScore(b) - toCreatedScore(a);
+        if (createdDiff !== 0) return createdDiff;
+        const timeDiff = (b.purchaseTime || '').localeCompare(a.purchaseTime || '');
+        if (timeDiff !== 0) return timeDiff;
+        return (b.invoiceNumber || '').localeCompare(a.invoiceNumber || '');
+      });
   }
 
   getServiceJobsByCategory(category: CategoryFilterScope | string, branchOverride?: string): ServiceJob[] {
@@ -11961,6 +11989,24 @@ class ErpDataStore {
     const usedNewBarcodesInBill = new Set<string>();
 
     for (const item of newInvoice.items) {
+      // Shop Expense Product (Plastic Bags, Price Rolls, Consumables):
+      // Preserved on Purchase Invoice & Supplier Accounts/Total, but NEVER added to sellable inventory or stock batches.
+      if (item.isExpenseProduct) {
+        const landedExpCost = Number(
+          (item.newCost && item.newCost > 0
+            ? item.newCost
+            : item.unitCost && item.unitCost > 0
+            ? item.unitCost
+            : item.unitPrice * currRate
+          ).toFixed(2)
+        );
+        item.unitCost = item.unitCost || Number((item.unitPrice * currRate).toFixed(2));
+        item.newCost = landedExpCost;
+        item.purchaseCost = landedExpCost;
+        item.sellingPrice = 0;
+        item.color = '';
+        continue;
+      }
       const itemBcLow = (item.barcode || '').trim().toLowerCase();
       const itemCodeLow = (item.productCode || '').trim().toLowerCase();
       const itemNameLow = (item.nameEn || `${item.brand || ''} ${item.model || ''}`).trim().toLowerCase();
@@ -12767,7 +12813,7 @@ class ErpDataStore {
           throw new Error(`Please enter a valid Quantity for "${it.nameEn || 'item'}".`);
         }
         const costVal = Number(it.supplierCost ?? it.unitPrice ?? 0);
-        if (!Number.isFinite(costVal) || costVal <= 0) {
+        if (!Number.isFinite(costVal) || (it.isExpenseProduct ? costVal < 0 : costVal <= 0)) {
           throw new Error('Please enter the supplier purchase cost before saving.');
         }
       }
@@ -12858,7 +12904,7 @@ class ErpDataStore {
           throw new Error(`Please enter a valid Quantity for "${it.nameEn || 'item'}".`);
         }
         const costVal = Number(it.supplierCost ?? it.unitPrice ?? 0);
-        if (!Number.isFinite(costVal) || costVal <= 0) {
+        if (!Number.isFinite(costVal) || (it.isExpenseProduct ? costVal < 0 : costVal <= 0)) {
           throw new Error('Please enter the supplier purchase cost before saving.');
         }
       }
@@ -12926,7 +12972,7 @@ class ErpDataStore {
           throw new Error(`Please enter a valid Quantity for "${it.nameEn || 'item'}".`);
         }
         const costVal = Number(it.supplierCost ?? it.unitPrice ?? 0);
-        if (!Number.isFinite(costVal) || costVal <= 0) {
+        if (!Number.isFinite(costVal) || (it.isExpenseProduct ? costVal < 0 : costVal <= 0)) {
           throw new Error('Please enter the supplier purchase cost before saving.');
         }
       }
@@ -12987,7 +13033,7 @@ class ErpDataStore {
 
       for (const oldItem of existing.items || []) {
         const iType = oldItem.itemType || existing.type;
-        if (iType === 'mobile' || iType === 'no_stock_service' || oldItem.isNoStockService) continue;
+        if (iType === 'mobile' || iType === 'no_stock_service' || oldItem.isNoStockService || oldItem.isExpenseProduct) continue;
         const oldQty = Math.max(1, Number(oldItem.convertedQty || oldItem.quantity || 1));
         if (iType === 'watch') {
           const w = this.watches.find(

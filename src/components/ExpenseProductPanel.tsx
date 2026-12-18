@@ -137,6 +137,8 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
   const [filterStatus, setFilterStatus] = useState<'all' | 'Pending' | 'Expensed'>('all');
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [showVoucherHistory, setShowVoucherHistory] = useState(false);
+  const [showSideExpenseList, setShowSideExpenseList] = useState(true);
+  const [sideListTab, setSideListTab] = useState<'pending' | 'all' | 'expensed'>('pending');
 
   // Unified Print Modal state (uses the exact same UnifiedPrintModalChrome as InvoiceModal & PaymentVoucherPrintModal)
   const [printingOutRecords, setPrintingOutRecords] = useState<ExpenseOutRecord[] | null>(null);
@@ -312,6 +314,16 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
 
   // Pending & Selected metrics
   const pendingItems = useMemo(() => items.filter((it) => isItemPending(it)), [items]);
+  const expensedItems = useMemo(() => items.filter((it) => !isItemPending(it)), [items]);
+  const sideListItems = useMemo(() => {
+    if (sideListTab === 'pending') return pendingItems;
+    if (sideListTab === 'expensed') return expensedItems;
+    return items;
+  }, [sideListTab, pendingItems, expensedItems, items]);
+  const totalPendingQty = useMemo(
+    () => pendingItems.reduce((sum, it) => sum + Math.max(0, Number(it.availableQuantity || 0)), 0),
+    [pendingItems]
+  );
 
   const selectedPendingItems = useMemo(
     () => pendingItems.filter((it) => Boolean(selectedIds[it.id])),
@@ -1047,46 +1059,63 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
 
   const workspaceContent = (
     <div className="flex flex-col flex-1 min-h-0 bg-[#FFF8F6] dark:bg-[#1A110E] text-[#231916] dark:text-[#F1DFD8] rounded-lg border border-[#DBC1B9]/80 dark:border-[#55433D] overflow-hidden">
-      {/* Scrollable Main Area (Matches Stitch Full Display Design) */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
-        {/* Page Title & 3 Summary KPI Cards */}
-        <section className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <h1 className="text-[19px] sm:text-[21px] leading-tight font-bold tracking-tight text-[#231916] dark:text-[#F1DFD8]">
-              EXPENSE PRODUCT — Shop Consumables &amp; Separate Stock
-            </h1>
-            <p className="text-[12.5px] text-[#55433D] dark:text-[#DBC1B9]">
-              Plastic Bags, Price Rolls, Packaging Materials — kept strictly separate from normal saleable POS stock.
-            </p>
-          </div>
+      {/* Main Body + Automatic Right-Side Expense Stock List */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        {/* Scrollable Main Area (Matches Stitch Full Display Design) */}
+        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
+          {/* Page Title & 3 Summary KPI Cards */}
+          <section className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[19px] sm:text-[21px] leading-tight font-bold tracking-tight text-[#231916] dark:text-[#F1DFD8]">
+                  EXPENSE PRODUCT — Shop Consumables &amp; Separate Stock
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => setShowSideExpenseList((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
+                    showSideExpenseList
+                      ? 'bg-[#873B1E] text-white border-[#873B1E]'
+                      : 'bg-[#FFF1EC] dark:bg-[#271D1A] text-[#873B1E] dark:text-[#FFB59C] border-[#DBC1B9] dark:border-[#55433D] hover:bg-[#FDEAE3]'
+                  }`}
+                  title="Show / Hide automatic side list of Expense Stock items"
+                >
+                  <ShoppingBag className="w-3 h-3" />
+                  <span>Stock List ({pendingItems.length})</span>
+                </button>
+              </div>
+              <p className="text-[12.5px] text-[#55433D] dark:text-[#DBC1B9]">
+                Plastic Bags, Price Rolls, Packaging Materials — kept strictly separate from normal saleable POS stock.
+              </p>
+            </div>
 
-          <div className="grid grid-cols-3 gap-2.5 shrink-0">
-            <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[104px]">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
-                TOTAL ITEMS
-              </p>
-              <p className="text-[20px] leading-tight font-bold text-[#231916] dark:text-[#F1DFD8] tabular-nums mt-0.5">
-                {totalItemsCount}
-              </p>
+            <div className="grid grid-cols-3 gap-2.5 shrink-0">
+              <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[104px]">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
+                  TOTAL ITEMS
+                </p>
+                <p className="text-[20px] leading-tight font-bold text-[#231916] dark:text-[#F1DFD8] tabular-nums mt-0.5">
+                  {totalItemsCount}
+                </p>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[132px]">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
+                  PENDING COST
+                </p>
+                <p className="text-[20px] leading-tight font-bold text-[#873B1E] dark:text-[#FFB59C] tabular-nums mt-0.5 ltr-keep">
+                  {formatCurrency(pendingCostTotal)}
+                </p>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[132px]">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
+                  SELECTED COST
+                </p>
+                <p className="text-[20px] leading-tight font-bold text-[#005B5F] dark:text-[#7DD5D9] tabular-nums mt-0.5 ltr-keep">
+                  {formatCurrency(selectedCostTotal)}
+                </p>
+              </div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[132px]">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
-                PENDING COST
-              </p>
-              <p className="text-[20px] leading-tight font-bold text-[#873B1E] dark:text-[#FFB59C] tabular-nums mt-0.5 ltr-keep">
-                {formatCurrency(pendingCostTotal)}
-              </p>
-            </div>
-            <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[132px]">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
-                SELECTED COST
-              </p>
-              <p className="text-[20px] leading-tight font-bold text-[#005B5F] dark:text-[#7DD5D9] tabular-nums mt-0.5 ltr-keep">
-                {formatCurrency(selectedCostTotal)}
-              </p>
-            </div>
-          </div>
-        </section>
+          </section>
 
         {/* Feedback Banners */}
         {error && (
@@ -1110,7 +1139,7 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
         <section
           ref={addFormContainerRef}
           aria-label="Add Expense Product"
-          className="relative p-3.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] space-y-2"
+          className="relative z-30 p-3.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] space-y-2"
         >
           <form
             onSubmit={handleAddExpenseProduct}
@@ -1151,10 +1180,10 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
 
-              {/* Live Branch Stock Master Picker Dropdown */}
+              {/* Live Branch Stock Master Picker Dropdown (100% Solid Opaque — never bleeds background through) */}
               {stockDropdownOpen && branchStockItems.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 z-40 w-full sm:w-[440px] max-h-64 overflow-y-auto rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] shadow-xl">
-                  <div className="sticky top-0 flex items-center justify-between px-3 py-1.5 bg-[#FFF1EC] dark:bg-[#271D1A] border-b border-[#DBC1B9]/80 dark:border-[#55433D] text-[10.5px] font-bold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
+                <div className="absolute left-0 top-full mt-1 z-[60] isolate w-full sm:w-[440px] max-h-64 overflow-y-auto rounded-lg border-2 border-[#C7A9A0] dark:border-[#6A544D] bg-[#FFFFFF] dark:bg-[#231916] shadow-2xl">
+                  <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-1.5 bg-[#FFF1EC] dark:bg-[#271D1A] border-b border-[#DBC1B9] dark:border-[#55433D] text-[10.5px] font-bold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
                     <span>Branch Stock Master ({matchedStockSuggestions.length} matches)</span>
                     <button
                       type="button"
@@ -1165,17 +1194,17 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                     </button>
                   </div>
                   {matchedStockSuggestions.length === 0 ? (
-                    <div className="px-3 py-3 text-xs text-[#55433D] dark:text-[#DBC1B9]">
+                    <div className="px-3 py-3 bg-[#FFFFFF] dark:bg-[#231916] text-xs text-[#55433D] dark:text-[#DBC1B9]">
                       No matching in-stock item. Continue typing to add as a separate consumable.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#DBC1B9]/50 dark:divide-[#55433D]/60">
+                    <div className="divide-y divide-[#DBC1B9]/70 dark:divide-[#55433D]/70 bg-[#FFFFFF] dark:bg-[#231916]">
                       {matchedStockSuggestions.map((st) => (
                         <button
                           key={`${st.module}-${st.id}`}
                           type="button"
                           onClick={() => handleSelectBranchStockItem(st)}
-                          className="w-full text-left px-3 py-2 hover:bg-[#FFF1EC] dark:hover:bg-[#322824] transition-colors flex items-center justify-between gap-2"
+                          className="w-full text-left px-3 py-2 bg-[#FFFFFF] dark:bg-[#231916] hover:bg-[#FFF1EC] dark:hover:bg-[#322824] transition-colors flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
                             <div className="text-[12.5px] font-semibold text-[#231916] dark:text-[#F1DFD8] truncate">
@@ -1810,6 +1839,165 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
               })}
             </div>
           </section>
+        )}
+        </div>
+
+        {/* Automatic Right-Side Live Expense Stock List (Shows every Expense Item currently in stock + count) */}
+        {showSideExpenseList && (
+          <aside
+            aria-label="Expense Stock Side List"
+            className="w-full lg:w-[275px] xl:w-[295px] shrink-0 border-t lg:border-t-0 lg:border-s border-[#DBC1B9] dark:border-[#55433D] bg-[#FFFFFF] dark:bg-[#201613] flex flex-col min-h-0 max-h-[260px] lg:max-h-none"
+          >
+            <div className="shrink-0 px-3 py-2.5 bg-[#FFF1EC] dark:bg-[#271D1A] border-b border-[#DBC1B9] dark:border-[#55433D] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ShoppingBag className="w-4 h-4 text-[#873B1E] dark:text-[#FFB59C] shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[12px] font-bold text-[#231916] dark:text-[#F1DFD8] truncate">
+                    Expense Stock List
+                  </div>
+                  <div className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] tabular-nums">
+                    {pendingItems.length} In Stock ({totalPendingQty} qty) · {items.length} Total
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSideExpenseList(false)}
+                className="p-1 rounded hover:bg-[#FDEAE3] dark:hover:bg-[#322824] text-[#55433D] dark:text-[#DBC1B9]"
+                title="Hide Side List"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Live Stock Value & Quick Tabs */}
+            <div className="shrink-0 px-2.5 py-2 border-b border-[#DBC1B9]/80 dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-[#55433D] dark:text-[#DBC1B9]">In-Stock Value:</span>
+                <span className="font-mono font-bold text-[#873B1E] dark:text-[#FFB59C] ltr-keep">
+                  {formatCurrency(pendingCostTotal)}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSideListTab('pending')}
+                  className={`px-1.5 py-1 rounded text-[10.5px] font-bold transition-colors ${
+                    sideListTab === 'pending'
+                      ? 'bg-[#873B1E] text-white'
+                      : 'bg-[#FFFFFF] dark:bg-[#231916] border border-[#DBC1B9] dark:border-[#55433D] text-[#55433D] dark:text-[#DBC1B9] hover:bg-[#FFF1EC]'
+                  }`}
+                >
+                  In Stock ({pendingItems.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSideListTab('all')}
+                  className={`px-1.5 py-1 rounded text-[10.5px] font-bold transition-colors ${
+                    sideListTab === 'all'
+                      ? 'bg-[#392E2A] text-[#FFEDE7] dark:bg-[#F1DFD8] dark:text-[#392E2A]'
+                      : 'bg-[#FFFFFF] dark:bg-[#231916] border border-[#DBC1B9] dark:border-[#55433D] text-[#55433D] dark:text-[#DBC1B9] hover:bg-[#FFF1EC]'
+                  }`}
+                >
+                  All ({items.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSideListTab('expensed')}
+                  className={`px-1.5 py-1 rounded text-[10.5px] font-bold transition-colors ${
+                    sideListTab === 'expensed'
+                      ? 'bg-[#1E6F43] text-white'
+                      : 'bg-[#FFFFFF] dark:bg-[#231916] border border-[#DBC1B9] dark:border-[#55433D] text-[#55433D] dark:text-[#DBC1B9] hover:bg-[#FFF1EC]'
+                  }`}
+                >
+                  Done ({expensedItems.length})
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Live Expense Items */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#DBC1B9]/65 dark:divide-[#55433D]/70">
+              {sideListItems.length === 0 ? (
+                <div className="px-3 py-6 text-center text-[11.5px] text-[#55433D] dark:text-[#DBC1B9]">
+                  {sideListTab === 'pending'
+                    ? 'No pending expense items in stock right now.'
+                    : sideListTab === 'expensed'
+                    ? 'No expensed items yet.'
+                    : 'No expense items added for this branch yet.'}
+                </div>
+              ) : (
+                sideListItems.map((it) => {
+                  const pending = isItemPending(it);
+                  const isSel = pending && Boolean(selectedIds[it.id]);
+                  const linkedVoucher = latestVoucherByProductId.get(it.id);
+                  const outDate = it.lastExpenseOutDate || linkedVoucher?.date;
+                  return (
+                    <div
+                      key={it.id}
+                      onClick={() => {
+                        setSearchQuery(it.barcode || it.productName);
+                      }}
+                      className={`px-3 py-2 cursor-pointer transition-colors ${
+                        isSel
+                          ? 'bg-[#FFF1EC] dark:bg-[#2D211D]'
+                          : 'bg-[#FFFFFF] dark:bg-[#201613] hover:bg-[#FFF8F6] dark:hover:bg-[#2A1E1A]'
+                      }`}
+                      title="Click to filter this item in main list"
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-bold text-[#231916] dark:text-[#F1DFD8] leading-snug break-words">
+                            {it.productName}
+                          </div>
+                          {(it.barcode || it.itemCode) && (
+                            <div className="text-[10px] font-mono text-[#55433D] dark:text-[#DBC1B9] truncate">
+                              {it.barcode ? `BC: ${it.barcode}` : it.itemCode}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold tabular-nums ${
+                            pending
+                              ? 'bg-[#FFF0D6] dark:bg-amber-950/70 text-[#5C3500] dark:text-amber-300'
+                              : 'bg-[#DDF5E6] dark:bg-emerald-950/70 text-[#134B2D] dark:text-emerald-300'
+                          }`}
+                        >
+                          {pending ? `Qty: ${it.availableQuantity}` : 'Expensed'}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className="font-mono font-bold text-[#873B1E] dark:text-[#FFB59C] ltr-keep">
+                          {formatCurrency(pending ? getPendingItemCost(it) : round2(it.purchaseQuantity * it.purchasePrice))}
+                        </span>
+                        <span className="text-[#55433D] dark:text-[#DBC1B9] tabular-nums truncate">
+                          {outDate ? `Out: ${formatShortDate(outDate)}` : formatShortDate(it.purchaseDate)}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between gap-1.5">
+                        <span className="text-[10px] font-mono text-[#88726C] dark:text-[#B89F96] truncate">
+                          {it.invoiceReference || it.supplier || '—'}
+                        </span>
+                        {pending && (
+                          <button
+                            type="button"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              handleExpenseSingle(it);
+                            }}
+                            className="px-2 py-0.5 rounded border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF1EC] dark:bg-[#271D1A] text-[#873B1E] dark:text-[#FFB59C] text-[10px] font-bold hover:bg-[#873B1E] hover:text-white transition-colors shrink-0"
+                          >
+                            Expense
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
         )}
       </div>
 

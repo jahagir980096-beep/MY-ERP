@@ -40,11 +40,17 @@ import { CancelConfirmDialog } from './CancelConfirmDialog';
 import { hasFormSnapshotChanged, useDirtyCloseGuard } from '../hooks/useCancelGuard';
 import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
+import {
+  ERP_BACK_LOCKED_LIGHT_CLASS,
+  ERP_ENTRY_LOCK_NOTICE,
+  getErpKeyBtnClass,
+} from '../utils/erpToolbarTheme';
 
 interface PaymentVoucherViewProps {
   currentUser: EmployeeUser;
   onBack?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onEntryLockChange?: (locked: boolean) => void;
 }
 
 interface InvoiceClearRow {
@@ -127,6 +133,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
   currentUser,
   onBack,
   onDirtyChange,
+  onEntryLockChange,
 }) => {
   const { dir } = useLanguage();
   const isReadOnlyRole = isReadOnlySupervisor(currentUser.role);
@@ -204,6 +211,11 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
   });
   // Strictly Read-Only / View-Only by default until user explicitly presses F5 (or Admin unlocks with F2)
   const [mode, setMode] = useState<'view' | 'new' | 'edit'>('view');
+
+  useEffect(() => {
+    onEntryLockChange?.(mode !== 'view');
+    return () => onEntryLockChange?.(false);
+  }, [mode, onEntryLockChange]);
 
   // Form Fields
   const [supplierId, setSupplierId] = useState<string>(branchSuppliers[0]?.id || '');
@@ -1347,10 +1359,14 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
       }
       if (e.key === 'F5') {
         e.preventDefault();
-        handleStartNew();
+        if (mode === 'view' && canCreateVoucher) {
+          handleStartNew();
+        }
       } else if (e.key === 'F2') {
         e.preventDefault();
-        handleEditCurrent();
+        if (mode === 'view' && canEditSavedVoucher && selectedVoucherId) {
+          handleEditCurrent();
+        }
       } else if (e.key === 'F3') {
         e.preventDefault();
         if (mode !== 'view') {
@@ -1407,7 +1423,17 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
       dir={dir}
       className="box-border flex flex-col w-full max-w-full h-full flex-1 min-h-0 bg-slate-100 dark:bg-slate-950 overflow-hidden text-[11px] select-none"
     >
-      {/* TOP ACTION BAR: F5 New | F2 Edit (Admin) | F3 Undo | Status | F8 Delete (Admin) | F9 Post | Save Draft | Advance PV | Filter | Print | Close */}
+      {/* TOP ACTION BAR (Unified ERP Key Colors & Strict Mode-Aware ON/OFF States) */}
+      {(() => {
+        const isEntryActive = mode !== 'view';
+        const canF5New = canCreateVoucher && !isEntryActive;
+        const canF2Edit = canEditSavedVoucher && !isEntryActive && Boolean(selectedVoucherId);
+        const canF9Post = canCreateVoucher && isEntryActive && !(mode === 'edit' && !canEditSavedVoucher);
+        const canF3Undo = isEntryActive;
+        const canSaveDraft = canCreateVoucher && isEntryActive && !(mode === 'edit' && !canEditSavedVoucher);
+        const canDeletePv = canEditSavedVoucher && !isEntryActive && Boolean(selectedVoucherId);
+        const canPrintPv = Boolean(selectedVoucherId || isEntryActive);
+        return (
       <div className="shrink-0 bg-slate-200 dark:bg-slate-900 border-b border-slate-300 dark:border-slate-800 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-1 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5">
@@ -1433,14 +1459,10 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
 
           <button
             type="button"
-            disabled={!canCreateVoucher}
+            disabled={!canF5New}
             onClick={() => handleStartNew()}
-            title="Start & unlock a new Payment Voucher (F5)"
-            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45 ${
-              mode === 'new'
-                ? 'bg-blue-700 text-white border-blue-800'
-                : 'bg-white dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-600 text-blue-700 dark:text-cyan-300'
-            }`}
+            title={canF5New ? 'Start & unlock a new Payment Voucher (F5)' : 'Entry already active — press F3 Undo first'}
+            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('f5New', canF5New)}`}
           >
             <FilePlus2 className="w-3.5 h-3.5" /> F5 New
           </button>
@@ -1448,14 +1470,10 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
           {canEditSavedVoucher && (
             <button
               type="button"
-              disabled={!selectedVoucherId}
+              disabled={!canF2Edit}
               onClick={handleEditCurrent}
-              title="Unlock existing payment voucher for Admin editing — requires Admin password (F2)"
-              className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45 ${
-                mode === 'edit'
-                  ? 'bg-amber-600 text-white border-amber-700'
-                  : 'bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-600 text-blue-700 dark:text-amber-300'
-              }`}
+              title={canF2Edit ? 'Unlock existing payment voucher for Admin editing — requires Admin password (F2)' : 'Select a saved voucher in View-Only mode to Edit (F2)'}
+              className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
             >
               <Edit3 className="w-3.5 h-3.5" /> F2 Edit
             </button>
@@ -1465,20 +1483,20 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
           <div className="flex items-center gap-1 bg-slate-300/60 dark:bg-slate-800/80 p-0.5 rounded border border-slate-300 dark:border-slate-700">
             <button
               type="button"
-              disabled={!canCreateVoucher || mode === 'view' || (mode === 'edit' && !canEditSavedVoucher)}
+              disabled={!canF9Post}
               onClick={() => handleSaveOrPost('posted')}
               title="Post & commit payment voucher (F9)"
-              className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-800 font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45"
+              className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('savePost', canF9Post)}`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" /> F9 Post
             </button>
 
             <button
               type="button"
-              disabled={mode === 'view'}
+              disabled={!canF3Undo}
               onClick={requestUndoCancel}
-              title="Undo unsaved changes — asks confirmation first (F3)"
-              className="px-2.5 py-1 rounded bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45"
+              title={canF3Undo ? 'Undo / Cancel entry & unlock Back (F3)' : 'Active only during F5 New or F2 Edit'}
+              className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
             >
               <Undo2 className="w-3.5 h-3.5" /> F3 Undo
             </button>
@@ -1489,8 +1507,8 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
               title={showCalculator ? 'Turn Calculator OFF (F10)' : 'Turn Calculator ON on the right side (F10)'}
               className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition ${
                 showCalculator
-                  ? 'bg-cyan-700 hover:bg-cyan-600 text-white border-cyan-800'
-                  : 'bg-white dark:bg-slate-900 hover:bg-cyan-50 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-600 text-cyan-800 dark:text-cyan-300'
+                  ? getErpKeyBtnClass('utility', true)
+                  : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 cursor-pointer'
               }`}
             >
               <Calculator className="w-3.5 h-3.5" />
@@ -1507,17 +1525,15 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
             </button>
           </div>
 
-          {mode !== 'view' && (
-            <button
-              type="button"
-              disabled={!canCreateVoucher || (mode === 'edit' && !canEditSavedVoucher)}
-              onClick={() => handleSaveOrPost('unposted')}
-              className="px-2 py-1 rounded bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45"
-              title="Save as Unposted Draft (locks back into Read-Only view)"
-            >
-              <Save className="w-3.5 h-3.5" /> Save Draft
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!canSaveDraft}
+            onClick={() => handleSaveOrPost('unposted')}
+            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('saveDraft', canSaveDraft)}`}
+            title="Save as Unposted Draft (locks back into Read-Only view)"
+          >
+            <Save className="w-3.5 h-3.5" /> Save Draft
+          </button>
 
           {/* Status & View-Only Lock Indicator */}
           <div
@@ -1541,13 +1557,13 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
           {canEditSavedVoucher && (
             <button
               type="button"
-              disabled={!selectedVoucherId}
+              disabled={!canDeletePv}
               onClick={() => {
                 setDeleteReason('');
                 setDeleteConfirmOpen(true);
               }}
-              title="Delete saved voucher and restore bill balances"
-              className="px-2.5 py-1 rounded bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-300 dark:border-slate-600 text-rose-700 dark:text-rose-300 font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45"
+              title={canDeletePv ? 'Delete saved voucher and restore bill balances' : 'Select a saved voucher in View-Only mode to Delete'}
+              className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('delete', canDeletePv)}`}
             >
               <Trash2 className="w-3.5 h-3.5" /> Delete
             </button>
@@ -1557,10 +1573,12 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
             type="button"
             disabled={isLocked}
             onClick={handleToggleAdvanceMode}
-            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 disabled:opacity-45 ${
-              isAdvancePv
-                ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-400 text-rose-800 dark:text-amber-300'
-                : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-slate-700'
+            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${
+              isLocked
+                ? getErpKeyBtnClass('utility', false)
+                : isAdvancePv
+                ? 'bg-amber-600 text-white border-amber-700 cursor-pointer'
+                : getErpKeyBtnClass('utility', true)
             }`}
           >
             <RefreshCw className="w-3 h-3" />
@@ -1570,10 +1588,10 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
           <button
             type="button"
             onClick={() => setShowFilters((s) => !s)}
-            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 ${
+            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${
               showFilters
-                ? 'bg-blue-700 text-white border-blue-800'
-                : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-blue-700 dark:text-blue-300'
+                ? getErpKeyBtnClass('utility', true)
+                : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 cursor-pointer'
             }`}
           >
             <Filter className="w-3 h-3" /> Filter
@@ -1583,24 +1601,36 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            disabled={!canPrintPv}
             onClick={handleOpenPrintReceipt}
             title="Print Payment Voucher (F8)"
-            className="px-2.5 py-1 rounded bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-400 dark:border-slate-600 text-slate-900 dark:text-white font-semibold whitespace-nowrap shrink-0 flex items-center gap-1"
+            className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition ${getErpKeyBtnClass('f8Print', canPrintPv)}`}
           >
-            <Printer className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400" /> F8 Print (A4 / Epson)
+            <Printer className="w-3.5 h-3.5" /> F8 Print (A4 / Epson)
           </button>
 
           {onBack && (
             <button
               type="button"
-              onClick={onBack}
-              className="px-3 py-1 rounded bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-300 dark:border-slate-600 text-rose-700 dark:text-rose-400 font-bold whitespace-nowrap shrink-0"
+              disabled={isEntryActive}
+              title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : 'Close'}
+              onClick={() => {
+                if (isEntryActive) return;
+                onBack();
+              }}
+              className={`px-3 py-1 rounded border font-bold whitespace-nowrap shrink-0 transition ${
+                isEntryActive
+                  ? ERP_BACK_LOCKED_LIGHT_CLASS
+                  : 'bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 border-slate-300 dark:border-slate-600 text-rose-700 dark:text-rose-400 cursor-pointer'
+              }`}
             >
               Close
             </button>
           )}
         </div>
       </div>
+        );
+      })()}
 
       {/* Feedback / Role Status Strip */}
       {(feedback || mode === 'view' || mode === 'edit' || mode === 'new') && (

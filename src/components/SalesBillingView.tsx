@@ -105,6 +105,7 @@ import {
   parseRamStorage,
 } from '../utils/productSpecFormat';
 import { useErpShortcutListener } from '../utils/keyboardShortcuts';
+import { getErpKeyBtnClass } from '../utils/erpToolbarTheme';
 
 interface SalesBillingViewProps {
   currentUser: EmployeeUser;
@@ -114,6 +115,7 @@ interface SalesBillingViewProps {
   onBack?: () => void;
   hideInlineBack?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  onEntryLockChange?: (locked: boolean) => void;
 }
 
 export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
@@ -124,6 +126,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   onBack,
   hideInlineBack = false,
   onDirtyChange,
+  onEntryLockChange,
 }) => {
   const { t, dir, isRtl } = useLanguage();
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
@@ -642,6 +645,11 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     return () => onDirtyChange?.(false);
   }, [isSalesDirty, isQuickCustomerDirty, onDirtyChange]);
 
+  useEffect(() => {
+    onEntryLockChange?.(!isLockedViewOnly);
+    return () => onEntryLockChange?.(false);
+  }, [isLockedViewOnly, onEntryLockChange]);
+
   const customers = erpStore.getBranchCustomers(activeBranchId);
 
   const qtyTotal = cart.reduce((s, item) => s + (item.quantity || 0), 0);
@@ -924,6 +932,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     setCardTipsRecipientType('driver');
     setCardTipsRecipientName('');
     setCardTipsAmountInput('');
+    onEntryLockChange?.(false);
     onDirtyChange?.(false);
     if (target === 'back' && onBack) {
       onBack();
@@ -2142,21 +2151,21 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     if (e.key === 'F5') {
       e.preventDefault();
       e.stopPropagation();
-      handleResetNewInvoice();
+      if (!isReadOnly && isLockedViewOnly) {
+        handleResetNewInvoice();
+      }
     } else if (e.key === 'F2') {
       e.preventDefault();
       e.stopPropagation();
-      if (isRealPostedLoaded && loadedInvoice && !isReadOnly) {
+      if (isLockedViewOnly && isRealPostedLoaded && loadedInvoice && !isReadOnly) {
         openAdminEditPromptForSale(loadedInvoice);
       } else if (isLockedViewOnly) {
         setErrorMsg(t('Invoice is in View-Only mode. Click F5 New to create a new sales bill.'));
-      } else {
-        focusVisibleSearchInput();
       }
     } else if (e.key === 'F3') {
       e.preventDefault();
       e.stopPropagation();
-      if (!loadedInvoice || undoStack.length > 0) {
+      if (!isLockedViewOnly || undoStack.length > 0) {
         requestSalesCancel('undo');
       }
     } else if (e.key === 'F4' || e.key === 'F6') {
@@ -2902,49 +2911,62 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
       </div>
 
       {/* COMPACT POS FUNCTION TOOLBAR (Single Save/Hold action lives cleanly in the bottom bar — zero duplicate Save buttons) */}
-      {tab === 'pos' && (
+      {tab === 'pos' && (() => {
+        const canF5New = !isReadOnly && isLockedViewOnly;
+        const canF2Edit = isLockedViewOnly && Boolean(isRealPostedLoaded && loadedInvoice && !isReadOnly);
+        const canF3Undo = !isLockedViewOnly || undoStack.length > 0;
+        const canSaveEdit = Boolean(recheckInvoice) && !isPosting && cart.length > 0;
+        const canDeleteRow = !isLockedViewOnly && cart.length > 0;
+        const canNewCustomer = !isLockedViewOnly;
+        const canItemsList = !isLockedViewOnly;
+        const canF7Barcode = Boolean(selectedLine || cart[0]);
+        const canF8Reprint = Boolean(
+          (loadedInvoice && loadedInvoice.id !== 'view-only-initial') ||
+            lastPostedInvoice ||
+            scopedSalesHistory.length > 0
+        );
+        return (
         <div className="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1 flex flex-wrap items-center gap-1.5 text-[11px] shadow-sm">
           <button
             type="button"
-            disabled={isReadOnly}
+            disabled={!canF5New}
             onClick={handleResetNewInvoice}
-            className="min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white font-medium flex items-center gap-1 disabled:opacity-40"
+            title={canF5New ? t('Create New Sales Invoice (F5)') : t('Entry already active — press F3 Cancel / Undo first')}
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('f5New', canF5New)}`}
           >
             <FilePlus2 className="w-3 h-3" /> {t('F5 New')}
           </button>
           {recheckInvoice ? (
             <button
               type="button"
-              disabled={isPosting || cart.length === 0}
+              disabled={!canSaveEdit}
               onClick={() => executeCheckout('posted', verifiedEditPassword)}
-              className="min-h-[26px] md:min-h-[24px] px-3 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow-sm disabled:opacity-40 whitespace-nowrap shrink-0"
+              className={`min-h-[26px] md:min-h-[24px] px-3 py-0.5 rounded-md border font-semibold text-[11px] flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('savePost', canSaveEdit)}`}
             >
               <Save className="w-3 h-3" /> {t('Save')}
             </button>
           ) : (
             <button
               type="button"
+              disabled={!canF2Edit}
+              title={canF2Edit ? t('Edit Loaded Invoice (F2)') : t('Select a posted invoice in View-Only mode to Edit (F2)')}
               onClick={() => {
                 if (isRealPostedLoaded && loadedInvoice && !isReadOnly) {
                   openAdminEditPromptForSale(loadedInvoice);
                   return;
                 }
-                if (isLockedViewOnly) {
-                  setErrorMsg(t('Invoice is in View-Only mode. Click F5 New to create a new sales bill.'));
-                  return;
-                }
-                focusVisibleSearchInput();
               }}
-              className="min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-normal flex items-center gap-1 border border-slate-300 dark:border-slate-700"
+              className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
             >
-              <Edit3 className="w-3 h-3 text-cyan-600" /> {t('F2 Edit/Find')}
+              <Edit3 className="w-3 h-3" /> {t('F2 Edit/Find')}
             </button>
           )}
           <button
             type="button"
-            disabled={Boolean(loadedInvoice) && undoStack.length === 0}
+            disabled={!canF3Undo}
             onClick={() => requestSalesCancel('undo')}
-            className="min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-normal flex items-center gap-1 border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+            title={canF3Undo ? t('Cancel / Undo Entry & Unlock Back (F3)') : t('Active only during F5 New or F2 Edit')}
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
           >
             <Undo2 className={`w-3 h-3 ${isRtl ? 'rotate-180' : ''}`} /> {t('F3 Cancel / Undo')}
           </button>
@@ -2984,27 +3006,28 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
           ) : null}
           <button
             type="button"
-            disabled={cart.length === 0 || isLockedViewOnly}
+            disabled={!canDeleteRow}
             onClick={handleDeleteSelectedRow}
-            className="min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-normal flex items-center gap-1 border border-rose-300 dark:border-rose-700 disabled:opacity-40"
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('delete', canDeleteRow)}`}
           >
             <Trash2 className="w-3 h-3" /> {t('Delete Row')}
           </button>
           <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block" />
           <button
             type="button"
-            disabled={isLockedViewOnly}
+            disabled={!canNewCustomer}
             onClick={() => setNewCustomerModal(true)}
-            className="min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-bold flex items-center gap-1 border border-indigo-300 dark:border-indigo-700 disabled:opacity-40"
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('utility', canNewCustomer)}`}
           >
             <UserPlus className="w-3 h-3" /> {t('New Customer')}
           </button>
           <button
             type="button"
+            disabled={!canItemsList}
             onClick={() => setItemsModalOpen(true)}
-            className="min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold flex items-center gap-1 border border-slate-300 dark:border-slate-700"
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('utility', canItemsList)}`}
           >
-            <ListChecks className="w-3 h-3 text-emerald-600" /> {t('Items List')}
+            <ListChecks className="w-3 h-3" /> {t('Items List')}
           </button>
           {imeiTrackingEnabled && effectiveCategoryScope !== 'watch' && (
             <>
@@ -3030,10 +3053,12 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     setSuccessMsg(t('IMEI Pop-Up enabled. Select a mobile item to add to cart and enter Warranty IMEI.'));
                   }
                 }}
-                className={`min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded font-bold flex items-center gap-1 border transition disabled:opacity-40 ${
-                  imeiPopupEnabled
-                    ? 'bg-indigo-600 border-indigo-500 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                className={`min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded-md font-semibold flex items-center gap-1 border transition ${
+                  isLockedViewOnly
+                    ? getErpKeyBtnClass('utility', false)
+                    : imeiPopupEnabled
+                    ? getErpKeyBtnClass('utility', true)
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer'
                 }`}
                 title={t('Mobile Warranty IMEI')}
               >
@@ -3041,33 +3066,39 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
               </button>
               <button
                 type="button"
+                disabled={isLockedViewOnly}
                 onClick={() => {
                   setImeiPopupEnabled(false);
                   setImeiPopupState(null);
                   setImeiScanForModal(false);
                 }}
-                className={`min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded font-bold flex items-center gap-1 border transition ${
-                  !imeiPopupEnabled
-                    ? 'bg-slate-700 border-slate-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                className={`min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded-md font-semibold flex items-center gap-1 border transition ${
+                  isLockedViewOnly
+                    ? getErpKeyBtnClass('utility', false)
+                    : !imeiPopupEnabled
+                    ? 'bg-slate-700 border-slate-600 text-white cursor-pointer'
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer'
                 }`}
               >
                 {t('Off IMEI')}
               </button>
             </>
           )}
-          {selectedLine && (
-            <button
-              type="button"
-              onClick={() => openBarcodeForCartItem(selectedLine)}
-              className="min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 text-cyan-800 dark:text-cyan-300 font-bold flex items-center gap-1 border border-cyan-300 dark:border-cyan-700"
-              title={t('Print Unified Barcode Sticker (F7)')}
-            >
-              <Barcode className="w-3 h-3" /> {t('F7 Barcode Sticker')}
-            </button>
-          )}
           <button
             type="button"
+            disabled={!canF7Barcode}
+            onClick={() => {
+              const target = selectedLine || cart[0];
+              if (target) openBarcodeForCartItem(target);
+            }}
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('f7Barcode', canF7Barcode)}`}
+            title={t('Print Unified Barcode Sticker (F7)')}
+          >
+            <Barcode className="w-3 h-3" /> {t('F7 Barcode Sticker')}
+          </button>
+          <button
+            type="button"
+            disabled={!canF8Reprint}
             onClick={() => {
               const realLoaded =
                 loadedInvoice &&
@@ -3088,9 +3119,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
               }
             }}
             title={t('Print / Re-Print Sales Bill (F8)')}
-            className="min-h-[26px] md:min-h-[24px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold flex items-center gap-1 border border-slate-300 dark:border-slate-700"
+            className={`min-h-[26px] md:min-h-[24px] px-2.5 py-0.5 rounded-md border font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0 ${getErpKeyBtnClass('f8Print', canF8Reprint)}`}
           >
-            <Printer className="w-3 h-3 text-cyan-600" /> {t('F8 Re-Print')}
+            <Printer className="w-3 h-3" /> {t('F8 Re-Print')}
           </button>
 
           {/* Compact Bill Creation Timestamp (far right of POS toolbar) */}
@@ -3121,7 +3152,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {errorMsg && (
         <div className="shrink-0 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 text-[11px] font-semibold flex items-center justify-between">
@@ -5111,7 +5143,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     type="button"
                     disabled={isLockedViewOnly || isPosting || cart.length === 0}
                     onClick={() => executeCheckout('held')}
-                    className="h-9 px-3 flex items-center justify-center gap-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/70 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 font-medium text-[11px] whitespace-nowrap disabled:opacity-40 transition"
+                    className={`h-9 px-3 flex items-center justify-center gap-1.5 rounded-lg border font-semibold text-[11px] whitespace-nowrap transition ${getErpKeyBtnClass('saveDraft', !isLockedViewOnly && !isPosting && cart.length > 0)}`}
                   >
                     <PauseCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{t('Hold (F9)')}</span>
@@ -5127,7 +5159,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                       requestPostSaleConfirmation();
                     }
                   }}
-                  className="flex-1 h-9 px-3 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold text-xs whitespace-nowrap disabled:opacity-40 shadow-sm transition"
+                  className={`flex-1 h-9 px-3 flex items-center justify-center gap-1.5 rounded-lg border font-semibold text-xs whitespace-nowrap transition ${getErpKeyBtnClass('savePost', !isLockedViewOnly && !isPosting)}`}
                 >
                   {recheckInvoice ? <Save className="w-4 h-4 shrink-0" /> : <Printer className="w-4 h-4 shrink-0" />}
                   <span className="truncate">{recheckInvoice ? t('Save') : t('Save & Print (F4 / F6)')}</span>

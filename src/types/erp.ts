@@ -1045,6 +1045,8 @@ export interface LineItem {
   batchBarcode?: string;
   batchAllocations?: BatchAllocation[];
   priceCodeEdited?: boolean;
+  isExpenseProduct?: boolean;
+  linkedExpenseProductId?: string;
 }
 
 export interface PurchaseInvoice {

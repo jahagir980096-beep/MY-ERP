@@ -75,11 +75,17 @@ import {
   getQatarTodayYmd,
 } from '../utils/qatarDate';
 import { useCostVisibility } from '../contexts/CostVisibilityContext';
+import {
+  ERP_BACK_LOCKED_DARK_CLASS,
+  ERP_ENTRY_LOCK_NOTICE,
+  getErpKeyBtnClass,
+} from '../utils/erpToolbarTheme';
 
 interface RechargeManagementViewProps {
   currentUser: EmployeeUser;
   onBack?: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
+  onEntryLockChange?: (locked: boolean) => void;
   onNavigateModule?: (mod: any) => void;
 }
 
@@ -245,6 +251,7 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
   currentUser,
   onBack,
   onDirtyChange,
+  onEntryLockChange,
   onNavigateModule,
 }) => {
   const isAdmin = isAdminRole(currentUser.role);
@@ -857,6 +864,11 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
     onDirtyChange?.(registerMode !== 'VIEW_ONLY' && hasUnsavedChanges);
   }, [registerMode, hasUnsavedChanges, onDirtyChange]);
 
+  useEffect(() => {
+    onEntryLockChange?.(registerMode !== 'VIEW_ONLY');
+    return () => onEntryLockChange?.(false);
+  }, [registerMode, onEntryLockChange]);
+
   // Smoothly scroll active row into view when activeDateYmd changes
   useEffect(() => {
     if (activeSubTab !== 'register') return;
@@ -1386,7 +1398,9 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
 
       if (e.key === 'F5') {
         e.preventDefault();
-        handleF5NewEntry();
+        if (registerMode === 'VIEW_ONLY') {
+          handleF5NewEntry();
+        }
         return;
       }
       if (e.key === 'F2') {
@@ -1750,18 +1764,24 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
             {onBack && (
               <button
                 type="button"
+                disabled={registerMode !== 'VIEW_ONLY'}
                 onClick={() => {
-                  if (registerMode !== 'VIEW_ONLY' && hasUnsavedChanges) {
-                    setShowCloseRegisterConfirm(true);
-                  } else {
-                    resetToViewOnly();
-                    onBack();
-                  }
+                  if (registerMode !== 'VIEW_ONLY') return;
+                  resetToViewOnly();
+                  onBack();
                 }}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white transition cursor-pointer"
-                title="Back"
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
+                  registerMode !== 'VIEW_ONLY'
+                    ? ERP_BACK_LOCKED_DARK_CLASS
+                    : 'bg-white/15 hover:bg-white/25 border-white/25 text-white cursor-pointer'
+                }`}
+                title={registerMode !== 'VIEW_ONLY' ? ERP_ENTRY_LOCK_NOTICE : 'Back'}
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                {registerMode !== 'VIEW_ONLY' ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : (
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                )}
                 Back
               </button>
             )}
@@ -1869,62 +1889,81 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
 
         {/* Action Toolbar (Fixed under Top Header) */}
         <div className="bg-white border-b border-slate-300 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-          {/* Left Action Buttons */}
+          {/* Left Action Buttons (Unified ERP Key Colors & Strict Mode-Aware ON/OFF States) */}
+          {(() => {
+            const isEntryActive = registerMode !== 'VIEW_ONLY';
+            const canF5New = isAuthorizedForSelectedBranch && !isSelectedDateWriteLocked && !isEntryActive;
+            const canF2Edit =
+              !isEntryActive &&
+              activeSubTab === 'register' &&
+              isAuthorizedForSelectedBranch &&
+              !isSelectedDateWriteLocked &&
+              isSelectedLineSaved;
+            const canF3Undo = isEntryActive;
+            const canSaveEntry = isEntryActive && hasUnsavedChanges && !savingRow;
+            return (
           <div className="flex flex-wrap items-center gap-2">
             {/* F5 Open Day / New Entry */}
             <button
               type="button"
               onClick={() => handleF5NewEntry()}
-              disabled={!isAuthorizedForSelectedBranch || isSelectedDateWriteLocked}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] disabled:bg-slate-300 disabled:text-slate-500 text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
-              title="Open Day / F5 (New) — Unlocks Ooredoo, Vodafone & Paythem lines for entry or views existing saved records in locked mode"
+              disabled={!canF5New}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-extrabold transition ${getErpKeyBtnClass('f5New', canF5New)}`}
+              title={
+                canF5New
+                  ? 'Open Day / F5 (New) — Unlocks Ooredoo, Vodafone & Paythem lines for entry'
+                  : isEntryActive
+                  ? 'Entry already active — press F3 Cancel / Undo first'
+                  : 'Not available for this date/branch'
+              }
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               Open Day / F5 (New)
             </button>
 
-            {/* Conditional Save Entry / Save Changes + Cancel ONLY when unlocked */}
-            {registerMode !== 'VIEW_ONLY' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveActiveRows()}
-                  disabled={!hasUnsavedChanges || savingRow}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B5ED7] hover:bg-[#094DB2] disabled:bg-blue-300 text-white text-xs font-extrabold shadow-sm transition cursor-pointer"
-                  title="Ctrl+S — Save to Firestore and auto-lock"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {savingRow
-                    ? 'Saving...'
-                    : registerMode === 'EDIT_UNLOCKED'
-                    ? 'Save Changes'
-                    : `Save Entry (${newLinesReadyToSave.length})`}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRequestCancel}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold transition cursor-pointer"
-                  title="F3 — Cancel & return to VIEW ONLY"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  Cancel (F3)
-                </button>
-              </>
-            )}
-
             {/* F2 / Edit Button — Authorized Branch Employee Password/PIN Edit */}
-            {registerMode === 'VIEW_ONLY' && activeSubTab === 'register' && (
-              <button
-                type="button"
-                onClick={() => handleRequestEditLine(activeDateYmd, selectedOperatorKey)}
-                disabled={!isAuthorizedForSelectedBranch || isSelectedDateWriteLocked || !isSelectedLineSaved}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:bg-slate-100 disabled:text-slate-400 border border-amber-300 disabled:border-slate-200 text-amber-900 text-xs font-extrabold transition cursor-pointer"
-                title="F2 or click Edit for the selected saved operator line — Verify your Password/PIN to edit"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                Edit {resolveLineLabel(selectedOperatorKey)} (F2)
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => handleRequestEditLine(activeDateYmd, selectedOperatorKey)}
+              disabled={!canF2Edit}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-extrabold transition ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
+              title={
+                canF2Edit
+                  ? 'F2 or click Edit for the selected saved operator line — Verify your Password/PIN to edit'
+                  : 'Select a saved operator line in View-Only mode to Edit (F2)'
+              }
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              Edit {resolveLineLabel(selectedOperatorKey)} (F2)
+            </button>
+
+            {/* F3 Cancel / Undo */}
+            <button
+              type="button"
+              disabled={!canF3Undo}
+              onClick={handleRequestCancel}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-extrabold transition ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
+              title={canF3Undo ? 'F3 — Cancel / Undo & return to VIEW ONLY (unlocks Back)' : 'Active only during F5 New or F2 Edit'}
+            >
+              <X className="w-3.5 h-3.5" />
+              Cancel (F3)
+            </button>
+
+            {/* Save Entry / Save Changes */}
+            <button
+              type="button"
+              onClick={() => void handleSaveActiveRows()}
+              disabled={!canSaveEntry}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border text-xs font-extrabold transition ${getErpKeyBtnClass('savePost', canSaveEntry)}`}
+              title="Ctrl+S — Save to Firestore and auto-lock"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {savingRow
+                ? 'Saving...'
+                : registerMode === 'EDIT_UNLOCKED'
+                ? 'Save Changes'
+                : `Save Entry (${newLinesReadyToSave.length})`}
+            </button>
 
             {/* Close Day / Reopen Day */}
             {isActiveDayLocked ? (
@@ -1984,6 +2023,8 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
               </button>
             </div>
           </div>
+            );
+          })()}
 
           {/* Right Sub-Tabs & Month Closing Dropdown (STRICTLY NO PRINT OR PDF BUTTONS!) */}
           <div className="flex items-center gap-2 flex-wrap">
