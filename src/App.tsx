@@ -1807,9 +1807,9 @@ export default function App() {
           }}
         />
         {isAdmin && (
-          <div className="no-print shrink-0 bg-gradient-to-r from-[#7D1747] via-[#5E1438] to-[#4A102D] text-white px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm border-b border-[#E9B7C8]/25">
+          <div className="no-print shrink-0 bg-[#FDF2F6] dark:bg-slate-900 text-[#6B1D42] dark:text-rose-200 px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs border-b border-[#E9B7C8] dark:border-slate-800">
             <div className="flex items-center gap-2 font-black min-w-0">
-              <Truck className="w-4 h-4 text-[#E9B7C8] shrink-0" />
+              <Truck className="w-4 h-4 text-[#8E335C] dark:text-rose-300 shrink-0" />
               <span className="truncate">
                 {t('Currently Working In')}: {driverPortalScopeLabel}
               </span>
@@ -1818,7 +1818,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPortalExitConfirm('driver')}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F8E9EF] text-[#4A102D] hover:bg-white font-black text-[11px] shadow liquid-glass-btn-press whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white hover:bg-[#FCE7EF] text-[#7D1747] border border-[#E2AFC3] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-rose-200 dark:border-slate-700 font-black text-[11px] shadow-2xs liquid-glass-btn-press whitespace-nowrap"
               >
                 <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
                 {t('Back to Admin Dashboard')}
@@ -1902,9 +1902,9 @@ export default function App() {
           }}
         />
         {isAdmin && (
-          <div className="no-print shrink-0 bg-gradient-to-r from-[#7D1747] via-[#5E1438] to-[#4A102D] text-white px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-sm border-b border-[#E9B7C8]/25">
+          <div className="no-print shrink-0 bg-[#FDF2F6] dark:bg-slate-900 text-[#6B1D42] dark:text-rose-200 px-3 sm:px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs border-b border-[#E9B7C8] dark:border-slate-800">
             <div className="flex items-center gap-2 font-black min-w-0">
-              <ShieldCheck className="w-4 h-4 text-[#E9B7C8] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#8E335C] dark:text-rose-300 shrink-0" />
               <span className="truncate">
                 {t('Currently Working In')}: {supervisorPortalScopeLabel}
               </span>
@@ -1913,7 +1913,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPortalExitConfirm('supervisor')}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F8E9EF] text-[#4A102D] hover:bg-white font-black text-[11px] shadow liquid-glass-btn-press whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white hover:bg-[#FCE7EF] text-[#7D1747] border border-[#E2AFC3] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-rose-200 dark:border-slate-700 font-black text-[11px] shadow-2xs liquid-glass-btn-press whitespace-nowrap"
               >
                 <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
                 {t('Back to Admin Dashboard')}

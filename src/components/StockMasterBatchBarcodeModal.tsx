@@ -13,7 +13,6 @@ import { isAdminRole } from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
   BarcodeDarknessControl,
-  BarcodeFontSizeControl,
   BarcodeSizeControlsBar,
   BarcodeStickerSettings,
   UnifiedBarcodeStickerCard,
@@ -357,24 +356,15 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
-            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-              {t('Barcode Font Size')}:
-            </span>
-            <BarcodeFontSizeControl
-              value={effectiveStickerCfg.fontSizePx ?? 6}
-              currentUser={currentUser}
-            />
-          </div>
-
           {showSettingsDrawer && (
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
+            <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/90 dark:bg-slate-950/90">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <BarcodeSizeControlsBar
                   cfg={effectiveStickerCfg}
                   onChange={handleAdminSettingChange}
                   canViewPricePoints={canViewPricePoints}
                   readOnly={!canEditGlobal}
+                  currentUser={currentUser}
                 />
                 <ZebraMediaSettingsPanel compact currentUser={currentUser} onNotice={setNotice} />
               </div>

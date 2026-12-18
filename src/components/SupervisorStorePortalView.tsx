@@ -90,7 +90,7 @@ import { autoTranslateText } from '../services/autoTranslate';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 import {
-  ERP_BACK_LOCKED_DARK_CLASS,
+  ERP_BACK_LOCKED_LIGHT_CLASS,
   ERP_ENTRY_LOCK_NOTICE,
   getErpKeyBtnClass,
 } from '../utils/erpToolbarTheme';
@@ -1349,14 +1349,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   });
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="h-full flex flex-col overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Top Magenta Header Bar — exact match to Driver Portal, single-row aligned on mobile & desktop */}
-      <header className="shrink-0 z-40 h-14 bg-gradient-to-r from-[#5A0636] via-[#8B0B52] to-[#6B0840] text-white shadow-md flex items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="h-full flex flex-col overflow-hidden bg-gradient-to-br from-[#FFFBFD] via-[#FDF5F8] to-[#F8EEF3] dark:bg-none dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Top Pink-White Header Bar — crisp contrast on mobile & desktop */}
+      <header className="shrink-0 z-40 h-14 bg-gradient-to-r from-white via-[#FFF7FA] to-[#FDF0F5] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 border-b border-[#E9B7C8]/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="lg:hidden w-8 h-8 shrink-0 rounded-lg bg-white/15 hover:bg-white/25 active:scale-95 text-white flex items-center justify-center touch-manipulation transition-transform"
+            className="lg:hidden w-8 h-8 shrink-0 rounded-lg bg-white/90 hover:bg-[#FDF0F5] active:scale-95 text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 flex items-center justify-center touch-manipulation transition-transform"
             aria-label="Toggle Sidebar"
           >
             {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -1364,7 +1364,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
           <div className="flex items-center gap-2 min-w-0">
             {portalStoreHeader.logoUrl ? (
-              <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-white p-0.5 flex items-center justify-center shadow overflow-hidden">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-white border border-[#E6B8C8]/80 dark:border-slate-700 p-0.5 flex items-center justify-center shadow-2xs overflow-hidden">
                 <img
                   src={portalStoreHeader.logoUrl}
                   alt={portalStoreHeader.shopEn}
@@ -1372,16 +1372,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 />
               </div>
             ) : (
-              <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-br from-pink-500 to-rose-600 text-white flex items-center justify-center font-black shadow">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-[#FCE7EF] dark:bg-rose-950/60 text-[#7D1747] dark:text-rose-200 border border-[#E2AFC3] dark:border-rose-800/70 flex items-center justify-center font-black shadow-2xs">
                 <Store className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             )}
             <div className="leading-tight min-w-0">
-              <div className="text-xs sm:text-sm font-black tracking-wide text-white truncate max-w-[140px] sm:max-w-[200px]">
+              <div className="text-xs sm:text-sm font-black tracking-wide text-slate-900 dark:text-white truncate max-w-[140px] sm:max-w-[200px]">
                 <span className="sm:hidden">{erpStore.settings.supervisorStoreNameEn?.trim() || t('STORE')}</span>
                 <span className="hidden sm:inline">{erpStore.settings.supervisorStoreNameEn?.trim() || 'MY ERP SHOP'}</span>
               </div>
-              <div className="text-[9.5px] sm:text-[10px] font-semibold text-pink-200 truncate max-w-[140px] sm:max-w-[200px]">
+              <div className="text-[9.5px] sm:text-[10px] font-semibold text-[#7D1747] dark:text-rose-300 truncate max-w-[140px] sm:max-w-[200px]">
                 <span className="sm:hidden">{portalStoreHeader.supervisorName || 'MY ERP SHOP'}</span>
                 <span className="hidden sm:inline">
                   {portalStoreHeader.supervisorName
@@ -1399,8 +1399,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               disabled={!canGoBack || newEntryMode}
               className={
                 newEntryMode
-                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
-                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-35 disabled:pointer-events-none'
+                  ? `p-1.5 rounded-lg border ${ERP_BACK_LOCKED_LIGHT_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-35 disabled:pointer-events-none'
               }
               title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('back')}
               aria-label={pt('back')}
@@ -1413,8 +1413,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               disabled={!canGoForward || newEntryMode}
               className={
                 newEntryMode
-                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
-                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white disabled:opacity-35 disabled:pointer-events-none'
+                  ? `p-1.5 rounded-lg border ${ERP_BACK_LOCKED_LIGHT_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-35 disabled:pointer-events-none'
               }
               title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('forward')}
               aria-label={pt('forward')}
@@ -1434,10 +1434,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 onReturnToErp();
               }}
               title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('main_erp')}
-              className={`inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+              className={`inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                 newEntryMode
-                  ? ERP_BACK_LOCKED_DARK_CLASS
-                  : 'bg-white/15 hover:bg-white/25 text-white'
+                  ? ERP_BACK_LOCKED_LIGHT_CLASS
+                  : 'bg-[#FCE7EF] hover:bg-[#F9D8E5] text-[#7D1747] border-[#E2AFC3] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-rose-200 dark:border-slate-700'
               }`}
             >
               {newEntryMode ? <Lock className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />} {pt('main_erp')}
@@ -1445,14 +1445,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           )}
         </div>
 
-        {/* Center Portal Banner — matches Driver Portal cleanly on tablet/desktop */}
-        <div className="hidden lg:flex items-center gap-2 px-4 py-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-fuchsia-600 text-white border border-pink-400/40 shadow-inner shrink-0">
-          <Store className="w-4 h-4" />
+        {/* Center Portal Banner — soft Pink-White pill */}
+        <div className="hidden lg:flex items-center gap-2 px-4 py-1.5 rounded-xl bg-[#FDF2F6] dark:bg-slate-800/90 text-[#7D1747] dark:text-rose-200 border border-[#E6B8C8] dark:border-rose-800/60 shadow-2xs shrink-0">
+          <Store className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
           <h1 className="text-xs xl:text-sm font-extrabold tracking-wide uppercase whitespace-nowrap">
             {pt('sup_portal_title')}
           </h1>
           {inspectedSupervisor && (
-            <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10.5px] font-black tracking-normal normal-case">
+            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 text-[#6B1D42] dark:text-rose-100 border border-[#E2AFC3] dark:border-slate-600 text-[10.5px] font-black tracking-normal normal-case">
               {inspectedSupervisor.name}
             </span>
           )}
@@ -1466,10 +1466,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             onClick={() => setActiveModule('dashboard')}
             className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border text-xs font-bold touch-manipulation transition-colors ${
               newEntryMode
-                ? ERP_BACK_LOCKED_DARK_CLASS
+                ? ERP_BACK_LOCKED_LIGHT_CLASS
                 : activeModule === 'dashboard'
-                ? 'bg-white/25 text-white border-white/40'
-                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700'
+                : 'bg-white/90 text-[#5E1D3C] border-[#E6B8C8] hover:bg-[#FDF0F5] dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
             }`}
             title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('sup_mod_dashboard')}
             aria-label={pt('sup_mod_dashboard')}
@@ -1519,10 +1519,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             }}
             aria-expanded={notifPanelOpen}
             aria-label={pt('notifications')}
-            className={`relative w-8 h-8 rounded-lg text-white flex items-center justify-center touch-manipulation transition-colors ${
+            className={`relative w-8 h-8 rounded-lg border flex items-center justify-center touch-manipulation transition-colors ${
               notifPanelOpen
-                ? 'bg-white/25 ring-2 ring-pink-300/80'
-                : 'bg-white/10 hover:bg-white/20'
+                ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] ring-2 ring-[#E9B7C8] dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700'
+                : 'bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700'
             }`}
             title={pt('notifications')}
           >
@@ -1537,7 +1537,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           <select
             value={activeLang}
             onChange={(e) => handleSelectLanguage(e.target.value as Language)}
-            className="h-8 rounded-lg bg-white/10 border border-white/20 text-[11px] sm:text-xs font-bold px-1.5 sm:px-2 text-white max-w-[106px] sm:max-w-none focus:outline-none"
+            className="h-8 rounded-lg bg-white dark:bg-slate-800 border border-[#E6B8C8] dark:border-slate-700 text-[11px] sm:text-xs font-bold px-1.5 sm:px-2 text-slate-900 dark:text-slate-100 max-w-[106px] sm:max-w-none focus:outline-none"
             aria-label={t('Select Language')}
           >
             <option value="en" className="text-slate-900">English (EN)</option>
@@ -1550,15 +1550,15 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             type="button"
             onClick={onToggleTheme}
             title={pt('toggle_theme')}
-            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center touch-manipulation"
+            className="w-8 h-8 rounded-lg bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 flex items-center justify-center touch-manipulation"
           >
             {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 pl-1 sm:pl-2 border-l border-white/20">
+          <div className="flex items-center gap-1.5 sm:gap-2 pl-1 sm:pl-2 border-l border-[#E6B8C8]/80 dark:border-slate-700">
             <div className="hidden md:block text-right leading-tight">
-              <div className="text-xs font-bold text-white">{currentUser.name}</div>
-              <div className="text-[10px] text-pink-200 uppercase">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">{currentUser.name}</div>
+              <div className="text-[10px] text-[#7D1747] dark:text-rose-300 uppercase">
                 {currentUser.role} • {branchScope.mode}
               </div>
             </div>
@@ -1586,16 +1586,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           />
         )}
 
-        {/* GPU-Composited Zero-Lag Magenta Sidebar — exact match to Driver Portal */}
+        {/* GPU-Composited Zero-Lag Pink-White Sidebar — crisp dark text readability */}
         <aside
-          className={`fixed top-14 bottom-0 ${isRtl ? 'right-0' : 'left-0'} z-50 flex w-64 shrink-0 flex-col bg-gradient-to-b from-[#730945] via-[#890D52] to-[#4A052C] text-white border-r border-pink-900/40 overflow-y-auto overscroll-contain touch-pan-y shadow-2xl lg:shadow-none transform-gpu will-change-transform transition-transform duration-150 ease-out lg:static lg:h-full lg:translate-x-0 ${
+          className={`fixed top-14 bottom-0 ${isRtl ? 'right-0' : 'left-0'} z-50 flex w-64 shrink-0 flex-col bg-gradient-to-b from-white via-[#FFF8FA] to-[#FDF1F5] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 text-slate-800 dark:text-slate-100 border-r border-[#E9B7C8]/80 dark:border-slate-800 overflow-y-auto overscroll-contain touch-pan-y shadow-2xl lg:shadow-none transform-gpu will-change-transform transition-transform duration-150 ease-out lg:static lg:h-full lg:translate-x-0 ${
             mobileOpen ? 'translate-x-0 pointer-events-auto' : isRtl ? 'translate-x-full pointer-events-none lg:pointer-events-auto' : '-translate-x-full pointer-events-none lg:pointer-events-auto'
           }`}
         >
-          <div className="lg:hidden px-3 py-2.5 border-b border-white/15 flex items-center justify-between gap-2">
+          <div className="lg:hidden px-3 py-2.5 border-b border-[#E9B7C8]/70 dark:border-slate-800 bg-[#FFF5F9] dark:bg-slate-900/80 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-black uppercase tracking-wide truncate">{pt('sup_portal_title')}</div>
-              <div className="text-[10px] text-pink-200 truncate">{currentUser.name} • {branchScope.mode}</div>
+              <div className="text-[11px] font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">{pt('sup_portal_title')}</div>
+              <div className="text-[10px] text-[#7D1747] dark:text-rose-300 truncate">{currentUser.name} • {branchScope.mode}</div>
             </div>
             {onReturnToErp && (
               <button
@@ -1610,8 +1610,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   onReturnToErp();
                 }}
                 title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('main_erp')}
-                className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold ${
-                  newEntryMode ? ERP_BACK_LOCKED_DARK_CLASS : 'bg-white/15 hover:bg-white/25'
+                className={`shrink-0 px-2 py-1 rounded-lg border text-[10px] font-bold ${
+                  newEntryMode ? ERP_BACK_LOCKED_LIGHT_CLASS : 'bg-[#FCE7EF] hover:bg-[#F9D8E5] text-[#7D1747] border-[#E2AFC3] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-rose-200 dark:border-slate-700'
                 }`}
               >
                 {pt('main_erp')}
@@ -1629,10 +1629,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     setActiveModule(item.id);
                     setMobileOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors touch-manipulation ${
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors touch-manipulation ${
                     active
-                      ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
-                      : 'text-pink-100/90 hover:bg-white/10'
+                      ? 'bg-[#FCE7EF] dark:bg-rose-950/60 text-[#7D1747] dark:text-rose-100 border-[#E2AFC3] dark:border-rose-700/70 font-extrabold shadow-2xs'
+                      : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-[#FDF1F5] dark:hover:bg-slate-800/80 hover:text-[#7D1747] dark:hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2 truncate">
@@ -1648,14 +1648,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               );
             })}
           </div>
-          <div className="p-3 border-t border-white/10 text-[11px] text-pink-200 space-y-1.5">
+          <div className="p-3 border-t border-[#E9B7C8]/70 dark:border-slate-800 bg-white/75 dark:bg-slate-950/40 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5">
             <div className="flex justify-between">
               <span>{t('Scope:')}</span>
-              <strong className="uppercase text-white">{branchScope.mode}</strong>
+              <strong className="uppercase text-[#7D1747] dark:text-white">{branchScope.mode}</strong>
             </div>
             <div className="flex justify-between">
               <span>{t('Authorized:')}</span>
-              <strong className="text-white tabular-nums">{authorizedBranches.length} {t('Branches')}</strong>
+              <strong className="text-[#7D1747] dark:text-white tabular-nums">{authorizedBranches.length} {t('Branches')}</strong>
             </div>
             <button
               type="button"
@@ -1689,7 +1689,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                <Building2 className="w-4 h-4 text-pink-600" /> {t('Branch View:')}
+                <Building2 className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Branch View:')}
               </span>
 
               <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
@@ -1697,8 +1697,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <button
                     type="button"
                     onClick={() => setBranchFilterMode('ALL')}
-                    className={`px-2.5 py-1 rounded-md transition-colors ${
-                      branchFilterMode === 'ALL' ? 'bg-pink-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                    className={`px-2.5 py-1 rounded-md border transition-colors ${
+                      branchFilterMode === 'ALL'
+                        ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                        : 'border-transparent text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {t('All Branches')}
@@ -1707,8 +1709,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 <button
                   type="button"
                   onClick={() => setBranchFilterMode('SINGLE')}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    branchFilterMode === 'SINGLE' ? 'bg-pink-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                  className={`px-2.5 py-1 rounded-md border transition-colors ${
+                    branchFilterMode === 'SINGLE'
+                      ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                      : 'border-transparent text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   {t('Individual')}
@@ -1720,8 +1724,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       setBranchFilterMode('MULTIPLE');
                       setMultiBranchDropdownOpen((v) => !v);
                     }}
-                    className={`px-2.5 py-1 rounded-md inline-flex items-center gap-1 transition-colors ${
-                      branchFilterMode === 'MULTIPLE' ? 'bg-pink-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                    className={`px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
+                      branchFilterMode === 'MULTIPLE'
+                        ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                        : 'border-transparent text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {t('Multiple')} ({selectedMultiBranchIds.length}) <ChevronDown className="w-3 h-3" />
@@ -1753,7 +1759,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               <button
                 type="button"
                 onClick={() => setTick((v) => v + 1)}
-                className="p-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white"
+                className="p-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white"
                 title={t('Refresh Live Data')}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -1768,7 +1774,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={t('Search branch / voucher...')}
-                  className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                  className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
                 />
               </div>
               <button
@@ -1783,7 +1789,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
           {/* Multi-Branch Checkbox Picker */}
           {branchFilterMode === 'MULTIPLE' && multiBranchDropdownOpen && (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-pink-300 dark:border-pink-800 p-3 flex flex-wrap gap-2 text-xs">
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#E6B8C8] dark:border-rose-800 p-3 flex flex-wrap gap-2 text-xs">
               {authorizedBranches.map((b) => {
                 const checked = selectedMultiBranchIds.includes(b.id);
                 return (
@@ -1791,7 +1797,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     key={b.id}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer font-semibold ${
                       checked
-                        ? 'bg-pink-50 border-pink-500 text-pink-800 dark:bg-pink-950/40 dark:text-pink-200'
+                        ? 'bg-[#FDF2F6] border-[#DFACC0] text-[#7D1747] dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-700'
                         : 'border-slate-300 dark:border-slate-700'
                     }`}
                   >
@@ -1860,12 +1866,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <div className="text-[10px] font-semibold text-cyan-700">{t('Actual Store Paid')}</div>
                   </div>
 
-                  <div className="rounded-2xl p-3 bg-gradient-to-br from-rose-50 to-pink-100/80 dark:from-rose-950/40 dark:to-pink-950/30 border border-rose-200 dark:border-rose-800/60">
-                    <div className="text-[11px] font-bold text-rose-700 dark:text-rose-300">{t('Store Balance')}</div>
-                    <div className="mt-1.5 text-base font-black text-rose-900 dark:text-rose-200 tabular-nums">
+                  <div className="rounded-2xl p-3 bg-gradient-to-br from-[#FFF9FB] to-[#FCEFF4] dark:from-rose-950/40 dark:to-rose-950/30 border border-[#E6B8C8] dark:border-rose-800/60">
+                    <div className="text-[11px] font-bold text-[#7D1747] dark:text-rose-300">{t('Store Balance')}</div>
+                    <div className="mt-1.5 text-base font-black text-[#5E1D3C] dark:text-rose-200 tabular-nums">
                       QAR {kpis.totalStorePayable.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
-                    <div className="text-[10px] font-semibold text-rose-700">{t('Net Payable')}</div>
+                    <div className="text-[10px] font-semibold text-[#8E335C] dark:text-rose-300/80">{t('Net Payable')}</div>
                   </div>
                 </div>
 
@@ -1873,7 +1879,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                      <ClipboardCheck className="w-4 h-4 text-pink-600" />
+                      <ClipboardCheck className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
                       {t('Easy 3-Step Cash & Voucher Flow')}
                     </span>
                     <span className="text-[10px] font-semibold text-slate-500">{t('Tap any step to open')}</span>
@@ -1956,10 +1962,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         key={tab.id}
                         type="button"
                         onClick={() => setDashTab(tab.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11.5px] font-bold transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg border text-[11.5px] font-bold transition-colors ${
                           dashTab === tab.id
-                            ? 'bg-pink-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                            ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                            : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                         }`}
                       >
                         {tab.label}
@@ -2163,7 +2169,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               {d.amount >= 1000 ? `${(d.amount / 1000).toFixed(1)}K` : d.amount.toFixed(0)}
                             </span>
                             <div className="w-full max-w-[34px] h-24 bg-slate-100 dark:bg-slate-800 rounded-t-lg flex items-end overflow-hidden">
-                              <div className="w-full bg-gradient-to-t from-[#8B0B52] to-pink-500 rounded-t-lg transition-all" style={{ height: `${pct}%` }} />
+                              <div className="w-full bg-gradient-to-t from-[#8E335C] to-[#C86D96] rounded-t-lg transition-all" style={{ height: `${pct}%` }} />
                             </div>
                             <span className="text-[10px] font-semibold text-slate-500">{d.label}</span>
                           </div>
@@ -2176,7 +2182,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 {/* Recent Activities Timeline */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5">
                   <h3 className="text-sm font-extrabold flex items-center gap-2">
-                    <History className="w-4 h-4 text-pink-600" /> {t('Recent Real-Time Activities')}
+                    <History className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Recent Real-Time Activities')}
                   </h3>
                   <div className="space-y-1.5 text-xs">
                     {scopedActivities.length === 0 ? (
@@ -2200,10 +2206,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
               {/* Right 3 Columns: CASH RECEIPT VOUCHER Card + Today's Cash Flow + Quick Actions below it */}
               <div className="xl:col-span-3 space-y-3 min-w-0">
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-pink-900/15 dark:border-pink-800/60 shadow-sm overflow-hidden">
-                  <div className="bg-gradient-to-r from-[#5A0636] via-[#8B0B52] to-[#6B0840] text-white px-3.5 py-2.5 text-center">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E6B8C8] dark:border-rose-900/50 shadow-sm overflow-hidden">
+                  <div className="bg-gradient-to-r from-[#FDF1F5] to-[#F8E2EB] dark:from-slate-800 dark:to-slate-900 text-[#7D1747] dark:text-rose-200 border-b border-[#E6B8C8] dark:border-slate-700 px-3.5 py-2.5 text-center">
                     <div className="text-xs font-extrabold tracking-wider">{t('CASH RECEIPT VOUCHER')}</div>
-                    <div className="text-[10px] text-pink-200">{t('(Driver Collection & Supervisor Receipt)')}</div>
+                    <div className="text-[10px] text-[#8E335C] dark:text-rose-300/90">{t('(Driver Collection & Supervisor Receipt)')}</div>
                   </div>
                   {!latestActiveVoucher ? (
                     <div className="p-4 text-center text-xs text-slate-400 space-y-2.5">
@@ -2228,11 +2234,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             className="h-8 max-w-[96px] object-contain mx-auto mb-1"
                           />
                         )}
-                        <div className="font-black text-xs text-[#6B0840] dark:text-pink-200">
+                        <div className="font-black text-xs text-[#7D1747] dark:text-rose-200">
                           {portalStoreHeader.shopEn}
                         </div>
                         {portalStoreHeader.shopAr && (
-                          <div className="text-[11px] font-bold text-pink-700 dark:text-pink-300" dir="rtl">
+                          <div className="text-[11px] font-bold text-[#8E335C] dark:text-rose-300" dir="rtl">
                             {portalStoreHeader.shopAr}
                           </div>
                         )}
@@ -2268,7 +2274,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             setPreviewTemplate('official_bilingual');
                             setPreviewVoucher(latestActiveVoucher);
                           }}
-                          className="w-full py-1.5 rounded-xl bg-[#9E0B57] hover:bg-[#820846] text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm"
+                          className="w-full py-1.5 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm"
                         >
                           <Printer className="w-3.5 h-3.5" /> {t('Official Bilingual Voucher')}
                         </button>
@@ -2289,7 +2295,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
                 {/* Today's Cash Flow — compact card placed directly under Cash Receipt Voucher */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm space-y-2 text-[11px]">
-                  <h3 className="text-xs font-extrabold text-pink-900 dark:text-pink-200">{t("Today's Cash Flow")}</h3>
+                  <h3 className="text-xs font-extrabold text-[#7D1747] dark:text-rose-200">{t("Today's Cash Flow")}</h3>
                   {[
                     { label: t('1. Branch Cash Closing'), value: kpis.cashClosingToday, done: kpis.cashClosingToday > 0 },
                     { label: t('2. Driver Collected'), value: kpis.driverCollectedToday, done: kpis.driverCollectedToday > 0 },
@@ -2308,7 +2314,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
                 {/* Quick Actions — compact card placed directly below Today's Cash Flow */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm space-y-1.5">
-                  <h3 className="text-xs font-extrabold text-pink-900 dark:text-pink-200">{t('Quick Actions')}</h3>
+                  <h3 className="text-xs font-extrabold text-[#7D1747] dark:text-rose-200">{t('Quick Actions')}</h3>
                   <div className="grid grid-cols-1 gap-1.5 text-[11px]">
                     <button
                       type="button"
@@ -2396,7 +2402,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 <div>
                   <h2 className="text-base font-extrabold">{t('Authorized Branches Overview')} ({authorizedBranches.length})</h2>
                   <p className="text-xs text-slate-500">
-                    {t('Branch Access Mode:')} <strong className="uppercase text-pink-600">{branchScope.mode}</strong>
+                    {t('Branch Access Mode:')} <strong className="uppercase text-[#7D1747] dark:text-rose-300">{branchScope.mode}</strong>
                   </p>
                 </div>
               </div>
@@ -2421,7 +2427,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             setSelectedSingleBranchId(br.id);
                             setActiveModule('dashboard');
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-pink-600 text-white text-[11px] font-bold"
+                          className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
                         >
                           {t('Inspect')}
                         </button>
@@ -2699,7 +2705,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           onClick={() => setReceivingColId(c.id)}
                           className={`w-full text-left rounded-xl border p-3 text-xs transition-all ${
                             selectedReceivingCol?.id === c.id
-                              ? 'border-pink-600 bg-pink-50/70 dark:bg-pink-950/30'
+                              ? 'border-[#DFACC0] bg-[#FDF2F6] dark:border-rose-700 dark:bg-rose-950/30'
                               : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                           }`}
                         >
@@ -3312,7 +3318,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         type="button"
                         disabled={selectedBranchCheckedEntries.length === 0 || !canReceiveCash}
                         onClick={() => handleCreateBranchClosingVoucher(selectedBranchLedger.branchId)}
-                        className="w-full py-2.5 rounded-xl bg-[#9E0B57] hover:bg-[#820847] disabled:opacity-45 disabled:pointer-events-none text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md"
+                        className="w-full py-2.5 rounded-xl bg-[#8E335C] hover:bg-[#78284C] disabled:opacity-45 disabled:pointer-events-none text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md"
                       >
                         <Receipt className="w-4 h-4" />
                         {t('Close & Create Voucher')} (QAR {selectedBranchCheckedTotal.toFixed(2)})
@@ -3350,7 +3356,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   setPreviewTemplate('official_bilingual');
                                   setPreviewVoucher(v);
                                 }}
-                                className="px-2 py-1 rounded bg-[#9E0B57] text-white text-[10px] font-bold shrink-0"
+                                className="px-2 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[10px] font-bold shrink-0"
                               >
                                 {t('Print')}
                               </button>
@@ -3432,7 +3438,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               setPreviewTemplate('official_bilingual');
                               setPreviewVoucher(v);
                             }}
-                            className="px-2 py-1 rounded bg-[#9E0B57] text-white text-[11px] font-bold"
+                            className="px-2 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
                           >
                             {t('Print')}
                           </button>
@@ -4015,7 +4021,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-base font-extrabold">{t('Branch Stock Checking')} ({stockRows.length})</h2>
                         {activeStockBranch && (
-                          <span className="px-2 py-0.5 rounded-md bg-pink-100 dark:bg-pink-900/40 text-pink-800 dark:text-pink-200 text-[11px] font-extrabold">
+                          <span className="px-2 py-0.5 rounded-md bg-[#FCE7EF] dark:bg-rose-900/40 text-[#7D1747] dark:text-rose-200 border border-[#E2AFC3] dark:border-rose-700/60 text-[11px] font-extrabold">
                             {activeStockBranch.shopName || activeStockBranch.name}
                           </span>
                         )}
@@ -4026,12 +4032,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <div className="inline-flex items-center gap-1.5">
-                        <Building2 className="w-3.5 h-3.5 text-pink-600 shrink-0" />
+                        <Building2 className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300 shrink-0" />
                         <select
                           value={effectiveStockBranchId}
                           onChange={(e) => setStockSelectedBranchId(e.target.value)}
                           aria-label={t('Select Branch')}
-                          className="rounded-lg border border-pink-300 dark:border-pink-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                          className="rounded-lg border border-[#E6B8C8] dark:border-rose-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
                         >
                           {authorizedBranches.map((b) => (
                             <option key={b.id} value={b.id}>
@@ -4277,10 +4283,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   group: 'closing' as const,
                   isActionable: !titleLower.includes('approved'),
                   badge: titleLower.includes('approved') ? t('Closing Approved') : t('Step 1 • Cash Closing'),
-                  badgeCls: 'bg-pink-100 text-pink-800 dark:bg-pink-900/50 dark:text-pink-200',
-                  borderCls: 'border-l-4 border-l-pink-500',
+                  badgeCls: 'bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-900/50 dark:text-rose-200',
+                  borderCls: 'border-l-4 border-l-[#8E335C]',
                   actionLabel: titleLower.includes('approved') ? t('View Closings') : t('Review / Approve'),
-                  actionCls: 'bg-pink-600 hover:bg-pink-700 text-white',
+                  actionCls: 'bg-[#8E335C] hover:bg-[#78284C] text-white',
                   amount: rawAmt,
                   onAction: () => {
                     void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
@@ -4315,7 +4321,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
-                      <Bell className="w-4 h-4 text-pink-600" />
+                      <Bell className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
                       {t('Real-Time Notifications')} ({myNotifications.length})
                     </h2>
                     <p className="text-[11px] text-slate-500">
@@ -4336,7 +4342,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <button
                         type="button"
                         onClick={() => void erpStore.markAllNotificationsReadForUser(currentUser)}
-                        className="px-2.5 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold"
+                        className="px-2.5 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-bold"
                       >
                         {t('Mark All Read')}
                       </button>
@@ -4365,10 +4371,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       key={tab.id}
                       type="button"
                       onClick={() => setNotifFilter(tab.id)}
-                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
+                      className={`px-2.5 py-1 rounded-lg border font-bold transition-colors ${
                         notifFilter === tab.id
-                          ? 'bg-pink-600 text-white shadow-sm'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                          ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                          : 'border-transparent bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                       }`}
                     >
                       {tab.label}
@@ -4386,7 +4392,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         className={`rounded-xl border p-3 text-xs transition-colors ${meta.borderCls} ${
                           isNotifRead(n)
                             ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-                            : 'border-pink-300 dark:border-pink-800 bg-pink-50/45 dark:bg-pink-950/25'
+                            : 'border-[#E6B8C8] dark:border-rose-800 bg-[#FFF9FB] dark:bg-rose-950/25'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
@@ -4504,12 +4510,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               <form
                 onSubmit={handleSaveStoreProfile}
                 data-store-profile-settings="true"
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-pink-200 dark:border-pink-900/50 p-4 shadow-sm space-y-4 text-xs"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E6B8C8] dark:border-rose-900/50 p-4 shadow-sm space-y-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                   <div>
-                    <h2 className="text-sm font-extrabold flex items-center gap-2 text-[#6B0840] dark:text-pink-200">
-                      <Store className="w-4 h-4 text-pink-600" /> {t('Store Profile & Voucher Branding')}
+                    <h2 className="text-sm font-extrabold flex items-center gap-2 text-[#7D1747] dark:text-rose-200">
+                      <Store className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Store Profile & Voucher Branding')}
                     </h2>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       {t('Configure your Store Name, Arabic Name, Logo, Mobile Number, Address, CR No., and Supervisor Name for all Cash Receipt Vouchers and prints.')}
@@ -4523,7 +4529,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     )}
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#9E0B57] hover:bg-[#820846] text-white font-extrabold text-xs shadow-sm transition-colors"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold text-xs shadow-sm transition-colors"
                     >
                       <Save className="w-3.5 h-3.5" /> {t('Save Store Profile')}
                     </button>
@@ -4611,7 +4617,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       {t('Upload your PNG / JPG / WebP Store Logo. Replaces the default text badge on vouchers and portal header.')}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-bold text-[11px] cursor-pointer shadow-sm">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white font-bold text-[11px] cursor-pointer shadow-sm">
                         <Upload className="w-3.5 h-3.5" />
                         {storeLogoUploading ? t('Processing...') : t('Upload Store Logo')}
                         <input
@@ -4679,7 +4685,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             }));
                             setStoreProfileDirty(true);
                           }}
-                          className="text-[10px] font-bold text-pink-600 dark:text-pink-300 hover:underline"
+                          className="text-[10px] font-bold text-[#7D1747] dark:text-rose-300 hover:underline"
                         >
                           {t('Auto Arabic')}
                         </button>
@@ -4770,9 +4776,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   >
                     <span className="flex items-center gap-2 text-[11.5px]">
                       {showOptionalVoucherLabels ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-pink-600" />
+                        <ChevronDown className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300" />
                       ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-pink-600" />
+                        <ChevronRight className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300" />
                       )}
                       {t('Optional: Voucher Tagline & Text Below Logo')}
                     </span>
@@ -4826,7 +4832,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   }));
                                   setStoreProfileDirty(true);
                                 }}
-                                className="text-[10px] font-bold text-pink-600 dark:text-pink-300 hover:underline"
+                                className="text-[10px] font-bold text-[#7D1747] dark:text-rose-300 hover:underline"
                               >
                                 {t('Auto Arabic')}
                               </button>
@@ -4886,7 +4892,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   }));
                                   setStoreProfileDirty(true);
                                 }}
-                                className="text-[10px] font-bold text-pink-600 dark:text-pink-300 hover:underline"
+                                className="text-[10px] font-bold text-[#7D1747] dark:text-rose-300 hover:underline"
                               >
                                 {t('Auto Arabic')}
                               </button>
@@ -4916,7 +4922,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5 text-xs">
                   <h2 className="text-sm font-extrabold flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-600" /> {t('Access & Security Policy')}</h2>
                   <div className="flex justify-between"><span>{t('Logged-in User:')}</span><strong>{currentUser.name} ({currentUser.role})</strong></div>
-                  <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-pink-600">{branchScope.mode}</strong></div>
+                  <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-[#7D1747] dark:text-rose-300">{branchScope.mode}</strong></div>
                   <div className="flex justify-between"><span>{t('Authorized Branches:')}</span><strong>{authorizedBranches.map((b) => b.name).join(', ')}</strong></div>
                   <div className="flex justify-between"><span>{t('Default Mode:')}</span><strong>{t('VIEW ONLY (Press F5 to Create)')}</strong></div>
                   <div className="flex justify-between"><span>{t('Edit Protection:')}</span><strong>{t('Logged-in User Password Required')}</strong></div>
@@ -4938,7 +4944,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           onClick={() => handleSelectLanguage(opt.code)}
                           className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
                             activeLang === opt.code
-                              ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
+                              ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
                               : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                           }`}
                         >
@@ -5164,10 +5170,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               group: 'closing' as const,
               isActionable: !titleLower.includes('approved'),
               badge: titleLower.includes('approved') ? t('Closing Approved') : t('Step 1 • Cash Closing'),
-              badgeCls: 'bg-pink-100 text-pink-800 dark:bg-pink-900/50 dark:text-pink-200',
-              borderCls: 'border-l-4 border-l-pink-500',
+              badgeCls: 'bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-900/50 dark:text-rose-200',
+              borderCls: 'border-l-4 border-l-[#8E335C]',
               actionLabel: titleLower.includes('approved') ? t('View Closings') : t('Review / Approve'),
-              actionCls: 'bg-pink-600 hover:bg-pink-700 text-white',
+              actionCls: 'bg-[#8E335C] hover:bg-[#78284C] text-white',
               amount: rawAmt,
               onAction: () => {
                 void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
@@ -5213,9 +5219,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               className="fixed top-14 right-2 sm:right-4 z-[55] w-[calc(100vw-1rem)] max-w-md max-h-[78vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
             >
               {/* Popup Header with prominent X Close Button */}
-              <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#5A0636] via-[#8B0B52] to-[#6B0840] text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#FDF1F5] to-[#F8E2EB] dark:from-slate-800 dark:to-slate-900 text-[#7D1747] dark:text-rose-200 border-b border-[#E6B8C8] dark:border-slate-700 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Bell className="w-4 h-4 text-pink-200 shrink-0" />
+                  <Bell className="w-4 h-4 text-[#8E335C] dark:text-rose-300 shrink-0" />
                   <span className="text-xs font-extrabold truncate">
                     {t('Real-Time Notifications')} ({myNotifications.length})
                   </span>
@@ -5230,7 +5236,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <button
                       type="button"
                       onClick={() => void erpStore.markAllNotificationsReadForUser(currentUser)}
-                      className="px-2 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold"
+                      className="px-2 py-1 rounded-md bg-white/90 hover:bg-white text-[#7D1747] border border-[#E2AFC3] dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-100 dark:border-slate-600 text-[10.5px] font-bold"
                     >
                       {t('Mark All Read')}
                     </button>
@@ -5240,7 +5246,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     onClick={() => setNotifPanelOpen(false)}
                     aria-label={t('Close')}
                     title={t('Close')}
-                    className="w-7 h-7 rounded-lg bg-white/15 hover:bg-rose-500 text-white flex items-center justify-center transition-colors"
+                    className="w-7 h-7 rounded-lg bg-white/90 hover:bg-rose-100 text-[#7D1747] hover:text-rose-700 border border-[#E2AFC3] dark:bg-slate-700 dark:hover:bg-rose-900/60 dark:text-slate-100 dark:border-slate-600 flex items-center justify-center transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -5259,10 +5265,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     key={tab.id}
                     type="button"
                     onClick={() => setNotifFilter(tab.id)}
-                    className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                    className={`px-2 py-0.5 rounded-md border font-bold transition-colors ${
                       notifFilter === tab.id
-                        ? 'bg-pink-600 text-white'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                        ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     {tab.label}
@@ -5279,10 +5285,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <div
                       key={n.id}
                       onClick={meta.onAction}
-                      className={`cursor-pointer rounded-xl border p-2.5 text-xs transition-colors hover:border-pink-400 ${meta.borderCls} ${
+                      className={`cursor-pointer rounded-xl border p-2.5 text-xs transition-colors hover:border-[#DFACC0] ${meta.borderCls} ${
                         isNotifRead(n)
                           ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-                          : 'border-pink-300 dark:border-pink-800 bg-pink-50/50 dark:bg-pink-950/25'
+                          : 'border-[#E6B8C8] dark:border-rose-800 bg-[#FFF9FB] dark:bg-rose-950/25'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5 mb-1">
@@ -5331,7 +5337,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     setNotifPanelOpen(false);
                     setActiveModule('notifications');
                   }}
-                  className="text-pink-700 dark:text-pink-300 font-bold hover:underline"
+                  className="text-[#7D1747] dark:text-rose-300 font-bold hover:underline"
                 >
                   {t('View All')} ({myNotifications.length})
                 </button>

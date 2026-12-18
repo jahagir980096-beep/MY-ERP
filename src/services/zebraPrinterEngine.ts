@@ -16,6 +16,7 @@ export interface ZebraRenderableLabelItem {
   storage?: string;
   priceCode?: string;
   sellingPriceText?: string;
+  currency?: string;
   distributorName?: string;
   barcode: string;
   itemCode?: string;
@@ -540,7 +541,11 @@ export async function renderLabelToZplGfa(
     const safeBranch = sanitizeZplFieldText(branchHeader).slice(0, 34);
     const safeName = sanitizeZplFieldText(item.nameEn || 'Product').slice(0, 32);
     const safeSpec = sanitizeZplFieldText(formatSpec(item.ram, item.storage)).slice(0, 24);
-    const safePrice = sanitizeZplFieldText(cfg.showSellingPrice && item.sellingPriceText ? item.sellingPriceText : '');
+    const zeroPriceFallback =
+      !item.currency || item.currency === 'QAR' ? 'Qr. 00.00' : `${item.currency} 00.00`;
+    const safePrice = sanitizeZplFieldText(
+      cfg.showSellingPrice ? (item.sellingPriceText || zeroPriceFallback) : ''
+    );
     const safeCode = sanitizeZplFieldText(cfg.showPriceCode && item.priceCode ? item.priceCode : '');
     const safeDist =
       cfg.showDistributorName !== false && item.distributorName?.trim()
@@ -556,12 +561,15 @@ export async function renderLabelToZplGfa(
     const bcWidth = estimateCode128Modules(safeBarcodePayload) * modW;
     const fbBarcodeX = Math.max(fbPadLeft, Math.round((widthDots - bcWidth) / 2));
     const rawSafeItemCode = sanitizeZplFieldText(item.itemCode || '');
+    const normFbName = safeName.toLowerCase().replace(/[-_./\s]+/g, ' ').trim();
+    const normFbCode = rawSafeItemCode.toLowerCase().replace(/[-_./\s]+/g, ' ').trim();
     const isCodeDuplicateOfName =
       !rawSafeItemCode ||
-      rawSafeItemCode.toLowerCase() === safeName.toLowerCase() ||
+      normFbCode === normFbName ||
       rawSafeItemCode.toLowerCase() === safeBarcodePayload.toLowerCase() ||
       (/\s/.test(rawSafeItemCode) && /[a-zA-Z]/.test(rawSafeItemCode));
-    const safeLeftFooter = safePrice || (!isCodeDuplicateOfName && cfg.showItemCode ? rawSafeItemCode : '');
+    const safeLeftFooter =
+      safePrice || (!cfg.showSellingPrice && !isCodeDuplicateOfName && cfg.showItemCode ? rawSafeItemCode : '');
     const fbBarcodeH = 56;
     const explicitEngSize = cfg.englishFontSizePx ?? (cfg.fontSizePx && cfg.fontSizePx !== 9 ? cfg.fontSizePx : undefined);
     const fbNameFontH =
@@ -710,22 +718,26 @@ export async function renderLabelToZplGfa(
   }
 
   // 5. BOTTOM SECTION: HARDWARE-NATIVE ZEBRA CODE 128 (^BCN) + BARCODE NUMBER + PRICE & PRICE CODE + OPTIONAL DIST: LINE
-  const priceText = cfg.showSellingPrice && item.sellingPriceText ? item.sellingPriceText.trim() : '';
+  const zeroPriceCanvasFallback =
+    !item.currency || item.currency === 'QAR' ? 'Qr. 00.00' : `${item.currency} 00.00`;
+  const priceText = cfg.showSellingPrice
+    ? (item.sellingPriceText ? item.sellingPriceText.trim() : zeroPriceCanvasFallback)
+    : '';
   const priceCodeText = cfg.showPriceCode && item.priceCode ? item.priceCode.trim() : '';
   const distText =
     cfg.showDistributorName !== false && item.distributorName?.trim()
       ? `DIST: ${item.distributorName.trim().toUpperCase()}`
       : '';
   const rawItemCode = (item.itemCode || '').trim();
-  const normRawName = rawTitleText.toLowerCase().replace(/\s+/g, ' ');
-  const normItemCode = rawItemCode.toLowerCase().replace(/\s+/g, ' ');
+  const normRawName = rawTitleText.toLowerCase().replace(/[-_./\s]+/g, ' ').trim();
+  const normItemCode = rawItemCode.toLowerCase().replace(/[-_./\s]+/g, ' ').trim();
   const isSafeFallbackItemCode =
     Boolean(rawItemCode) &&
     normItemCode !== normRawName &&
-    normItemCode !== canonicalBarcode.toLowerCase() &&
+    rawItemCode.toLowerCase() !== canonicalBarcode.toLowerCase() &&
     !(normRawName && normItemCode.length >= 4 && (normRawName.includes(normItemCode) || normItemCode.includes(normRawName))) &&
     !(/\s/.test(rawItemCode) && /[a-zA-Z]/.test(rawItemCode));
-  const itemCodeFallback = !priceText && cfg.showItemCode && isSafeFallbackItemCode ? rawItemCode : '';
+  const itemCodeFallback = !cfg.showSellingPrice && cfg.showItemCode && isSafeFallbackItemCode ? rawItemCode : '';
   const primaryPriceLabel = priceText || itemCodeFallback;
 
   const effectivePriceSize = Math.max(5, Math.min(14, Number(cfg.priceFontSizePx ?? Math.max(5.5, effectiveMasterFont + 0.5)) || 6.5));

@@ -65,7 +65,6 @@ import { buildBranchViewKey } from '../utils/viewStateRegistry';
 import {
   useBarcodeStickerSettings,
   BarcodeDarknessControl,
-  BarcodeFontSizeControl,
   BarcodeSizeControlsBar,
   ZebraConnectionStatusStrip,
   ZebraMediaSettingsPanel,
@@ -4590,16 +4589,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
-                  <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                    {t('Barcode Font Size')}:
-                  </span>
-                  <BarcodeFontSizeControl
-                    value={stickerCfg.fontSizePx ?? 6}
-                    currentUser={currentUser}
-                  />
-                </div>
-
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                   {[
                     { id: 'all', label: `${t('All Purchased Items')} (${printableBarcodeRows.length})` },
@@ -4683,7 +4672,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 )}
 
                 {purchaseBarcodeSettingsOpen && (
-                  <div className="space-y-2 max-h-44 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
+                  <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/90 dark:bg-slate-950/90">
                     <BarcodeSizeControlsBar
                       cfg={stickerCfg}
                       onChange={(next) => {
@@ -4727,6 +4716,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       }}
                       canViewPricePoints={canViewPricePoints}
                       readOnly={!isAdmin}
+                      currentUser={currentUser}
                     />
                     <ZebraMediaSettingsPanel compact currentUser={currentUser} />
                   </div>

@@ -339,15 +339,19 @@ export function formatStrictStickerPrice(amount: number, currency: CurrencyCode 
   return `${currency} ${formatted}`;
 }
 
+export function formatZeroStickerPrice(currency: CurrencyCode = 'QAR'): string {
+  return currency === 'QAR' ? 'Qr. 00.00' : `${currency} 00.00`;
+}
+
 export function stripSpecFromTitle(nameEn: string, spec: string): string {
   if (!spec || !nameEn) return nameEn;
   return stripVariantSpecFromTitle(nameEn, undefined, undefined, spec);
 }
 
 /**
- * Ensures the bottom-left fallback slot NEVER repeats the product name (e.g. "Samsung A17 5g")
+ * Ensures the bottom-left fallback slot NEVER repeats the product name (e.g. "Samsung A17 5g", "SG-GLASS" vs "SG GLASS")
  * or duplicates the barcode number already printed beneath the bars.
- * Only genuine compact item/SKU codes are permitted when no numeric price is present.
+ * Only genuine compact item/SKU codes are permitted when Selling Price is hidden.
  */
 export function sanitizeStickerFallbackItemCode(
   itemCode?: string | null,
@@ -357,13 +361,15 @@ export function sanitizeStickerFallbackItemCode(
 ): string {
   const clean = (itemCode || '').trim();
   if (!clean) return '';
-  const norm = clean.toLowerCase().replace(/\s+/g, ' ');
-  const normName = (nameEn || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const normDisplay = (displayNameEn || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalizeCmp = (val?: string | null) =>
+    (val || '').trim().toLowerCase().replace(/[-_./\s]+/g, ' ').trim();
+  const norm = normalizeCmp(clean);
+  const normName = normalizeCmp(nameEn);
+  const normDisplay = normalizeCmp(displayNameEn);
   const normBarcode = (canonicalBarcode || '').trim().toLowerCase();
 
   // Never repeat the product title or the barcode digits in the bottom-left price/code slot
-  if (norm === normName || norm === normDisplay || norm === normBarcode) return '';
+  if (!norm || norm === normName || norm === normDisplay || clean.toLowerCase() === normBarcode) return '';
   if (normName && norm.length >= 4 && (normName.includes(norm) || norm.includes(normName))) return '';
   if (normDisplay && norm.length >= 4 && (normDisplay.includes(norm) || norm.includes(normDisplay))) return '';
   // Reject multi-word descriptive product names (real item codes/SKUs are compact tokens without spaces)
@@ -557,6 +563,7 @@ export function toZebraRenderableItem(
     storage: item.storage,
     priceCode: canViewPricePoints ? item.priceCode : undefined,
     sellingPriceText: effectivePrice > 0 ? formatStrictStickerPrice(effectivePrice, item.currency || 'QAR') : '',
+    currency: item.currency || 'QAR',
     distributorName: item.distributorName?.trim() || undefined,
     barcode: item.barcode,
     itemCode: safeFallbackItemCode || undefined,
@@ -568,6 +575,7 @@ interface BarcodeSizeControlsBarProps {
   onChange: (next: BarcodeStickerSettings) => void;
   canViewPricePoints?: boolean;
   readOnly?: boolean;
+  currentUser?: EmployeeUser;
 }
 
 export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
@@ -575,6 +583,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
   onChange,
   canViewPricePoints = true,
   readOnly = false,
+  currentUser,
 }) => {
   const { t } = useLanguage();
 
@@ -643,33 +652,15 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 pt-0.5">
-            <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 mr-1">
-              {t('Quick Font Size')}:
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70">
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {t('Font Size')} (5–14 · {t('Default')} 6):
             </span>
-            {[5, 6, 7, 8, 9, 10].map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    ...cfg,
-                    fontSizePx: sz,
-                    englishFontSizePx: sz,
-                    arabicFontSizePx: sz,
-                    priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
-                    distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
-                  })
-                }
-                className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-bold transition ${
-                  Math.abs((cfg.fontSizePx || 6) - sz) < 0.25
-                    ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-500'
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
+            <BarcodeFontSizeControl
+              value={cfg.fontSizePx ?? 6}
+              currentUser={currentUser}
+              compact
+            />
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1478,10 +1469,11 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
       : item.mrp && item.mrp > 0
       ? item.mrp
       : 0;
-  const priceText =
-    cfg.showSellingPrice && effectivePrice > 0
+  const priceText = cfg.showSellingPrice
+    ? effectivePrice > 0
       ? formatStrictStickerPrice(effectivePrice, item.currency || 'QAR')
-      : '';
+      : formatZeroStickerPrice(item.currency || 'QAR')
+    : '';
   const showCodeValue = cfg.showPriceCode && canViewPricePoints && Boolean(item.priceCode);
   const canonicalBarcode = (item.barcode || item.itemCode || '000001').trim();
   const safeFallbackItemCode = sanitizeStickerFallbackItemCode(
@@ -1490,7 +1482,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
     displayNameEn,
     canonicalBarcode
   );
-  const showItemCodeFallback = Boolean(cfg.showItemCode && safeFallbackItemCode && !priceText);
+  const showItemCodeFallback = Boolean(!cfg.showSellingPrice && cfg.showItemCode && safeFallbackItemCode);
   const primaryPriceLabel = priceText || (showItemCodeFallback ? safeFallbackItemCode : '');
   const showSecondary = cfg.showSecondaryName !== false && Boolean(item.arabicName?.trim());
   const isArabicSecondary = Boolean(item.arabicName && /[\u0600-\u06FF]/.test(item.arabicName));
@@ -2801,18 +2793,6 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
             </div>
           </div>
 
-          {/* Live Barcode Font Size Selector (5, 6, 7, 8, 9, 10) + Permanent Save */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
-            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-              {t('Barcode Font Size')}:
-            </span>
-            <BarcodeFontSizeControl
-              value={cfg.fontSizePx ?? 6}
-              currentUser={currentUser}
-              compact
-            />
-          </div>
-
           <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
             <div className="min-w-0">
               <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px]">
@@ -2852,12 +2832,13 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
           </div>
 
           {showSettingsDrawer && (
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
+            <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/90 dark:bg-slate-950/90">
               <BarcodeSizeControlsBar
                 cfg={cfg}
                 onChange={handleAdminSettingChange}
                 canViewPricePoints={canViewPricePoints}
                 readOnly={!canEditGlobal}
+                currentUser={currentUser}
               />
               <ZebraMediaSettingsPanel
                 compact

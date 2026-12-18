@@ -65,7 +65,7 @@ import { normalizeLanguage, useLanguage } from '../i18n/LanguageContext';
 import { translatePortal, translatePortalText, type PortalTranslationKey } from '../i18n/portalTranslations';
 import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
 import {
-  ERP_BACK_LOCKED_DARK_CLASS,
+  ERP_BACK_LOCKED_LIGHT_CLASS,
   ERP_ENTRY_LOCK_NOTICE,
   getErpKeyBtnClass,
 } from '../utils/erpToolbarTheme';
@@ -758,28 +758,28 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   }, []);
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} className="h-full flex flex-col overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Top Magenta Header Bar — cleanly aligned single-row on both mobile and desktop */}
-      <header className="shrink-0 z-40 h-14 bg-gradient-to-r from-[#5A0636] via-[#8B0B52] to-[#6B0840] text-white shadow-md flex items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="h-full flex flex-col overflow-hidden bg-gradient-to-br from-[#FFFBFD] via-[#FDF5F8] to-[#F8EEF3] dark:bg-none dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Top Pink-White Header Bar — cleanly aligned single-row on both mobile and desktop */}
+      <header className="shrink-0 z-40 h-14 bg-gradient-to-r from-white via-[#FFF7FA] to-[#FDF0F5] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 border-b border-[#E9B7C8]/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="lg:hidden w-8 h-8 shrink-0 rounded-lg bg-white/15 hover:bg-white/25 active:scale-95 flex items-center justify-center touch-manipulation transition-transform"
+            className="lg:hidden w-8 h-8 shrink-0 rounded-lg bg-white/90 hover:bg-[#FDF0F5] active:scale-95 text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 flex items-center justify-center touch-manipulation transition-transform"
             aria-label="Toggle Menu"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-gradient-to-br from-pink-500 to-rose-600 flex items-center justify-center shadow">
-              <Truck className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-[#FCE7EF] dark:bg-rose-950/60 text-[#7D1747] dark:text-rose-200 border border-[#E2AFC3] dark:border-rose-800/70 flex items-center justify-center shadow-2xs">
+              <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="leading-tight min-w-0">
-              <div className="text-xs sm:text-sm font-black tracking-wide truncate">
+              <div className="text-xs sm:text-sm font-black tracking-wide text-slate-900 dark:text-white truncate">
                 <span className="sm:hidden">{t('DRIVER PORTAL')}</span>
                 <span className="hidden sm:inline">MY ERP SHOP</span>
               </div>
-              <div className="text-[9.5px] sm:text-[10px] text-pink-200 truncate">
+              <div className="text-[9.5px] sm:text-[10px] font-semibold text-[#7D1747] dark:text-rose-300 truncate">
                 <span className="sm:hidden">MY ERP SHOP</span>
                 <span className="hidden sm:inline">{pt('erp_management_system')}</span>
               </div>
@@ -792,8 +792,8 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               disabled={!canGoBack || newEntryMode}
               className={
                 newEntryMode
-                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
-                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none'
+                  ? `p-1.5 rounded-lg border ${ERP_BACK_LOCKED_LIGHT_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-35 disabled:pointer-events-none'
               }
               title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('back')}
               aria-label={pt('back')}
@@ -806,8 +806,8 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               disabled={!canGoForward || newEntryMode}
               className={
                 newEntryMode
-                  ? `p-1.5 rounded-lg ${ERP_BACK_LOCKED_DARK_CLASS}`
-                  : 'p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none'
+                  ? `p-1.5 rounded-lg border ${ERP_BACK_LOCKED_LIGHT_CLASS}`
+                  : 'p-1.5 rounded-lg bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 disabled:opacity-35 disabled:pointer-events-none'
               }
               title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('forward')}
               aria-label={pt('forward')}
@@ -821,10 +821,10 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               disabled={newEntryMode}
               onClick={handleReturnToErpGuarded}
               title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('main_erp')}
-              className={`inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+              className={`inline-flex shrink-0 ml-1 items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                 newEntryMode
-                  ? ERP_BACK_LOCKED_DARK_CLASS
-                  : 'bg-white/15 hover:bg-white/25 text-white'
+                  ? ERP_BACK_LOCKED_LIGHT_CLASS
+                  : 'bg-[#FCE7EF] hover:bg-[#F9D8E5] text-[#7D1747] border-[#E2AFC3] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-rose-200 dark:border-slate-700'
               }`}
             >
               {newEntryMode ? <Lock className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />} {pt('main_erp')}
@@ -832,14 +832,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           )}
         </div>
 
-        {/* Center Portal Banner — cleanly hidden on narrow mobile so it never wraps/clips */}
-        <div className="hidden lg:flex px-4 py-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-fuchsia-600 shadow-inner border border-pink-400/40 items-center gap-2 shrink-0">
-          <Truck className="w-4 h-4" />
+        {/* Center Portal Banner — soft Pink-White pill */}
+        <div className="hidden lg:flex px-4 py-1.5 rounded-xl bg-[#FDF2F6] dark:bg-slate-800/90 text-[#7D1747] dark:text-rose-200 border border-[#E6B8C8] dark:border-rose-800/60 shadow-2xs items-center gap-2 shrink-0">
+          <Truck className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
           <h1 className="text-xs xl:text-sm font-extrabold tracking-wide uppercase whitespace-nowrap">
             {pt('drv_portal_title')}
           </h1>
           {inspectedDriver && (
-            <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10.5px] font-black tracking-normal normal-case">
+            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-700 text-[#6B1D42] dark:text-rose-100 border border-[#E2AFC3] dark:border-slate-600 text-[10.5px] font-black tracking-normal normal-case">
               {inspectedDriver.name}
             </span>
           )}
@@ -853,10 +853,10 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             onClick={() => setActiveNav('dashboard')}
             className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border text-xs font-bold touch-manipulation transition-colors ${
               newEntryMode
-                ? ERP_BACK_LOCKED_DARK_CLASS
+                ? ERP_BACK_LOCKED_LIGHT_CLASS
                 : activeNav === 'dashboard'
-                ? 'bg-white/25 text-white border-white/40'
-                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700'
+                : 'bg-white/90 text-[#5E1D3C] border-[#E6B8C8] hover:bg-[#FDF0F5] dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700'
             }`}
             title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : pt('drv_mod_dashboard')}
             aria-label={pt('drv_mod_dashboard')}
@@ -908,16 +908,16 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             }}
             aria-expanded={notifPanelOpen}
             aria-label={pt('notifications')}
-            className={`relative w-8 h-8 rounded-lg flex items-center justify-center touch-manipulation transition-colors ${
+            className={`relative w-8 h-8 rounded-lg border flex items-center justify-center touch-manipulation transition-colors ${
               notifPanelOpen
-                ? 'bg-white/25 ring-2 ring-pink-300/80'
-                : 'bg-white/10 hover:bg-white/20'
+                ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] ring-2 ring-[#E9B7C8] dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700'
+                : 'bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700'
             }`}
             title={pt('notifications')}
           >
             <Bell className="w-4 h-4" />
             {unreadNotifCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-500 text-[9.5px] font-black flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-500 text-white text-[9.5px] font-black flex items-center justify-center">
                 {unreadNotifCount}
               </span>
             )}
@@ -926,7 +926,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           <select
             value={activeLang}
             onChange={(e) => handleSelectLanguage(e.target.value as Language)}
-            className="h-8 rounded-lg bg-white/10 border border-white/20 text-[11px] sm:text-xs font-bold px-1.5 sm:px-2 text-white max-w-[106px] sm:max-w-none focus:outline-none"
+            className="h-8 rounded-lg bg-white dark:bg-slate-800 border border-[#E6B8C8] dark:border-slate-700 text-[11px] sm:text-xs font-bold px-1.5 sm:px-2 text-slate-900 dark:text-slate-100 max-w-[106px] sm:max-w-none focus:outline-none"
             aria-label={t('Display Language')}
           >
             <option value="en" className="text-slate-900">English (EN)</option>
@@ -938,16 +938,16 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center touch-manipulation"
+            className="w-8 h-8 rounded-lg bg-white/90 hover:bg-[#FDF0F5] text-[#5E1D3C] border border-[#E6B8C8]/90 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700 flex items-center justify-center touch-manipulation"
             title={pt('toggle_theme')}
           >
             {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 pl-1 sm:pl-2 border-l border-white/20">
+          <div className="flex items-center gap-1.5 sm:gap-2 pl-1 sm:pl-2 border-l border-[#E6B8C8]/80 dark:border-slate-700">
             <div className="hidden md:block text-right leading-tight">
-              <div className="text-xs font-bold">{currentUser.name}</div>
-              <div className="text-[10px] text-pink-200">{currentUser.employeeCode || 'DRIVER'} • {branchScope.mode.toUpperCase()}</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">{currentUser.name}</div>
+              <div className="text-[10px] text-[#7D1747] dark:text-rose-300">{currentUser.employeeCode || 'DRIVER'} • {branchScope.mode.toUpperCase()}</div>
             </div>
             <button
               type="button"
@@ -974,21 +974,21 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           />
         )}
 
-        {/* GPU-Composited Zero-Lag Sidebar Navigation (16 Modules) */}
+        {/* GPU-Composited Zero-Lag Pink-White Sidebar Navigation (16 Modules) */}
         <aside
-          className={`fixed top-14 bottom-0 ${isRtl ? 'right-0' : 'left-0'} z-50 flex w-60 shrink-0 flex-col bg-gradient-to-b from-[#730945] via-[#890D52] to-[#4A052C] text-white border-r border-pink-900/40 overflow-y-auto overscroll-contain touch-pan-y shadow-2xl lg:shadow-none transform-gpu will-change-transform transition-transform duration-150 ease-out lg:static lg:h-full lg:translate-x-0 ${
+          className={`fixed top-14 bottom-0 ${isRtl ? 'right-0' : 'left-0'} z-50 flex w-60 shrink-0 flex-col bg-gradient-to-b from-white via-[#FFF8FA] to-[#FDF1F5] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 text-slate-800 dark:text-slate-100 border-r border-[#E9B7C8]/80 dark:border-slate-800 overflow-y-auto overscroll-contain touch-pan-y shadow-2xl lg:shadow-none transform-gpu will-change-transform transition-transform duration-150 ease-out lg:static lg:h-full lg:translate-x-0 ${
             mobileMenuOpen ? 'translate-x-0 pointer-events-auto' : isRtl ? 'translate-x-full pointer-events-none lg:pointer-events-auto' : '-translate-x-full pointer-events-none lg:pointer-events-auto'
           }`}
         >
-          <div className="lg:hidden px-3 py-2.5 border-b border-white/15 flex items-center justify-between gap-2">
+          <div className="lg:hidden px-3 py-2.5 border-b border-[#E9B7C8]/70 dark:border-slate-800 bg-[#FFF5F9] dark:bg-slate-900/80 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-black uppercase tracking-wide truncate">{pt('drv_portal_title')}</div>
-              <div className="text-[10px] text-pink-200 truncate">{currentUser.name} • {branchScope.mode}</div>
+              <div className="text-[11px] font-black uppercase tracking-wide text-slate-900 dark:text-white truncate">{pt('drv_portal_title')}</div>
+              <div className="text-[10px] text-[#7D1747] dark:text-rose-300 truncate">{currentUser.name} • {branchScope.mode}</div>
             </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="shrink-0 w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center touch-manipulation"
+              className="shrink-0 w-7 h-7 rounded-lg bg-[#FCE7EF] hover:bg-[#F9D8E5] text-[#7D1747] border border-[#E2AFC3] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-rose-200 dark:border-slate-700 flex items-center justify-center touch-manipulation"
               aria-label="Close Menu"
             >
               <X className="w-3.5 h-3.5" />
@@ -1007,10 +1007,10 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                       setActiveNav(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors touch-manipulation ${
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors touch-manipulation ${
                       active
-                        ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
-                        : 'text-pink-100/90 hover:bg-white/10'
+                        ? 'bg-[#FCE7EF] dark:bg-rose-950/60 text-[#7D1747] dark:text-rose-100 border-[#E2AFC3] dark:border-rose-700/70 font-extrabold shadow-2xs'
+                        : 'text-slate-700 dark:text-slate-300 border-transparent hover:bg-[#FDF1F5] dark:hover:bg-slate-800/80 hover:text-[#7D1747] dark:hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
@@ -1027,14 +1027,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               })}
           </div>
 
-          <div className="p-3 border-t border-white/10 text-[11px] text-pink-200 space-y-1.5">
+          <div className="p-3 border-t border-[#E9B7C8]/70 dark:border-slate-800 bg-white/75 dark:bg-slate-950/40 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5">
             <div className="flex items-center justify-between">
               <span>{t('Branch Access:')}</span>
-              <span className="font-bold uppercase text-white">{branchScope.mode}</span>
+              <span className="font-bold uppercase text-[#7D1747] dark:text-white">{branchScope.mode}</span>
             </div>
             <div className="flex items-center justify-between">
               <span>{t('Authorized Branches:')}</span>
-              <span className="font-bold text-white tabular-nums">{authorizedBranches.length}</span>
+              <span className="font-bold text-[#7D1747] dark:text-white tabular-nums">{authorizedBranches.length}</span>
             </div>
             <button
               type="button"
@@ -1071,14 +1071,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
-                <Building2 className="w-4 h-4 text-pink-600" />
+                <Building2 className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
                 <span>{t('Branch:')}</span>
               </div>
               <select
                 value={selectedBranchId}
                 onChange={(e) => setSelectedBranchId(e.target.value)}
                 disabled={!branchScope.canSelectAll && authorizedBranches.length <= 1}
-                className="max-w-full min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-pink-500"
+                className="max-w-full min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
               >
                 {branchScope.canSelectAll && (
                   <option value="ALL">
@@ -1093,7 +1093,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               </select>
 
               <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1">
-                <Calendar className="w-3.5 h-3.5 text-pink-600" />
+                <Calendar className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300" />
                 <input
                   type="date"
                   value={selectedDate}
@@ -1105,7 +1105,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTick((v) => v + 1)}
-                className="p-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white"
+                className="p-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white"
                 title={t('Refresh Live Data')}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -1120,7 +1120,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={t('Search branch / ref...')}
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-pink-500 w-full sm:w-48"
+                  className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C06C92] w-full sm:w-48"
                 />
               </div>
               {canCollectCash && (
@@ -1130,7 +1130,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     setNewEntryMode(true);
                     setActiveNav('new_collection');
                   }}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold shadow-sm"
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-bold shadow-sm"
                 >
                   <PlusCircle className="w-3.5 h-3.5" /> {t('F5 New Entry')}
                 </button>
@@ -1147,14 +1147,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               <div className="xl:col-span-8 space-y-4">
                 {/* 4 Pastel KPI Cards */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="rounded-2xl p-3.5 bg-gradient-to-br from-pink-50 to-rose-100/80 dark:from-pink-950/40 dark:to-rose-950/30 border border-pink-200 dark:border-pink-800/60">
-                    <div className="flex items-center gap-2 text-pink-700 dark:text-pink-300 text-xs font-bold">
+                  <div className="rounded-2xl p-3.5 bg-gradient-to-br from-[#FFF9FB] to-[#FCEFF4] dark:from-rose-950/40 dark:to-rose-950/30 border border-[#E6B8C8] dark:border-rose-800/60">
+                    <div className="flex items-center gap-2 text-[#7D1747] dark:text-rose-300 text-xs font-bold">
                       <Building2 className="w-4 h-4" /> {t('Pending Collection')}
                     </div>
-                    <div className="mt-2 text-lg sm:text-xl font-black text-rose-800 dark:text-rose-200 tabular-nums">
+                    <div className="mt-2 text-lg sm:text-xl font-black text-[#5E1D3C] dark:text-rose-200 tabular-nums">
                       QAR {metrics.pendingCollectionAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
-                    <div className="text-[11px] font-semibold text-pink-700/80 dark:text-pink-300/80">
+                    <div className="text-[11px] font-semibold text-[#8E335C] dark:text-rose-300/80">
                       ({metrics.pendingCollectionCount} {t('Pending')})
                     </div>
                   </div>
@@ -1211,10 +1211,10 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setDashboardTab(tab.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
                           dashboardTab === tab.id
-                            ? 'bg-pink-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                            ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                            : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                         }`}
                       >
                         {tab.label}
@@ -1224,7 +1224,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[740px] text-xs">
-                      <thead className="bg-pink-50/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      <thead className="bg-[#FDF2F6] dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                         <tr>
                           <th className="px-3 py-2 text-left font-bold whitespace-nowrap">#</th>
                           <th className="px-3 py-2 text-left font-bold whitespace-nowrap">{t('Branch & Ref')}</th>
@@ -1251,7 +1251,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                                 onClick={() => setActiveCollectionId(col.id)}
                                 className={`cursor-pointer transition-colors ${
                                   activeCollection?.id === col.id
-                                    ? 'bg-pink-50/80 dark:bg-pink-950/30'
+                                    ? 'bg-[#FCEEF3]/85 dark:bg-rose-950/30'
                                     : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                                 }`}
                               >
@@ -1303,7 +1303,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                                           setActiveCollectionId(col.id);
                                           setReceivedInput(String(col.remainingPendingAmount));
                                         }}
-                                        className="px-2.5 py-1 rounded-lg bg-pink-600 hover:bg-pink-700 text-white text-[11px] font-bold"
+                                        className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
                                       >
                                         {t('Collect Cash')}
                                       </button>
@@ -1346,7 +1346,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                 {/* Bottom Row: My Cash Summary (Today) + Today's Collection Flow Chart */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5">
-                    <h3 className="text-sm font-extrabold text-pink-800 dark:text-pink-300 flex items-center gap-2">
+                    <h3 className="text-sm font-extrabold text-[#7D1747] dark:text-rose-300 flex items-center gap-2">
                       <Wallet className="w-4 h-4" /> {t('My Cash Summary')} ({selectedDate})
                     </h3>
                     <div className="space-y-2 text-xs">
@@ -1362,20 +1362,20 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         <span className="text-slate-600 dark:text-slate-400 font-semibold">{t('Handed Over (Confirmed)')}</span>
                         <span className="font-black text-blue-700 dark:text-blue-400 tabular-nums">QAR {metrics.handoverCompletedAmount.toFixed(2)}</span>
                       </div>
-                      <div className="flex justify-between items-center px-3 py-2 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800">
-                        <span className="font-extrabold text-pink-900 dark:text-pink-200">{t('Cash in Hand')}</span>
-                        <span className="text-sm font-black text-pink-900 dark:text-pink-100 tabular-nums">QAR {metrics.cashInHandAmount.toFixed(2)}</span>
+                      <div className="flex justify-between items-center px-3 py-2 rounded-xl bg-[#FDF2F6] dark:bg-rose-950/40 border border-[#E6B8C8] dark:border-rose-800">
+                        <span className="font-extrabold text-[#7D1747] dark:text-rose-200">{t('Cash in Hand')}</span>
+                        <span className="text-sm font-black text-[#5E1D3C] dark:text-rose-100 tabular-nums">QAR {metrics.cashInHandAmount.toFixed(2)}</span>
                       </div>
                     </div>
                   </div>
 
                   <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between">
-                    <h3 className="text-sm font-extrabold text-pink-800 dark:text-pink-300 flex items-center gap-2 mb-3">
+                    <h3 className="text-sm font-extrabold text-[#7D1747] dark:text-rose-300 flex items-center gap-2 mb-3">
                       <BarChart3 className="w-4 h-4" /> {t("Today's Collection Flow")}
                     </h3>
                     <div className="grid grid-cols-4 gap-3 items-end h-36 pt-4">
                       {[
-                        { label: t('To Collect'), value: metrics.pendingCollectionAmount + metrics.collectedTodayAmount, color: 'bg-pink-500' },
+                        { label: t('To Collect'), value: metrics.pendingCollectionAmount + metrics.collectedTodayAmount, color: 'bg-[#B55983]' },
                         { label: t('Collected'), value: metrics.collectedTodayAmount, color: 'bg-emerald-500' },
                         { label: t('Handover'), value: metrics.handoverCompletedAmount, color: 'bg-blue-500' },
                         { label: t('In Hand'), value: metrics.cashInHandAmount, color: 'bg-amber-500' },
@@ -1402,7 +1402,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               <div className="xl:col-span-4 space-y-4">
                 {/* 3-Step Workflow Stepper */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                  <div className="bg-gradient-to-r from-pink-600 to-rose-600 text-white px-4 py-2.5 flex items-center justify-between">
+                  <div className="bg-gradient-to-r from-[#FDF1F5] to-[#F8E2EB] dark:from-slate-800 dark:to-slate-900 text-[#7D1747] dark:text-rose-200 border-b border-[#E6B8C8] dark:border-slate-700 px-4 py-2.5 flex items-center justify-between">
                     <span className="text-sm font-extrabold flex items-center gap-2">
                       <HandCoins className="w-4 h-4" /> {t('Cash Collection Workflow')}
                     </span>
@@ -1424,7 +1424,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                                 done
                                   ? 'bg-emerald-500 text-white'
                                   : current
-                                  ? 'bg-pink-600 text-white ring-4 ring-pink-200 dark:ring-pink-900'
+                                  ? 'bg-[#8E335C] text-white ring-4 ring-[#F7DCE6] dark:ring-rose-900'
                                   : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
                               }`}
                             >
@@ -1441,7 +1441,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
                 {/* Current Collection Details Card */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                  <div className="bg-gradient-to-r from-[#9E0B57] to-pink-600 text-white px-4 py-2.5 text-sm font-extrabold">
+                  <div className="bg-gradient-to-r from-[#FDF1F5] to-[#F8E2EB] dark:from-slate-800 dark:to-slate-900 text-[#7D1747] dark:text-rose-200 border-b border-[#E6B8C8] dark:border-slate-700 px-4 py-2.5 text-sm font-extrabold">
                     {t('Current Collection Details')}
                   </div>
                   {!activeCollection ? (
@@ -1492,12 +1492,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                           <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 p-3 space-y-2">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                                <FileText className="w-3.5 h-3.5 text-pink-600" /> {t('Closing Slip Breakdown')}
+                                <FileText className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300" /> {t('Closing Slip Breakdown')}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => openClosingSlipForCollection(activeCollection)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-pink-600 dark:hover:bg-pink-700 text-white text-[10.5px] font-bold"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-[#8E335C] dark:hover:bg-[#78284C] text-white text-[10.5px] font-bold"
                               >
                                 <Printer className="w-3 h-3" /> {t('View Closing Slip')}
                               </button>
@@ -1574,7 +1574,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                               max={activeCollection.remainingPendingAmount}
                               value={receivedInput}
                               onChange={(e) => setReceivedInput(e.target.value)}
-                              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-black tabular-nums focus:outline-none focus:ring-2 focus:ring-pink-500"
+                              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-black tabular-nums focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
                             />
                           </div>
                           <div>
@@ -1583,7 +1583,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                               type="text"
                               value={collectionRemarks}
                               onChange={(e) => setCollectionRemarks(e.target.value)}
-                              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-pink-500"
+                              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
                             />
                           </div>
                           <button
@@ -1599,7 +1599,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                       {roundMoney(activeCollection.driverReceivedAmount - activeCollection.supervisorReceivedAmount) > 0.009 &&
                         (activeCollection.status === 'driver_received' || activeCollection.status === 'partial_collected') && (
                           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-                            <div className="rounded-lg bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800 px-3 py-2 font-bold text-pink-800 dark:text-pink-200">
+                            <div className="rounded-lg bg-[#FDF2F6] dark:bg-rose-950/30 border border-[#E6B8C8] dark:border-rose-800 px-3 py-2 font-bold text-[#7D1747] dark:text-rose-200">
                               {t('Next: Handover to Supervisor')} (QAR {roundMoney(activeCollection.driverReceivedAmount - activeCollection.supervisorReceivedAmount).toFixed(2)})
                             </div>
                             <select
@@ -1643,7 +1643,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         <button
                           type="button"
                           onClick={() => openVoucherById(activeCollection.voucherId)}
-                          className="w-full py-2.5 rounded-xl bg-[#9E0B57] hover:bg-[#820846] text-white font-extrabold text-xs flex items-center justify-center gap-1.5"
+                          className="w-full py-2.5 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold text-xs flex items-center justify-center gap-1.5"
                         >
                           <Printer className="w-4 h-4" /> {t('Print / View Cash Voucher')} ({activeCollection.voucherNumber})
                         </button>
@@ -1666,7 +1666,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     {activeNav === 'all_branches' ? t('All Authorized Branches') : t('My Assigned Branches')}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    {t('Branch Access Mode:')} <strong className="uppercase text-pink-600">{branchScope.mode}</strong>
+                    {t('Branch Access Mode:')} <strong className="uppercase text-[#7D1747] dark:text-rose-300">{branchScope.mode}</strong>
                   </p>
                 </div>
               </div>
@@ -1674,7 +1674,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                 {branchSummaryRows.map((row) => (
                   <div
                     key={row.branch.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 hover:border-pink-400 transition-colors space-y-2"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 hover:border-[#DFACC0] transition-colors space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <div>
@@ -1687,7 +1687,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                           setSelectedBranchId(row.branch.id);
                           setActiveNav('dashboard');
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-pink-600 text-white text-[11px] font-bold"
+                        className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
                       >
                         {t('Open')}
                       </button>
@@ -1931,7 +1931,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                                           setReceivedInput(String(col.remainingPendingAmount));
                                           setActiveNav('dashboard');
                                         }}
-                                        className="px-2.5 py-1 rounded-lg bg-pink-600 text-white text-[11px] font-bold"
+                                        className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
                                       >
                                         {t('Collect')}
                                       </button>
@@ -1997,7 +1997,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleCodCollect(cod)}
-                                    className="px-2.5 py-1 rounded bg-pink-600 text-white text-[11px] font-bold"
+                                    className="px-2.5 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
                                   >
                                     {t('Collect COD')}
                                   </button>
@@ -2068,7 +2068,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-pink-600" /> {t('Real-Time Notifications')} ({myNotifications.length})
+                    <Bell className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Real-Time Notifications')} ({myNotifications.length})
                   </h2>
                   <p className="text-[11px] text-slate-500">
                     {t('Tap any button below to collect cash, submit handover, or view a voucher.')}
@@ -2079,7 +2079,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void erpStore.markAllNotificationsReadForUser(currentUser)}
-                      className="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold"
+                      className="px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-bold"
                     >
                       {t('Mark All Read')}
                     </button>
@@ -2129,7 +2129,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                       ? 'border-l-4 border-l-purple-500'
                       : isClosing
                       ? 'border-l-4 border-l-amber-500'
-                      : 'border-l-4 border-l-pink-500';
+                      : 'border-l-4 border-l-[#8E335C]';
 
                     return (
                       <div
@@ -2137,7 +2137,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         className={`rounded-xl border p-3 text-xs ${borderCls} ${
                           isNotifRead(n)
                             ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-                            : 'border-pink-300 dark:border-pink-700 bg-pink-50/50 dark:bg-pink-950/25'
+                            : 'border-[#E6B8C8] dark:border-rose-800 bg-[#FFF9FB] dark:bg-rose-950/25'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
@@ -2231,7 +2231,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setPreviewVoucher(scopedVouchers[0])}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-bold"
                     >
                       <Printer className="w-4 h-4" /> {t('Print Latest Voucher (F8)')}
                     </button>
@@ -2257,7 +2257,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
                   <div className="text-slate-500">{t('Vouchers Issued')}</div>
-                  <div className="text-lg font-black text-pink-600 tabular-nums">{scopedVouchers.length}</div>
+                  <div className="text-lg font-black text-[#8E335C] dark:text-rose-300 tabular-nums">{scopedVouchers.length}</div>
                 </div>
               </div>
             </div>
@@ -2269,7 +2269,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {activeNav === 'warranty_pickups' && (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
               <h2 className="text-sm font-extrabold flex items-center gap-2">
-                <Package className="w-4 h-4 text-pink-600" /> {t('Assigned Warranty Pickups')} ({myWarrantyTasks.length})
+                <Package className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Assigned Warranty Pickups')} ({myWarrantyTasks.length})
               </h2>
               {myWarrantyTasks.length === 0 ? (
                 <p className="text-xs text-slate-400 py-6 text-center">{t('No Warranty Pickups assigned.')}</p>
@@ -2294,7 +2294,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                                 .then(() => showFeedback('ok', `Warranty ${w.warrantyRefNumber} marked collected.`))
                                 .catch((err) => showFeedback('err', err instanceof Error ? err.message : 'Warranty collect failed'));
                             }}
-                            className="px-2.5 py-1 rounded bg-pink-600 text-white font-bold"
+                            className="px-2.5 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white font-bold"
                           >
                             {t('Mark Collected')}
                           </button>
@@ -2328,13 +2328,13 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3 text-xs">
                 <h2 className="text-sm font-extrabold flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-pink-600" /> {t('Driver Profile & Permissions')}
+                  <ShieldCheck className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Driver Profile & Permissions')}
                 </h2>
                 <div className="space-y-1.5">
                   <div className="flex justify-between"><span>{t('Name:')}</span><strong>{currentUser.name}</strong></div>
                   <div className="flex justify-between"><span>{t('Employee Code:')}</span><strong>{currentUser.employeeCode || '—'}</strong></div>
                   <div className="flex justify-between"><span>{t('Role:')}</span><strong className="uppercase">{currentUser.role}</strong></div>
-                  <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-pink-600">{branchScope.mode}</strong></div>
+                  <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-[#7D1747] dark:text-rose-300">{branchScope.mode}</strong></div>
                   <div className="flex justify-between"><span>{t('Authorized Branches:')}</span><strong>{authorizedBranches.map((b) => b.name).join(', ') || '—'}</strong></div>
                   <div className="flex justify-between"><span>{t('Collect Cash Permission:')}</span><strong>{canCollectCash ? t('Allowed') : t('Restricted')}</strong></div>
                   <div className="flex justify-between"><span>{t('Handover Permission:')}</span><strong>{canSubmitHandover ? t('Allowed') : t('Restricted')}</strong></div>
@@ -2343,7 +2343,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3 text-xs">
                 <h2 className="text-sm font-extrabold flex items-center gap-2">
-                  <Settings className="w-4 h-4 text-pink-600" /> {t('Keyboard Shortcuts & Display')}
+                  <Settings className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Keyboard Shortcuts & Display')}
                 </h2>
                 <div className="space-y-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                   <div className="font-bold text-slate-700 dark:text-slate-300">{t('Display Language')}</div>
@@ -2362,8 +2362,8 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         onClick={() => handleSelectLanguage(item.id)}
                         className={`px-3 py-2 rounded-lg text-xs font-extrabold border transition-colors ${
                           activeLang === item.id
-                            ? 'bg-pink-600 text-white border-pink-600 shadow-sm'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-pink-400'
+                            ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#DFACC0]'
                         }`}
                       >
                         {item.label}
@@ -2417,9 +2417,9 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             aria-label={t('Real-Time Notifications')}
             className="fixed top-14 right-2 sm:right-4 z-[55] w-[calc(100vw-1rem)] max-w-md max-h-[78vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden"
           >
-            <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#5A0636] via-[#8B0B52] to-[#6B0840] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#FDF1F5] to-[#F8E2EB] dark:from-slate-800 dark:to-slate-900 text-[#7D1747] dark:text-rose-200 border-b border-[#E6B8C8] dark:border-slate-700 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <Bell className="w-4 h-4 text-pink-200 shrink-0" />
+                <Bell className="w-4 h-4 text-[#8E335C] dark:text-rose-300 shrink-0" />
                 <span className="text-xs font-extrabold truncate">
                   {t('Real-Time Notifications')} ({myNotifications.length})
                 </span>
@@ -2434,7 +2434,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void erpStore.markAllNotificationsReadForUser(currentUser)}
-                    className="px-2 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold"
+                    className="px-2 py-1 rounded-md bg-white/90 hover:bg-white text-[#7D1747] border border-[#E2AFC3] dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-100 dark:border-slate-600 text-[10.5px] font-bold"
                   >
                     {t('Mark All Read')}
                   </button>
@@ -2444,7 +2444,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   onClick={() => setNotifPanelOpen(false)}
                   aria-label={t('Close')}
                   title={t('Close')}
-                  className="w-7 h-7 rounded-lg bg-white/15 hover:bg-rose-500 text-white flex items-center justify-center transition-colors"
+                  className="w-7 h-7 rounded-lg bg-white/90 hover:bg-rose-100 text-[#7D1747] hover:text-rose-700 border border-[#E2AFC3] dark:bg-slate-700 dark:hover:bg-rose-900/60 dark:text-slate-100 dark:border-slate-600 flex items-center justify-center transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2484,7 +2484,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     ? 'border-l-4 border-l-purple-500'
                     : isClosing
                     ? 'border-l-4 border-l-amber-500'
-                    : 'border-l-4 border-l-pink-500';
+                    : 'border-l-4 border-l-[#8E335C]';
 
                   const handleClick = () => {
                     void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
@@ -2501,10 +2501,10 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     <div
                       key={n.id}
                       onClick={handleClick}
-                      className={`cursor-pointer rounded-xl border p-2.5 text-xs transition-colors hover:border-pink-400 ${borderCls} ${
+                      className={`cursor-pointer rounded-xl border p-2.5 text-xs transition-colors hover:border-[#DFACC0] ${borderCls} ${
                         isNotifRead(n)
                           ? 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-                          : 'border-pink-300 dark:border-pink-700 bg-pink-50/50 dark:bg-pink-950/25'
+                          : 'border-[#E6B8C8] dark:border-rose-800 bg-[#FFF9FB] dark:bg-rose-950/25'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5 mb-1">
@@ -2553,7 +2553,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   setNotifPanelOpen(false);
                   setActiveNav('notifications');
                 }}
-                className="text-pink-700 dark:text-pink-300 font-bold hover:underline"
+                className="text-[#7D1747] dark:text-rose-300 font-bold hover:underline"
               >
                 {t('View All')} ({myNotifications.length})
               </button>

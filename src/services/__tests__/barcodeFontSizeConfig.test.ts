@@ -5,6 +5,10 @@ import {
   zebraConfigStore,
 } from '../zebraConfigService';
 import { renderLabelToZplGfa } from '../zebraPrinterEngine';
+import {
+  formatZeroStickerPrice,
+  sanitizeStickerFallbackItemCode,
+} from '../../components/UnifiedBarcodeSticker';
 
 describe('Barcode Font Size Configuration & Persistence (Default 6, Adjustable 5-14)', () => {
   it('defaults barcode font sizes to 6 and upgrades un-locked legacy v1/v2 defaults cleanly', () => {
@@ -89,4 +93,32 @@ describe('Barcode Font Size Configuration & Persistence (Default 6, Adjustable 5
     expect(zpl6).toContain('^A0N,13,11^FDNET CABLE CAT 6 25MTR/MG^FS');
     expect(zpl8).toContain('^A0N,17,15^FDNET CABLE CAT 6 25MTR/MG^FS');
   });
+
+  it('shows Qr. 00.00 across labels when selling price is absent and never leaks SG-GLASS into the price slot', async () => {
+    expect(
+      sanitizeStickerFallbackItemCode('SG-GLASS', 'SG GLASS', 'SG GLASS', '14000019')
+    ).toBe('');
+    expect(formatZeroStickerPrice('QAR')).toBe('Qr. 00.00');
+    expect(formatZeroStickerPrice('NPR')).toBe('NPR 00.00');
+
+    const zpl = await renderLabelToZplGfa(
+      {
+        branchName: 'MAGIC PHONE',
+        nameEn: 'SG GLASS',
+        barcode: '14000019',
+        itemCode: 'SG-GLASS',
+        sellingPriceText: '',
+        priceCode: 'I',
+        currency: 'QAR',
+      },
+      DEFAULT_ZEBRA_GC420T_CONFIG,
+      1,
+      true
+    );
+
+    expect(zpl).toContain('^FDQr. 00.00^FS');
+    expect(zpl).not.toContain('^FDSG-GLASS^FS');
+    expect(zpl).toContain('^FDI^FS');
+  });
 });
+
