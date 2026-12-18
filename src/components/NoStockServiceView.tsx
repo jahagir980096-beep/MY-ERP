@@ -14,12 +14,13 @@ import {
   Tag,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
-import { EmployeeUser, NoStockServiceItem } from '../types/erp';
+import { EmployeeUser, NoStockServiceItem, NoStockTargetCategory, NoStockWorkKind } from '../types/erp';
 import { isAdminRole, isSuperAdmin, isReadOnlySupervisor } from '../services/security';
 import { autoTranslateText, getMultilingualNames } from '../services/autoTranslate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { analyzeCatalogDuplicatesAndMatches } from '../utils/catalogDuplicatePreview';
 import { CatalogLiveSidePreview } from './CatalogLiveSidePreview';
+import { formatNoStockTargetLabel, resolveNoStockTargetCategory } from '../utils/categoryIsolation';
 
 interface NoStockServiceViewProps {
   currentUser: EmployeeUser;
@@ -66,6 +67,8 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
     canSwitchBranch ? (erpStore.activeBranchId === 'ALL' ? 'ALL' : erpStore.activeBranchId) : lockedBranchId || erpStore.getDefaultBranchId()
   );
   const [isActive, setIsActive] = useState(true);
+  const [noStockWorkKind, setNoStockWorkKind] = useState<NoStockWorkKind>('no_stock_item');
+  const [noStockTargetCategory, setNoStockTargetCategory] = useState<NoStockTargetCategory>('normal');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -161,6 +164,8 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
         : lockedBranchId || erpStore.getDefaultBranchId()
     );
     setIsActive(true);
+    setNoStockWorkKind('no_stock_item');
+    setNoStockTargetCategory('normal');
   };
 
   const openCreate = () => {
@@ -181,6 +186,13 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
     setDescription(item.description || '');
     setBranchId(item.branchId || 'ALL');
     setIsActive(item.isActive);
+    const resolvedTarget = resolveNoStockTargetCategory({
+      noStockTargetCategory: item.noStockTargetCategory,
+      noStockWorkKind: item.noStockWorkKind,
+      recordCategory: item.category,
+    });
+    setNoStockTargetCategory(resolvedTarget);
+    setNoStockWorkKind(item.noStockWorkKind || (resolvedTarget === 'repairing' ? 'service_work' : 'no_stock_item'));
     setFormOpen(true);
     setFeedback(null);
     setModalError(null);
@@ -217,6 +229,8 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
           sellingPrice: price,
           description: description.trim() || undefined,
           isActive,
+          noStockWorkKind,
+          noStockTargetCategory,
         },
         currentUser.name,
         currentUser.role
@@ -412,6 +426,16 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
                   <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 max-w-[320px]">
                     <div className="flex items-baseline gap-2 truncate">
                       <span className="font-medium text-slate-900 dark:text-white truncate">{srv.serviceName}</span>
+                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-[9.5px] font-bold">
+                        {formatNoStockTargetLabel(
+                          resolveNoStockTargetCategory({
+                            noStockTargetCategory: srv.noStockTargetCategory,
+                            noStockWorkKind: srv.noStockWorkKind,
+                            recordCategory: srv.category,
+                          }),
+                          srv.noStockWorkKind
+                        )}
+                      </span>
                       {srv.localName && (
                         <span className="text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0" dir={secLang === 'ar' ? 'rtl' : 'ltr'}>
                           {srv.localName}
@@ -547,9 +571,67 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
                 </div>
               )}
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t('No Stock Type *')}
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNoStockWorkKind('no_stock_item');
+                        if (noStockTargetCategory === 'repairing') setNoStockTargetCategory('normal');
+                      }}
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition ${
+                        noStockWorkKind === 'no_stock_item'
+                          ? 'bg-blue-700 border-blue-700 text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {t('No Stock Item')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNoStockWorkKind('service_work');
+                        setNoStockTargetCategory('repairing');
+                      }}
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition ${
+                        noStockWorkKind === 'service_work'
+                          ? 'bg-violet-700 border-violet-700 text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {t('Service Work')}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t('Target Category / Department *')}
+                  </label>
+                  <select
+                    value={noStockTargetCategory}
+                    onChange={(e) => {
+                      const nextTarget = e.target.value as NoStockTargetCategory;
+                      setNoStockTargetCategory(nextTarget);
+                      setNoStockWorkKind(nextTarget === 'repairing' ? 'service_work' : 'no_stock_item');
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 text-slate-900 dark:text-white font-bold text-xs"
+                  >
+                    <option value="normal">{t('Normal / None (Any POS · Normal Cash)')}</option>
+                    <option value="mobile">{t('Mobile Category')}</option>
+                    <option value="watch">{t('Watch Category')}</option>
+                    <option value="general_accessories">{t('General Accessories Category')}</option>
+                    <option value="repairing">{t('Service / Mobile Repairing')}</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {t('Service Name (English) *')}
+                  {noStockTargetCategory === 'repairing' ? t('Service Name (English) *') : t('No Stock Item Name (English) *')}
                 </label>
                 <input
                   type="text"

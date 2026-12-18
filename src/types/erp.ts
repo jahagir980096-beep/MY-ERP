@@ -950,6 +950,8 @@ export interface AccessoryItem {
   unit?: string;
   piecesPerBox?: number;
   noStockServiceWork?: boolean;
+  noStockWorkKind?: NoStockWorkKind;
+  noStockTargetCategory?: NoStockTargetCategory;
   stock: number;
   minStockAlert: number;
   supplierName?: string;
@@ -962,10 +964,15 @@ export interface AccessoryItem {
   createdAt: string;
 }
 
+export type NoStockWorkKind = 'no_stock_item' | 'service_work';
+export type NoStockTargetCategory = 'normal' | 'mobile' | 'watch' | 'general_accessories' | 'repairing';
+
 export interface NoStockServiceItem {
   id: string;
   branchId?: string;
   category?: RecordCategory;
+  noStockWorkKind?: NoStockWorkKind;
+  noStockTargetCategory?: NoStockTargetCategory;
   serviceCode: string;
   serviceName: string;
   localName?: string;
@@ -997,6 +1004,7 @@ export interface LineItem {
   itemId: string;
   itemType?: TransactionType;
   isNoStockService?: boolean;
+  noStockTargetCategory?: NoStockTargetCategory;
   productCode?: string;
   nameEn: string;
   localName?: string;
@@ -2160,6 +2168,8 @@ export interface FastSearchProduct {
   id: string;
   itemType: 'mobile' | 'watch' | 'accessory' | 'service' | 'no_stock_service';
   isNoStockService?: boolean;
+  noStockWorkKind?: NoStockWorkKind;
+  noStockTargetCategory?: NoStockTargetCategory;
   category?: string;
   recordCategory?: RecordCategory;
   productCode: string;

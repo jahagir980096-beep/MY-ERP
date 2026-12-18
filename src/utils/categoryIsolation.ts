@@ -3,6 +3,8 @@ import {
   LineItem,
   MobileDevice,
   NoStockServiceItem,
+  NoStockTargetCategory,
+  NoStockWorkKind,
   PurchaseInvoice,
   RecordCategory,
   SalesInvoice,
@@ -22,6 +24,7 @@ export interface CategoryCatalogLookup {
   generalAccessoryIds?: Set<string>;
   repairingIds?: Set<string>;
   noStockIds?: Set<string>;
+  noStockTargetById?: Map<string, NoStockTargetCategory>;
   accessorySubCategoryById?: Map<string, string>;
   customAccessorySubCategories?: string[];
 }
@@ -99,7 +102,61 @@ export function isNoStockServiceCategory(
   if (itemType === 'no_stock_service') return true;
   if (Boolean(noStockFlag)) return true;
   const v = (category || '').trim().toLowerCase();
-  return v === 'no stock service' || v === 'no stock service work' || v === 'no_stock_service';
+  return (
+    v === 'no stock service' ||
+    v === 'no stock service work' ||
+    v === 'no_stock_service' ||
+    v === 'no stock item' ||
+    v === 'no_stock_item'
+  );
+}
+
+/**
+ * Resolves the target department/category for a No Stock item or No Stock Service Work.
+ * Legacy records without an explicit `noStockTargetCategory` keep their existing category
+ * (defaulting to 'repairing') until edited by the user.
+ */
+export function resolveNoStockTargetCategory(item: {
+  noStockTargetCategory?: NoStockTargetCategory | null;
+  noStockWorkKind?: NoStockWorkKind | null;
+  recordCategory?: RecordCategory | null;
+  category?: string | null;
+}): NoStockTargetCategory {
+  if (
+    item.noStockTargetCategory === 'normal' ||
+    item.noStockTargetCategory === 'mobile' ||
+    item.noStockTargetCategory === 'watch' ||
+    item.noStockTargetCategory === 'general_accessories' ||
+    item.noStockTargetCategory === 'repairing'
+  ) {
+    return item.noStockTargetCategory;
+  }
+  if (item.noStockWorkKind === 'service_work') return 'repairing';
+  const normRec = normalizeRecordCategory(item.recordCategory);
+  if (normRec) return normRec;
+  const normCat = normalizeRecordCategory(item.category);
+  if (normCat) return normCat;
+  return 'repairing';
+}
+
+export function formatNoStockTargetLabel(
+  target?: NoStockTargetCategory | null,
+  workKind?: NoStockWorkKind | null
+): string {
+  const t = target || (workKind === 'service_work' ? 'repairing' : 'normal');
+  switch (t) {
+    case 'repairing':
+      return 'No Stock · Service Work';
+    case 'mobile':
+      return 'No Stock · Mobile';
+    case 'watch':
+      return 'No Stock · Watch';
+    case 'general_accessories':
+      return 'No Stock · General';
+    case 'normal':
+    default:
+      return 'No Stock · Normal';
+  }
 }
 
 /**
@@ -234,7 +291,9 @@ export function isStrictRepairingAccessory(
   customSubCategories?: string[]
 ): boolean {
   if (acc.isDeleted) return false;
-  if (isNoStockServiceCategory(acc.category, acc.noStockServiceWork)) return true;
+  if (isNoStockServiceCategory(acc.category, acc.noStockServiceWork)) {
+    return resolveNoStockTargetCategory(acc) === 'repairing';
+  }
   if (isGeneralAccessoryItem(acc, customSubCategories)) return false;
   if (acc.recordCategory && acc.recordCategory !== 'repairing') return false;
   const sub = (acc.category || '').trim().toLowerCase();
@@ -265,7 +324,7 @@ export function isExplicitWatchIdentityText(item: {
 export function resolveLineItemCategory(
   item: Pick<
     LineItem,
-    'itemId' | 'itemType' | 'isNoStockService' | 'category' | 'recordCategory' | 'imei1' | 'imei2'
+    'itemId' | 'itemType' | 'isNoStockService' | 'noStockTargetCategory' | 'category' | 'recordCategory' | 'imei1' | 'imei2'
   > & {
     nameEn?: string;
     productCode?: string;
@@ -276,8 +335,36 @@ export function resolveLineItemCategory(
   fallbackType?: TransactionType | string,
   catalogLookup?: CategoryCatalogLookup
 ): RecordCategory {
-  // 1. Explicit No Stock Service / No Stock Service Work always belongs to repairing
+  // 1. Explicit No Stock Item / No Stock Service Work:
+  // Route strictly by its configured target category (Normal / Mobile / Watch / General / Repairing).
+  // Legacy items without an explicit target stay in 'repairing' until edited.
   if (isNoStockServiceCategory(item.category, item.isNoStockService, item.itemType)) {
+    const explicitTarget =
+      item.noStockTargetCategory ||
+      (item.itemId ? catalogLookup?.noStockTargetById?.get(item.itemId) : undefined);
+    if (explicitTarget === 'mobile') return 'mobile';
+    if (explicitTarget === 'watch') return 'watch';
+    if (explicitTarget === 'general_accessories') return 'general_accessories';
+    if (explicitTarget === 'repairing') return 'repairing';
+    if (explicitTarget === 'normal') {
+      if (
+        item.recordCategory === 'mobile' ||
+        item.recordCategory === 'watch' ||
+        item.recordCategory === 'general_accessories'
+      ) {
+        return item.recordCategory;
+      }
+      const fb = normalizeRecordCategory(fallbackType);
+      if (fb === 'mobile' || fb === 'watch' || fb === 'general_accessories') return fb;
+      return 'general_accessories';
+    }
+    if (
+      item.recordCategory === 'mobile' ||
+      item.recordCategory === 'watch' ||
+      item.recordCategory === 'general_accessories'
+    ) {
+      return item.recordCategory;
+    }
     return 'repairing';
   }
 
@@ -551,7 +638,8 @@ export function stampAccessoryCategory(
   const sub = (a.category || '').trim().toLowerCase();
   let resolved: RecordCategory;
   if (isNoStockServiceCategory(a.category, a.noStockServiceWork)) {
-    resolved = 'repairing';
+    const target = resolveNoStockTargetCategory(a);
+    resolved = target === 'normal' ? 'general_accessories' : target;
   } else if (a.recordCategory === 'general_accessories' || isGeneralAccessoryItem(a, customSubCategories)) {
     resolved = 'general_accessories';
   } else if (a.recordCategory) {
@@ -568,8 +656,14 @@ export function stampAccessoryCategory(
 }
 
 export function stampNoStockServiceCategory(ns: NoStockServiceItem): NoStockServiceItem {
-  if (ns.category === 'repairing') return ns;
-  return { ...ns, category: 'repairing' };
+  const target = resolveNoStockTargetCategory({
+    noStockTargetCategory: ns.noStockTargetCategory,
+    noStockWorkKind: ns.noStockWorkKind,
+    recordCategory: ns.category,
+  });
+  const resolved: RecordCategory = target === 'normal' ? 'general_accessories' : target;
+  if (ns.category === resolved) return ns;
+  return { ...ns, category: resolved };
 }
 
 export function stampStockBatchCategory(b: StockBatch): StockBatch {

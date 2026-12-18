@@ -65,6 +65,7 @@ import { buildBranchViewKey } from '../utils/viewStateRegistry';
 import {
   useBarcodeStickerSettings,
   BarcodeDarknessControl,
+  BarcodeFontSizeControl,
   BarcodeSizeControlsBar,
   ZebraConnectionStatusStrip,
   ZebraMediaSettingsPanel,
@@ -76,6 +77,7 @@ import {
   computeBarcodeDarknessVisuals,
 } from './UnifiedBarcodeSticker';
 import { zebraPrinterTransport } from '../services/zebraPrinterEngine';
+import { zebraConfigStore } from '../services/zebraConfigService';
 import { usePrinterProfiles } from '../services/printerProfileService';
 import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { WarrantyField } from './WarrantyField';
@@ -4588,6 +4590,16 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   />
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+                  <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                    {t('Barcode Font Size')}:
+                  </span>
+                  <BarcodeFontSizeControl
+                    value={stickerCfg.fontSizePx ?? 6}
+                    currentUser={currentUser}
+                  />
+                </div>
+
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                   {[
                     { id: 'all', label: `${t('All Purchased Items')} (${printableBarcodeRows.length})` },
@@ -4674,7 +4686,45 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   <div className="space-y-2 max-h-44 overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2 bg-slate-50/70 dark:bg-slate-950/70">
                     <BarcodeSizeControlsBar
                       cfg={stickerCfg}
-                      onChange={setStickerCfg}
+                      onChange={(next) => {
+                        setStickerCfg(next);
+                        if (isAdmin) {
+                          void zebraConfigStore.saveToFirestore(
+                            {
+                              preset: next.preset,
+                              widthMm: next.widthMm,
+                              heightMm: next.heightMm,
+                              fontSizePx: next.fontSizePx,
+                              englishFontFamily: next.englishFontFamily,
+                              englishFontSizePx: next.englishFontSizePx,
+                              arabicFontFamily: next.arabicFontFamily,
+                              arabicFontSizePx: next.arabicFontSizePx,
+                              productNameFontWeight: next.productNameFontWeight,
+                              distributorFontSizePx: next.distributorFontSizePx,
+                              priceFontSizePx: next.priceFontSizePx,
+                              fontPresetVersion: 3,
+                              fontSizeLockedByUser: true,
+                              barcodeHeightPx: next.barcodeHeightPx,
+                              barcodeWidthScale: next.barcodeWidthScale,
+                              showSellingPrice: next.showSellingPrice,
+                              showPriceCode: next.showPriceCode,
+                              showItemCode: next.showItemCode,
+                              showSecondaryName: next.showSecondaryName !== false,
+                              showDistributorName: next.showDistributorName !== false,
+                              textAlignment: next.textAlignment,
+                              textOffsetYmm: next.textOffsetYmm,
+                              marginTopMm: next.marginTopMm,
+                              marginBottomMm: next.marginBottomMm,
+                              marginLeftMm: next.marginLeftMm,
+                              marginRightMm: next.marginRightMm,
+                              printScale: next.printScale,
+                              darkness: next.darkness,
+                              printDensity: next.printDensity,
+                            },
+                            currentUser
+                          );
+                        }
+                      }}
                       canViewPricePoints={canViewPricePoints}
                       readOnly={!isAdmin}
                     />

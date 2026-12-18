@@ -13,6 +13,7 @@ import { isAdminRole } from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
   BarcodeDarknessControl,
+  BarcodeFontSizeControl,
   BarcodeSizeControlsBar,
   BarcodeStickerSettings,
   UnifiedBarcodeStickerCard,
@@ -162,13 +163,28 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
               widthMm: next.widthMm,
               heightMm: next.heightMm,
               fontSizePx: next.fontSizePx,
+              englishFontFamily: next.englishFontFamily,
+              englishFontSizePx: next.englishFontSizePx,
+              arabicFontFamily: next.arabicFontFamily,
+              arabicFontSizePx: next.arabicFontSizePx,
+              productNameFontWeight: next.productNameFontWeight,
+              distributorFontSizePx: next.distributorFontSizePx,
+              priceFontSizePx: next.priceFontSizePx,
+              fontPresetVersion: 3,
+              fontSizeLockedByUser: true,
               barcodeHeightPx: next.barcodeHeightPx,
+              barcodeWidthScale: next.barcodeWidthScale,
               showSellingPrice: next.showSellingPrice,
               showPriceCode: next.showPriceCode,
               showItemCode: next.showItemCode,
               showSecondaryName: next.showSecondaryName !== false,
+              showDistributorName: next.showDistributorName !== false,
               textAlignment: next.textAlignment,
               textOffsetYmm: next.textOffsetYmm,
+              marginTopMm: next.marginTopMm,
+              marginBottomMm: next.marginBottomMm,
+              marginLeftMm: next.marginLeftMm,
+              marginRightMm: next.marginRightMm,
               printScale: next.printScale,
             }
           : {}),
@@ -337,6 +353,16 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
             <BarcodeDarknessControl
               value={effectiveStickerCfg.darkness ?? 15}
               printDensity={effectiveStickerCfg.printDensity ?? 3}
+              currentUser={currentUser}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {t('Barcode Font Size')}:
+            </span>
+            <BarcodeFontSizeControl
+              value={effectiveStickerCfg.fontSizePx ?? 6}
               currentUser={currentUser}
             />
           </div>

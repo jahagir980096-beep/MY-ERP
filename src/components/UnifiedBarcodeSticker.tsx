@@ -643,6 +643,35 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             </button>
           </div>
 
+          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 mr-1">
+              {t('Quick Font Size')}:
+            </span>
+            {[5, 6, 7, 8, 9, 10].map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...cfg,
+                    fontSizePx: sz,
+                    englishFontSizePx: sz,
+                    arabicFontSizePx: sz,
+                    priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
+                    distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
+                  })
+                }
+                className={`px-2 py-0.5 rounded border text-[10.5px] font-mono font-bold transition ${
+                  Math.abs((cfg.fontSizePx || 6) - sz) < 0.25
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-500'
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div>
               <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Width (mm)')}</label>
@@ -682,16 +711,21 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
               <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Font Size (px)')}</label>
               <input
                 type="number"
-                min={7}
+                min={5}
                 max={14}
                 step={0.5}
                 value={cfg.fontSizePx}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextSz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
                   onChange({
                     ...cfg,
-                    fontSizePx: Math.max(7, Math.min(14, Number(e.target.value) || 9)),
-                  })
-                }
+                    fontSizePx: nextSz,
+                    englishFontSizePx: nextSz,
+                    arabicFontSizePx: nextSz,
+                    priceFontSizePx: Number(Math.min(14, nextSz + 0.5).toFixed(1)),
+                    distributorFontSizePx: Number(Math.max(4.5, nextSz - 0.5).toFixed(1)),
+                  });
+                }}
                 className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
               />
             </div>
@@ -790,12 +824,12 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Size (px)')}</label>
                 <input
                   type="number"
-                  min={6.5}
-                  max={13}
-                  step={0.2}
-                  value={cfg.englishFontSizePx ?? 8.2}
+                  min={5}
+                  max={14}
+                  step={0.5}
+                  value={cfg.englishFontSizePx ?? 6}
                   onChange={(e) =>
-                    onChange({ ...cfg, englishFontSizePx: Math.max(6.5, Math.min(13, Number(e.target.value) || 8.2)) })
+                    onChange({ ...cfg, englishFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6)) })
                   }
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
                 />
@@ -819,12 +853,12 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Size (px)')}</label>
                 <input
                   type="number"
-                  min={6.5}
-                  max={13}
-                  step={0.2}
-                  value={cfg.arabicFontSizePx ?? 7.6}
+                  min={5}
+                  max={14}
+                  step={0.5}
+                  value={cfg.arabicFontSizePx ?? 6}
                   onChange={(e) =>
-                    onChange({ ...cfg, arabicFontSizePx: Math.max(6.5, Math.min(13, Number(e.target.value) || 7.6)) })
+                    onChange({ ...cfg, arabicFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6)) })
                   }
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
                 />
@@ -848,12 +882,12 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Price Size (px)')}</label>
                 <input
                   type="number"
-                  min={7}
-                  max={13}
-                  step={0.2}
-                  value={cfg.priceFontSizePx ?? 9.0}
+                  min={5}
+                  max={14}
+                  step={0.5}
+                  value={cfg.priceFontSizePx ?? 6.5}
                   onChange={(e) =>
-                    onChange({ ...cfg, priceFontSizePx: Math.max(7, Math.min(13, Number(e.target.value) || 9.0)) })
+                    onChange({ ...cfg, priceFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6.5)) })
                   }
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
                 />
@@ -862,12 +896,12 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                 <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Distributor Size (px)')}</label>
                 <input
                   type="number"
-                  min={5}
-                  max={10}
-                  step={0.2}
-                  value={cfg.distributorFontSizePx ?? 6.2}
+                  min={4.5}
+                  max={12}
+                  step={0.5}
+                  value={cfg.distributorFontSizePx ?? 5.5}
                   onChange={(e) =>
-                    onChange({ ...cfg, distributorFontSizePx: Math.max(5, Math.min(10, Number(e.target.value) || 6.2)) })
+                    onChange({ ...cfg, distributorFontSizePx: Math.max(4.5, Math.min(12, Number(e.target.value) || 5.5)) })
                   }
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
                 />
@@ -1469,18 +1503,18 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   const englishFontStack = resolveEnglishLabelFontStack(cfg.englishFontFamily);
   const arabicFontStack = resolveArabicLabelFontStack(cfg.arabicFontFamily);
   const printScale = Math.max(0.85, Math.min(1.15, Number(cfg.printScale) || 1.0));
-  const scaleFactor = Math.max(0.85, Math.min(1.2, (cfg.fontSizePx / 9) * printScale));
+  const masterFont = Math.max(5, Math.min(14, Number(cfg.fontSizePx) || 6));
   const textAlign = cfg.textAlignment || 'center';
   const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight ?? 400)));
 
-  const branchTextSize = Number((9.0 * scaleFactor).toFixed(1));
-  const titleTextSize = Number(((cfg.englishFontSizePx ?? 8.2) * printScale).toFixed(1));
-  const arabicTextSize = Number(((cfg.arabicFontSizePx ?? 7.6) * printScale).toFixed(1));
-  const specTextSize = Number((8.0 * scaleFactor).toFixed(1));
-  const priceTextSize = Number(((cfg.priceFontSizePx ?? 9.0) * printScale).toFixed(1));
-  const priceCodeSize = Number(((cfg.priceFontSizePx ?? 9.0) * 0.94 * printScale).toFixed(1));
-  const distTextSize = Number(((cfg.distributorFontSizePx ?? 6.2) * printScale).toFixed(1));
-  const subCodeSize = Number((7.4 * scaleFactor).toFixed(1));
+  const branchTextSize = Number((Math.max(5.5, masterFont * 1.15) * printScale).toFixed(1));
+  const titleTextSize = Number(((cfg.englishFontSizePx ?? masterFont) * printScale).toFixed(1));
+  const arabicTextSize = Number(((cfg.arabicFontSizePx ?? masterFont) * printScale).toFixed(1));
+  const specTextSize = Number((masterFont * printScale).toFixed(1));
+  const priceTextSize = Number(((cfg.priceFontSizePx ?? Math.min(14, masterFont + 0.5)) * printScale).toFixed(1));
+  const priceCodeSize = Number(((cfg.priceFontSizePx ?? Math.min(14, masterFont + 0.5)) * 0.94 * printScale).toFixed(1));
+  const distTextSize = Number(((cfg.distributorFontSizePx ?? Math.max(4.5, masterFont - 0.5)) * printScale).toFixed(1));
+  const subCodeSize = Number((Math.max(4.8, masterFont * 0.92) * printScale).toFixed(1));
 
   const mTop = cfg.marginTopMm ?? 0.55;
   const mBottom = cfg.marginBottomMm ?? 0.55;
@@ -2255,6 +2289,145 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
   );
 };
 
+interface BarcodeFontSizeControlProps {
+  value?: number;
+  currentUser?: EmployeeUser;
+  compact?: boolean;
+  onChanged?: (nextSize: number) => void;
+}
+
+/**
+ * Reusable Barcode Font Size control with quick presets (5, 6, 7, 8, 9, 10), − / + steppers,
+ * custom number input (5–14), and permanent Save button. Persists via zebraConfigStore.saveFontSettings()
+ * so the saved font size stays locked across reloads, offline mode, Browser Print, and Zebra ZPL.
+ */
+export const BarcodeFontSizeControl: React.FC<BarcodeFontSizeControlProps> = ({
+  value = 6,
+  currentUser,
+  compact = false,
+  onChanged,
+}) => {
+  const { t } = useLanguage();
+  const normalized = Number(Math.max(5, Math.min(14, Number(value ?? 6) || 6)).toFixed(1));
+  const [draft, setDraft] = useState<number>(normalized);
+  const [saving, setSaving] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  useEffect(() => {
+    setDraft(normalized);
+  }, [normalized]);
+
+  const previewSize = (target: number) => {
+    const clamped = Number(Math.max(5, Math.min(14, target)).toFixed(1));
+    setDraft(clamped);
+    zebraConfigStore.setLocalPreview({
+      fontSizePx: clamped,
+      englishFontSizePx: clamped,
+      arabicFontSizePx: clamped,
+      priceFontSizePx: Number(Math.min(14, clamped + 0.5).toFixed(1)),
+      distributorFontSizePx: Number(Math.max(4.5, clamped - 0.5).toFixed(1)),
+    });
+    onChanged?.(clamped);
+  };
+
+  const commitSize = async (target: number) => {
+    const clamped = Number(Math.max(5, Math.min(14, target)).toFixed(1));
+    setDraft(clamped);
+    setSaving(true);
+    try {
+      await zebraConfigStore.saveFontSettings(
+        {
+          fontSizePx: clamped,
+          englishFontSizePx: clamped,
+          arabicFontSizePx: clamped,
+          priceFontSizePx: Number(Math.min(14, clamped + 0.5).toFixed(1)),
+          distributorFontSizePx: Number(Math.max(4.5, clamped - 0.5).toFixed(1)),
+        },
+        currentUser
+      );
+      onChanged?.(clamped);
+      setSavedFlash(true);
+      window.setTimeout(() => setSavedFlash(false), 1800);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      data-erp-barcode-font-control="true"
+      className={`flex flex-wrap items-center gap-1 ${compact ? '' : 'justify-end flex-1'}`}
+    >
+      <div className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900">
+        {[5, 6, 7, 8, 9, 10].map((sz) => (
+          <button
+            key={sz}
+            type="button"
+            disabled={saving}
+            onClick={() => previewSize(sz)}
+            title={`${t('Set Font Size')} ${sz}`}
+            className={`px-1.5 py-0.5 text-[10px] font-mono font-bold transition border-r last:border-r-0 border-slate-200 dark:border-slate-800 ${
+              Math.abs(draft - sz) < 0.25
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            {sz}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        disabled={saving || draft <= 5}
+        onClick={() => previewSize(draft - 0.5)}
+        title={t('Decrease Font Size')}
+        aria-label={t('Decrease Font Size')}
+        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
+      >
+        −
+      </button>
+      <input
+        type="number"
+        min={5}
+        max={14}
+        step={0.5}
+        aria-label={t('Barcode Font Size')}
+        value={draft}
+        onChange={(e) => {
+          const val = Number(e.target.value);
+          if (Number.isFinite(val) && val > 0) {
+            previewSize(val);
+          }
+        }}
+        className="w-12 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1 py-0.5 text-center text-[11px] font-mono font-bold tabular-nums text-indigo-700 dark:text-indigo-300 ltr-keep"
+      />
+      <button
+        type="button"
+        disabled={saving || draft >= 14}
+        onClick={() => previewSize(draft + 0.5)}
+        title={t('Increase Font Size')}
+        aria-label={t('Increase Font Size')}
+        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
+      >
+        +
+      </button>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void commitSize(draft)}
+        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition ${
+          savedFlash
+            ? 'bg-emerald-600 text-white'
+            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+        }`}
+      >
+        <Save className="w-3 h-3" />
+        {savedFlash ? t('Saved') : t('Save')}
+      </button>
+    </div>
+  );
+};
+
 interface QuickBarcodeModalProps {
   item: UnifiedStickerItem | null;
   onClose: () => void;
@@ -2357,13 +2530,28 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
               widthMm: next.widthMm,
               heightMm: next.heightMm,
               fontSizePx: next.fontSizePx,
+              englishFontFamily: next.englishFontFamily,
+              englishFontSizePx: next.englishFontSizePx,
+              arabicFontFamily: next.arabicFontFamily,
+              arabicFontSizePx: next.arabicFontSizePx,
+              productNameFontWeight: next.productNameFontWeight,
+              distributorFontSizePx: next.distributorFontSizePx,
+              priceFontSizePx: next.priceFontSizePx,
+              fontPresetVersion: 3,
+              fontSizeLockedByUser: true,
               barcodeHeightPx: next.barcodeHeightPx,
+              barcodeWidthScale: next.barcodeWidthScale,
               showSellingPrice: next.showSellingPrice,
               showPriceCode: next.showPriceCode,
               showItemCode: next.showItemCode,
               showSecondaryName: next.showSecondaryName !== false,
+              showDistributorName: next.showDistributorName !== false,
               textAlignment: next.textAlignment,
               textOffsetYmm: next.textOffsetYmm,
+              marginTopMm: next.marginTopMm,
+              marginBottomMm: next.marginBottomMm,
+              marginLeftMm: next.marginLeftMm,
+              marginRightMm: next.marginRightMm,
               printScale: next.printScale,
             }
           : {}),
@@ -2611,6 +2799,18 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
                 compact
               />
             </div>
+          </div>
+
+          {/* Live Barcode Font Size Selector (5, 6, 7, 8, 9, 10) + Permanent Save */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {t('Barcode Font Size')}:
+            </span>
+            <BarcodeFontSizeControl
+              value={cfg.fontSizePx ?? 6}
+              currentUser={currentUser}
+              compact
+            />
           </div>
 
           <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">

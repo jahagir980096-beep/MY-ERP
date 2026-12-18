@@ -563,13 +563,14 @@ export async function renderLabelToZplGfa(
       (/\s/.test(rawSafeItemCode) && /[a-zA-Z]/.test(rawSafeItemCode));
     const safeLeftFooter = safePrice || (!isCodeDuplicateOfName && cfg.showItemCode ? rawSafeItemCode : '');
     const fbBarcodeH = 56;
+    const explicitEngSize = cfg.englishFontSizePx ?? (cfg.fontSizePx && cfg.fontSizePx !== 9 ? cfg.fontSizePx : undefined);
     const fbNameFontH =
-      cfg.englishFontSizePx && cfg.englishFontSizePx !== 8.2
-        ? Math.max(14, Math.min(26, Math.round(cfg.englishFontSizePx * 2.1)))
+      explicitEngSize && explicitEngSize !== 8.2
+        ? Math.max(11, Math.min(28, Math.round(explicitEngSize * 2.1)))
         : 17;
     const fbNameFontW =
-      cfg.englishFontSizePx && cfg.englishFontSizePx !== 8.2
-        ? Math.max(13, Math.min(24, Math.round(cfg.englishFontSizePx * 1.9)))
+      explicitEngSize && explicitEngSize !== 8.2
+        ? Math.max(10, Math.min(26, Math.round(explicitEngSize * 1.9)))
         : 15;
     return [
       includeHeaderSetup ? getPrintDarknessZpl(cfg) : '',
@@ -620,7 +621,7 @@ export async function renderLabelToZplGfa(
   const padRight = Math.max(6, Math.round(mmToZebraDots(cfg.marginRightMm ?? 2.2)));
   const innerW = Math.max(80, widthDots - padLeft - padRight);
   const scale = (heightDots / 200) * printScale;
-  const baseFontScale = Math.max(0.85, Math.min(1.2, cfg.fontSizePx / 9));
+  const effectiveMasterFont = Math.max(5, Math.min(14, Number(cfg.fontSizePx) || 6));
   const textAlign: CanvasTextAlign =
     cfg.textAlignment === 'left' ? 'left' : cfg.textAlignment === 'right' ? 'right' : 'center';
   const anchorX =
@@ -648,7 +649,7 @@ export async function renderLabelToZplGfa(
   // 1. TOP HEADER: PROMINENT BOLD SHOP / BRANCH NAME (ENGLISH ONLY) + CRISP SEPARATOR LINE
   if (branchHeader) {
     const branchUpper = branchHeader.toUpperCase();
-    const branchFontSize = Math.max(15, Math.round(19 * baseFontScale * scale));
+    const branchFontSize = Math.max(11, Math.round(Math.max(5.5, effectiveMasterFont * 1.15) * 2.15 * scale));
     ctx.direction = 'ltr';
     ctx.font = `700 ${branchFontSize}px ${englishFontStack}`;
     ctx.textAlign = textAlign;
@@ -663,8 +664,8 @@ export async function renderLabelToZplGfa(
   }
 
   // 2. PRODUCT NAME — CLEAN NORMAL / THIN WEIGHT (Default 400 so only top shop name is heavy bold)
-  const engSizeRatio = (cfg.englishFontSizePx || 8.2) / 8.2;
-  const titleFontSize = Math.max(13, Math.round(16 * engSizeRatio * scale));
+  const effectiveEngSize = Math.max(5, Math.min(14, Number(cfg.englishFontSizePx ?? effectiveMasterFont) || 6));
+  const titleFontSize = Math.max(10, Math.round(effectiveEngSize * 2.15 * scale));
   const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight || 400)));
   const rawTitleText = (item.nameEn || 'Product').trim();
   const titleHasArabic = /[\u0600-\u06FF]/.test(rawTitleText);
@@ -683,8 +684,8 @@ export async function renderLabelToZplGfa(
   // 3. ARABIC / SECONDARY NAME — RAZOR-SHARP NORMAL RTL WITH ZERO LETTER-SPACING SO ARABIC JOINING IS 100% INTACT
   const secondaryText = cfg.showSecondaryName ? (item.arabicName || '').trim() : '';
   if (secondaryText) {
-    const arSizeRatio = (cfg.arabicFontSizePx || 7.6) / 7.6;
-    const arabicFontSize = Math.max(13, Math.round(15 * arSizeRatio * scale));
+    const effectiveArSize = Math.max(5, Math.min(14, Number(cfg.arabicFontSizePx ?? effectiveMasterFont) || 6));
+    const arabicFontSize = Math.max(10, Math.round(effectiveArSize * 2.15 * scale));
     const isArabic = /[\u0600-\u06FF]/.test(secondaryText);
     if (typeof ctxSpacing.letterSpacing === 'string') {
       ctxSpacing.letterSpacing = '0px';
@@ -700,7 +701,7 @@ export async function renderLabelToZplGfa(
   // 4. RAM / STORAGE SPEC — CLEAN NORMAL LINE (AUTO-HIDDEN IF EMPTY)
   const specText = formatSpec(item.ram, item.storage);
   if (specText) {
-    const specFontSize = Math.max(14, Math.round(16.5 * baseFontScale * scale));
+    const specFontSize = Math.max(10, Math.round(effectiveMasterFont * 2.05 * scale));
     ctx.direction = 'ltr';
     ctx.font = `400 ${specFontSize}px ${englishFontStack}`;
     ctx.textAlign = textAlign;
@@ -727,12 +728,12 @@ export async function renderLabelToZplGfa(
   const itemCodeFallback = !priceText && cfg.showItemCode && isSafeFallbackItemCode ? rawItemCode : '';
   const primaryPriceLabel = priceText || itemCodeFallback;
 
-  const priceSizeRatio = (cfg.priceFontSizePx || 9.0) / 9.0;
-  const distSizeRatio = (cfg.distributorFontSizePx || 6.2) / 6.2;
-  const priceFontSize = Math.max(14, Math.round(19 * priceSizeRatio * scale));
-  const priceCodeFontSize = Math.max(13, Math.round(18 * priceSizeRatio * scale));
-  const distFontSize = Math.max(11, Math.round(12.5 * distSizeRatio * scale));
-  const codeSubFontSize = Math.max(12, Math.round(14.5 * baseFontScale * scale));
+  const effectivePriceSize = Math.max(5, Math.min(14, Number(cfg.priceFontSizePx ?? Math.max(5.5, effectiveMasterFont + 0.5)) || 6.5));
+  const effectiveDistSize = Math.max(4.5, Math.min(12, Number(cfg.distributorFontSizePx ?? Math.max(4.5, effectiveMasterFont - 0.5)) || 5.5));
+  const priceFontSize = Math.max(11, Math.round(effectivePriceSize * 2.15 * scale));
+  const priceCodeFontSize = Math.max(10, Math.round(effectivePriceSize * 2.02 * scale));
+  const distFontSize = Math.max(9, Math.round(effectiveDistSize * 2.05 * scale));
+  const codeSubFontSize = Math.max(9, Math.round(Math.max(4.8, effectiveMasterFont * 0.92) * 2.05 * scale));
 
   const hasFooterRow = Boolean(primaryPriceLabel || priceCodeText);
   const distRowHeight = distText ? Math.round(distFontSize * 1.12) + 1 : 0;

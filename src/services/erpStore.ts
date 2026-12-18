@@ -104,6 +104,7 @@ import {
   isStrictSaleInCategory,
   normalizeCategoryScope,
   resolveLineItemCategory,
+  resolveNoStockTargetCategory,
   resolvePurchaseCategory,
   stampAccessoryCategory,
   stampMobileCategory,
@@ -176,6 +177,9 @@ import {
   MobileDevice,
   WatchItem,
   AccessoryItem,
+  NoStockTargetCategory,
+  NoStockWorkKind,
+  RecordCategory,
   Party,
   PartyTransaction,
   PurchaseInvoice,
@@ -3156,6 +3160,7 @@ class ErpDataStore {
     const generalAccessoryIds = new Set<string>();
     const repairingIds = new Set<string>();
     const noStockIds = new Set<string>();
+    const noStockTargetById = new Map<string, NoStockTargetCategory>();
     const accessorySubCategoryById = new Map<string, string>();
 
     this.watches.forEach((w) => {
@@ -3188,12 +3193,27 @@ class ErpDataStore {
         mobileIds.add(m.id);
       }
     });
-    this.noStockServices.forEach((ns) => noStockIds.add(ns.id));
+    this.noStockServices.forEach((ns) => {
+      const target = resolveNoStockTargetCategory({
+        noStockTargetCategory: ns.noStockTargetCategory,
+        noStockWorkKind: ns.noStockWorkKind,
+        recordCategory: ns.category,
+      });
+      noStockTargetById.set(ns.id, target);
+      if (target === 'repairing') {
+        noStockIds.add(ns.id);
+        repairingIds.add(ns.id);
+      }
+    });
     this.accessories.forEach((a) => {
       if (a.category) accessorySubCategoryById.set(a.id, a.category);
       if (isNoStockServiceCategory(a.category, a.noStockServiceWork)) {
-        repairingIds.add(a.id);
-        noStockIds.add(a.id);
+        const target = resolveNoStockTargetCategory(a);
+        noStockTargetById.set(a.id, target);
+        if (target === 'repairing') {
+          repairingIds.add(a.id);
+          noStockIds.add(a.id);
+        }
       } else if (isGeneralAccessoryItem(a, customSubs)) {
         generalAccessoryIds.add(a.id);
       } else if (isStrictRepairingAccessory(a, customSubs)) {
@@ -3209,6 +3229,7 @@ class ErpDataStore {
       generalAccessoryIds,
       repairingIds,
       noStockIds,
+      noStockTargetById,
       accessorySubCategoryById,
       customAccessorySubCategories: customSubs,
     };
@@ -17192,6 +17213,8 @@ class ErpDataStore {
       sellingPrice: number;
       description?: string;
       isActive?: boolean;
+      noStockWorkKind?: NoStockWorkKind;
+      noStockTargetCategory?: NoStockTargetCategory;
     },
     operator: string,
     operatorRole: UserRole
@@ -17233,9 +17256,22 @@ class ErpDataStore {
     const nowIso = new Date().toISOString();
     const existing = payload.id ? this.noStockServices.find((s) => s.id === payload.id) : undefined;
     const id = existing ? existing.id : 'nss-' + Date.now();
+    const resolvedWorkKind: NoStockWorkKind =
+      payload.noStockWorkKind ||
+      existing?.noStockWorkKind ||
+      (payload.noStockTargetCategory === 'repairing' ? 'service_work' : existing ? 'service_work' : 'no_stock_item');
+    const resolvedTarget: NoStockTargetCategory =
+      payload.noStockTargetCategory ||
+      existing?.noStockTargetCategory ||
+      (resolvedWorkKind === 'service_work' ? 'repairing' : 'normal');
+    const resolvedRecCategory: RecordCategory =
+      resolvedTarget === 'normal' ? 'general_accessories' : resolvedTarget;
     const record: NoStockServiceItem = {
       id,
       branchId: payload.branchId || existing?.branchId || 'ALL',
+      category: resolvedRecCategory,
+      noStockWorkKind: resolvedWorkKind,
+      noStockTargetCategory: resolvedTarget,
       serviceCode,
       serviceName: cleanName,
       localName,
@@ -21193,6 +21229,8 @@ class ErpDataStore {
       barcodePrintPrice?: number;
       mrp?: number;
       noStockServiceWork?: boolean;
+      noStockWorkKind?: NoStockWorkKind;
+      noStockTargetCategory?: NoStockTargetCategory;
       stock?: number;
       minStockAlert?: number;
       unit?: string;
@@ -21954,13 +21992,34 @@ class ErpDataStore {
       !isGeneralAcc &&
       (payload.categoryType === 'no_stock_service' ||
         isNoStockServiceCategory(payload.subCategory, payload.noStockServiceWork));
-    const resolvedRecordCategory: 'general_accessories' | 'repairing' = isGeneralAcc
+    const resolvedNoStockKind: NoStockWorkKind | undefined = isNoStockServiceWork
+      ? payload.noStockWorkKind ||
+        (payload.categoryType === 'service'
+          ? 'service_work'
+          : payload.noStockTargetCategory === 'repairing'
+          ? 'service_work'
+          : 'no_stock_item')
+      : undefined;
+    const resolvedNoStockTarget: NoStockTargetCategory | undefined = isNoStockServiceWork
+      ? payload.noStockTargetCategory ||
+        (payload.categoryType === 'service'
+          ? 'repairing'
+          : resolvedNoStockKind === 'service_work'
+          ? 'repairing'
+          : 'normal')
+      : undefined;
+    const resolvedRecordCategory: RecordCategory = isGeneralAcc
       ? 'general_accessories'
+      : isNoStockServiceWork
+      ? resolvedNoStockTarget === 'normal'
+        ? 'general_accessories'
+        : resolvedNoStockTarget || 'repairing'
       : 'repairing';
     const resolvedSubCategory = isGeneralAcc
       ? payload.subCategory?.trim() || 'Other Accessories'
       : isNoStockServiceWork
-      ? payload.subCategory?.trim() || 'No Stock Service'
+      ? payload.subCategory?.trim() ||
+        (resolvedNoStockTarget === 'repairing' ? 'No Stock Service' : 'No Stock Item')
       : payload.subCategory?.trim() || 'LCD / Display';
 
     if (isEdit && payload.id) {
@@ -21975,6 +22034,31 @@ class ErpDataStore {
         : payload.noStockServiceWork !== undefined
         ? isNoStockServiceWork
         : isNoStockServiceCategory(resolvedSubCategory, existing.noStockServiceWork);
+      const nextNoStockTarget: NoStockTargetCategory | undefined = nextNoStockFlag
+        ? payload.noStockTargetCategory ||
+          (payload.categoryType === 'service'
+            ? 'repairing'
+            : existing.noStockTargetCategory || resolvedNoStockTarget || 'repairing')
+        : undefined;
+      const nextNoStockKind: NoStockWorkKind | undefined = nextNoStockFlag
+        ? payload.noStockWorkKind ||
+          (nextNoStockTarget === 'repairing'
+            ? 'service_work'
+            : existing.noStockWorkKind || resolvedNoStockKind || 'no_stock_item')
+        : undefined;
+      const nextRecordCategory: RecordCategory = isGeneralAcc
+        ? 'general_accessories'
+        : nextNoStockFlag
+        ? nextNoStockTarget === 'normal'
+          ? 'general_accessories'
+          : nextNoStockTarget || 'repairing'
+        : 'repairing';
+      const nextSubCategory =
+        nextNoStockFlag && payload.categoryType === 'no_stock_service'
+          ? nextNoStockTarget === 'repairing'
+            ? 'No Stock Service'
+            : 'No Stock Item'
+          : resolvedSubCategory;
       Object.assign(existing, {
         deviceType: isGeneralAcc
           ? undefined
@@ -21995,9 +22079,11 @@ class ErpDataStore {
         sku: resolvedCode,
         itemCode: resolvedCode,
         barcode: resolvedBarcode,
-        category: resolvedSubCategory,
-        recordCategory: resolvedRecordCategory,
+        category: nextSubCategory,
+        recordCategory: nextRecordCategory,
         noStockServiceWork: nextNoStockFlag,
+        noStockWorkKind: nextNoStockKind,
+        noStockTargetCategory: nextNoStockTarget,
         purchasePrice: payload.purchasePrice,
         sellingPrice: payload.sellingPrice,
         barcodePrintPrice: resolvedBarcodePrintPrice !== undefined ? resolvedBarcodePrintPrice : existing.barcodePrintPrice,
@@ -22070,7 +22156,7 @@ class ErpDataStore {
         'UPDATE_PRODUCT',
         'inventory',
         existing.id,
-        `Updated ${isGeneralAcc ? 'General Accessory' : 'repairing item'} ${cleanName}${nextNoStockFlag ? ' (No Stock Service)' : ''}`,
+        `Updated ${isGeneralAcc ? 'General Accessory' : nextNoStockFlag ? `No Stock (${nextNoStockTarget})` : 'repairing item'} ${cleanName}`,
         operator,
         operatorRole,
         branchId
@@ -22098,6 +22184,8 @@ class ErpDataStore {
       category: resolvedSubCategory,
       recordCategory: resolvedRecordCategory,
       noStockServiceWork: isNoStockServiceWork,
+      noStockWorkKind: resolvedNoStockKind,
+      noStockTargetCategory: resolvedNoStockTarget,
       purchasePrice: payload.purchasePrice,
       sellingPrice: payload.sellingPrice,
       barcodePrintPrice: resolvedBarcodePrintPrice,
@@ -24309,6 +24397,17 @@ class ErpDataStore {
       .forEach((a) => {
         const isGenAcc = isGeneralAccessoryItem(a, customAccessorySubs);
         const isNoStockWork = !isGenAcc && isNoStockServiceCategory(a.category, a.noStockServiceWork);
+        const nsTarget = isNoStockWork ? resolveNoStockTargetCategory(a) : undefined;
+        const nsKind: NoStockWorkKind | undefined = isNoStockWork
+          ? a.noStockWorkKind || (nsTarget === 'repairing' ? 'service_work' : 'no_stock_item')
+          : undefined;
+        const resolvedRecCat: RecordCategory = isGenAcc
+          ? 'general_accessories'
+          : isNoStockWork
+          ? nsTarget === 'normal'
+            ? 'general_accessories'
+            : nsTarget || 'repairing'
+          : 'repairing';
         const parsedSpec = parseRamStorage(a.ram, a.storage);
         const displayName = formatProductDisplayName(a.nameEn, parsedSpec.ram, parsedSpec.storage);
         const pc = a.itemCode || a.sku || a.barcode;
@@ -24332,17 +24431,19 @@ class ErpDataStore {
           parsedSpec.ram,
           parsedSpec.storage,
           ...(isGenAcc ? ['general accessories', 'accessory'] : []),
-          ...(isNoStockWork ? ['no stock service', 'no stock service work', 'service work', 'no stock'] : []),
+          ...(isNoStockWork ? ['no stock service', 'no stock service work', 'service work', 'no stock', 'no stock item', nsTarget || ''] : []),
           ...batches.map((b) => b.batchBarcode || ''),
         ]
           .join(' ')
           .toLowerCase();
         out.push({
           id: a.id,
-          itemType: isGenAcc ? 'accessory' : 'service',
+          itemType: isGenAcc ? 'accessory' : isNoStockWork ? (nsTarget === 'repairing' ? 'service' : 'no_stock_service') : 'service',
           isNoStockService: isNoStockWork,
+          noStockWorkKind: nsKind,
+          noStockTargetCategory: nsTarget,
           category: a.category,
-          recordCategory: isGenAcc ? 'general_accessories' : 'repairing',
+          recordCategory: resolvedRecCat,
           productCode: pc,
           barcode: a.barcode,
           nameEn: displayName,
@@ -24353,7 +24454,7 @@ class ErpDataStore {
           model: a.nameEn,
           color: a.color,
           warrantyPeriod: a.warrantyPeriod || batches[0]?.warrantyPeriod,
-          unit: isNoStockWork ? 'SRV' : a.unit || 'PCS',
+          unit: isNoStockWork ? (nsTarget === 'repairing' ? 'SRV' : 'PCS') : a.unit || 'PCS',
           piecesPerBox: isNoStockWork ? undefined : normalizePiecesPerBox(a.piecesPerBox) || undefined,
           purchasePrice: Number(a.purchasePrice || 0),
           sellingPrice: Number(a.sellingPrice || a.barcodePrintPrice || a.mrp || 0),
@@ -24373,6 +24474,13 @@ class ErpDataStore {
     this.noStockServices
       .filter((ns) => !ns.isDeleted && ns.isActive !== false)
       .forEach((ns) => {
+        const nsTarget = resolveNoStockTargetCategory({
+          noStockTargetCategory: ns.noStockTargetCategory,
+          noStockWorkKind: ns.noStockWorkKind,
+          recordCategory: ns.category,
+        });
+        const nsKind: NoStockWorkKind = ns.noStockWorkKind || (nsTarget === 'repairing' ? 'service_work' : 'no_stock_item');
+        const resolvedRecCat: RecordCategory = nsTarget === 'normal' ? 'general_accessories' : nsTarget;
         const tokens = [
           ns.serviceName,
           ns.localName || '',
@@ -24380,6 +24488,8 @@ class ErpDataStore {
           ns.serviceCode,
           ns.description || '',
           'no stock service',
+          'no stock item',
+          nsTarget,
         ]
           .join(' ')
           .toLowerCase();
@@ -24387,16 +24497,18 @@ class ErpDataStore {
           id: ns.id,
           itemType: 'no_stock_service',
           isNoStockService: true,
-          category: 'No Stock Service',
-          recordCategory: 'repairing',
+          noStockWorkKind: nsKind,
+          noStockTargetCategory: nsTarget,
+          category: nsTarget === 'repairing' ? 'No Stock Service' : 'No Stock Item',
+          recordCategory: resolvedRecCat,
           productCode: ns.serviceCode,
           barcode: ns.serviceCode,
           nameEn: ns.serviceName,
           localName: ns.localName,
           translations: ns.translations,
-          brand: 'Service',
+          brand: nsTarget === 'repairing' ? 'Service' : 'No Stock',
           model: ns.serviceName,
-          unit: 'SRV',
+          unit: nsTarget === 'repairing' ? 'SRV' : 'PCS',
           purchasePrice: 0,
           sellingPrice: ns.sellingPrice,
           mrp: ns.sellingPrice,
@@ -24553,17 +24665,31 @@ class ErpDataStore {
     }
     const pool = candidateSource.filter((item) => {
       if (typeFilter && typeFilter !== 'all') {
+        const isNs = Boolean(item.isNoStockService || item.itemType === 'no_stock_service');
+        const nsTarget = item.noStockTargetCategory || item.recordCategory || 'repairing';
         if (typeFilter === 'mobile') {
-          if (item.itemType !== 'mobile') return false;
+          if (isNs) {
+            if (nsTarget !== 'mobile' && nsTarget !== 'normal') return false;
+          } else if (item.itemType !== 'mobile') {
+            return false;
+          }
         } else if (typeFilter === 'watch') {
-          if (item.itemType !== 'watch') return false;
+          if (isNs) {
+            if (nsTarget !== 'watch' && nsTarget !== 'normal') return false;
+          } else if (item.itemType !== 'watch') {
+            return false;
+          }
         } else if (typeFilter === 'general_accessories') {
-          if (item.recordCategory !== 'general_accessories' && item.itemType !== 'accessory') return false;
+          if (isNs) {
+            if (nsTarget !== 'general_accessories' && nsTarget !== 'normal') return false;
+          } else if (item.recordCategory !== 'general_accessories' && item.itemType !== 'accessory') {
+            return false;
+          }
         } else if (typeFilter === 'no_stock_service') {
-          if (!item.isNoStockService && item.itemType !== 'no_stock_service') return false;
+          if (!isNs) return false;
         } else if (typeFilter === 'service' || typeFilter === 'repairing') {
-          if (item.itemType === 'no_stock_service' || item.isNoStockService) {
-            // allowed in repairing/service
+          if (isNs) {
+            if (nsTarget !== 'repairing') return false;
           } else if (item.itemType === 'service') {
             if (!isStrictRepairingAccessory(item.raw as AccessoryItem, customSubs)) return false;
           } else {

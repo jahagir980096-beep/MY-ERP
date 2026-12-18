@@ -56,6 +56,8 @@ export interface ZebraGC420tConfig {
   arabicFontSizePx?: number;
   productNameFontWeight?: number;
   weightPresetVersion?: number;
+  fontPresetVersion?: number;
+  fontSizeLockedByUser?: boolean;
   distributorFontSizePx?: number;
   priceFontSizePx?: number;
   textAlignment?: ZebraTextAlign;
@@ -103,15 +105,17 @@ export const DEFAULT_ZEBRA_GC420T_CONFIG: ZebraGC420tConfig = {
   darkness: 15,
   printDensity: 3,
   printSpeed: 3,
-  fontSizePx: 9,
+  fontSizePx: 6,
   englishFontFamily: 'Tahoma',
-  englishFontSizePx: 8.2,
+  englishFontSizePx: 6,
   arabicFontFamily: 'Tahoma',
-  arabicFontSizePx: 7.6,
+  arabicFontSizePx: 6,
   productNameFontWeight: 400,
   weightPresetVersion: 2,
-  distributorFontSizePx: 6.2,
-  priceFontSizePx: 9.0,
+  fontPresetVersion: 3,
+  fontSizeLockedByUser: false,
+  distributorFontSizePx: 5.5,
+  priceFontSizePx: 6.5,
   textAlignment: 'center',
   textOffsetYmm: 0,
   marginTopMm: 0.55,
@@ -214,6 +218,31 @@ export function sanitizeZebraGC420tConfig(
   const productNameFontWeight =
     Math.round(clamp(effectiveProdWeight, 400, 900, 400) / 100) * 100;
 
+  // Migrate legacy un-locked pre-v3 default (9 / 8.2 / 7.6 / 9.0) cleanly to new compact size 6 default
+  const rawFontVersion = Number(src.fontPresetVersion ?? 1);
+  const isUserLockedFont = Boolean(src.fontSizeLockedByUser);
+  const shouldMigrateFontTo6 = rawFontVersion < 3 && !isUserLockedFont;
+
+  const rawFontSize = Number(src.fontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.fontSizePx);
+  const effectiveFontSize =
+    shouldMigrateFontTo6 && Math.abs(rawFontSize - 9) < 0.05 ? 6 : rawFontSize;
+
+  const rawEngFontSize = Number(src.englishFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.englishFontSizePx);
+  const effectiveEngFontSize =
+    shouldMigrateFontTo6 && Math.abs(rawEngFontSize - 8.2) < 0.05 ? 6 : rawEngFontSize;
+
+  const rawArFontSize = Number(src.arabicFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.arabicFontSizePx);
+  const effectiveArFontSize =
+    shouldMigrateFontTo6 && Math.abs(rawArFontSize - 7.6) < 0.05 ? 6 : rawArFontSize;
+
+  const rawPriceFontSize = Number(src.priceFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.priceFontSizePx);
+  const effectivePriceFontSize =
+    shouldMigrateFontTo6 && Math.abs(rawPriceFontSize - 9.0) < 0.05 ? 6.5 : rawPriceFontSize;
+
+  const rawDistFontSize = Number(src.distributorFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.distributorFontSizePx);
+  const effectiveDistFontSize =
+    shouldMigrateFontTo6 && Math.abs(rawDistFontSize - 6.2) < 0.05 ? 5.5 : rawDistFontSize;
+
   return {
     printerModel: 'ZEBRA_GC420t',
     dpi: 203,
@@ -231,23 +260,17 @@ export function sanitizeZebraGC420tConfig(
     darkness: Math.round(clamp(Number(src.darkness ?? DEFAULT_ZEBRA_GC420T_CONFIG.darkness), 0, 30, 15)),
     printDensity: Math.round(clamp(Number(src.printDensity ?? DEFAULT_ZEBRA_GC420T_CONFIG.printDensity), 1, 5, 3)),
     printSpeed: Math.round(clamp(Number(src.printSpeed ?? DEFAULT_ZEBRA_GC420T_CONFIG.printSpeed), 2, 4, 3)),
-    fontSizePx: clamp(Number(src.fontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.fontSizePx), 7, 14, 9),
+    fontSizePx: Number(clamp(effectiveFontSize, 5, 14, 6).toFixed(1)),
     englishFontFamily,
-    englishFontSizePx: Number(
-      clamp(Number(src.englishFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.englishFontSizePx), 6.5, 13, 8.2).toFixed(1)
-    ),
+    englishFontSizePx: Number(clamp(effectiveEngFontSize, 5, 14, 6).toFixed(1)),
     arabicFontFamily,
-    arabicFontSizePx: Number(
-      clamp(Number(src.arabicFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.arabicFontSizePx), 6.5, 13, 7.6).toFixed(1)
-    ),
+    arabicFontSizePx: Number(clamp(effectiveArFontSize, 5, 14, 6).toFixed(1)),
     productNameFontWeight,
     weightPresetVersion: 2,
-    distributorFontSizePx: Number(
-      clamp(Number(src.distributorFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.distributorFontSizePx), 5, 10, 6.2).toFixed(1)
-    ),
-    priceFontSizePx: Number(
-      clamp(Number(src.priceFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.priceFontSizePx), 7, 13, 9.0).toFixed(1)
-    ),
+    fontPresetVersion: 3,
+    fontSizeLockedByUser: isUserLockedFont,
+    distributorFontSizePx: Number(clamp(effectiveDistFontSize, 4.5, 12, 5.5).toFixed(1)),
+    priceFontSizePx: Number(clamp(effectivePriceFontSize, 5, 14, 6.5).toFixed(1)),
     textAlignment,
     textOffsetYmm: Number(
       clamp(Number(src.textOffsetYmm ?? DEFAULT_ZEBRA_GC420T_CONFIG.textOffsetYmm), -3, 3, 0).toFixed(2)
@@ -315,7 +338,23 @@ function writeLocalCache(cfg: ZebraGC420tConfig): void {
 const MEDIA_OVERRIDE_KEY = `${LOCAL_CACHE_KEY}_device_media`;
 type MediaSettings = Pick<
   ZebraGC420tConfig,
-  'printMethod' | 'mediaType' | 'tearDivisionMode' | 'gapMarkHeight' | 'cutterMode' | 'darkness' | 'printDensity'
+  | 'printMethod'
+  | 'mediaType'
+  | 'tearDivisionMode'
+  | 'gapMarkHeight'
+  | 'cutterMode'
+  | 'darkness'
+  | 'printDensity'
+  | 'fontSizePx'
+  | 'englishFontFamily'
+  | 'englishFontSizePx'
+  | 'arabicFontFamily'
+  | 'arabicFontSizePx'
+  | 'productNameFontWeight'
+  | 'distributorFontSizePx'
+  | 'priceFontSizePx'
+  | 'fontPresetVersion'
+  | 'fontSizeLockedByUser'
 >;
 
 /** Media & darkness settings saved on this PC; they win over stale cloud snapshots until synced. */
@@ -507,6 +546,62 @@ class ZebraGC420tConfigStore {
     }
   }
 
+  /**
+   * Permanently saves barcode font size(s) (5–14, default 6) so the saved size stays fixed
+   * across browser reloads, offline sessions, and cloud syncs.
+   */
+  async saveFontSettings(
+    patch: Partial<
+      Pick<
+        ZebraGC420tConfig,
+        | 'fontSizePx'
+        | 'englishFontFamily'
+        | 'englishFontSizePx'
+        | 'arabicFontFamily'
+        | 'arabicFontSizePx'
+        | 'productNameFontWeight'
+        | 'priceFontSizePx'
+        | 'distributorFontSizePx'
+      >
+    >,
+    currentUser?: EmployeeUser
+  ): Promise<{ savedToCloud: boolean; fontSizePx: number; config: ZebraGC420tConfig }> {
+    const lockedPatch: Partial<ZebraGC420tConfig> = {
+      ...patch,
+      fontPresetVersion: 3,
+      fontSizeLockedByUser: true,
+    };
+    const nextCfg = sanitizeZebraGC420tConfig({
+      ...this.current,
+      ...lockedPatch,
+    });
+    const overrideData: Partial<MediaSettings> = {
+      fontSizePx: nextCfg.fontSizePx,
+      englishFontFamily: nextCfg.englishFontFamily,
+      englishFontSizePx: nextCfg.englishFontSizePx,
+      arabicFontFamily: nextCfg.arabicFontFamily,
+      arabicFontSizePx: nextCfg.arabicFontSizePx,
+      productNameFontWeight: nextCfg.productNameFontWeight,
+      priceFontSizePx: nextCfg.priceFontSizePx,
+      distributorFontSizePx: nextCfg.distributorFontSizePx,
+      fontPresetVersion: 3,
+      fontSizeLockedByUser: true,
+    };
+    writeMediaOverride(overrideData);
+    this.setLocalPreview(overrideData);
+
+    const canSyncCloud = !currentUser || isAdminRole(currentUser.role);
+    if (!canSyncCloud) {
+      return { savedToCloud: false, fontSizePx: nextCfg.fontSizePx, config: this.current };
+    }
+    try {
+      const res = await this.saveToFirestore(overrideData, currentUser);
+      return { savedToCloud: res.savedToCloud, fontSizePx: res.config.fontSizePx, config: res.config };
+    } catch {
+      return { savedToCloud: false, fontSizePx: nextCfg.fontSizePx, config: this.current };
+    }
+  }
+
   async saveToFirestore(
     nextRaw: Partial<ZebraGC420tConfig>,
     currentUser?: EmployeeUser
@@ -515,7 +610,7 @@ class ZebraGC420tConfigStore {
       throw new Error('Only Admin or Super Admin can modify global Zebra GC420t barcode settings.');
     }
 
-    // Lock explicitly modified media/darkness keys locally first so stale onSnapshot events
+    // Lock explicitly modified media/darkness/font keys locally first so stale onSnapshot events
     // arriving during or after an offline write NEVER revert the user's chosen value.
     const overridePatch: Partial<MediaSettings> = {};
     const overrideKeys: (keyof MediaSettings)[] = [
@@ -526,6 +621,16 @@ class ZebraGC420tConfigStore {
       'cutterMode',
       'darkness',
       'printDensity',
+      'fontSizePx',
+      'englishFontFamily',
+      'englishFontSizePx',
+      'arabicFontFamily',
+      'arabicFontSizePx',
+      'productNameFontWeight',
+      'distributorFontSizePx',
+      'priceFontSizePx',
+      'fontPresetVersion',
+      'fontSizeLockedByUser',
     ];
     for (const k of overrideKeys) {
       if (nextRaw[k] !== undefined) {
@@ -614,12 +719,20 @@ export function useZebraGC420tConfig() {
     return zebraConfigStore.saveDarkness(darkness, currentUser);
   };
 
+  const saveFontSettings = async (
+    patch: Parameters<typeof zebraConfigStore.saveFontSettings>[0],
+    currentUser?: EmployeeUser
+  ) => {
+    return zebraConfigStore.saveFontSettings(patch, currentUser);
+  };
+
   return {
     config,
     syncedFromCloud: meta.syncedFromCloud,
     syncError: meta.syncError,
     saveConfig,
     saveDarkness,
+    saveFontSettings,
     setLocalPreview: (patch: Partial<ZebraGC420tConfig>) => zebraConfigStore.setLocalPreview(patch),
   };
 }

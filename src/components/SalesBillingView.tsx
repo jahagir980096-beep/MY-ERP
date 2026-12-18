@@ -53,6 +53,8 @@ import {
   Party,
   FastSearchProduct,
   StockBatch,
+  RecordCategory,
+  NoStockTargetCategory,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
 import {
@@ -98,6 +100,7 @@ import {
   isStrictSaleInCategory,
   normalizeRecordCategory,
   resolveLineItemCategory,
+  resolveNoStockTargetCategory,
 } from '../utils/categoryIsolation';
 import {
   formatProductDisplayName,
@@ -204,14 +207,25 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     itemType?: string,
     isNoStock?: boolean,
     scope = effectiveCategoryScope,
-    recordCategory?: string
+    recordCategory?: RecordCategory,
+    noStockTargetCategory?: NoStockTargetCategory
   ): boolean => {
     if (scope === 'all') return true;
-    if (scope === 'mobile') return itemType === 'mobile' && !isNoStock;
-    if (scope === 'watch') return itemType === 'watch' && !isNoStock;
+    if (isNoStock) {
+      const target = resolveNoStockTargetCategory({
+        noStockTargetCategory,
+        recordCategory,
+      });
+      if (scope === 'mobile') return target === 'mobile' || target === 'normal';
+      if (scope === 'watch') return target === 'watch' || target === 'normal';
+      if (scope === 'service') return target === 'repairing';
+      return true;
+    }
+    if (scope === 'mobile') return itemType === 'mobile';
+    if (scope === 'watch') return itemType === 'watch';
     if (scope === 'service') {
       if (recordCategory === 'general_accessories' || itemType === 'accessory') return false;
-      return Boolean(isNoStock) || itemType === 'service' || itemType === 'no_stock_service';
+      return itemType === 'service';
     }
     return true;
   };
@@ -1122,13 +1136,24 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
       ? selectedBatch.remainingQty
       : fp.availableStock;
 
+    const resolvedNoStockTarget = isNoStockAllowed ? fp.noStockTargetCategory : undefined;
+    const resolvedLineRecordCategory: RecordCategory | undefined =
+      isNoStockAllowed && resolvedNoStockTarget === 'normal'
+        ? effectiveCategoryScope === 'watch'
+          ? 'watch'
+          : effectiveCategoryScope === 'mobile'
+          ? 'mobile'
+          : 'general_accessories'
+        : fp.recordCategory;
+
     return addProductToCart(
       {
         itemId: fp.id,
         itemType: fp.itemType,
         category: fpCategory,
-        recordCategory: fp.recordCategory,
+        recordCategory: resolvedLineRecordCategory,
         isNoStockService: isNoStockAllowed,
+        noStockTargetCategory: resolvedNoStockTarget,
         productCode: fp.productCode,
         nameEn: formatProductDisplayName(fp.nameEn, parsedSpec.ram, parsedSpec.storage, rawStorageRam),
         localName: localSec,
@@ -1192,7 +1217,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     const isNoStockAllowed = isNoStockServiceCategory(item.category, Boolean(item.isNoStockService), item.itemType);
     if (
       effectiveCategoryScope !== 'all' &&
-      !itemMatchesScope(item.itemType, isNoStockAllowed, effectiveCategoryScope, item.recordCategory)
+      !itemMatchesScope(item.itemType, isNoStockAllowed, effectiveCategoryScope, item.recordCategory, item.noStockTargetCategory)
     ) {
       const sectionLabel =
         effectiveCategoryScope === 'mobile'
@@ -1892,33 +1917,62 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   const storeVer = erpStore.storeVersion;
 
   const activeNoStockServices = useMemo(() => {
+    const matchesCurrentPosScope = (target: 'normal' | 'mobile' | 'watch' | 'general_accessories' | 'repairing') => {
+      if (effectiveCategoryScope === 'all') return true;
+      if (effectiveCategoryScope === 'service') return target === 'repairing';
+      if (effectiveCategoryScope === 'watch') return target === 'watch' || target === 'normal';
+      if (effectiveCategoryScope === 'mobile') return target === 'mobile' || target === 'normal';
+      return true;
+    };
     const dedicated = erpStore.noStockServices
       .filter((s) => s.isActive !== false && !s.isDeleted)
-      .map((s) => ({
-        id: s.id,
-        itemType: 'no_stock_service' as const,
-        serviceCode: s.serviceCode,
-        serviceName: s.serviceName,
-        localName: s.localName,
-        barcode: s.serviceCode,
-        purchasePrice: 0,
-        sellingPrice: s.sellingPrice,
-      }));
-    const repairingNoStock = erpStore
-      .getRepairingPartsStrict(activeBranchId)
-      .filter((a) => Boolean(a.noStockServiceWork))
-      .map((a) => ({
-        id: a.id,
-        itemType: 'service' as const,
-        serviceCode: a.itemCode || a.sku || a.barcode,
-        serviceName: a.nameEn,
-        localName: a.localName,
-        barcode: a.barcode || a.itemCode || a.sku,
-        purchasePrice: Number(a.purchasePrice || 0),
-        sellingPrice: Number(a.sellingPrice || 0),
-      }));
-    return [...repairingNoStock, ...dedicated];
-  }, [erpStore.noStockServices, erpStore.accessories, activeBranchId, storeTick, storeVer, fastSearchVer]);
+      .filter((s) => {
+        if (!s.branchId || s.branchId === 'ALL') return true;
+        return erpStore.isSameBranch(s.branchId, activeBranchId);
+      })
+      .map((s) => {
+        const target = resolveNoStockTargetCategory({
+          noStockTargetCategory: s.noStockTargetCategory,
+          noStockWorkKind: s.noStockWorkKind,
+          recordCategory: s.category,
+        });
+        return {
+          id: s.id,
+          itemType: 'no_stock_service' as const,
+          serviceCode: s.serviceCode,
+          serviceName: s.serviceName,
+          localName: s.localName,
+          barcode: s.serviceCode,
+          purchasePrice: 0,
+          sellingPrice: s.sellingPrice,
+          noStockTargetCategory: target,
+        };
+      })
+      .filter((s) => matchesCurrentPosScope(s.noStockTargetCategory));
+    const catalogNoStock = erpStore.accessories
+      .filter(
+        (a) =>
+          !a.isDeleted &&
+          erpStore.isSameBranch(a.branchId, activeBranchId) &&
+          isNoStockServiceCategory(a.category, a.noStockServiceWork)
+      )
+      .map((a) => {
+        const target = resolveNoStockTargetCategory(a);
+        return {
+          id: a.id,
+          itemType: (target === 'repairing' ? 'service' : 'no_stock_service') as 'service' | 'no_stock_service',
+          serviceCode: a.itemCode || a.sku || a.barcode,
+          serviceName: a.nameEn,
+          localName: a.localName,
+          barcode: a.barcode || a.itemCode || a.sku,
+          purchasePrice: Number(a.purchasePrice || 0),
+          sellingPrice: Number(a.sellingPrice || 0),
+          noStockTargetCategory: target,
+        };
+      })
+      .filter((a) => matchesCurrentPosScope(a.noStockTargetCategory));
+    return [...catalogNoStock, ...dedicated];
+  }, [erpStore.noStockServices, erpStore.accessories, activeBranchId, effectiveCategoryScope, storeTick, storeVer, fastSearchVer]);
 
   const activeSearchFilter = isLockedScope ? categoryScope : deptFilter;
 
@@ -3635,7 +3689,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                 />
               </div>
 
-              {activeNoStockServices.length > 0 && (effectiveCategoryScope === 'all' || effectiveCategoryScope === 'service') && (
+              {activeNoStockServices.length > 0 && (
                 <div className="flex items-center gap-1 shrink-0">
                   <Wrench className="w-3 h-3 text-purple-600 shrink-0" />
                   <select
@@ -3644,7 +3698,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     onChange={(e) => setSelectedNoStockServiceId(e.target.value)}
                     className="max-w-[165px] h-6 bg-slate-50 dark:bg-slate-950 border border-purple-300 dark:border-purple-800 rounded px-1.5 text-[10px] text-slate-900 dark:text-white font-semibold disabled:opacity-50"
                   >
-                    <option value="">-- {t('No Stock Service')} --</option>
+                    <option value="">-- {t('No Stock Item / Service')} --</option>
                     {activeNoStockServices.map((srv) => (
                       <option key={srv.id} value={srv.id}>
                         {srv.serviceName} ({srv.serviceCode}) — QAR {srv.sellingPrice.toFixed(2)}
@@ -3658,17 +3712,29 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                       const srv = activeNoStockServices.find((s) => s.id === selectedNoStockServiceId);
                       if (!srv) return;
                       const translated = srv.localName || resolveTranslatedName(srv.serviceName, effectiveLocalLang);
+                      const target = srv.noStockTargetCategory;
+                      const lineRecCat: RecordCategory =
+                        target === 'normal'
+                          ? effectiveCategoryScope === 'watch'
+                            ? 'watch'
+                            : effectiveCategoryScope === 'mobile'
+                            ? 'mobile'
+                            : 'general_accessories'
+                          : target;
                       addProductToCart({
                         itemId: srv.id,
                         itemType: srv.itemType,
+                        category: target === 'repairing' ? 'No Stock Service' : 'No Stock Item',
+                        recordCategory: lineRecCat,
                         isNoStockService: true,
+                        noStockTargetCategory: target,
                         productCode: srv.serviceCode,
-                        unit: 'SRV',
+                        unit: target === 'repairing' ? 'SRV' : 'PCS',
                         nameEn: srv.serviceName,
                         localName: translated,
                         nameSecondary: translated,
                         barcode: srv.barcode || srv.serviceCode,
-                        warranty: 'Service',
+                        warranty: target === 'repairing' ? 'Service' : 'No Warranty',
                         quantity: 1,
                         unitPrice: srv.sellingPrice,
                         purchaseCost: srv.purchasePrice || 0,
@@ -3680,7 +3746,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     }}
                     className="h-6 px-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded text-[10px] font-bold flex items-center gap-0.5"
                   >
-                    <Plus className="w-3 h-3" /> {t('Add Service')}
+                    <Plus className="w-3 h-3" /> {t('Add')}
                   </button>
                   {onNavigateModule && (
                     <button

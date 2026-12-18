@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
 import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
-import { EmployeeUser } from '../types/erp';
+import { EmployeeUser, NoStockTargetCategory, NoStockWorkKind } from '../types/erp';
 import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, isSuperAdmin, isReadOnlySupervisor, normalizeDisplayedPriceCode, canEditSellingPrice, canEditBarcodePrintPrice } from '../services/security';
 import {
   buildAutoLocalProductName,
@@ -81,6 +81,7 @@ import {
   isGeneralAccessoryItem,
   isNoStockServiceCategory,
   normalizeGeneralAccessorySubCategoryLabel,
+  resolveNoStockTargetCategory,
 } from '../utils/categoryIsolation';
 import {
   ConsolidatedStockProduct,
@@ -230,6 +231,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [watchStockQty, setWatchStockQty] = useState('0');
   const [repairingStockQty, setRepairingStockQty] = useState('0');
   const [noStockServiceWork, setNoStockServiceWork] = useState(false);
+  const [noStockWorkKind, setNoStockWorkKind] = useState<NoStockWorkKind>('no_stock_item');
+  const [noStockTargetCategory, setNoStockTargetCategory] = useState<NoStockTargetCategory>('normal');
   const [minStockAlert, setMinStockAlert] = useState('2');
   const [supplierName, setSupplierName] = useState('');
   const [warrantyPeriod, setWarrantyPeriod] = useState(erpStore.settings.defaultWarrantyPeriod || '1 Year');
@@ -961,7 +964,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         : defaultCat === 'normal_stock'
         ? managedAccessorySubCategories[0] || 'Mobile Cover'
         : defaultCat === 'no_stock_service'
-        ? 'No Stock Service'
+        ? 'No Stock Item'
         : 'Spare Parts'
     );
     setPurchasePrice('');
@@ -971,6 +974,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setWatchStockQty('0');
     setRepairingStockQty('0');
     setNoStockServiceWork(defaultCat === 'no_stock_service');
+    setNoStockWorkKind(defaultCat === 'service' ? 'service_work' : 'no_stock_item');
+    setNoStockTargetCategory(defaultCat === 'service' ? 'repairing' : 'normal');
     setMinStockAlert(
       defaultCat === 'no_stock_service'
         ? '0'
@@ -1021,17 +1026,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setEditingBranchId(branchId || item.branchId || undefined);
     setOriginalEditCode(existingCode);
     setOriginalEditBarcode(existingBar);
-    const isLegacyOrGeneralAcc =
-      type === 'normal_stock' ||
-      ((type === 'service' || type === 'no_stock_service') && isGeneralAccessoryItem(item, managedAccessorySubCategories));
+    const itemCatLow = (item.category || '').trim().toLowerCase();
     const isDedicatedNoStock =
-      !isLegacyOrGeneralAcc &&
-      (type === 'no_stock_service' ||
-        (type === 'service' && isNoStockServiceCategory(item.category, item.noStockServiceWork) && (item.category || '').trim().toLowerCase() === 'no stock service'));
-    const normalizedCat: InventoryItemType = isLegacyOrGeneralAcc
-      ? 'normal_stock'
-      : isDedicatedNoStock
+      type === 'no_stock_service' ||
+      (Boolean(item.noStockServiceWork) &&
+        (itemCatLow === 'no stock service' ||
+          itemCatLow === 'no stock item' ||
+          itemCatLow === 'no stock service work' ||
+          Boolean(item.noStockTargetCategory)));
+    const isLegacyOrGeneralAcc =
+      !isDedicatedNoStock &&
+      (type === 'normal_stock' ||
+        (type === 'service' && isGeneralAccessoryItem(item, managedAccessorySubCategories)));
+    const normalizedCat: InventoryItemType = isDedicatedNoStock
       ? 'no_stock_service'
+      : isLegacyOrGeneralAcc
+      ? 'normal_stock'
       : type;
     setCatType(normalizedCat);
     setDeviceType(
@@ -1158,6 +1168,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         : normalizedCat === 'no_stock_service'
         ? true
         : isNoStockServiceCategory(item.category, item.noStockServiceWork)
+    );
+    const resolvedEditTarget: NoStockTargetCategory =
+      normalizedCat === 'no_stock_service' || isNoStockServiceCategory(item.category, item.noStockServiceWork)
+        ? resolveNoStockTargetCategory(item)
+        : 'normal';
+    setNoStockTargetCategory(resolvedEditTarget);
+    setNoStockWorkKind(
+      item.noStockWorkKind || (resolvedEditTarget === 'repairing' ? 'service_work' : 'no_stock_item')
     );
     setMinStockAlert(String(item.minStockAlert ?? 2));
     setSupplierName(item.supplierName || '');
@@ -1541,7 +1559,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           subCategory: isGeneralAcc
             ? subCategory || managedAccessorySubCategories[0] || 'Other Accessories'
             : isNoStockCat
-            ? 'No Stock Service'
+            ? noStockTargetCategory === 'repairing'
+              ? 'No Stock Service'
+              : 'No Stock Item'
             : mappedCategoryType === 'service'
             ? subCategory || (isServiceNoStock ? 'No Stock Service' : 'LCD / Display')
             : undefined,
@@ -1551,6 +1571,20 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           barcodePrintPrice: mrp.trim() !== '' ? Math.max(0, Number(mrp) || 0) : undefined,
           mrp: mrp.trim() !== '' ? Math.max(0, Number(mrp) || 0) : undefined,
           noStockServiceWork: isGeneralAcc ? false : isServiceNoStock ? true : undefined,
+          noStockWorkKind: isGeneralAcc
+            ? undefined
+            : isNoStockCat
+            ? noStockWorkKind
+            : isServiceNoStock
+            ? 'service_work'
+            : undefined,
+          noStockTargetCategory: isGeneralAcc
+            ? undefined
+            : isNoStockCat
+            ? noStockTargetCategory
+            : isServiceNoStock
+            ? 'repairing'
+            : undefined,
           stock: !editingId
             ? 0
             : isWatch
@@ -3590,7 +3624,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     { id: 'watch', label: t('Watch'), sub: t('Smart / Analog Watch') },
                     { id: 'normal_stock', label: t('General Accessories'), sub: t('Covers, Routers, Cables...') },
                     { id: 'service', label: t('Mobile Repairing'), sub: t('Repair Parts & Service') },
-                    { id: 'no_stock_service', label: t('No Stock Service'), sub: t('Billable at 0 Stock') },
+                    { id: 'no_stock_service', label: t('No Stock Item / Service'), sub: t('Billable at 0 Stock') },
                   ].map((opt) => (
                     <button
                       key={opt.id}
@@ -3612,8 +3646,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           setImei1('');
                           setWarrantyPeriod('No Warranty');
                         } else if (nextCat === 'no_stock_service') {
-                          setSubCategory('No Stock Service');
+                          setSubCategory('No Stock Item');
                           setNoStockServiceWork(true);
+                          setNoStockWorkKind('no_stock_item');
+                          setNoStockTargetCategory('normal');
                           setRepairingStockQty('0');
                           setMinStockAlert('0');
                           setDeviceType('');
@@ -3622,10 +3658,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           setRam('');
                           setStorage('');
                           setImei1('');
-                          setWarrantyPeriod('30 Days');
+                          setWarrantyPeriod('No Warranty');
                         } else if (nextCat === 'service') {
                           setSubCategory('LCD / Display');
                           setNoStockServiceWork(false);
+                          setNoStockWorkKind('service_work');
+                          setNoStockTargetCategory('repairing');
                           setWarrantyPeriod('30 Days');
                           if (!brand || WATCH_BRAND_PRESETS.includes(brand)) {
                             setBrand(managedBrands[0] || 'Samsung');
@@ -4590,23 +4628,114 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </div>
               ) : catType === 'no_stock_service' ? (
                 <div className="space-y-4">
-                  {/* Dedicated No Stock Service Form — Billable Freely at 0 Stock */}
-                  <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 flex items-center gap-2.5">
-                    <Wrench className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <div>
-                      <div className="text-xs font-black text-indigo-900 dark:text-indigo-200">
-                        {t('No Stock Service (Always Billable Without Inventory)')}
+                  {/* Dedicated No Stock Item / Service Work Form — Billable Freely at 0 Stock */}
+                  <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 space-y-3">
+                    <div className="flex items-center gap-2.5">
+                      <Wrench className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                      <div>
+                        <div className="text-xs font-black text-indigo-900 dark:text-indigo-200">
+                          {t('No Stock Item / Service Work (Always Billable at 0 Stock)')}
+                        </div>
+                        <div className="text-[10.5px] text-indigo-700 dark:text-indigo-300">
+                          {t('Choose whether this is a regular No Stock Item or Service Work, and pick its target category. Only Service Work appears in Mobile Repairing.')}
+                        </div>
                       </div>
-                      <div className="text-[10.5px] text-indigo-700 dark:text-indigo-300">
-                        {t('Items saved under "No Stock Service" can be billed freely even when stock is 0. All other stock categories strictly require available stock > 0.')}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="text-[10.5px] font-black uppercase text-slate-700 dark:text-slate-300 block mb-1">
+                          {t('No Stock Type *')}
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoStockWorkKind('no_stock_item');
+                              if (noStockTargetCategory === 'repairing') {
+                                setNoStockTargetCategory('normal');
+                              }
+                              setSubCategory('No Stock Item');
+                            }}
+                            className={`px-2.5 py-2 rounded-lg border text-left transition text-[11px] font-bold ${
+                              noStockWorkKind === 'no_stock_item'
+                                ? 'bg-blue-700 border-blue-700 text-white shadow-sm'
+                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400'
+                            }`}
+                          >
+                            <div>{t('No Stock Item')}</div>
+                            <div className={`text-[9.5px] font-medium ${noStockWorkKind === 'no_stock_item' ? 'text-blue-100' : 'text-slate-500'}`}>
+                              {t('Normal / Any Category')}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoStockWorkKind('service_work');
+                              setNoStockTargetCategory('repairing');
+                              setSubCategory('No Stock Service');
+                            }}
+                            className={`px-2.5 py-2 rounded-lg border text-left transition text-[11px] font-bold ${
+                              noStockWorkKind === 'service_work'
+                                ? 'bg-violet-700 border-violet-700 text-white shadow-sm'
+                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-violet-400'
+                            }`}
+                          >
+                            <div>{t('Service Work')}</div>
+                            <div className={`text-[9.5px] font-medium ${noStockWorkKind === 'service_work' ? 'text-violet-100' : 'text-slate-500'}`}>
+                              {t('Mobile Repairing / Service')}
+                            </div>
+                          </button>
+                        </div>
                       </div>
+
+                      <div>
+                        <label className="text-[10.5px] font-black uppercase text-slate-700 dark:text-slate-300 block mb-1">
+                          {t('Target Category / Department *')}
+                        </label>
+                        <select
+                          value={noStockTargetCategory}
+                          onChange={(e) => {
+                            const nextTarget = e.target.value as NoStockTargetCategory;
+                            setNoStockTargetCategory(nextTarget);
+                            if (nextTarget === 'repairing') {
+                              setNoStockWorkKind('service_work');
+                              setSubCategory('No Stock Service');
+                            } else {
+                              setNoStockWorkKind('no_stock_item');
+                              setSubCategory('No Stock Item');
+                            }
+                          }}
+                          className="w-full h-[46px] bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-lg px-3 text-xs font-bold text-slate-900 dark:text-white"
+                        >
+                          <option value="normal">{t('Normal / None (Any POS · Normal Cash)')}</option>
+                          <option value="mobile">{t('Mobile Category')}</option>
+                          <option value="watch">{t('Watch Category')}</option>
+                          <option value="general_accessories">{t('General Accessories Category')}</option>
+                          <option value="repairing">{t('Service / Mobile Repairing')}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="text-[10.5px] font-semibold px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-indigo-200/80 dark:border-indigo-800/60 text-slate-700 dark:text-slate-300">
+                      {noStockTargetCategory === 'repairing'
+                        ? t('Shows in Mobile Repairing -> Repairing Items & counts in Repairing / Service Cash.')
+                        : noStockTargetCategory === 'watch'
+                        ? t('Shows in Watch POS & Stock Master (NOT in Mobile Repairing). Counts in Watch Sales & Watch Cash.')
+                        : noStockTargetCategory === 'mobile'
+                        ? t('Shows in Mobile POS & Stock Master (NOT in Mobile Repairing). Counts in Mobile Sales & Mobile Cash.')
+                        : noStockTargetCategory === 'general_accessories'
+                        ? t('Shows in General / Unified POS & Stock Master (NOT in Mobile Repairing). Counts in Normal Cash.')
+                        : t('Available in any POS where you bill it (NOT in Mobile Repairing). Counts in Normal Cash / active POS sales.')}
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-slate-700 dark:text-slate-300 block mb-1 font-bold">
-                        {t('Service Name (English) *')}
+                        {noStockTargetCategory === 'repairing'
+                          ? t('Service Name (English) *')
+                          : t('No Stock Item Name (English) *')}
                       </label>
                       <input
                         type="text"

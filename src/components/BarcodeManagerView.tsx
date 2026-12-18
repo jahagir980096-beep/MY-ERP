@@ -1009,7 +1009,14 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
     setIsSavingConfig(true);
     setFeedback(null);
     try {
-      const saveResult = await saveConfig(activeConfig, currentUser);
+      const saveResult = await saveConfig(
+        {
+          ...activeConfig,
+          fontPresetVersion: 3,
+          fontSizeLockedByUser: true,
+        },
+        currentUser
+      );
       await printerProfileStore.savePrinterProfile(
         'barcode',
         {
@@ -2666,14 +2673,23 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   <div className="flex gap-1">
                     <input
                       type="number"
-                      min={7}
+                      min={5}
                       max={14}
                       step={0.5}
                       disabled={!isAdmin}
                       value={activeConfig.fontSizePx}
-                      onChange={(e) =>
-                        patchDraftConfig({ fontSizePx: Math.max(7, Math.min(14, Number(e.target.value) || 9)) })
-                      }
+                      onChange={(e) => {
+                        const sz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
+                        patchDraftConfig({
+                          fontSizePx: sz,
+                          englishFontSizePx: sz,
+                          arabicFontSizePx: sz,
+                          priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
+                          distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
+                          fontPresetVersion: 3,
+                          fontSizeLockedByUser: true,
+                        });
+                      }}
                       className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
                       title={t('Font Size (px)')}
                     />
@@ -2693,6 +2709,74 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* Quick Barcode Font Size Tuner (5, 6, 7, 8, 9, 10) + Save Lock */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    {t('Barcode Font Size (Default 6)')}:
+                  </span>
+                  {[5, 6, 7, 8, 9, 10].map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      disabled={!isAdmin}
+                      onClick={() =>
+                        patchDraftConfig({
+                          fontSizePx: sz,
+                          englishFontSizePx: sz,
+                          arabicFontSizePx: sz,
+                          priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
+                          distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
+                          fontPresetVersion: 3,
+                          fontSizeLockedByUser: true,
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded border font-mono text-[11px] font-bold disabled:opacity-60 transition ${
+                        Math.abs((activeConfig.fontSizePx ?? 6) - sz) < 0.25
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-500'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void zebraConfigStore
+                      .saveFontSettings(
+                        {
+                          fontSizePx: activeConfig.fontSizePx,
+                          englishFontFamily: activeConfig.englishFontFamily,
+                          englishFontSizePx: activeConfig.englishFontSizePx,
+                          arabicFontFamily: activeConfig.arabicFontFamily,
+                          arabicFontSizePx: activeConfig.arabicFontSizePx,
+                          productNameFontWeight: activeConfig.productNameFontWeight,
+                          priceFontSizePx: activeConfig.priceFontSizePx,
+                          distributorFontSizePx: activeConfig.distributorFontSizePx,
+                        },
+                        currentUser
+                      )
+                      .then((res) => {
+                        setFeedback({
+                          type: 'ok',
+                          text: res.savedToCloud
+                            ? t('Barcode font size ({size}) saved & locked permanently across all branches.', {
+                                size: res.fontSizePx,
+                              })
+                            : t('Barcode font size ({size}) saved & locked on this PC.', {
+                                size: res.fontSizePx,
+                              }),
+                        });
+                      });
+                  }}
+                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 transition"
+                >
+                  <Save className="w-3 h-3" /> {t('Save Font Size')}
+                </button>
               </div>
 
               {/* Global Label Visibility Toggles */}

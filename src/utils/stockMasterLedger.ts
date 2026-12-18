@@ -14,9 +14,11 @@ import {
 import { resolveTranslatedName } from '../services/autoTranslate';
 import { normalizeDisplayedPriceCode } from '../services/security';
 import {
+  formatNoStockTargetLabel,
   isGeneralAccessoryItem,
   isNoStockServiceCategory,
   normalizeGeneralAccessorySubCategoryLabel,
+  resolveNoStockTargetCategory,
 } from './categoryIsolation';
 import {
   formatProductDisplayName,
@@ -322,7 +324,7 @@ function buildWatchConsolidationKey(w: WatchItem, branchId: string): string {
 
 function buildAccessoryConsolidationKey(
   a: AccessoryItem,
-  kind: 'normal_stock' | 'service',
+  kind: ConsolidatedKind,
   branchId: string
 ): string {
   const mode = a.noStockServiceWork ? 'ns' : 'st';
@@ -545,9 +547,22 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
 
     const isGenAcc = isGeneralAccessoryItem(a, customAccessorySubCategories);
     const isNoStock = !isGenAcc && isNoStockServiceCategory(a.category, a.noStockServiceWork);
-    const kind: 'normal_stock' | 'service' = isGenAcc ? 'normal_stock' : 'service';
+    const nsTarget = isNoStock ? resolveNoStockTargetCategory(a) : undefined;
+    const kind: ConsolidatedKind = isGenAcc
+      ? 'normal_stock'
+      : isNoStock
+      ? nsTarget === 'mobile'
+        ? 'mobile'
+        : nsTarget === 'watch'
+        ? 'watch'
+        : nsTarget === 'repairing'
+        ? 'service'
+        : 'normal_stock'
+      : 'service';
     const subCatLabel = isGenAcc
       ? `General Accessories · ${normalizeGeneralAccessorySubCategoryLabel(a.category)}`
+      : isNoStock
+      ? formatNoStockTargetLabel(nsTarget, a.noStockWorkKind)
       : a.category || 'Spare Parts';
     const title = (a.nameEn || '').trim() || 'Item';
     const parsedSpec = parseRamStorage(a.ram, a.storage);
