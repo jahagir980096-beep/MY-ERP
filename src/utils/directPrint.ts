@@ -27,6 +27,159 @@ export interface DirectPrintOptions {
 }
 
 const PRINT_IFRAME_ID = '__erp_direct_print_iframe';
+const PRINT_SHEET_ID = '__erp_direct_print_sheet';
+const PRINT_SHEET_STYLE_ID = '__erp_direct_print_sheet_style';
+
+function isMobileOrIosPrintEnv(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIos =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  const isAndroid = /Android/i.test(ua);
+  const isTouchCompact =
+    ((navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window) &&
+    window.innerWidth < 1024;
+  return isIos || isAndroid || isTouchCompact;
+}
+
+function buildPrintTitle(options: DirectPrintOptions): string {
+  const rawBaseTitle = options.title || 'ERP Direct Print';
+  const cleanPrinter = (options.printerName || '').trim();
+  return cleanPrinter && !rawBaseTitle.toLowerCase().includes(cleanPrinter.toLowerCase())
+    ? `${rawBaseTitle} [${cleanPrinter}]`
+    : rawBaseTitle;
+}
+
+/**
+ * Synchronous in-document print sheet for iOS Safari / Mobile browsers.
+ *
+ * Mobile Safari ignores or blanks out `iframe.contentWindow.print()` on 0×0/hidden iframes
+ * and drops the print call completely if executed asynchronously after `await` / `setTimeout`.
+ * Mounting a print-only container directly in `document.body` and calling `window.print()`
+ * synchronously inside the tap handler preserves the user gesture and isolates the exact receipt.
+ */
+function runInDocumentSheetPrint(bodyHtml: string, options: DirectPrintOptions): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+  const prevSheet = document.getElementById(PRINT_SHEET_ID);
+  if (prevSheet && prevSheet.parentNode) prevSheet.parentNode.removeChild(prevSheet);
+  const prevStyle = document.getElementById(PRINT_SHEET_STYLE_ID);
+  if (prevStyle && prevStyle.parentNode) prevStyle.parentNode.removeChild(prevStyle);
+
+  const originalTitle = document.title;
+  const targetTitle = buildPrintTitle(options);
+
+  const styleEl = document.createElement('style');
+  styleEl.id = PRINT_SHEET_STYLE_ID;
+  styleEl.textContent = `
+    #${PRINT_SHEET_ID} {
+      display: none !important;
+    }
+    @media print {
+      @page {
+        ${options.pageCss}
+      }
+      html, body {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        position: static !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        color-scheme: light !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body > *:not(#${PRINT_SHEET_ID}) {
+        display: none !important;
+      }
+      #${PRINT_SHEET_ID} {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #${PRINT_SHEET_ID},
+      #${PRINT_SHEET_ID} *,
+      #${PRINT_SHEET_ID} *::before,
+      #${PRINT_SHEET_ID} *::after {
+        box-sizing: border-box !important;
+      }
+      #${PRINT_SHEET_ID} .no-print {
+        display: none !important;
+      }
+      ${
+        options.excludeGlobalStyles
+          ? ''
+          : `
+      #${PRINT_SHEET_ID} *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *),
+      #${PRINT_SHEET_ID} *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *)::before,
+      #${PRINT_SHEET_ID} *:not([dir="rtl"]):not(.barcode-sticker):not(.barcode-sticker *)::after {
+        font-family: ${getPrintFontStack()} !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #${PRINT_SHEET_ID} [dir="rtl"] {
+        font-family: 'Noto Sans Arabic', ${getPrintFontStack()} !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      ${buildUnifiedPrintCss()}
+      `
+      }
+      ${options.extraCss || ''}
+    }
+  `;
+  document.head.appendChild(styleEl);
+
+  const sheet = document.createElement('div');
+  sheet.id = PRINT_SHEET_ID;
+  sheet.setAttribute('dir', options.dir || 'ltr');
+  sheet.innerHTML = bodyHtml;
+  document.body.appendChild(sheet);
+
+  let cleaned = false;
+  let afterPrintNotified = false;
+  const notifyAfterPrint = () => {
+    if (afterPrintNotified) return;
+    afterPrintNotified = true;
+    options.onAfterPrint?.();
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.title = originalTitle;
+    if (sheet.parentNode) sheet.parentNode.removeChild(sheet);
+    if (styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+    notifyAfterPrint();
+  };
+
+  window.addEventListener('afterprint', cleanup, { once: true });
+
+  try {
+    document.title = targetTitle;
+    window.print();
+  } catch {
+    cleanup();
+    return;
+  }
+
+  window.setTimeout(notifyAfterPrint, 500);
+  window.setTimeout(cleanup, 60000);
+}
 
 function collectHeadStylesHtml(options?: DirectPrintOptions): string {
   if (typeof document === 'undefined') return '';
@@ -61,6 +214,16 @@ function collectHeadStylesHtml(options?: DirectPrintOptions): string {
 export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOptions): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
+  const cleanPrinter = (options.printerName || '').trim();
+  const fullTitle = buildPrintTitle(options);
+
+  // On mobile / iOS Safari (outside Electron Desktop App), use synchronous in-document print sheet
+  // so the user gesture token is preserved and AirPrint / Save as PDF actually opens.
+  if (!(options.silent && isDesktopPrinterBridgeAvailable()) && isMobileOrIosPrintEnv()) {
+    runInDocumentSheetPrint(bodyHtml, options);
+    return;
+  }
+
   const existing = document.getElementById(PRINT_IFRAME_ID);
   if (existing && existing.parentNode) {
     existing.parentNode.removeChild(existing);
@@ -82,17 +245,11 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
   const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
   const iframeWin = iframe.contentWindow;
   if (!iframeDoc || !iframeWin) {
-    window.print();
+    runInDocumentSheetPrint(bodyHtml, options);
     return;
   }
 
   const headStyles = collectHeadStylesHtml(options);
-  const rawBaseTitle = options.title || 'ERP Direct Print';
-  const cleanPrinter = (options.printerName || '').trim();
-  const fullTitle =
-    cleanPrinter && !rawBaseTitle.toLowerCase().includes(cleanPrinter.toLowerCase())
-      ? `${rawBaseTitle} [${cleanPrinter}]`
-      : rawBaseTitle;
   const safeTitle = fullTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const billContainmentCss = options.excludeGlobalStyles
     ? ''
@@ -207,7 +364,8 @@ export function printHtmlInHiddenIframe(bodyHtml: string, options: DirectPrintOp
         iframeWin.focus();
         iframeWin.print();
       } catch {
-        window.print();
+        runInDocumentSheetPrint(bodyHtml, options);
+        return;
       }
       // In browsers where window.print() is blocking/synchronous, invoke callback cleanly right after dialog closes
       window.setTimeout(notifyAfterPrint, 350);

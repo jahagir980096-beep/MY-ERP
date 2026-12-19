@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
   Barcode,
@@ -224,15 +225,15 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
       });
       return;
     }
-    setPrintBatchUnits(printable);
-    window.setTimeout(() => {
-      if (!printSheetRef.current) return;
-      printElementInHiddenIframe(printSheetRef.current, {
-        title: `Mobile-Barcodes-${printable.length}`,
-        pageCss: 'size: 52mm 25mm; margin: 0;',
-        dir: 'ltr',
-      });
-    }, 80);
+    flushSync(() => {
+      setPrintBatchUnits(printable);
+    });
+    if (!printSheetRef.current) return;
+    printElementInHiddenIframe(printSheetRef.current, {
+      title: `Mobile-Barcodes-${printable.length}`,
+      pageCss: 'size: 52mm 25mm; margin: 0;',
+      dir: 'ltr',
+    });
   };
 
   const statusBadge = (st: MobileBarcodeStatus) => {

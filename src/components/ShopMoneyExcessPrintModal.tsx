@@ -605,6 +605,7 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
   const [loadingPrinters, setLoadingPrinters] = useState<boolean>(false);
   const [selectedPrinterId, setSelectedPrinterId] = useState<string>('SYSTEM_DIALOG');
   const [printStatus, setPrintStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showMobileSettings, setShowMobileSettings] = useState<boolean>(false);
 
   const refreshSystemPrinters = useCallback(async () => {
     if (!isDesktopBridge) return;
@@ -771,12 +772,12 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
   const modalContent = (
     <div
       dir={dir}
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-2 sm:p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shop-money-print-modal-title"
     >
-      <div className="w-full max-w-5xl h-[95vh] max-h-[95vh] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-5xl h-[100dvh] sm:h-[95vh] max-h-[100dvh] sm:max-h-[95vh] rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden">
         <UnifiedPrintModalChrome
           documentTitle={
             payload.mode === 'receipt'
@@ -821,10 +822,55 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
           onClose={onClose}
         />
 
-        {/* Body: Left Options + Right Live Preview */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-          {/* Left Settings Column */}
-          <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-e border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 overflow-y-auto">
+        {/* Mobile Compact Paper Size Bar (< lg) */}
+        <div className="lg:hidden shrink-0 px-3 py-2 bg-pink-50/60 dark:bg-slate-900 border-b border-pink-100 dark:border-slate-800 space-y-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {paperOptions.map((opt) => {
+              const active = paperSize === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPaperSize(opt.id)}
+                  className={`shrink-0 px-3 py-1.5 rounded-xl border text-[11px] font-extrabold transition ${
+                    active
+                      ? 'border-pink-600 bg-pink-600 text-white shadow-xs'
+                      : 'border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                  }`}
+                  dir="ltr"
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setShowMobileSettings((v) => !v)}
+              className="inline-flex items-center gap-1.5 font-bold text-pink-700 dark:text-pink-300"
+            >
+              <span>
+                {showMobileSettings ? '▲' : '▼'} {t('shopMoneyExcess.printSelectPrinter')} ·{' '}
+                {t('shopMoneyExcess.printCopies')}: {copies}
+                {showOrientation ? ` · ${orientation === 'portrait' ? t('shopMoneyExcess.printPortrait') : t('shopMoneyExcess.printLandscape')}` : ''}
+              </span>
+            </button>
+            <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 truncate max-w-[40%]">
+              {selectedPrinter?.label || 'System Print'}
+            </span>
+          </div>
+        </div>
+
+        {/* Body: Mobile preview-first + collapsible settings, Desktop 12-col split view preserved */}
+        <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-hidden">
+          {/* Left Settings Column (Desktop always visible; Mobile collapsible) */}
+          <div
+            className={`${
+              showMobileSettings ? 'block' : 'hidden'
+            } lg:block lg:col-span-5 lg:order-1 order-2 shrink-0 max-h-[48vh] lg:max-h-none border-t lg:border-t-0 lg:border-e border-slate-200 dark:border-slate-800 p-3.5 sm:p-5 space-y-4 overflow-y-auto bg-white dark:bg-slate-900`}
+          >
             {/* 1. Printer Selector */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -839,7 +885,7 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                     type="button"
                     onClick={() => void refreshSystemPrinters()}
                     disabled={loadingPrinters}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:underline disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-pink-700 dark:text-pink-400 hover:underline disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3 h-3 ${loadingPrinters ? 'animate-spin' : ''}`} />
                     {t('shopMoneyExcess.printRefreshPrinters')}
@@ -859,7 +905,7 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                     setPaperSize(opt.suggestedPaper);
                   }
                 }}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-500/40"
               >
                 {printerOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -874,8 +920,8 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
               </p>
             </div>
 
-            {/* 2. Paper Size Selector (58mm / 76mm / 80mm / A5 / A4) */}
-            <div className="space-y-1.5">
+            {/* 2. Paper Size Selector (Desktop only — mobile already shows compact pills above preview) */}
+            <div className="hidden lg:block space-y-1.5">
               <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 {t('shopMoneyExcess.printPaperSize')}
               </div>
@@ -889,8 +935,8 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                       onClick={() => setPaperSize(opt.id)}
                       className={`px-2.5 py-2 rounded-xl border text-start transition-colors ${
                         active
-                          ? 'border-teal-600 bg-teal-600 text-white shadow-xs'
-                          : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:border-teal-400'
+                          ? 'border-pink-600 bg-pink-600 text-white shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:border-pink-400'
                       }`}
                     >
                       <div className="text-xs font-extrabold" dir="ltr">
@@ -898,7 +944,7 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                       </div>
                       <div
                         className={`text-[10px] truncate mt-0.5 ${
-                          active ? 'text-teal-50' : 'text-slate-500 dark:text-slate-400'
+                          active ? 'text-pink-50' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
                         {opt.desc}
@@ -923,8 +969,8 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                       onClick={() => setOrientation(ori)}
                       className={`px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
                         orientation === ori
-                          ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-teal-400'
+                          ? 'border-pink-600 bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-200'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-pink-400'
                       }`}
                     >
                       {ori === 'portrait'
@@ -966,10 +1012,10 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
               </div>
             </div>
 
-            {/* Inline Print Feedback */}
+            {/* Inline Print Feedback (Desktop) */}
             {printStatus && (
               <div
-                className={`flex items-start gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold ${
+                className={`hidden lg:flex items-start gap-2 px-3 py-2.5 rounded-xl border text-xs font-semibold ${
                   printStatus.type === 'success'
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
                     : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
@@ -984,14 +1030,14 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
               </div>
             )}
 
-            {/* Action Buttons */}
-            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            {/* Action Buttons (Desktop — Mobile uses sticky bottom footer below) */}
+            <div className="hidden lg:block space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               {selectedPrinter?.isDirectCapable ? (
                 <>
                   <button
                     type="button"
                     onClick={() => executePrint(false)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
                   >
                     <Printer className="w-4 h-4" />
                     <span>{t('shopMoneyExcess.printDirectBtn')}</span>
@@ -1009,7 +1055,7 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                 <button
                   type="button"
                   onClick={() => executePrint(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors"
                 >
                   <Printer className="w-4 h-4" />
                   <span>{t('shopMoneyExcess.printSystemDialogBtn')}</span>
@@ -1026,20 +1072,20 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
             </div>
           </div>
 
-          {/* Right Live Preview Column */}
-          <div className="lg:col-span-7 bg-slate-100 dark:bg-slate-950/90 p-4 sm:p-5 flex flex-col min-h-0 overflow-hidden">
-            <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+          {/* Right Live Preview Column (First & full-height on mobile!) */}
+          <div className="order-1 lg:order-2 flex-1 lg:col-span-7 bg-slate-100 dark:bg-slate-950/90 p-3 sm:p-5 flex flex-col min-h-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 mb-2 sm:mb-3 shrink-0">
+              <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 {t('shopMoneyExcess.printLivePreview')}
               </span>
-              <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200" dir="ltr">
+              <span className="text-[10.5px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-pink-200 dark:border-slate-700 text-pink-700 dark:text-pink-300" dir="ltr">
                 {paperSize}
                 {showOrientation ? ` · ${orientation}` : ''}
                 {copies > 1 ? ` · ×${copies}` : ''}
               </span>
             </div>
 
-            <div className="flex-1 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-200/70 dark:bg-slate-900/70 p-4 flex justify-center items-start">
+            <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-200/70 dark:bg-slate-900/70 p-2.5 sm:p-4 flex justify-center items-start">
               <div
                 data-erp-print-surface="true"
                 className={`${isThermalPaperSize(paperSize) ? 'erp-common-print-thermal' : 'erp-common-print-doc'} bg-white text-slate-900 shadow-lg rounded-md overflow-hidden transition-all`}
@@ -1048,6 +1094,47 @@ export const ShopMoneyExcessPrintModal: React.FC<ShopMoneyExcessPrintModalProps>
                 dangerouslySetInnerHTML={{ __html: previewDoc.bodyHtml }}
               />
             </div>
+          </div>
+        </div>
+
+        {/* Sticky Mobile Bottom Action Bar (< lg) */}
+        <div
+          className="lg:hidden shrink-0 px-3 py-2.5 bg-white dark:bg-slate-900 border-t border-pink-100 dark:border-slate-800 space-y-2"
+          style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
+        >
+          {printStatus && (
+            <div
+              className={`flex items-start gap-2 px-3 py-2 rounded-xl border text-[11px] font-semibold ${
+                printStatus.type === 'success'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {printStatus.type === 'success' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              )}
+              <span>{printStatus.message}</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shrink-0"
+            >
+              {t('shopMoneyExcess.printCloseBtn')}
+            </button>
+            <button
+              type="button"
+              onClick={() => executePrint(!selectedPrinter?.isDirectCapable)}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 active:scale-[0.99] text-white text-sm font-extrabold shadow-sm transition"
+            >
+              <Printer className="w-4 h-4" />
+              <span>{t('Print')}</span>
+            </button>
           </div>
         </div>
       </div>
