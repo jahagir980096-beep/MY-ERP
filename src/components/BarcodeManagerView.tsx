@@ -1410,26 +1410,26 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
   const heightDots = mmToZebraDots(activeConfig.heightMm);
 
   return (
-    <div className="space-y-4" dir={dir}>
-      {/* TOP BAR */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 no-print">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
+    <div className="h-full min-h-0 flex flex-col gap-1.5 overflow-hidden" dir={dir}>
+      {/* COMPACT TOP BAR */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 no-print">
+        <div className="min-w-0 flex flex-col gap-0.5">
+          <div className="flex items-center gap-2 min-w-0">
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition whitespace-nowrap shrink-0"
+                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold border border-slate-300 dark:border-slate-700 transition whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} /> {t('Back')}
               </button>
             )}
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
-              <Barcode className="w-5 h-5 text-pink-600 dark:text-pink-400 shrink-0" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+              <Barcode className="w-4 h-4 text-pink-600 dark:text-pink-400 shrink-0" />
               <span className="truncate">{t('Zebra GC420t Barcode & Label Manager')}</span>
             </h2>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
             <span className="font-mono tabular-nums ltr-keep text-slate-700 dark:text-slate-300 font-medium">
               {activeConfig.widthMm}×{activeConfig.heightMm}mm ({widthDots}×{heightDots} dots · 203 DPI)
             </span>
@@ -1462,13 +1462,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {/* Segmented Workspace Tabs */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setActiveTab('labels')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap flex items-center gap-1 ${
                 activeTab === 'labels'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1480,7 +1480,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             <button
               type="button"
               onClick={() => setActiveTab('setup')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap flex items-center gap-1 ${
                 activeTab === 'setup'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1497,7 +1497,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               disabled={isAutoFixingBarcodes}
               onClick={handleRunAllBranchBarcodeAutoFix}
               title={t('Scan all branches, generate unique branch-prefixed barcodes, and consolidate duplicates without losing stock')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-semibold text-xs rounded-lg transition whitespace-nowrap"
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-semibold text-[11px] rounded-lg transition whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-pink-600 dark:text-pink-400 ${isAutoFixingBarcodes ? 'animate-spin' : ''}`} />
               {isAutoFixingBarcodes ? t('Syncing Barcodes...') : t('Auto-Fix Branch Barcodes')}
@@ -1509,9 +1509,9 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               type="button"
               disabled={isPrinting}
               onClick={() => handleBatchPrintSelected(false)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-[11px] rounded-lg transition whitespace-nowrap"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               {t('Batch Print')} ({totalBatchLabels})
             </button>
           ) : selectedStickerItem ? (
@@ -1524,111 +1524,116 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   `Barcode-${selectedStickerItem.barcode}`
                 )
               }
-              className="flex items-center gap-1.5 px-4 py-2 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-[11px] rounded-lg transition whitespace-nowrap"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               {t('Print {count} Label(s)', { count: labelCopies })}
             </button>
           ) : null}
         </div>
       </div>
 
-      <PrinterProfileIndicatorBar
-        kind="barcode"
-        branchId={resolvedPrinterBranch}
-        currentUser={currentUser}
-        activePaperLabel={`${activeConfig.widthMm}×${activeConfig.heightMm}mm`}
-        compact
-        onProfileApplied={(prof) => {
-          const bp = prof as BarcodePrinterProfile;
-          if (isAdmin) {
-            patchDraftConfig({
-              connectionType:
-                bp.connectionMode === 'local_bridge'
-                  ? 'network_bridge'
-                  : bp.connectionMode === 'browser_driver'
-                  ? 'browser_direct'
-                  : bp.connectionMode,
-              bridgeUrl: bp.bridgeUrl,
-              ipAddress: bp.ipAddress,
-              port: bp.port,
-              silentPrint: bp.silentPrint,
-              ...(bp.printMethod ? { printMethod: bp.printMethod } : {}),
-            });
-          }
-        }}
-      />
-
-      {/* Live Quick Switch Bar for Zebra Print Method (Direct Thermal ^MTD vs Thermal Transfer ^MTT) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold text-slate-700 dark:text-slate-200">
-            {t('Zebra Print Mode')}:
-          </span>
-          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
-            <button
-              type="button"
-              disabled={isSavingConfig}
-              onClick={() => void handleSwitchPrintMethod('DIRECT_THERMAL')}
-              className={`px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-60 ${
-                activeConfig.printMethod === 'DIRECT_THERMAL'
-                  ? 'bg-pink-600 text-white'
-                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {t('Direct Thermal')} (^MTD · {t('No Ribbon')})
-            </button>
-            <button
-              type="button"
-              disabled={isSavingConfig}
-              onClick={() => void handleSwitchPrintMethod('THERMAL_TRANSFER')}
-              className={`px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-60 ${
-                activeConfig.printMethod === 'THERMAL_TRANSFER'
-                  ? 'bg-rose-600 text-white'
-                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {t('Thermal Transfer')} (^MTT · {t('With Ribbon')})
-            </button>
-          </div>
-          <span className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 ltr-keep">
-            {activeConfig.printMethod === 'THERMAL_TRANSFER' ? '^MTT Active' : '^MTD Active'}
-          </span>
-        </div>
-        {lastGeneratedZpl && (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={async () => {
-                await copyZplToClipboard(lastGeneratedZpl);
-                setFeedback({ type: 'ok', text: t('Copied Zebra ZPL commands to clipboard.') });
-              }}
-              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10.5px] flex items-center gap-1 transition"
-            >
-              <Copy className="w-3 h-3" /> {t('Copy ZPL')}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                downloadZplFile(
-                  lastGeneratedZpl,
-                  activeConfig.printMethod === 'THERMAL_TRANSFER'
-                    ? 'zebra-gc420t-thermal-transfer-mtt.zpl'
-                    : 'zebra-gc420t-direct-thermal-mtd.zpl'
-                )
+      {/* COMPACT UNIFIED PRINTER PROFILE + ZEBRA PRINT MODE BAR */}
+      <div className="shrink-0 flex flex-col xl:flex-row xl:items-start gap-1.5 no-print">
+        <div className="flex-1 min-w-0">
+          <PrinterProfileIndicatorBar
+            kind="barcode"
+            branchId={resolvedPrinterBranch}
+            currentUser={currentUser}
+            activePaperLabel={`${activeConfig.widthMm}×${activeConfig.heightMm}mm`}
+            compact
+            onProfileApplied={(prof) => {
+              const bp = prof as BarcodePrinterProfile;
+              if (isAdmin) {
+                patchDraftConfig({
+                  connectionType:
+                    bp.connectionMode === 'local_bridge'
+                      ? 'network_bridge'
+                      : bp.connectionMode === 'browser_driver'
+                      ? 'browser_direct'
+                      : bp.connectionMode,
+                  bridgeUrl: bp.bridgeUrl,
+                  ipAddress: bp.ipAddress,
+                  port: bp.port,
+                  silentPrint: bp.silentPrint,
+                  ...(bp.printMethod ? { printMethod: bp.printMethod } : {}),
+                });
               }
-              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10.5px] flex items-center gap-1 transition"
-            >
-              <Download className="w-3 h-3" /> {t('Download .ZPL')}
-            </button>
+            }}
+          />
+        </div>
+
+        {/* Live Quick Switch Bar for Zebra Print Method (Direct Thermal ^MTD vs Thermal Transfer ^MTT) */}
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {t('Zebra Print Mode')}:
+            </span>
+            <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
+              <button
+                type="button"
+                disabled={isSavingConfig}
+                onClick={() => void handleSwitchPrintMethod('DIRECT_THERMAL')}
+                className={`px-2 py-0.5 text-[10.5px] font-bold transition disabled:opacity-60 whitespace-nowrap ${
+                  activeConfig.printMethod === 'DIRECT_THERMAL'
+                    ? 'bg-pink-600 text-white'
+                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {t('Direct Thermal')} (^MTD · {t('No Ribbon')})
+              </button>
+              <button
+                type="button"
+                disabled={isSavingConfig}
+                onClick={() => void handleSwitchPrintMethod('THERMAL_TRANSFER')}
+                className={`px-2 py-0.5 text-[10.5px] font-bold transition disabled:opacity-60 whitespace-nowrap ${
+                  activeConfig.printMethod === 'THERMAL_TRANSFER'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {t('Thermal Transfer')} (^MTT · {t('With Ribbon')})
+              </button>
+            </div>
+            <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 ltr-keep whitespace-nowrap">
+              {activeConfig.printMethod === 'THERMAL_TRANSFER' ? '^MTT Active' : '^MTD Active'}
+            </span>
           </div>
-        )}
+          {lastGeneratedZpl && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  await copyZplToClipboard(lastGeneratedZpl);
+                  setFeedback({ type: 'ok', text: t('Copied Zebra ZPL commands to clipboard.') });
+                }}
+                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px] flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <Copy className="w-3 h-3" /> {t('Copy ZPL')}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadZplFile(
+                    lastGeneratedZpl,
+                    activeConfig.printMethod === 'THERMAL_TRANSFER'
+                      ? 'zebra-gc420t-thermal-transfer-mtt.zpl'
+                      : 'zebra-gc420t-direct-thermal-mtd.zpl'
+                  )
+                }
+                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px] flex items-center gap-1 transition whitespace-nowrap"
+              >
+                <Download className="w-3 h-3" /> {t('Download .ZPL')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* FEEDBACK BANNER */}
       {feedback && (
         <div
-          className={`no-print px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+          className={`shrink-0 no-print px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'ok'
               ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
               : feedback.type === 'warn'
@@ -1636,27 +1641,27 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
           }`}
         >
-          <span className="flex items-center gap-2 min-w-0">
+          <span className="flex items-center gap-1.5 min-w-0">
             {feedback.type === 'ok' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             ) : (
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>{feedback.text}</span>
+            <span className="truncate">{feedback.text}</span>
           </span>
           <button type="button" onClick={() => setFeedback(null)} className="shrink-0">
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* TAB 1: MASTER CATALOG & UNIFIED 52x25MM LABEL PRINTING */}
+      {/* TAB 1: MASTER CATALOG & UNIFIED 52x25MM LABEL PRINTING (Fits 100% in Single Screen Viewport) */}
       {activeTab === 'labels' && (
-        <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 no-print">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden no-print">
           {/* Deduplicated Master Catalog Table */}
-          <div className="xl:col-span-3 space-y-3 min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+            <div className="shrink-0 flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <input
                 type="text"
                 value={search}
@@ -1682,13 +1687,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   }
                 }}
                 placeholder={t('Scan Barcode or Search English Name, Arabic Name, Product Code, RAM/Storage, Branch...')}
-                className="bg-transparent flex-1 min-w-[200px] text-base md:text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
+                className="bg-transparent flex-1 min-w-[160px] text-base md:text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
               />
               {isAdmin && (
                 <select
                   value={branchFilter}
                   onChange={(e) => setBranchFilter(e.target.value)}
-                  className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+                  className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                 >
                   <option value="ALL">{t('All Branches')}</option>
                   {erpStore.branches
@@ -1703,7 +1708,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               <select
                 value={printLang}
                 onChange={(e) => setPrintLang(e.target.value as PrintingLanguage)}
-                className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+                className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                 title={t('Local Secondary Name Language')}
               >
                 <option value="ar">{t('English + Arabic')}</option>
@@ -1715,32 +1720,32 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
 
             {/* Batch Queue Summary Strip */}
             {selectedBatchRows.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 text-xs">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 text-[11px]">
                 <span className="font-semibold text-pink-900 dark:text-pink-200 tabular-nums">
                   {t('Selected for Batch Print')}: {selectedBatchRows.length} {t('item(s)')} · {totalBatchLabels} {t('total label(s)')}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSelectedRowKeys({})}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-[11px]"
+                    className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-[10.5px]"
                   >
                     {t('Clear Selection')}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleBatchPrintSelected(true)}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-pink-300 dark:border-pink-700 text-pink-700 dark:text-pink-300 font-semibold text-[11px] flex items-center gap-1"
+                    className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-pink-300 dark:border-pink-700 text-pink-700 dark:text-pink-300 font-semibold text-[10.5px] flex items-center gap-1"
                   >
-                    <Copy className="w-3.5 h-3.5" /> {t('Copy ZPL')}
+                    <Copy className="w-3 h-3" /> {t('Copy ZPL')}
                   </button>
                   <button
                     type="button"
                     disabled={isPrinting}
                     onClick={() => handleBatchPrintSelected(false)}
-                    className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-semibold text-[11px] flex items-center gap-1"
+                    className="px-2.5 py-0.5 rounded bg-pink-600 hover:bg-pink-500 text-white font-semibold text-[10.5px] flex items-center gap-1"
                   >
-                    <Printer className="w-3.5 h-3.5" /> {t('Print Batch')} ({totalBatchLabels})
+                    <Printer className="w-3 h-3" /> {t('Print Batch')} ({totalBatchLabels})
                   </button>
                 </div>
               </div>
@@ -1750,12 +1755,12 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               ref={barcodeTableScrollRef}
               onScroll={handleBarcodeTableScroll}
               onKeyDown={handleBarcodeTableKeyDown}
-              className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto max-h-[56vh]"
+              className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto"
             >
-              <table className={`w-full border-collapse ${isRtl ? 'text-right' : 'text-left'} text-[11px]`}>
-                <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[10px] font-medium text-slate-600 dark:text-slate-300 uppercase">
+              <table className={`w-full border-collapse ${isRtl ? 'text-right' : 'text-left'} text-[10.5px]`}>
+                <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[9.5px] font-semibold text-slate-600 dark:text-slate-300 uppercase">
                   <tr>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center w-8">
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center w-7">
                       <input
                         type="checkbox"
                         checked={
@@ -1767,17 +1772,17 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         title={t('Select all for batch print')}
                       />
                     </th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('Branch')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('Product Code')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('Barcode')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80">{t('English & Secondary Name')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('RAM / Storage')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Stock Qty')}</th>
-                    {canViewPricePoints && <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Price Code')}</th>}
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-end whitespace-nowrap">{t('Purchase Price')}</th>
-                    {canViewSelling && <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-end whitespace-nowrap">{t('Selling Price')}</th>}
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Print Qty')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Actions')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('Branch')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('Product Code')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('Barcode')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80">{t('English & Secondary Name')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 whitespace-nowrap">{t('RAM / Storage')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Stock Qty')}</th>
+                    {canViewPricePoints && <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Price Code')}</th>}
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-end whitespace-nowrap">{t('Purchase Price')}</th>
+                    {canViewSelling && <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-end whitespace-nowrap">{t('Selling Price')}</th>}
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Print Qty')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap sticky right-0 z-20 bg-slate-100 dark:bg-slate-950">{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1806,7 +1811,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         }`}
                       >
                         <td
-                          className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-center"
+                          className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-center"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input
@@ -1821,13 +1826,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                             className="accent-pink-600"
                           />
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap max-w-[92px] truncate text-slate-600 dark:text-slate-300" title={item.branchName}>
                           {item.branchName}
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 font-mono text-pink-700 dark:text-pink-400 whitespace-nowrap ltr-keep">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 font-mono text-pink-700 dark:text-pink-400 whitespace-nowrap max-w-[110px] truncate ltr-keep" title={item.itemCode}>
                           {item.itemCode}
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap">
                           <div className="flex items-center gap-1 font-mono text-slate-800 dark:text-slate-200 ltr-keep">
                             <span>{item.barcode}</span>
                             <button
@@ -1847,8 +1852,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                             </button>
                           </div>
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 min-w-[180px]">
-                          <div className="flex items-center gap-1.5 flex-wrap leading-tight">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 min-w-[145px] max-w-[235px]">
+                          <div className="flex items-center gap-1 flex-wrap leading-tight">
                             <span className="font-medium text-slate-900 dark:text-white">
                               {formatProductDisplayName(item.nameEn, item.ram, item.storage)}
                             </span>
@@ -1861,36 +1866,36 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] text-slate-400 leading-tight">
+                          <div className="text-[9.5px] text-slate-400 leading-tight truncate">
                             {t(item.typeLabel)}
                             {item.color ? ` · ${item.color}` : ''}
                             {item.warrantyPeriod ? ` · ${item.warrantyPeriod}` : ''}
                             {item.batchNumber ? ` · ${item.batchNumber}` : ''}
                           </div>
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap font-mono text-slate-700 dark:text-slate-300 ltr-keep">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap font-mono text-slate-700 dark:text-slate-300 ltr-keep">
                           {item.variantStr || '—'}
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-center font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-center font-mono tabular-nums font-medium text-slate-900 dark:text-white">
                           {item.qty}
                         </td>
                         {canViewPricePoints && (
-                          <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-center font-mono font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap ltr-keep">
+                          <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-center font-mono font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap ltr-keep">
                             {item.priceCode || '—'}
                           </td>
                         )}
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums text-amber-800 dark:text-amber-300 whitespace-nowrap ltr-keep">
+                        <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums text-amber-800 dark:text-amber-300 whitespace-nowrap ltr-keep">
                           {canViewCost ? item.purchasePrice.toFixed(2) : MASKED_COST_TEXT}
                         </td>
                         {canViewSelling && (
-                          <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap ltr-keep">
+                          <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap ltr-keep">
                             {item.sellingPrice > 0
                               ? formatStrictStickerPrice(item.sellingPrice, currency)
                               : '—'}
                           </td>
                         )}
                         <td
-                          className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-center"
+                          className="px-1 py-1 border border-slate-200 dark:border-slate-800 text-center"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input
@@ -1904,11 +1909,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                                 [item.key]: Math.max(1, Math.min(200, Number(e.target.value) || 1)),
                               }))
                             }
-                            className="w-12 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-1 py-0.5 text-center font-mono tabular-nums text-[11px] text-slate-900 dark:text-white ltr-keep"
+                            className="w-11 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-1 py-0.5 text-center font-mono tabular-nums text-[10.5px] text-slate-900 dark:text-white ltr-keep"
                           />
                         </td>
                         <td
-                          className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-center"
+                          className={`px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-center sticky right-0 z-[5] ${
+                            isSelected ? 'bg-pink-50 dark:bg-slate-900' : 'bg-white dark:bg-slate-900'
+                          }`}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center justify-center gap-1">
@@ -1953,7 +1960,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+            <div className="shrink-0 flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400 px-1">
               <span className="tabular-nums">
                 {t('Showing')} {Math.min(100, filtered.length)} / {filtered.length} {t('unique items (duplicates merged)')}
               </span>
@@ -1962,13 +1969,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           </div>
 
           {/* RIGHT SIDEBAR: LIVE 52x25MM PREVIEW, QUICK PRINT & ADMIN DECODER */}
-          <div className="space-y-4">
-            <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="w-full lg:w-[276px] xl:w-[298px] shrink-0 min-h-0 flex flex-col gap-1.5 overflow-y-auto">
+            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                <h3 className="text-[11.5px] font-bold text-slate-900 dark:text-white">
                   {t('Live 52×25mm Unified Preview')}
                 </h3>
-                <span className="text-[11px] font-mono tabular-nums text-pink-700 dark:text-pink-400 ltr-keep">
+                <span className="text-[10.5px] font-mono tabular-nums text-pink-700 dark:text-pink-400 ltr-keep">
                   {activeConfig.widthMm}×{activeConfig.heightMm}mm
                 </span>
               </div>
@@ -1989,7 +1996,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     }
                   }}
                   title={t('Double-click for Read-Only Stock & Purchase Details')}
-                  className="flex justify-center py-4 px-2 bg-slate-100 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto cursor-pointer"
+                  className="flex justify-center py-2 px-1.5 bg-slate-100 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto cursor-pointer"
                   dir="ltr"
                 >
                   <UnifiedBarcodeStickerCard
@@ -1999,13 +2006,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   />
                 </div>
               ) : (
-                <div className="text-xs text-slate-500 text-center py-6">
+                <div className="text-xs text-slate-500 text-center py-4">
                   {t('Select an item to preview label')}
                 </div>
               )}
 
               {/* Exact Typography Spec Readout */}
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2.5">
+              <div className="text-[10.5px] text-slate-500 dark:text-slate-400 space-y-0.5 border-t border-slate-200 dark:border-slate-800 pt-1.5">
                 <div className="flex justify-between">
                   <span>{t('Product Name')}</span>
                   <span className="font-bold text-slate-800 dark:text-slate-200">Bold (700)</span>
@@ -2021,8 +2028,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               </div>
 
               {/* Global Selling Price Toggle (Admin Editable / Read-Only for Staff) */}
-              <div className="border-t border-slate-200 dark:border-slate-800 pt-2.5 flex items-center justify-between gap-2 text-xs">
-                <label className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     disabled={!isAdmin || isSavingConfig}
@@ -2041,7 +2048,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               </div>
 
               {/* Copies & Print Actions */}
-              <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-2.5 text-xs">
+              <div className="space-y-1.5 border-t border-slate-200 dark:border-slate-800 pt-1.5 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <label className="font-semibold text-slate-600 dark:text-slate-300">
                     {t('Copies to Print')}
@@ -2052,12 +2059,12 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     max={200}
                     value={labelCopies}
                     onChange={(e) => setLabelCopies(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    className="w-20 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
+                    className="w-16 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-0.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
                   />
                 </div>
 
                 {selectedStickerItem && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       disabled={isPrinting}
@@ -2067,7 +2074,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           `Reprint-${selectedStickerItem.barcode}`
                         )
                       }
-                      className="py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold"
+                      className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold"
                     >
                       {t('Reprint 1')}
                     </button>
@@ -2080,7 +2087,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           `Barcode-${selectedStickerItem.barcode}`
                         )
                       }
-                      className="py-2 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-semibold"
+                      className="py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-semibold"
                     >
                       {t('Print ({count})', { count: labelCopies })}
                     </button>
@@ -2098,9 +2105,9 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         true
                       )
                     }
-                    className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-pink-500 text-slate-700 dark:text-slate-300 font-medium flex items-center justify-center gap-1.5"
+                    className="w-full py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-pink-500 text-slate-700 dark:text-slate-300 font-medium flex items-center justify-center gap-1.5"
                   >
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3 h-3" />
                     {t('Copy ZPL (^GFA Bitmap)')}
                   </button>
                 )}
@@ -2108,21 +2115,21 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <button
                   type="button"
                   onClick={() => setActiveTab('setup')}
-                  className="w-full py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 font-semibold flex items-center justify-center gap-1.5"
+                  className="w-full py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 font-semibold flex items-center justify-center gap-1.5"
                 >
-                  <Wrench className="w-3.5 h-3.5" />
+                  <Wrench className="w-3 h-3" />
                   {t('Printer Check & Red LED Fix')}
                 </button>
               </div>
             </div>
 
             {isAdmin && canViewCost && (
-              <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px] shrink-0">
                 <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <KeyRound className="w-4 h-4 text-amber-600" />
+                  <KeyRound className="w-3.5 h-3.5 text-amber-600" />
                   {t('Admin Price Code Decoder')}
                 </h4>
-                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 ltr-keep">
+                <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 ltr-keep leading-tight">
                   {Object.entries(priceMap)
                     .map(([d, l]) => `${d}=${l}`)
                     .join(' ')}
@@ -2133,10 +2140,10 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   value={cipherInput}
                   onChange={(e) => setCipherInput(e.target.value.toUpperCase())}
                   placeholder={t('Enter price code (e.g. ABCF)')}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-base md:text-xs text-slate-900 dark:text-white font-mono uppercase"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-base md:text-xs text-slate-900 dark:text-white font-mono uppercase"
                 />
                 {cipherInput && (
-                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
                     <span className="text-slate-600 dark:text-slate-400">{t('Decoded Purchase Cost')}:</span>
                     <span className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400 ltr-keep">
                       QAR {decodeCostCode(cipherInput, priceMap).toLocaleString()}
@@ -2151,7 +2158,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
 
       {/* TAB 2: FULL DEVICE CHECK -> SETTINGS SELECTION -> RED SIGNAL FIX -> SAVE & PRINT */}
       {activeTab === 'setup' && (
-        <div className="space-y-4 no-print">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5 no-print">
           {!isAdmin && (
             <div className="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Lock className="w-4 h-4 text-slate-500 shrink-0" />
@@ -2508,213 +2515,218 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Width (mm)')} (^PW{widthDots})
-                  </label>
-                  <input
-                    type="number"
-                    min={20}
-                    max={120}
-                    disabled={!isAdmin}
-                    value={activeConfig.widthMm}
-                    onChange={(e) =>
-                      patchDraftConfig({
-                        preset: 'custom',
-                        widthMm: Math.max(20, Math.min(120, Number(e.target.value) || 52)),
-                      })
-                    }
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Height (mm)')} (^LL{heightDots})
-                  </label>
-                  <input
-                    type="number"
-                    min={15}
-                    max={100}
-                    disabled={!isAdmin}
-                    value={activeConfig.heightMm}
-                    onChange={(e) =>
-                      patchDraftConfig({
-                        preset: 'custom',
-                        heightMm: Math.max(15, Math.min(100, Number(e.target.value) || 25)),
-                      })
-                    }
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Gap (mm)')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={20}
-                    step={0.5}
-                    disabled={!isAdmin}
-                    value={activeConfig.gapMm}
-                    onChange={(e) =>
-                      patchDraftConfig({ gapMm: Math.max(0, Math.min(20, Number(e.target.value) || 0)) })
-                    }
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Label Top')} (^LT)
-                  </label>
-                  <input
-                    type="number"
-                    min={-120}
-                    max={120}
-                    disabled={!isAdmin}
-                    value={activeConfig.labelTopDots}
-                    onChange={(e) =>
-                      patchDraftConfig({ labelTopDots: Math.max(-120, Math.min(120, Number(e.target.value) || 0)) })
-                    }
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Left Shift')} (^LS)
-                  </label>
-                  <input
-                    type="number"
-                    min={-120}
-                    max={120}
-                    disabled={!isAdmin}
-                    value={activeConfig.labelShiftDots}
-                    onChange={(e) =>
-                      patchDraftConfig({
-                        labelShiftDots: Math.max(-120, Math.min(120, Number(e.target.value) || 0)),
-                      })
-                    }
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-1">
-                    <span>{t('Darkness')} (~SD 0–30)</span>
-                    <span className="font-mono font-bold text-rose-700 dark:text-rose-300 ltr-keep">
-                      {activeConfig.darkness}/30
-                    </span>
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.max(0, activeConfig.darkness - 1);
-                        patchDraftConfig({ darkness: nextVal });
-                        void zebraConfigStore.saveDarkness(nextVal, currentUser);
-                      }}
-                      title={t('Decrease Darkness')}
-                      className="w-7 h-7 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
-                    >
-                      −
-                    </button>
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  <div className="min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Width (mm)')} (^PW{widthDots})
+                    </label>
                     <input
-                      type="range"
-                      min={0}
-                      max={30}
-                      step={1}
-                      aria-label={t('Darkness')}
-                      value={activeConfig.darkness}
-                      onChange={(e) => {
-                        const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
-                        patchDraftConfig({ darkness: nextVal });
-                      }}
-                      onMouseUp={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
-                      onTouchEnd={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
-                      className="flex-1 accent-rose-600 cursor-pointer"
+                      type="number"
+                      min={20}
+                      max={120}
+                      disabled={!isAdmin}
+                      value={activeConfig.widthMm}
+                      onChange={(e) =>
+                        patchDraftConfig({
+                          preset: 'custom',
+                          widthMm: Math.max(20, Math.min(120, Number(e.target.value) || 52)),
+                        })
+                      }
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.min(30, activeConfig.darkness + 1);
-                        patchDraftConfig({ darkness: nextVal });
-                        void zebraConfigStore.saveDarkness(nextVal, currentUser);
-                      }}
-                      title={t('Increase Darkness')}
-                      className="w-7 h-7 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
-                    >
-                      +
-                    </button>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Height (mm)')} (^LL{heightDots})
+                    </label>
+                    <input
+                      type="number"
+                      min={15}
+                      max={100}
+                      disabled={!isAdmin}
+                      value={activeConfig.heightMm}
+                      onChange={(e) =>
+                        patchDraftConfig({
+                          preset: 'custom',
+                          heightMm: Math.max(15, Math.min(100, Number(e.target.value) || 25)),
+                        })
+                      }
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Gap (mm)')}
+                    </label>
                     <input
                       type="number"
                       min={0}
-                      max={30}
-                      value={activeConfig.darkness}
-                      onChange={(e) => {
-                        const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
-                        patchDraftConfig({ darkness: nextVal });
-                        void zebraConfigStore.saveDarkness(nextVal, currentUser);
-                      }}
-                      className="w-14 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
+                      max={20}
+                      step={0.5}
+                      disabled={!isAdmin}
+                      value={activeConfig.gapMm}
+                      onChange={(e) =>
+                        patchDraftConfig({ gapMm: Math.max(0, Math.min(20, Number(e.target.value) || 0)) })
+                      }
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Label Top')} (^LT)
+                    </label>
+                    <input
+                      type="number"
+                      min={-120}
+                      max={120}
+                      disabled={!isAdmin}
+                      value={activeConfig.labelTopDots}
+                      onChange={(e) =>
+                        patchDraftConfig({ labelTopDots: Math.max(-120, Math.min(120, Number(e.target.value) || 0)) })
+                      }
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+                    />
+                  </div>
+                  <div className="min-w-0 col-span-2 sm:col-span-1">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Left Shift')} (^LS)
+                    </label>
+                    <input
+                      type="number"
+                      min={-120}
+                      max={120}
+                      disabled={!isAdmin}
+                      value={activeConfig.labelShiftDots}
+                      onChange={(e) =>
+                        patchDraftConfig({
+                          labelShiftDots: Math.max(-120, Math.min(120, Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Speed')} (^PR 2–4 ips)
-                  </label>
-                  <select
-                    disabled={!isAdmin}
-                    value={activeConfig.printSpeed}
-                    onChange={(e) => patchDraftConfig({ printSpeed: Number(e.target.value) || 3 })}
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                  >
-                    <option value={2}>2 ips (Sharpest)</option>
-                    <option value={3}>3 ips (Balanced)</option>
-                    <option value={4}>4 ips (Fast)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] font-semibold text-slate-500 block mb-1">
-                    {t('Font / Bar (px)')}
-                  </label>
-                  <div className="flex gap-1">
-                    <input
-                      type="number"
-                      min={5}
-                      max={14}
-                      step={0.5}
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                  <div className="sm:col-span-6 min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between gap-2 mb-1">
+                      <span>{t('Darkness')} (~SD 0–30)</span>
+                      <span className="font-mono font-bold text-rose-700 dark:text-rose-300 ltr-keep">
+                        {activeConfig.darkness}/30
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = Math.max(0, activeConfig.darkness - 1);
+                          patchDraftConfig({ darkness: nextVal });
+                          void zebraConfigStore.saveDarkness(nextVal, currentUser);
+                        }}
+                        title={t('Decrease Darkness')}
+                        className="w-7 h-7 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={30}
+                        step={1}
+                        aria-label={t('Darkness')}
+                        value={activeConfig.darkness}
+                        onChange={(e) => {
+                          const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                          patchDraftConfig({ darkness: nextVal });
+                        }}
+                        onMouseUp={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
+                        onTouchEnd={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
+                        className="flex-1 min-w-[70px] w-full accent-rose-600 cursor-pointer"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = Math.min(30, activeConfig.darkness + 1);
+                          patchDraftConfig({ darkness: nextVal });
+                          void zebraConfigStore.saveDarkness(nextVal, currentUser);
+                        }}
+                        title={t('Increase Darkness')}
+                        className="w-7 h-7 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        value={activeConfig.darkness}
+                        onChange={(e) => {
+                          const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
+                          patchDraftConfig({ darkness: nextVal });
+                          void zebraConfigStore.saveDarkness(nextVal, currentUser);
+                        }}
+                        className="w-14 shrink-0 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
+                      />
+                    </div>
+                  </div>
+                  <div className="sm:col-span-3 min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Speed')} (^PR 2–4 ips)
+                    </label>
+                    <select
                       disabled={!isAdmin}
-                      value={activeConfig.fontSizePx}
-                      onChange={(e) => {
-                        const sz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
-                        patchDraftConfig({
-                          fontSizePx: sz,
-                          englishFontSizePx: sz,
-                          arabicFontSizePx: sz,
-                          priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
-                          distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
-                          fontPresetVersion: 3,
-                          fontSizeLockedByUser: true,
-                        });
-                      }}
-                      className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                      title={t('Font Size (px)')}
-                    />
-                    <input
-                      type="number"
-                      min={14}
-                      max={42}
-                      disabled={!isAdmin}
-                      value={activeConfig.barcodeHeightPx}
-                      onChange={(e) =>
-                        patchDraftConfig({
-                          barcodeHeightPx: Math.max(14, Math.min(42, Number(e.target.value) || 24)),
-                        })
-                      }
-                      className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
-                      title={t('Bar Height (px)')}
-                    />
+                      value={activeConfig.printSpeed}
+                      onChange={(e) => patchDraftConfig({ printSpeed: Number(e.target.value) || 3 })}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+                    >
+                      <option value={2}>2 ips (Sharpest)</option>
+                      <option value={3}>3 ips (Balanced)</option>
+                      <option value={4}>4 ips (Fast)</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-3 min-w-0">
+                    <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                      {t('Font / Bar (px)')}
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="number"
+                        min={5}
+                        max={14}
+                        step={0.5}
+                        disabled={!isAdmin}
+                        value={activeConfig.fontSizePx}
+                        onChange={(e) => {
+                          const sz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
+                          patchDraftConfig({
+                            fontSizePx: sz,
+                            englishFontSizePx: sz,
+                            arabicFontSizePx: sz,
+                            priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
+                            distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
+                            fontPresetVersion: 3,
+                            fontSizeLockedByUser: true,
+                          });
+                        }}
+                        className="w-full min-w-0 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+                        title={t('Font Size (px)')}
+                      />
+                      <input
+                        type="number"
+                        min={14}
+                        max={42}
+                        disabled={!isAdmin}
+                        value={activeConfig.barcodeHeightPx}
+                        onChange={(e) =>
+                          patchDraftConfig({
+                            barcodeHeightPx: Math.max(14, Math.min(42, Number(e.target.value) || 24)),
+                          })
+                        }
+                        className="w-full min-w-0 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
+                        title={t('Bar Height (px)')}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

@@ -199,6 +199,8 @@ const FULLSCREEN_MODULES: ModuleId[] = [
   'inventory',
   'mobile_phones',
   'watches',
+  'barcode_mgmt',
+  'shop_money_access',
   'warranty_diary',
   'reports',
   'settings',
@@ -2039,6 +2041,10 @@ export default function App() {
 
   const canAccess = (moduleId: ModuleId): boolean => {
     if (isSuper) return true;
+    // Barcode print & label manager is open to all shop users (salesman, branch staff, admin) with zero role blockage
+    if (moduleId === 'barcode_mgmt' && currentUser.role !== 'driver') {
+      return true;
+    }
     const key = resolvePermissionKey(moduleId);
     if (
       currentUser.role === 'salesman' &&
@@ -2119,14 +2125,20 @@ export default function App() {
   const isPaymentVoucherModule = activeModule === 'supplier_payments';
   const isStatementOfAccountModule = activeModule === 'party_statement';
   const isRechargeRegisterModule = activeModule === 'recharge_management';
+  const isReturnsModule = ['purchase_returns', 'sales_returns', 'sales_return'].includes(activeModule);
   const isStockMasterModule = ['inventory', 'mobile_phones', 'watches'].includes(activeModule);
+  const isBarcodeMgmtModule = activeModule === 'barcode_mgmt';
+  const isShopMoneyModule = activeModule === 'shop_money_access';
   const lockDesktopPosViewport =
     isStatementOfAccountModule ||
     isPaymentVoucherModule ||
     isRechargeRegisterModule ||
+    (isReturnsModule && viewportSize.width >= 768 && viewportSize.height >= 540) ||
     (isPosScreenModule && viewportSize.width >= 768) ||
     (isPurchaseScreenModule && viewportSize.width >= 768 && viewportSize.height >= 580) ||
-    (isStockMasterModule && viewportSize.width >= 768);
+    (isStockMasterModule && viewportSize.width >= 768) ||
+    (isBarcodeMgmtModule && viewportSize.width >= 768 && viewportSize.height >= 540) ||
+    (isShopMoneyModule && viewportSize.width >= 768 && viewportSize.height >= 540);
 
   const requestBranchExit = (targetAction: 'dashboard' | 'switch_branch', targetBranchId?: string) => {
     setBranchExitConfirm({ targetAction, targetBranchId });

@@ -805,17 +805,38 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
   const showingTo = Math.min(safePage * PAGE_SIZE, filteredRecords.length);
 
   return (
-    <div dir={dir} className="p-3 sm:p-5 space-y-4 max-w-[1600px] mx-auto">
-      {/* Breadcrumb + Fixed-Position Branch Badge & ERP Language Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <div className="flex items-center gap-1.5">
-          <Home className="w-3.5 h-3.5" />
-          <span>{t('shopMoneyExcess.breadcrumbAccounts')}</span>
-          <BreadcrumbArrow className="w-3.5 h-3.5" />
-          <span className="font-semibold text-slate-800 dark:text-slate-100">
-            {t('shopMoneyExcess.title')}
-          </span>
+    <div dir={dir} className="w-full max-w-[1760px] mx-auto flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 overflow-y-auto lg:overflow-hidden">
+      {/* Compact Header Strip: Breadcrumb + Title + Separate Register Badge + Branch Switcher & ERP Language Selector */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-900/40 border border-teal-200/80 dark:border-teal-800 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
+            <Coins className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <Home className="w-3 h-3" />
+                <span>{t('shopMoneyExcess.breadcrumbAccounts')}</span>
+                <BreadcrumbArrow className="w-3 h-3" />
+              </span>
+              <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight truncate">
+                {t('shopMoneyExcess.title')}
+              </h1>
+              <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 text-[11px]">
+                <Info className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span className="font-bold">{t('shopMoneyExcess.separateRegisterTitle')}</span>
+                <span className="text-emerald-400 dark:text-emerald-700">|</span>
+                <span className="text-emerald-800 dark:text-emerald-300">
+                  {t('shopMoneyExcess.separateRegisterDesc')}
+                </span>
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {t('shopMoneyExcess.subtitle', { branch: activeBranchName })}
+            </p>
+          </div>
         </div>
+
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           {canSwitchBranches && activeBranches.length > 0 ? (
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 font-bold border border-teal-300 dark:border-teal-700">
@@ -853,92 +874,69 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
               <strong className="text-slate-900 dark:text-slate-100">{activeBranchName}</strong>
             </span>
           )}
-          <span className="hidden md:inline text-slate-400">{t('shopMoneyExcess.shortcutsHint')}</span>
+          <span className="hidden 2xl:inline text-slate-400">{t('shopMoneyExcess.shortcutsHint')}</span>
           {renderLanguageSelector()}
         </div>
       </div>
 
-      {/* Top Title + Separate Accounting Banner (Preserves Approved Design) */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-teal-50 dark:bg-teal-900/40 border border-teal-200/80 dark:border-teal-800 flex items-center justify-center text-teal-600 dark:text-teal-400 shrink-0">
-            <Coins className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
-              {t('shopMoneyExcess.title')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              {t('shopMoneyExcess.subtitle', { branch: activeBranchName })}
-            </p>
-          </div>
-        </div>
-
-        <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 text-xs sm:text-sm shadow-xs">
-          <Info className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-          <span className="font-bold">{t('shopMoneyExcess.separateRegisterTitle')}</span>
-          <span className="text-emerald-400 dark:text-emerald-700">|</span>
-          <span className="text-emerald-800 dark:text-emerald-300">
-            {t('shopMoneyExcess.separateRegisterDesc')}
-          </span>
-          <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 hidden sm:block" />
-        </div>
-      </div>
-
-      {/* ONLY the 3 Required Summary Totals (Branch-Isolated) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      {/* ONLY the 3 Required Summary Totals (Branch-Isolated, Compact) */}
+      <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-2">
         {/* 1. Total Excess Amount */}
-        <div className="rounded-2xl border border-teal-200/80 dark:border-teal-800/60 bg-gradient-to-br from-teal-50/90 to-emerald-50/50 dark:from-slate-800/95 dark:to-teal-950/40 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-teal-800 dark:text-teal-300">
-            <span className="inline-flex items-center gap-1.5">
-              <Coins className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              {t('shopMoneyExcess.totalExcessTitle')}
-            </span>
-            <span className="text-[10px] font-bold text-teal-700 dark:text-teal-400">
+        <div className="rounded-xl border border-teal-200/80 dark:border-teal-800/60 bg-gradient-to-br from-teal-50/90 to-emerald-50/50 dark:from-slate-800/95 dark:to-teal-950/40 px-3 py-2 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-800 dark:text-teal-300">
+              <Coins className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span className="truncate">{t('shopMoneyExcess.totalExcessTitle')}</span>
+            </div>
+            <div className="text-[10px] font-bold text-teal-700 dark:text-teal-400">
               {t('shopMoneyExcess.totalExcessBadge')}
-            </span>
+            </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5" dir="ltr">
-            <span className="text-sm font-bold text-slate-600 dark:text-slate-400">QAR</span>
-            <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+          <div className="flex items-baseline gap-1 shrink-0" dir="ltr">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400">QAR</span>
+            <span className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
               {formatQar(summary?.totalShopMoneyAccess || 0)}
             </span>
           </div>
         </div>
 
         {/* 2. Pending Excess Amount */}
-        <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-gradient-to-br from-amber-50/80 to-teal-50/30 dark:from-slate-800/95 dark:to-amber-950/30 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-amber-800 dark:text-amber-300">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              {t('shopMoneyExcess.pendingExcessTitle')}
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
-              {t('shopMoneyExcess.pendingBadge')}
-            </span>
+        <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/50 bg-gradient-to-br from-amber-50/80 to-teal-50/30 dark:from-slate-800/95 dark:to-amber-950/30 px-3 py-2 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">{t('shopMoneyExcess.pendingExcessTitle')}</span>
+            </div>
+            <div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
+                {t('shopMoneyExcess.pendingBadge')}
+              </span>
+            </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5" dir="ltr">
-            <span className="text-sm font-bold text-slate-600 dark:text-slate-400">QAR</span>
-            <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+          <div className="flex items-baseline gap-1 shrink-0" dir="ltr">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400">QAR</span>
+            <span className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
               {formatQar(summary?.pendingAmount || 0)}
             </span>
           </div>
         </div>
 
         {/* 3. Adjusted Amount */}
-        <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/80 to-white dark:from-slate-800/95 dark:to-emerald-950/30 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              {t('shopMoneyExcess.adjustedAmountTitle')}
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
-              {t('shopMoneyExcess.adjustedBadge')}
-            </span>
+        <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/80 to-white dark:from-slate-800/95 dark:to-emerald-950/30 px-3 py-2 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="truncate">{t('shopMoneyExcess.adjustedAmountTitle')}</span>
+            </div>
+            <div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
+                {t('shopMoneyExcess.adjustedBadge')}
+              </span>
+            </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5" dir="ltr">
-            <span className="text-sm font-bold text-slate-600 dark:text-slate-400">QAR</span>
-            <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
+          <div className="flex items-baseline gap-1 shrink-0" dir="ltr">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-400">QAR</span>
+            <span className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-slate-50 tabular-nums">
               {formatQar(summary?.adjustedAmount || 0)}
             </span>
           </div>
@@ -949,7 +947,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
       {feedback && (
         <div
           role="status"
-          className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium ${
+          className={`shrink-0 flex items-center justify-between gap-3 px-3 py-1.5 rounded-xl border text-xs font-medium ${
             feedback.type === 'success'
               ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
               : feedback.type === 'error'
@@ -979,11 +977,11 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
       )}
 
       {/* Main Split Grid: Left Register Table (8 cols) + Right Entry Form & Tracking Card (4 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch lg:overflow-hidden">
         {/* LEFT PANEL: Toolbar, Filters, Register Table, Pagination */}
-        <div className="xl:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+        <div className="lg:col-span-8 min-w-0 min-h-0 flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
           {/* Toolbar & Filters */}
-          <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="shrink-0 p-2.5 sm:px-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
             {(() => {
               const isEntryActive = mode === 'NEW' || mode === 'EDIT';
               const canF5New = perms.create && !isEntryActive;
@@ -995,16 +993,16 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
               const canF3Undo = isEntryActive;
               const canPrintRegister = perms.print && filteredRecords.length > 0;
               return (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {perms.create && (
                 <button
                   type="button"
                   disabled={!canF5New}
                   onClick={enterNewEntryMode}
                   title={canF5New ? t('shopMoneyExcess.newEntryBtn') : 'Entry active — press F3 Cancel / Undo first'}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${getErpKeyBtnClass('f5New', canF5New)}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f5New', canF5New)}`}
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5" />
                   <span>{t('shopMoneyExcess.newEntryBtn')}</span>
                 </button>
               )}
@@ -1015,7 +1013,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   onClick={() => requestEditWithPassword()}
                   disabled={!canF2Edit}
                   title={canF2Edit ? t('shopMoneyExcess.editBtn') : 'Select an unadjusted record in View-Only mode to Edit (F2)'}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f2Edit', canF2Edit)}`}
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>{t('shopMoneyExcess.editBtn')}</span>
@@ -1031,7 +1029,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   setFeedback({ type: 'info', message: t('shopMoneyExcess.fbBackToViewOnly') });
                 }}
                 title={canF3Undo ? 'Cancel / Undo Entry & Unlock Back (F3)' : 'Active only during F5 New or F2 Edit'}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f3Undo', canF3Undo)}`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>F3 Cancel / Undo</span>
@@ -1042,7 +1040,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   type="button"
                   onClick={handlePrintRegister}
                   disabled={!canPrintRegister}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f8Print', canPrintRegister)}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f8Print', canPrintRegister)}`}
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{t('shopMoneyExcess.printRegisterBtn')}</span>
@@ -1050,7 +1048,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
               )}
 
               {/* Locked Active Branch Indicator */}
-              <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200">
+              <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200">
                 <Building2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                 <span className="text-slate-500 dark:text-slate-400">
                   {t('shopMoneyExcess.branchLabel')}:
@@ -1080,8 +1078,8 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
             })()}
 
             {/* Filter Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
-              <div className="lg:col-span-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/70">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-1.5 items-center">
+              <div className="lg:col-span-3 flex items-center gap-1.5 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/70">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                   {t('shopMoneyExcess.filterFrom')}
                 </span>
@@ -1093,11 +1091,11 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                     setCurrentPage(1);
                   }}
                   aria-label={t('shopMoneyExcess.filterFrom')}
-                  className="w-full bg-transparent text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
+                  className="w-full min-w-0 bg-transparent text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
                 />
               </div>
 
-              <div className="lg:col-span-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/70">
+              <div className="lg:col-span-3 flex items-center gap-1.5 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/70">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                   {t('shopMoneyExcess.filterTo')}
                 </span>
@@ -1109,7 +1107,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                     setCurrentPage(1);
                   }}
                   aria-label={t('shopMoneyExcess.filterTo')}
-                  className="w-full bg-transparent text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
+                  className="w-full min-w-0 bg-transparent text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
                 />
               </div>
 
@@ -1121,7 +1119,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                     setCurrentPage(1);
                   }}
                   aria-label={t('shopMoneyExcess.colStatus')}
-                  className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                  className="w-full px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
                 >
                   <option value="ALL">{t('shopMoneyExcess.filterAllStatus')}</option>
                   <option value="PENDING">{t('shopMoneyExcess.filterPending')}</option>
@@ -1130,7 +1128,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
               </div>
 
               <div className="lg:col-span-4 flex items-center gap-1.5">
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-0">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
@@ -1140,7 +1138,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                       setCurrentPage(1);
                     }}
                     placeholder={t('shopMoneyExcess.searchPlaceholder')}
-                    className="w-full ps-8 pe-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                    className="w-full ps-8 pe-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
                   />
                 </div>
                 {(dateFrom || dateTo || statusFilter !== 'ALL' || searchQuery) && (
@@ -1165,26 +1163,26 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
           </div>
 
           {/* Excess Register Table (ONLY Invoice No, Date, Branch Name, Excess Amount, Status, Actions) */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-start border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
-                  <th className="py-2.5 px-3 whitespace-nowrap text-start">
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full text-start border-collapse text-[11px] sm:text-xs">
+              <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-slate-800/95">
+                <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
+                  <th className="py-2 px-2.5 whitespace-nowrap text-start">
                     {t('shopMoneyExcess.colInvoiceNo')}
                   </th>
-                  <th className="py-2.5 px-3 whitespace-nowrap text-start">
+                  <th className="py-2 px-2.5 whitespace-nowrap text-start">
                     {t('shopMoneyExcess.colDate')}
                   </th>
-                  <th className="py-2.5 px-3 whitespace-nowrap text-start">
+                  <th className="py-2 px-2.5 whitespace-nowrap text-start">
                     {t('shopMoneyExcess.colBranchName')}
                   </th>
-                  <th className="py-2.5 px-3 whitespace-nowrap text-end">
+                  <th className="py-2 px-2.5 whitespace-nowrap text-end">
                     {t('shopMoneyExcess.colExcessAmount')}
                   </th>
-                  <th className="py-2.5 px-3 whitespace-nowrap text-start">
+                  <th className="py-2 px-2.5 whitespace-nowrap text-start">
                     {t('shopMoneyExcess.colStatus')}
                   </th>
-                  <th className="py-2.5 px-3 whitespace-nowrap text-end">
+                  <th className="sticky end-0 z-30 bg-slate-50 dark:bg-slate-800/95 border-s border-slate-200/80 dark:border-slate-700/80 py-2 px-2.5 whitespace-nowrap text-end">
                     {t('shopMoneyExcess.colActions')}
                   </th>
                 </tr>
@@ -1192,9 +1190,9 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paginatedRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 px-4 text-center">
-                      <div className="inline-flex flex-col items-center gap-2 text-slate-500 dark:text-slate-400">
-                        <Coins className="w-8 h-8 text-slate-300 dark:text-slate-600" />
+                    <td colSpan={6} className="py-8 px-4 text-center">
+                      <div className="inline-flex flex-col items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                        <Coins className="w-7 h-7 text-slate-300 dark:text-slate-600" />
                         <div className="font-semibold text-sm text-slate-700 dark:text-slate-300">
                           {t('shopMoneyExcess.emptyTitle', { branch: activeBranchName })}
                         </div>
@@ -1220,19 +1218,19 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                             : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
                         }`}
                       >
-                        <td className="py-2.5 px-3 whitespace-nowrap font-mono font-bold text-teal-700 dark:text-teal-300">
+                        <td className="py-2 px-2.5 whitespace-nowrap font-mono font-bold text-teal-700 dark:text-teal-300">
                           <span dir="ltr">{rec.invoiceNumber}</span>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-700 dark:text-slate-200">
+                        <td className="py-2 px-2.5 whitespace-nowrap font-medium text-slate-700 dark:text-slate-200">
                           <span dir="ltr">{formatDisplayDate(rec.date)}</span>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-100">
+                        <td className="py-2 px-2.5 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-100 max-w-[140px] truncate" title={rec.branchName}>
                           {rec.branchName}
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap text-end font-extrabold text-slate-900 dark:text-slate-50 tabular-nums">
+                        <td className="py-2 px-2.5 whitespace-nowrap text-end font-extrabold text-slate-900 dark:text-slate-50 tabular-nums">
                           <span dir="ltr">{formatQar(rec.amount)}</span>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
+                        <td className="py-2 px-2.5 whitespace-nowrap">
                           {isAdjusted ? (
                             <div className="inline-flex flex-col gap-0.5">
                               <span
@@ -1241,7 +1239,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                                     ? t('shopMoneyExcess.adjustedTooltip', { date: rec.adjustmentDate })
                                     : t('shopMoneyExcess.adjustedBadge')
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 w-fit"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 w-fit"
                               >
                                 <CheckCircle2 className="w-3 h-3" />
                                 {t('shopMoneyExcess.adjustedBadge')}
@@ -1255,16 +1253,20 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                           ) : (
                             <span
                               title={t('shopMoneyExcess.pendingTooltip')}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
                             >
                               <Clock className="w-3 h-3" />
                               {t('shopMoneyExcess.pendingBadge')}
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap text-end">
+                        <td
+                          className={`sticky end-0 z-10 border-s border-slate-100 dark:border-slate-800 py-2 px-2.5 whitespace-nowrap text-end ${
+                            isSelected ? 'bg-teal-50 dark:bg-teal-950' : 'bg-white dark:bg-slate-900'
+                          }`}
+                        >
                           <div
-                            className="inline-flex items-center gap-1.5"
+                            className="inline-flex items-center gap-1"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {perms.print && (
@@ -1296,7 +1298,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                                 type="button"
                                 onClick={() => openAdjustModal(rec)}
                                 title={t('shopMoneyExcess.adjustTooltip')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
                               >
                                 <CheckCircle2 className="w-3 h-3" />
                                 <span>{t('shopMoneyExcess.adjustBtn')}</span>
@@ -1313,7 +1315,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="shrink-0 px-3 py-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
             <div>
               {t('shopMoneyExcess.paginationShowing', {
                 from: showingFrom,
@@ -1327,19 +1329,19 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={safePage <= 1}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
                 aria-label={t('shopMoneyExcess.prevPage')}
               >
                 {isRtl ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
               </button>
-              <span className="px-2.5 py-1 rounded-lg bg-teal-600 text-white font-bold" dir="ltr">
+              <span className="px-2 py-0.5 rounded-lg bg-teal-600 text-white font-bold text-[11px]" dir="ltr">
                 {safePage} / {totalPages}
               </span>
               <button
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={safePage >= totalPages}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
                 aria-label={t('shopMoneyExcess.nextPage')}
               >
                 {isRtl ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -1349,15 +1351,15 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
         </div>
 
         {/* RIGHT COLUMN: Simple 4-Field Entry Form + Separate Register Info Card */}
-        <div className="xl:col-span-4 space-y-4">
+        <div className="lg:col-span-4 min-w-0 min-h-0 flex flex-col gap-2 lg:overflow-y-auto">
           {/* Entry Form Card */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-xs">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-teal-50 dark:bg-teal-900/50 text-teal-600 dark:text-teal-400 flex items-center justify-center">
-                  {mode === 'EDIT' ? <Edit3 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          <div className="shrink-0 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-6 h-6 rounded-lg bg-teal-50 dark:bg-teal-900/50 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                  {mode === 'EDIT' ? <Edit3 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                 </div>
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
                   {mode === 'EDIT'
                     ? t('shopMoneyExcess.formTitleEdit')
                     : mode === 'NEW'
@@ -1366,7 +1368,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                 </h2>
               </div>
               <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
                   mode === 'NEW'
                     ? 'bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-200'
                     : mode === 'EDIT'
@@ -1383,14 +1385,14 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
             </div>
 
             {mode === 'VIEW' && (
-              <div className="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
+              <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300">
                 {lastSavedRecord ? (
-                  <div className="space-y-1">
-                    <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       {t('shopMoneyExcess.savedBannerTitle', { invoice: lastSavedRecord.invoiceNumber })}
-                    </div>
-                    <div>
+                    </span>
+                    <span>
                       {t('shopMoneyExcess.savedBannerDetail', {
                         amount: formatQar(lastSavedRecord.amount),
                         status:
@@ -1398,7 +1400,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                             ? t('shopMoneyExcess.adjustedBadge')
                             : t('shopMoneyExcess.pendingBadge'),
                       })}
-                    </div>
+                    </span>
                   </div>
                 ) : (
                   <div>
@@ -1412,86 +1414,88 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleSave} className="mt-4 space-y-3.5">
-              {/* 1. Auto Invoice Number */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {t('shopMoneyExcess.fieldInvoiceNo')} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={
-                    formInvoiceNumber ||
-                    (mode === 'VIEW' ? t('shopMoneyExcess.fieldInvoicePlaceholder') : '')
-                  }
-                  readOnly
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-mono font-bold text-teal-800 dark:text-teal-300 cursor-not-allowed"
-                />
-              </div>
+            <form onSubmit={handleSave} className="mt-2.5 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {/* 1. Auto Invoice Number */}
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 truncate" title={t('shopMoneyExcess.fieldInvoiceNo')}>
+                    {t('shopMoneyExcess.fieldInvoiceNo')} <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={
+                      formInvoiceNumber ||
+                      (mode === 'VIEW' ? t('shopMoneyExcess.fieldInvoicePlaceholder') : '')
+                    }
+                    readOnly
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-mono font-bold text-teal-800 dark:text-teal-300 cursor-not-allowed"
+                  />
+                </div>
 
-              {/* 2. Date */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {t('shopMoneyExcess.fieldDate')} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  ref={dateInputRef}
-                  type="date"
-                  value={formDate}
-                  onChange={(e) => setFormDate(e.target.value)}
-                  disabled={mode === 'VIEW' || isSaving}
-                  required
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
-                />
-              </div>
+                {/* 2. Date */}
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 truncate" title={t('shopMoneyExcess.fieldDate')}>
+                    {t('shopMoneyExcess.fieldDate')} <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    ref={dateInputRef}
+                    type="date"
+                    value={formDate}
+                    onChange={(e) => setFormDate(e.target.value)}
+                    disabled={mode === 'VIEW' || isSaving}
+                    required
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                  />
+                </div>
 
-              {/* 3. Branch Name (Auto-detected & locked) */}
-              <div>
-                <label className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  <span>
-                    {t('shopMoneyExcess.fieldBranch')} <span className="text-rose-500">*</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 dark:text-teal-400">
-                    <Lock className="w-3 h-3" />
-                    {t('shopMoneyExcess.lockedTag')}
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  value={activeBranchName}
-                  readOnly
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-not-allowed"
-                />
-              </div>
+                {/* 3. Branch Name (Auto-detected & locked) */}
+                <div className="min-w-0">
+                  <label className="flex items-center justify-between gap-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <span className="truncate">
+                      {t('shopMoneyExcess.fieldBranch')} <span className="text-rose-500">*</span>
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-teal-700 dark:text-teal-400 shrink-0">
+                      <Lock className="w-2.5 h-2.5" />
+                      {t('shopMoneyExcess.lockedTag')}
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    value={activeBranchName}
+                    readOnly
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-not-allowed truncate"
+                  />
+                </div>
 
-              {/* 4. Excess Amount (QAR) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {t('shopMoneyExcess.fieldAmount')} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  ref={amountInputRef}
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  dir="ltr"
-                  value={formAmount}
-                  onChange={(e) => setFormAmount(e.target.value)}
-                  disabled={mode === 'VIEW' || isSaving}
-                  placeholder="0.00"
-                  required
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
-                />
+                {/* 4. Excess Amount (QAR) */}
+                <div className="min-w-0">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 truncate" title={t('shopMoneyExcess.fieldAmount')}>
+                    {t('shopMoneyExcess.fieldAmount')} <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    ref={amountInputRef}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    dir="ltr"
+                    value={formAmount}
+                    onChange={(e) => setFormAmount(e.target.value)}
+                    disabled={mode === 'VIEW' || isSaving}
+                    placeholder="0.00"
+                    required
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-extrabold text-slate-900 dark:text-slate-100 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                  />
+                </div>
               </div>
 
               {/* Buttons: Save + (Print shown ONLY after successful save) + Clear (F3) */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <button
                   type="submit"
                   disabled={mode === 'VIEW' || isSaving}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${getErpKeyBtnClass('savePost', mode !== 'VIEW' && !isSaving)}`}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('savePost', mode !== 'VIEW' && !isSaving)}`}
                 >
-                  <Save className="w-4 h-4" />
+                  <Save className="w-3.5 h-3.5" />
                   <span>
                     {isSaving
                       ? t('shopMoneyExcess.savingBtn')
@@ -1506,9 +1510,9 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handlePrintRecord(lastSavedRecord.id)}
-                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${getErpKeyBtnClass('f8Print', true)}`}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${getErpKeyBtnClass('f8Print', true)}`}
                   >
-                    <Printer className="w-4 h-4" />
+                    <Printer className="w-3.5 h-3.5" />
                     <span>{t('shopMoneyExcess.printBtn')}</span>
                   </button>
                 )}
@@ -1520,7 +1524,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                     resetToViewOnly();
                     setLastSavedRecord(null);
                   }}
-                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${getErpKeyBtnClass('f3Undo', mode !== 'VIEW')}`}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${getErpKeyBtnClass('f3Undo', mode !== 'VIEW')}`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{t('shopMoneyExcess.clearBtn')} (F3)</span>
@@ -1530,46 +1534,46 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
           </div>
 
           {/* Separate Register Info & Export Card */}
-          <div className="rounded-2xl border border-emerald-200/90 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/90 to-teal-50/70 dark:from-slate-800/95 dark:to-emerald-950/40 p-4 sm:p-5 shadow-xs space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                <TrendingUp className="w-5 h-5" />
+          <div className="shrink-0 rounded-2xl border border-emerald-200/90 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/90 to-teal-50/70 dark:from-slate-800/95 dark:to-emerald-950/40 p-3 shadow-xs space-y-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <TrendingUp className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+              <div className="min-w-0">
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
                   {t('shopMoneyExcess.infoTitle')}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
                   {t('shopMoneyExcess.infoSubtitle')}
                 </p>
               </div>
             </div>
 
-            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-              <li className="flex items-start gap-2">
+            <ul className="space-y-1 text-[11px] text-slate-700 dark:text-slate-200">
+              <li className="flex items-start gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{t('shopMoneyExcess.infoBullet1')}</span>
               </li>
-              <li className="flex items-start gap-2">
+              <li className="flex items-start gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{t('shopMoneyExcess.infoBullet2')}</span>
               </li>
-              <li className="flex items-start gap-2">
+              <li className="flex items-start gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{t('shopMoneyExcess.infoBullet3')}</span>
               </li>
             </ul>
 
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {perms.print && (
                 <button
                   type="button"
                   onClick={handlePrintRegister}
                   disabled={filteredRecords.length === 0}
-                  className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-[11px] font-bold transition-colors"
                 >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{t('shopMoneyExcess.printRegisterBtn')}</span>
+                  <Printer className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t('shopMoneyExcess.printRegisterBtn')}</span>
                 </button>
               )}
 
@@ -1577,10 +1581,10 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                 type="button"
                 onClick={handleExportCsv}
                 disabled={filteredRecords.length === 0}
-                className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900/80 hover:bg-emerald-50 dark:hover:bg-emerald-900/40 disabled:opacity-45 disabled:cursor-not-allowed text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900/80 hover:bg-emerald-50 dark:hover:bg-emerald-900/40 disabled:opacity-45 disabled:cursor-not-allowed text-emerald-800 dark:text-emerald-300 text-[11px] font-bold transition-colors"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>{t('shopMoneyExcess.exportCsvBtn', { branch: activeBranchName })}</span>
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t('shopMoneyExcess.exportCsvBtn', { branch: activeBranchName })}</span>
               </button>
             </div>
           </div>

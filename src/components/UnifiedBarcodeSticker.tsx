@@ -586,452 +586,629 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
   currentUser,
 }) => {
   const { t } = useLanguage();
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [savedLayoutFlash, setSavedLayoutFlash] = useState(false);
+
+  const applyAndPreview = (patch: Partial<BarcodeStickerSettings>) => {
+    const next = { ...cfg, ...patch };
+    onChange(next);
+  };
+
+  const handleSaveAllLayout = async () => {
+    setSavingLayout(true);
+    try {
+      await zebraConfigStore.saveBarcodeLayoutSettings(
+        {
+          preset: cfg.preset,
+          widthMm: cfg.widthMm,
+          heightMm: cfg.heightMm,
+          barcodeHeightPx: cfg.barcodeHeightPx,
+          barcodeWidthScale: cfg.barcodeWidthScale,
+          printScale: cfg.printScale,
+          darkness: cfg.darkness,
+          printDensity: cfg.printDensity,
+          fontSizePx: cfg.fontSizePx,
+          englishFontFamily: cfg.englishFontFamily,
+          englishFontSizePx: cfg.englishFontSizePx,
+          arabicFontFamily: cfg.arabicFontFamily,
+          arabicFontSizePx: cfg.arabicFontSizePx,
+          productNameFontWeight: cfg.productNameFontWeight,
+          distributorFontSizePx: cfg.distributorFontSizePx,
+          priceFontSizePx: cfg.priceFontSizePx,
+          textAlignment: cfg.textAlignment,
+          textOffsetYmm: cfg.textOffsetYmm,
+          marginTopMm: cfg.marginTopMm,
+          marginBottomMm: cfg.marginBottomMm,
+          marginLeftMm: cfg.marginLeftMm,
+          marginRightMm: cfg.marginRightMm,
+          showSellingPrice: cfg.showSellingPrice,
+          showPriceCode: cfg.showPriceCode,
+          showItemCode: cfg.showItemCode,
+          showSecondaryName: cfg.showSecondaryName !== false,
+          showDistributorName: cfg.showDistributorName !== false,
+        },
+        currentUser
+      );
+      setSavedLayoutFlash(true);
+      window.setTimeout(() => setSavedLayoutFlash(false), 1800);
+    } finally {
+      setSavingLayout(false);
+    }
+  };
+
+  const widthScale = Math.max(0.8, Math.min(1.5, Number(cfg.barcodeWidthScale ?? 1.0) || 1.0));
+  const labelScale = Math.max(0.85, Math.min(1.15, Number(cfg.printScale ?? 1.0) || 1.0));
 
   return (
-    <div className="no-print p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+    <div
+      data-erp-barcode-size-controls="true"
+      className="no-print p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-slate-800 space-y-2.5 text-xs"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-          {readOnly && <Lock className="w-3 h-3 text-slate-400" />}
+        <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+          <Sliders className="w-3.5 h-3.5 text-pink-600 shrink-0" />
           {t('Zebra GC420t Unified Label Layout')}
+          <span className="px-1.5 py-0.5 rounded-md bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-[9.5px] font-bold text-pink-700 dark:text-pink-300">
+            {readOnly ? t('This PC') : t('Admin + This PC')}
+          </span>
         </span>
-        <span className="font-mono text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 tabular-nums ltr-keep">
-          {cfg.widthMm} × {cfg.heightMm} mm · 203 DPI · {cfg.fontSizePx}px
+        <span className="font-mono text-[11px] font-bold text-pink-700 dark:text-pink-300 tabular-nums ltr-keep">
+          {cfg.widthMm} × {cfg.heightMm} mm · {Math.round(widthScale * 100)}% · {cfg.fontSizePx}px
         </span>
       </div>
 
-      {readOnly ? (
-        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>{t('Synced from Admin global config')}</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {t('Selling Price')}: {cfg.showSellingPrice ? t('Shown') : t('Hidden')}
+      {/* Sticker Presets */}
+      <div className="flex flex-wrap gap-1.5">
+        {BARCODE_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() =>
+              applyAndPreview({
+                preset: p.id,
+                widthMm: p.widthMm,
+                heightMm: p.heightMm,
+              })
+            }
+            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold font-mono transition ${
+              cfg.preset === p.id
+                ? 'bg-pink-600 border-pink-600 text-white shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-pink-400'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => applyAndPreview({ preset: 'custom' })}
+          className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+            cfg.preset === 'custom'
+              ? 'bg-pink-600 border-pink-600 text-white shadow-xs'
+              : 'bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-pink-400'
+          }`}
+        >
+          {t('Custom Size')}
+        </button>
+      </div>
+
+      {/* Barcode Size (Smaller / Larger) + Font Size + Darkness inside Settings */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {/* Barcode Width / Size (Smaller <-> Larger) */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-pink-50/50 dark:bg-slate-900 border border-pink-200 dark:border-pink-900/60">
+          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+            {t('Barcode Size (Width)')}:
           </span>
-          {canViewPricePoints && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>
-                {t('Price Code')}: {cfg.showPriceCode ? t('Shown') : t('Hidden')}
-              </span>
-            </>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-1.5">
-            {BARCODE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    ...cfg,
-                    preset: p.id,
-                    widthMm: p.widthMm,
-                    heightMm: p.heightMm,
-                  })
-                }
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold font-mono transition ${
-                  cfg.preset === p.id
-                    ? 'bg-cyan-600 border-cyan-600 text-white'
-                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-1 flex-1 justify-end min-w-[165px]">
             <button
               type="button"
-              onClick={() => onChange({ ...cfg, preset: 'custom' })}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
-                cfg.preset === 'custom'
-                  ? 'bg-cyan-600 border-cyan-600 text-white'
-                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500'
-              }`}
+              onClick={() =>
+                applyAndPreview({
+                  barcodeWidthScale: Number(Math.max(0.8, widthScale - 0.05).toFixed(2)),
+                })
+              }
+              disabled={widthScale <= 0.8}
+              aria-label={t('Smaller Barcode')}
+              className="w-6 h-6 rounded-lg border border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-pink-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40"
             >
-              {t('Custom Size')}
+              −
+            </button>
+            <input
+              type="range"
+              min={0.8}
+              max={1.5}
+              step={0.05}
+              aria-label={t('Barcode Width Scale')}
+              value={widthScale}
+              onChange={(e) =>
+                applyAndPreview({
+                  barcodeWidthScale: Number(
+                    Math.max(0.8, Math.min(1.5, Number(e.target.value) || 1.0)).toFixed(2)
+                  ),
+                })
+              }
+              className="flex-1 min-w-[70px] accent-pink-600 cursor-pointer"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                applyAndPreview({
+                  barcodeWidthScale: Number(Math.min(1.5, widthScale + 0.05).toFixed(2)),
+                })
+              }
+              disabled={widthScale >= 1.5}
+              aria-label={t('Larger Barcode')}
+              className="w-6 h-6 rounded-lg border border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-pink-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40"
+            >
+              +
+            </button>
+            <span className="font-mono font-black text-pink-700 dark:text-pink-300 text-[11px] w-10 text-right tabular-nums ltr-keep">
+              {Math.round(widthScale * 100)}%
+            </span>
+          </div>
+        </div>
+
+        {/* Bar Height (Smaller <-> Taller) */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-pink-50/50 dark:bg-slate-900 border border-pink-200 dark:border-pink-900/60">
+          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+            {t('Bar Height (px)')}:
+          </span>
+          <div className="flex items-center gap-1 flex-1 justify-end min-w-[165px]">
+            <button
+              type="button"
+              onClick={() =>
+                applyAndPreview({
+                  barcodeHeightPx: Math.max(14, (cfg.barcodeHeightPx || 24) - 2),
+                })
+              }
+              disabled={(cfg.barcodeHeightPx || 24) <= 14}
+              aria-label={t('Decrease Bar Height')}
+              className="w-6 h-6 rounded-lg border border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-pink-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40"
+            >
+              −
+            </button>
+            <input
+              type="range"
+              min={14}
+              max={42}
+              step={1}
+              aria-label={t('Bar Height (px)')}
+              value={cfg.barcodeHeightPx || 24}
+              onChange={(e) =>
+                applyAndPreview({
+                  barcodeHeightPx: Math.max(14, Math.min(42, Number(e.target.value) || 24)),
+                })
+              }
+              className="flex-1 min-w-[70px] accent-pink-600 cursor-pointer"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                applyAndPreview({
+                  barcodeHeightPx: Math.min(42, (cfg.barcodeHeightPx || 24) + 2),
+                })
+              }
+              disabled={(cfg.barcodeHeightPx || 24) >= 42}
+              aria-label={t('Increase Bar Height')}
+              className="w-6 h-6 rounded-lg border border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-pink-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40"
+            >
+              +
+            </button>
+            <span className="font-mono font-black text-pink-700 dark:text-pink-300 text-[11px] w-10 text-right tabular-nums ltr-keep">
+              {cfg.barcodeHeightPx || 24}px
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Overall Print Scale + Label WxH Dimensions */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Width (mm)')}</label>
+          <input
+            type="number"
+            min={20}
+            max={120}
+            value={cfg.widthMm}
+            onChange={(e) =>
+              applyAndPreview({
+                preset: 'custom',
+                widthMm: Math.max(20, Math.min(120, Number(e.target.value) || 52)),
+              })
+            }
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Height (mm)')}</label>
+          <input
+            type="number"
+            min={15}
+            max={100}
+            value={cfg.heightMm}
+            onChange={(e) =>
+              applyAndPreview({
+                preset: 'custom',
+                heightMm: Math.max(15, Math.min(100, Number(e.target.value) || 25)),
+              })
+            }
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Scale')}</label>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() =>
+                applyAndPreview({
+                  printScale: Number(Math.max(0.85, labelScale - 0.03).toFixed(2)),
+                })
+              }
+              disabled={labelScale <= 0.85}
+              className="w-6 h-7 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-black text-xs disabled:opacity-40"
+            >
+              −
+            </button>
+            <input
+              type="number"
+              min={0.85}
+              max={1.15}
+              step={0.02}
+              value={labelScale}
+              onChange={(e) =>
+                applyAndPreview({
+                  printScale: Number(
+                    Math.max(0.85, Math.min(1.15, Number(e.target.value) || 1.0)).toFixed(2)
+                  ),
+                })
+              }
+              className="w-full min-w-0 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-center text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                applyAndPreview({
+                  printScale: Number(Math.min(1.15, labelScale + 0.03).toFixed(2)),
+                })
+              }
+              disabled={labelScale >= 1.15}
+              className="w-6 h-7 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-black text-xs disabled:opacity-40"
+            >
+              +
             </button>
           </div>
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Font Size (px)')}</label>
+          <input
+            type="number"
+            min={5}
+            max={14}
+            step={0.5}
+            value={cfg.fontSizePx}
+            onChange={(e) => {
+              const nextSz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
+              applyAndPreview({
+                fontSizePx: nextSz,
+                englishFontSizePx: nextSz,
+                arabicFontSizePx: nextSz,
+                priceFontSizePx: Number(Math.min(14, nextSz + 0.5).toFixed(1)),
+                distributorFontSizePx: Number(Math.max(4.5, nextSz - 0.5).toFixed(1)),
+              });
+            }}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+          />
+        </div>
+      </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70">
-            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-              {t('Font Size')} (5–14 · {t('Default')} 6):
-            </span>
-            <BarcodeFontSizeControl
-              value={cfg.fontSizePx ?? 6}
-              currentUser={currentUser}
-              compact
+      {/* Font Size Quick Control inside Settings */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-pink-200 dark:border-pink-900/60">
+        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+          {t('Font Size')} (5–14 · {t('Default')} 6):
+        </span>
+        <BarcodeFontSizeControl
+          value={cfg.fontSizePx ?? 6}
+          currentUser={currentUser}
+          compact
+        />
+      </div>
+
+      {/* Barcode Darkness directly inside Settings too */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-pink-200 dark:border-pink-900/60">
+        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+          {t('Barcode Darkness')} (0–30):
+        </span>
+        <BarcodeDarknessControl
+          value={cfg.darkness ?? 15}
+          printDensity={cfg.printDensity ?? 3}
+          currentUser={currentUser}
+          compact
+          onChanged={(d) => applyAndPreview({ darkness: d })}
+        />
+      </div>
+
+      {/* Label Field Visibility + Save Button */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <div className="flex flex-wrap gap-3 text-[11px]">
+          <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.showSellingPrice}
+              onChange={(e) => applyAndPreview({ showSellingPrice: e.target.checked })}
+              className="accent-pink-600"
+            />
+            {t('Selling Price')}
+          </label>
+          {canViewPricePoints && (
+            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.showPriceCode}
+                onChange={(e) => applyAndPreview({ showPriceCode: e.target.checked })}
+                className="accent-pink-600"
+              />
+              {t('Price Code')}
+            </label>
+          )}
+          <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.showSecondaryName !== false}
+              onChange={(e) => applyAndPreview({ showSecondaryName: e.target.checked })}
+              className="accent-pink-600"
+            />
+            {t('Secondary / Arabic Name')}
+          </label>
+          <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.showItemCode}
+              onChange={(e) => applyAndPreview({ showItemCode: e.target.checked })}
+              className="accent-pink-600"
+            />
+            {t('Item Code')}
+          </label>
+          <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.showDistributorName !== false}
+              onChange={(e) => applyAndPreview({ showDistributorName: e.target.checked })}
+              className="accent-pink-600"
+            />
+            {t('Distributor Name')}
+          </label>
+        </div>
+
+        <button
+          type="button"
+          disabled={savingLayout}
+          onClick={() => void handleSaveAllLayout()}
+          className={`px-3 py-1 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition shrink-0 ${
+            savedLayoutFlash
+              ? 'bg-emerald-600 text-white'
+              : 'bg-pink-600 hover:bg-pink-500 text-white shadow-xs'
+          }`}
+        >
+          <Save className="w-3 h-3" />
+          {savedLayoutFlash ? t('Saved') : t('Save Barcode Size')}
+        </button>
+      </div>
+
+      {/* Real Zebra GC420t Print Clarity & Calibration Controls (affects BOTH live preview & real printer output) */}
+      <details className="rounded-xl border border-pink-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 p-2.5">
+        <summary className="cursor-pointer text-[11px] font-bold text-[#7D1747] dark:text-[#F8B4CB] flex items-center gap-1.5 select-none">
+          <Sliders className="w-3.5 h-3.5" />
+          {t('Print Clarity & Calibration (English / Arabic Fonts, Darkness, Density, Margins, Scale)')}
+        </summary>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pt-2.5 text-[11px]">
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Font')}</label>
+            <select
+              value={cfg.englishFontFamily || 'Tahoma'}
+              onChange={(e) =>
+                applyAndPreview({ englishFontFamily: e.target.value as ZebraGC420tConfig['englishFontFamily'] })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+            >
+              <option value="Arial">Arial (Crisp)</option>
+              <option value="Tahoma">Tahoma</option>
+              <option value="Noto Sans">Noto Sans</option>
+              <option value="Segoe UI">Segoe UI</option>
+              <option value="Roboto">Roboto</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Size (px)')}</label>
+            <input
+              type="number"
+              min={5}
+              max={14}
+              step={0.5}
+              value={cfg.englishFontSizePx ?? 6}
+              onChange={(e) =>
+                applyAndPreview({ englishFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6)) })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
             />
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div>
-              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Width (mm)')}</label>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Font (RTL)')}</label>
+            <select
+              value={cfg.arabicFontFamily || 'Tahoma'}
+              onChange={(e) =>
+                applyAndPreview({ arabicFontFamily: e.target.value as ZebraGC420tConfig['arabicFontFamily'] })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+            >
+              <option value="Tahoma">Tahoma (Sharp Arabic)</option>
+              <option value="Arial">Arial</option>
+              <option value="Noto Sans Arabic">Noto Sans Arabic</option>
+              <option value="Segoe UI">Segoe UI</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Size (px)')}</label>
+            <input
+              type="number"
+              min={5}
+              max={14}
+              step={0.5}
+              value={cfg.arabicFontSizePx ?? 6}
+              onChange={(e) =>
+                applyAndPreview({ arabicFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6)) })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Product Weight')}</label>
+            <select
+              value={cfg.productNameFontWeight ?? 400}
+              onChange={(e) => applyAndPreview({ productNameFontWeight: Number(e.target.value) || 400 })}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+            >
+              <option value={400}>Normal / Thin (400 · Default)</option>
+              <option value={500}>Medium (500)</option>
+              <option value={600}>SemiBold (600)</option>
+              <option value={700}>Bold (700)</option>
+              <option value={800}>ExtraBold (800)</option>
+              <option value={900}>Black (900)</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Price Size (px)')}</label>
+            <input
+              type="number"
+              min={5}
+              max={14}
+              step={0.5}
+              value={cfg.priceFontSizePx ?? 6.5}
+              onChange={(e) =>
+                applyAndPreview({ priceFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6.5)) })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Distributor Size (px)')}</label>
+            <input
+              type="number"
+              min={4.5}
+              max={12}
+              step={0.5}
+              value={cfg.distributorFontSizePx ?? 5.5}
+              onChange={(e) =>
+                applyAndPreview({ distributorFontSizePx: Math.max(4.5, Math.min(12, Number(e.target.value) || 5.5)) })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Text Alignment')}</label>
+            <select
+              value={cfg.textAlignment || 'center'}
+              onChange={(e) =>
+                applyAndPreview({ textAlignment: e.target.value as ZebraGC420tConfig['textAlignment'] })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+            >
+              <option value="center">{t('Center')}</option>
+              <option value="left">{t('Left')}</option>
+              <option value="right">{t('Right')}</option>
+            </select>
+          </div>
+          <div className="col-span-2">
+            <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-0.5">
+              <span>{t('Print Darkness (0-30)')}</span>
+              <span className="font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">
+                {cfg.darkness ?? 15} · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
+              </span>
+            </label>
+            <div className="flex items-center gap-1.5">
               <input
-                type="number"
-                min={20}
-                max={120}
-                value={cfg.widthMm}
+                type="range"
+                min={0}
+                max={30}
+                step={1}
+                aria-label={t('Print Darkness (0-30)')}
+                value={cfg.darkness ?? 15}
                 onChange={(e) =>
-                  onChange({
-                    ...cfg,
-                    preset: 'custom',
-                    widthMm: Math.max(20, Math.min(120, Number(e.target.value) || 52)),
-                  })
+                  applyAndPreview({ darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
                 }
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+                className="flex-1 accent-pink-600 cursor-pointer"
               />
-            </div>
-            <div>
-              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Height (mm)')}</label>
               <input
                 type="number"
-                min={15}
-                max={100}
-                value={cfg.heightMm}
+                min={0}
+                max={30}
+                value={cfg.darkness ?? 15}
                 onChange={(e) =>
-                  onChange({
-                    ...cfg,
-                    preset: 'custom',
-                    heightMm: Math.max(15, Math.min(100, Number(e.target.value) || 25)),
-                  })
+                  applyAndPreview({ darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
                 }
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
-              />
-            </div>
-            <div>
-              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Font Size (px)')}</label>
-              <input
-                type="number"
-                min={5}
-                max={14}
-                step={0.5}
-                value={cfg.fontSizePx}
-                onChange={(e) => {
-                  const nextSz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
-                  onChange({
-                    ...cfg,
-                    fontSizePx: nextSz,
-                    englishFontSizePx: nextSz,
-                    arabicFontSizePx: nextSz,
-                    priceFontSizePx: Number(Math.min(14, nextSz + 0.5).toFixed(1)),
-                    distributorFontSizePx: Number(Math.max(4.5, nextSz - 0.5).toFixed(1)),
-                  });
-                }}
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
-              />
-            </div>
-            <div>
-              <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Bar Height (px)')}</label>
-              <input
-                type="number"
-                min={14}
-                max={42}
-                value={cfg.barcodeHeightPx}
-                onChange={(e) =>
-                  onChange({
-                    ...cfg,
-                    barcodeHeightPx: Math.max(14, Math.min(42, Number(e.target.value) || 24)),
-                  })
-                }
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-base md:text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white ltr-keep"
+                className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-center text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
               />
             </div>
           </div>
-
-          <div className="flex flex-wrap gap-3 text-[11px] pt-0.5">
-            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.showSellingPrice}
-                onChange={(e) => onChange({ ...cfg, showSellingPrice: e.target.checked })}
-                className="accent-cyan-600"
-              />
-              {t('Selling Price')}
-            </label>
-            {canViewPricePoints && (
-              <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={cfg.showPriceCode}
-                  onChange={(e) => onChange({ ...cfg, showPriceCode: e.target.checked })}
-                  className="accent-cyan-600"
-                />
-                {t('Price Code')}
-              </label>
-            )}
-            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.showSecondaryName !== false}
-                onChange={(e) => onChange({ ...cfg, showSecondaryName: e.target.checked })}
-                className="accent-cyan-600"
-              />
-              {t('Secondary / Arabic Name')}
-            </label>
-            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.showItemCode}
-                onChange={(e) => onChange({ ...cfg, showItemCode: e.target.checked })}
-                className="accent-cyan-600"
-              />
-              {t('Item Code')}
-            </label>
-            <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.showDistributorName !== false}
-                onChange={(e) => onChange({ ...cfg, showDistributorName: e.target.checked })}
-                className="accent-cyan-600"
-              />
-              {t('Distributor Name')}
-            </label>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Density (1-5)')}</label>
+            <input
+              type="number"
+              min={1}
+              max={5}
+              value={cfg.printDensity ?? 3}
+              onChange={(e) =>
+                applyAndPreview({ printDensity: Math.max(1, Math.min(5, Math.round(Number(e.target.value) || 3))) })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
           </div>
-
-          {/* Real Zebra GC420t Print Clarity & Calibration Controls (affects BOTH live preview & real printer output) */}
-          <details className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 p-2.5">
-            <summary className="cursor-pointer text-[11px] font-bold text-[#7D1747] dark:text-[#F8B4CB] flex items-center gap-1.5 select-none">
-              <Sliders className="w-3.5 h-3.5" />
-              {t('Print Clarity & Calibration (English / Arabic Fonts, Darkness, Density, Margins, Scale)')}
-            </summary>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pt-2.5 text-[11px]">
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Font')}</label>
-                <select
-                  value={cfg.englishFontFamily || 'Tahoma'}
-                  onChange={(e) =>
-                    onChange({ ...cfg, englishFontFamily: e.target.value as ZebraGC420tConfig['englishFontFamily'] })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
-                >
-                  <option value="Arial">Arial (Crisp)</option>
-                  <option value="Tahoma">Tahoma</option>
-                  <option value="Noto Sans">Noto Sans</option>
-                  <option value="Segoe UI">Segoe UI</option>
-                  <option value="Roboto">Roboto</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('English Size (px)')}</label>
-                <input
-                  type="number"
-                  min={5}
-                  max={14}
-                  step={0.5}
-                  value={cfg.englishFontSizePx ?? 6}
-                  onChange={(e) =>
-                    onChange({ ...cfg, englishFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Font (RTL)')}</label>
-                <select
-                  value={cfg.arabicFontFamily || 'Tahoma'}
-                  onChange={(e) =>
-                    onChange({ ...cfg, arabicFontFamily: e.target.value as ZebraGC420tConfig['arabicFontFamily'] })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
-                >
-                  <option value="Tahoma">Tahoma (Sharp Arabic)</option>
-                  <option value="Arial">Arial</option>
-                  <option value="Noto Sans Arabic">Noto Sans Arabic</option>
-                  <option value="Segoe UI">Segoe UI</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Arabic Size (px)')}</label>
-                <input
-                  type="number"
-                  min={5}
-                  max={14}
-                  step={0.5}
-                  value={cfg.arabicFontSizePx ?? 6}
-                  onChange={(e) =>
-                    onChange({ ...cfg, arabicFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Product Weight')}</label>
-                <select
-                  value={cfg.productNameFontWeight ?? 400}
-                  onChange={(e) => onChange({ ...cfg, productNameFontWeight: Number(e.target.value) || 400 })}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
-                >
-                  <option value={400}>Normal / Thin (400 · Default)</option>
-                  <option value={500}>Medium (500)</option>
-                  <option value={600}>SemiBold (600)</option>
-                  <option value={700}>Bold (700)</option>
-                  <option value={800}>ExtraBold (800)</option>
-                  <option value={900}>Black (900)</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Price Size (px)')}</label>
-                <input
-                  type="number"
-                  min={5}
-                  max={14}
-                  step={0.5}
-                  value={cfg.priceFontSizePx ?? 6.5}
-                  onChange={(e) =>
-                    onChange({ ...cfg, priceFontSizePx: Math.max(5, Math.min(14, Number(e.target.value) || 6.5)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Distributor Size (px)')}</label>
-                <input
-                  type="number"
-                  min={4.5}
-                  max={12}
-                  step={0.5}
-                  value={cfg.distributorFontSizePx ?? 5.5}
-                  onChange={(e) =>
-                    onChange({ ...cfg, distributorFontSizePx: Math.max(4.5, Math.min(12, Number(e.target.value) || 5.5)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Text Alignment')}</label>
-                <select
-                  value={cfg.textAlignment || 'center'}
-                  onChange={(e) =>
-                    onChange({ ...cfg, textAlignment: e.target.value as ZebraGC420tConfig['textAlignment'] })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white"
-                >
-                  <option value="center">{t('Center')}</option>
-                  <option value="left">{t('Left')}</option>
-                  <option value="right">{t('Right')}</option>
-                </select>
-              </div>
-              <div className="col-span-2">
-                <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-0.5">
-                  <span>{t('Print Darkness (0-30)')}</span>
-                  <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 ltr-keep">
-                    {cfg.darkness ?? 15} · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
-                  </span>
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="range"
-                    min={0}
-                    max={30}
-                    step={1}
-                    aria-label={t('Print Darkness (0-30)')}
-                    value={cfg.darkness ?? 15}
-                    onChange={(e) =>
-                      onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
-                    }
-                    className="flex-1 accent-indigo-600 cursor-pointer"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    value={cfg.darkness ?? 15}
-                    onChange={(e) =>
-                      onChange({ ...cfg, darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
-                    }
-                    className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-center text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Density (1-5)')}</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={5}
-                  value={cfg.printDensity ?? 3}
-                  onChange={(e) =>
-                    onChange({ ...cfg, printDensity: Math.max(1, Math.min(5, Math.round(Number(e.target.value) || 3))) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Text Y-Offset (mm)')}</label>
-                <input
-                  type="number"
-                  min={-3}
-                  max={3}
-                  step={0.25}
-                  value={cfg.textOffsetYmm ?? 0}
-                  onChange={(e) =>
-                    onChange({ ...cfg, textOffsetYmm: Math.max(-3, Math.min(3, Number(e.target.value) || 0)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Scale')}</label>
-                <input
-                  type="number"
-                  min={0.85}
-                  max={1.15}
-                  step={0.02}
-                  value={cfg.printScale ?? 1.0}
-                  onChange={(e) =>
-                    onChange({ ...cfg, printScale: Math.max(0.85, Math.min(1.15, Number(e.target.value) || 1.0)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Barcode Width Scale')}</label>
-                <input
-                  type="number"
-                  min={0.8}
-                  max={1.5}
-                  step={0.05}
-                  value={cfg.barcodeWidthScale ?? 1.0}
-                  onChange={(e) =>
-                    onChange({ ...cfg, barcodeWidthScale: Math.max(0.8, Math.min(1.5, Number(e.target.value) || 1.0)) })
-                  }
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Margin L/R (mm)')}</label>
-                <input
-                  type="number"
-                  min={0.5}
-                  max={8}
-                  step={0.2}
-                  value={cfg.marginLeftMm ?? 2.2}
-                  onChange={(e) => {
-                    const m = Math.max(0.5, Math.min(8, Number(e.target.value) || 2.2));
-                    onChange({ ...cfg, marginLeftMm: m, marginRightMm: m });
-                  }}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Margin T/B (mm)')}</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={5}
-                  step={0.15}
-                  value={cfg.marginTopMm ?? 0.55}
-                  onChange={(e) => {
-                    const m = Math.max(0, Math.min(5, Number(e.target.value) || 0.55));
-                    onChange({ ...cfg, marginTopMm: m, marginBottomMm: m });
-                  }}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
-                />
-              </div>
-            </div>
-          </details>
-        </>
-      )}
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Text Y-Offset (mm)')}</label>
+            <input
+              type="number"
+              min={-3}
+              max={3}
+              step={0.25}
+              value={cfg.textOffsetYmm ?? 0}
+              onChange={(e) =>
+                applyAndPreview({ textOffsetYmm: Math.max(-3, Math.min(3, Number(e.target.value) || 0)) })
+              }
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Margin L/R (mm)')}</label>
+            <input
+              type="number"
+              min={0.5}
+              max={8}
+              step={0.2}
+              value={cfg.marginLeftMm ?? 2.2}
+              onChange={(e) => {
+                const m = Math.max(0.5, Math.min(8, Number(e.target.value) || 2.2));
+                applyAndPreview({ marginLeftMm: m, marginRightMm: m });
+              }}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Margin T/B (mm)')}</label>
+            <input
+              type="number"
+              min={0}
+              max={5}
+              step={0.15}
+              value={cfg.marginTopMm ?? 0.55}
+              onChange={(e) => {
+                const m = Math.max(0, Math.min(5, Number(e.target.value) || 0.55));
+                applyAndPreview({ marginTopMm: m, marginBottomMm: m });
+              }}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-900 dark:text-white ltr-keep"
+            />
+          </div>
+        </div>
+      </details>
     </div>
   );
 };
@@ -1233,7 +1410,7 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
     <div className="no-print p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-          <Sliders className="w-3.5 h-3.5 text-cyan-600" />
+          <Sliders className="w-3.5 h-3.5 text-pink-600" />
           {t('Zebra GC420t Manual Print & Media Settings')}
         </span>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1265,8 +1442,8 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
           onClick={() => void handleQuickModeSwitch('DIRECT_THERMAL')}
           className={`px-2.5 py-1.5 rounded-lg border text-left transition disabled:opacity-60 ${
             draft.printMethod === 'DIRECT_THERMAL'
-              ? 'bg-cyan-600 border-cyan-600 text-white shadow-xs'
-              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-400'
+              ? 'bg-pink-600 border-pink-600 text-white shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-400'
           }`}
         >
           <div className="font-bold text-[11px] flex items-center justify-between gap-1">
@@ -1311,9 +1488,9 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
         </div>
       )}
 
-      <div className={`grid gap-2 ${compact ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-5'}`}>
+      <div className={`grid gap-2 items-end ${compact ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-5'}`}>
         <div>
-          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">{t('Print Mode')}</label>
+          <label className="text-[10px] font-semibold text-slate-500 block mb-0.5 truncate">{t('Print Mode')}</label>
           <select
             value={draft.printMethod}
             onChange={(e) => setDraft({ ...draft, printMethod: e.target.value as ZebraPrintMethod })}
@@ -1414,7 +1591,7 @@ export const ZebraMediaSettingsPanel: React.FC<ZebraMediaSettingsPanelProps> = (
             type="button"
             disabled={busy}
             onClick={() => handleSave()}
-            className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-[10.5px] font-bold flex items-center gap-1 transition"
+            className="px-2.5 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white text-[10.5px] font-bold flex items-center gap-1 transition"
           >
             <Save className="w-3 h-3" />
             {busy ? t('Saving...') : t('Save Media Settings')}
@@ -2249,7 +2426,7 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
         onMouseUp={() => void commitDarkness(draft)}
         onTouchEnd={() => void commitDarkness(draft)}
         onKeyUp={() => void commitDarkness(draft)}
-        className={`${compact ? 'w-20 sm:w-28' : 'w-24 sm:w-32'} accent-indigo-600 cursor-pointer`}
+        className={`${compact ? 'w-20 sm:w-28' : 'w-24 sm:w-32'} accent-pink-600 cursor-pointer`}
       />
       <button
         type="button"
@@ -2261,7 +2438,7 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
       >
         +
       </button>
-      <span className="font-mono font-black text-indigo-700 dark:text-indigo-300 tabular-nums whitespace-nowrap ltr-keep">
+      <span className="font-mono font-black text-pink-700 dark:text-pink-300 tabular-nums whitespace-nowrap ltr-keep">
         {draft}/30 · {computeBarcodeDarknessVisuals(draft, printDensity).label}
       </span>
       <button
@@ -2271,7 +2448,7 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
         className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition ${
           savedFlash
             ? 'bg-emerald-600 text-white'
-            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+            : 'bg-pink-600 hover:bg-pink-500 text-white'
         }`}
       >
         <Save className="w-3 h-3" />
@@ -2360,7 +2537,7 @@ export const BarcodeFontSizeControl: React.FC<BarcodeFontSizeControlProps> = ({
             title={`${t('Set Font Size')} ${sz}`}
             className={`px-1.5 py-0.5 text-[10px] font-mono font-bold transition border-r last:border-r-0 border-slate-200 dark:border-slate-800 ${
               Math.abs(draft - sz) < 0.25
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-pink-600 text-white'
                 : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
@@ -2391,7 +2568,7 @@ export const BarcodeFontSizeControl: React.FC<BarcodeFontSizeControlProps> = ({
             previewSize(val);
           }
         }}
-        className="w-12 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1 py-0.5 text-center text-[11px] font-mono font-bold tabular-nums text-indigo-700 dark:text-indigo-300 ltr-keep"
+        className="w-12 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1 py-0.5 text-center text-[11px] font-mono font-bold tabular-nums text-pink-700 dark:text-pink-300 ltr-keep"
       />
       <button
         type="button"
@@ -2410,7 +2587,7 @@ export const BarcodeFontSizeControl: React.FC<BarcodeFontSizeControlProps> = ({
         className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition ${
           savedFlash
             ? 'bg-emerald-600 text-white'
-            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+            : 'bg-pink-600 hover:bg-pink-500 text-white'
         }`}
       >
         <Save className="w-3 h-3" />
@@ -2514,39 +2691,35 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
   };
 
   const handleAdminSettingChange = (next: BarcodeStickerSettings) => {
-    void saveConfig(
+    void zebraConfigStore.saveBarcodeLayoutSettings(
       {
-        ...(canEditGlobal
-          ? {
-              preset: next.preset,
-              widthMm: next.widthMm,
-              heightMm: next.heightMm,
-              fontSizePx: next.fontSizePx,
-              englishFontFamily: next.englishFontFamily,
-              englishFontSizePx: next.englishFontSizePx,
-              arabicFontFamily: next.arabicFontFamily,
-              arabicFontSizePx: next.arabicFontSizePx,
-              productNameFontWeight: next.productNameFontWeight,
-              distributorFontSizePx: next.distributorFontSizePx,
-              priceFontSizePx: next.priceFontSizePx,
-              fontPresetVersion: 3,
-              fontSizeLockedByUser: true,
-              barcodeHeightPx: next.barcodeHeightPx,
-              barcodeWidthScale: next.barcodeWidthScale,
-              showSellingPrice: next.showSellingPrice,
-              showPriceCode: next.showPriceCode,
-              showItemCode: next.showItemCode,
-              showSecondaryName: next.showSecondaryName !== false,
-              showDistributorName: next.showDistributorName !== false,
-              textAlignment: next.textAlignment,
-              textOffsetYmm: next.textOffsetYmm,
-              marginTopMm: next.marginTopMm,
-              marginBottomMm: next.marginBottomMm,
-              marginLeftMm: next.marginLeftMm,
-              marginRightMm: next.marginRightMm,
-              printScale: next.printScale,
-            }
-          : {}),
+        preset: next.preset,
+        widthMm: next.widthMm,
+        heightMm: next.heightMm,
+        fontSizePx: next.fontSizePx,
+        englishFontFamily: next.englishFontFamily,
+        englishFontSizePx: next.englishFontSizePx,
+        arabicFontFamily: next.arabicFontFamily,
+        arabicFontSizePx: next.arabicFontSizePx,
+        productNameFontWeight: next.productNameFontWeight,
+        distributorFontSizePx: next.distributorFontSizePx,
+        priceFontSizePx: next.priceFontSizePx,
+        fontPresetVersion: 3,
+        fontSizeLockedByUser: true,
+        barcodeHeightPx: next.barcodeHeightPx,
+        barcodeWidthScale: next.barcodeWidthScale,
+        showSellingPrice: next.showSellingPrice,
+        showPriceCode: next.showPriceCode,
+        showItemCode: next.showItemCode,
+        showSecondaryName: next.showSecondaryName !== false,
+        showDistributorName: next.showDistributorName !== false,
+        textAlignment: next.textAlignment,
+        textOffsetYmm: next.textOffsetYmm,
+        marginTopMm: next.marginTopMm,
+        marginBottomMm: next.marginBottomMm,
+        marginLeftMm: next.marginLeftMm,
+        marginRightMm: next.marginRightMm,
+        printScale: next.printScale,
         darkness: next.darkness,
         printDensity: next.printDensity,
       },
@@ -2639,7 +2812,7 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
       data-modal-layer="barcode-print"
       className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-3 sm:p-4 overflow-hidden no-print"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-5xl h-[92vh] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl text-xs">
         <UnifiedPrintModalChrome
           documentTitle={t('Barcode Label Print')}
           branchTitle={erpStore.getBranchName(activeBranchForPrinter)}
@@ -2657,7 +2830,7 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
           onSelectFormat={(id) => {
             const [w, h] = id.split('x').map(Number);
             if (w && h) {
-              void saveConfig({ widthMm: w, heightMm: h }, currentUser);
+              void zebraConfigStore.saveBarcodeLayoutSettings({ widthMm: w, heightMm: h }, currentUser);
             }
           }}
           onPrinterProfileApplied={(prof) => {
@@ -2675,227 +2848,228 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
           onClose={onClose}
         />
 
-        {/* Zebra Connection Strip + Live Barcode Darkness Slider (0-30) */}
-        <div className="px-4 pt-2.5 pb-2 space-y-2 shrink-0 bg-slate-50/70 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+        {/* Responsive 2-column body: Left scrollable controls & full unclipped settings, Right live preview */}
+        <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-hidden">
+          <div className="lg:col-span-7 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-2.5 min-h-0 bg-slate-50/50 dark:bg-slate-900/90">
+            <ZebraConnectionStatusStrip
+              connectedPrinter={detectedBpPrinter}
+              checking={checkingZebra}
+              onRefresh={() => void probeZebra(true)}
+              showSettings={showSettingsDrawer}
+              onToggleSettings={() => setShowSettingsDrawer((v) => !v)}
+              sizeSummary={`${cfg.widthMm}×${cfg.heightMm}mm`}
+            />
 
-          <ZebraConnectionStatusStrip
-            connectedPrinter={detectedBpPrinter}
-            checking={checkingZebra}
-            onRefresh={() => void probeZebra(true)}
-            showSettings={showSettingsDrawer}
-            onToggleSettings={() => setShowSettingsDrawer((v) => !v)}
-            sizeSummary={`${cfg.widthMm}×${cfg.heightMm}mm`}
-          />
-
-          {/* Live Barcode Darkness Slider (0-30) + Quick Print Mode Switch (^MTD / ^MTT) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                {t('Print Mode')}:
-              </span>
-              <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const effectiveMethod: ZebraPrintMethod = 'DIRECT_THERMAL';
-                    if (canEditGlobal) {
-                      const saved = await saveConfig({ printMethod: effectiveMethod }, currentUser);
-                      await printerProfileStore.savePrinterProfile(
-                        'barcode',
-                        { printMethod: effectiveMethod },
-                        { branchId: activeBranchForPrinter, scope: 'both', currentUser }
-                      );
-                      const hw = await applyZebraPrintMethodToHardware(saved.config);
-                      setZplNotice({
-                        type: 'ok',
-                        text: hw.sent
-                          ? t('Switched Zebra GC420t to Direct Thermal (^MTD · No Ribbon) & saved to NVRAM.')
-                          : t('Switched to Direct Thermal (^MTD · No Ribbon) and synced.'),
-                      });
-                    } else {
-                      zebraConfigStore.saveDeviceMedia({ printMethod: effectiveMethod });
-                      await printerProfileStore.savePrinterProfile(
-                        'barcode',
-                        { printMethod: effectiveMethod },
-                        { branchId: activeBranchForPrinter, scope: 'device', currentUser }
-                      );
-                      const hw = await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
-                      setZplNotice({
-                        type: 'ok',
-                        text: hw.sent
-                          ? t('Switched this PC printer to Direct Thermal (^MTD).')
-                          : t('Saved Direct Thermal (^MTD) on this PC.'),
-                      });
-                    }
-                  }}
-                  className={`px-2 py-0.5 text-[10px] font-bold transition ${
-                    (barcodeProfile.printMethod || zebraCfg.printMethod) !== 'THERMAL_TRANSFER'
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {t('Direct Thermal')} (^MTD)
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const effectiveMethod: ZebraPrintMethod = 'THERMAL_TRANSFER';
-                    if (canEditGlobal) {
-                      const saved = await saveConfig({ printMethod: effectiveMethod }, currentUser);
-                      await printerProfileStore.savePrinterProfile(
-                        'barcode',
-                        { printMethod: effectiveMethod },
-                        { branchId: activeBranchForPrinter, scope: 'both', currentUser }
-                      );
-                      const hw = await applyZebraPrintMethodToHardware(saved.config);
-                      setZplNotice({
-                        type: 'ok',
-                        text: hw.sent
-                          ? t('Switched Zebra GC420t to Thermal Transfer (^MTT · With Ribbon) & saved to NVRAM.')
-                          : t('Switched to Thermal Transfer (^MTT · With Ribbon) and synced.'),
-                      });
-                    } else {
-                      zebraConfigStore.saveDeviceMedia({ printMethod: effectiveMethod });
-                      await printerProfileStore.savePrinterProfile(
-                        'barcode',
-                        { printMethod: effectiveMethod },
-                        { branchId: activeBranchForPrinter, scope: 'device', currentUser }
-                      );
-                      const hw = await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
-                      setZplNotice({
-                        type: 'ok',
-                        text: hw.sent
-                          ? t('Switched this PC printer to Thermal Transfer (^MTT).')
-                          : t('Saved Thermal Transfer (^MTT) on this PC.'),
-                      });
-                    }
-                  }}
-                  className={`px-2 py-0.5 text-[10px] font-bold transition ${
-                    (barcodeProfile.printMethod || zebraCfg.printMethod) === 'THERMAL_TRANSFER'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {t('Thermal Transfer')} (^MTT)
-                </button>
+            {/* Live Barcode Darkness Slider (0-30) + Quick Print Mode Switch (^MTD / ^MTT) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/70 text-[11px]">
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  {t('Print Mode')}:
+                </span>
+                <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const effectiveMethod: ZebraPrintMethod = 'DIRECT_THERMAL';
+                      if (canEditGlobal) {
+                        const saved = await saveConfig({ printMethod: effectiveMethod }, currentUser);
+                        await printerProfileStore.savePrinterProfile(
+                          'barcode',
+                          { printMethod: effectiveMethod },
+                          { branchId: activeBranchForPrinter, scope: 'both', currentUser }
+                        );
+                        const hw = await applyZebraPrintMethodToHardware(saved.config);
+                        setZplNotice({
+                          type: 'ok',
+                          text: hw.sent
+                            ? t('Switched Zebra GC420t to Direct Thermal (^MTD · No Ribbon) & saved to NVRAM.')
+                            : t('Switched to Direct Thermal (^MTD · No Ribbon) and synced.'),
+                        });
+                      } else {
+                        zebraConfigStore.saveDeviceMedia({ printMethod: effectiveMethod });
+                        await printerProfileStore.savePrinterProfile(
+                          'barcode',
+                          { printMethod: effectiveMethod },
+                          { branchId: activeBranchForPrinter, scope: 'device', currentUser }
+                        );
+                        const hw = await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
+                        setZplNotice({
+                          type: 'ok',
+                          text: hw.sent
+                            ? t('Switched this PC printer to Direct Thermal (^MTD).')
+                            : t('Saved Direct Thermal (^MTD) on this PC.'),
+                        });
+                      }
+                    }}
+                    className={`px-2 py-0.5 text-[10px] font-bold transition ${
+                      (barcodeProfile.printMethod || zebraCfg.printMethod) !== 'THERMAL_TRANSFER'
+                        ? 'bg-pink-600 text-white'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {t('Direct Thermal')} (^MTD)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const effectiveMethod: ZebraPrintMethod = 'THERMAL_TRANSFER';
+                      if (canEditGlobal) {
+                        const saved = await saveConfig({ printMethod: effectiveMethod }, currentUser);
+                        await printerProfileStore.savePrinterProfile(
+                          'barcode',
+                          { printMethod: effectiveMethod },
+                          { branchId: activeBranchForPrinter, scope: 'both', currentUser }
+                        );
+                        const hw = await applyZebraPrintMethodToHardware(saved.config);
+                        setZplNotice({
+                          type: 'ok',
+                          text: hw.sent
+                            ? t('Switched Zebra GC420t to Thermal Transfer (^MTT · With Ribbon) & saved to NVRAM.')
+                            : t('Switched to Thermal Transfer (^MTT · With Ribbon) and synced.'),
+                        });
+                      } else {
+                        zebraConfigStore.saveDeviceMedia({ printMethod: effectiveMethod });
+                        await printerProfileStore.savePrinterProfile(
+                          'barcode',
+                          { printMethod: effectiveMethod },
+                          { branchId: activeBranchForPrinter, scope: 'device', currentUser }
+                        );
+                        const hw = await applyZebraPrintMethodToHardware(zebraConfigStore.getSnapshot());
+                        setZplNotice({
+                          type: 'ok',
+                          text: hw.sent
+                            ? t('Switched this PC printer to Thermal Transfer (^MTT).')
+                            : t('Saved Thermal Transfer (^MTT) on this PC.'),
+                        });
+                      }
+                    }}
+                    className={`px-2 py-0.5 text-[10px] font-bold transition ${
+                      (barcodeProfile.printMethod || zebraCfg.printMethod) === 'THERMAL_TRANSFER'
+                        ? 'bg-slate-800 text-white'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {t('Thermal Transfer')} (^MTT)
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px] justify-end">
-              <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                {t('Barcode Darkness')}:
-              </span>
-              <BarcodeDarknessControl
-                value={cfg.darkness ?? 15}
-                printDensity={cfg.printDensity ?? 3}
-                currentUser={currentUser}
-                compact
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-            <div className="min-w-0">
-              <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px]">
-                {resolvedItem.nameEn}
-              </div>
-              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate ltr-keep">
-                {resolvedItem.branchName} · {resolvedItem.barcode}
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mr-1">
-                {t('Qty')}:
-              </span>
-              <button
-                type="button"
-                onClick={() => setCopies((c) => Math.max(1, c - 1))}
-                className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-slate-800 dark:text-slate-200"
-              >
-                -
-              </button>
-              <input
-                type="number"
-                min={1}
-                max={200}
-                value={copies}
-                onChange={(e) => setCopies(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
-                className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white text-center ltr-keep"
-              />
-              <button
-                type="button"
-                onClick={() => setCopies((c) => Math.min(200, c + 1))}
-                className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-slate-800 dark:text-slate-200"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          {showSettingsDrawer && (
-            <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/90 dark:bg-slate-950/90">
-              <BarcodeSizeControlsBar
-                cfg={cfg}
-                onChange={handleAdminSettingChange}
-                canViewPricePoints={canViewPricePoints}
-                readOnly={!canEditGlobal}
-                currentUser={currentUser}
-              />
-              <ZebraMediaSettingsPanel
-                compact
-                currentUser={currentUser}
-                branchId={activeBranchForPrinter}
-                onNotice={setZplNotice}
-              />
-            </div>
-          )}
-
-          {zplNotice && (
-            <div
-              className={`px-3 py-1.5 rounded-xl border text-[11px] font-semibold flex items-start gap-2 ${
-                zplNotice.type === 'ok'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
-                  : zplNotice.type === 'warn'
-                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
-                  : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
-              }`}
-            >
-              {zplNotice.type === 'ok' ? (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              ) : (
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              )}
-              <span className="leading-snug">{zplNotice.text}</span>
-            </div>
-          )}
-        </div>
-
-        {/* Scrollable Barcode List Right Inside the Modal Body */}
-        <div className="px-4 pb-3 flex-1 min-h-0 flex flex-col">
-          <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5 shrink-0">
-            <span>{t('Queued Labels Preview (Scroll to Inspect)')}</span>
-            <span className="font-mono tabular-nums ltr-keep">
-              {copies} × {cfg.widthMm}×{cfg.heightMm}mm
-            </span>
-          </div>
-          <div
-            ref={stackRef}
-            dir="ltr"
-            className="flex-1 min-h-[150px] overflow-y-auto overscroll-contain bg-slate-100 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col items-center gap-2.5 ltr-keep"
-          >
-            {Array.from({ length: copies }).map((_, idx) => (
-              <div key={idx} className="flex flex-col items-center gap-1 shrink-0">
-                {copies > 1 && (
-                  <span className="text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                    #{idx + 1} / {copies}
-                  </span>
-                )}
-                <UnifiedBarcodeStickerCard
-                  item={resolvedItem}
-                  cfg={cfg}
-                  canViewPricePoints={canViewPricePoints}
+              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px] justify-end">
+                <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  {t('Barcode Darkness')}:
+                </span>
+                <BarcodeDarknessControl
+                  value={cfg.darkness ?? 15}
+                  printDensity={cfg.printDensity ?? 3}
+                  currentUser={currentUser}
+                  compact
                 />
               </div>
-            ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px]">
+                  {resolvedItem.nameEn}
+                </div>
+                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate ltr-keep">
+                  {resolvedItem.branchName} · {resolvedItem.barcode}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mr-1">
+                  {t('Qty')}:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCopies((c) => Math.max(1, c - 1))}
+                  className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-slate-800 dark:text-slate-200"
+                >
+                  -
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={copies}
+                  onChange={(e) => setCopies(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
+                  className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono font-bold tabular-nums text-slate-900 dark:text-white text-center ltr-keep"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCopies((c) => Math.min(200, c + 1))}
+                  className="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-slate-800 dark:text-slate-200"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {showSettingsDrawer && (
+              <div className="space-y-2.5 rounded-xl border border-pink-200 dark:border-slate-800 p-2.5 bg-pink-50/40 dark:bg-slate-950/90">
+                <BarcodeSizeControlsBar
+                  cfg={cfg}
+                  onChange={handleAdminSettingChange}
+                  canViewPricePoints={canViewPricePoints}
+                  readOnly={!canEditGlobal}
+                  currentUser={currentUser}
+                />
+                <ZebraMediaSettingsPanel
+                  compact
+                  currentUser={currentUser}
+                  branchId={activeBranchForPrinter}
+                  onNotice={setZplNotice}
+                />
+              </div>
+            )}
+
+            {zplNotice && (
+              <div
+                className={`px-3 py-1.5 rounded-xl border text-[11px] font-semibold flex items-start gap-2 ${
+                  zplNotice.type === 'ok'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                    : zplNotice.type === 'warn'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                    : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                }`}
+              >
+                {zplNotice.type === 'ok' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                )}
+                <span className="leading-snug">{zplNotice.text}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Right Live Preview Column (Always visible beside controls on desktop) */}
+          <div className="lg:col-span-5 p-3.5 flex-1 min-h-[180px] lg:min-h-0 flex flex-col border-t lg:border-t-0 lg:border-s border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+            <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 shrink-0">
+              <span>{t('Queued Labels Preview (Scroll to Inspect)')}</span>
+              <span className="font-mono font-bold text-pink-700 dark:text-pink-300 tabular-nums ltr-keep">
+                {copies} × {cfg.widthMm}×{cfg.heightMm}mm
+              </span>
+            </div>
+            <div
+              ref={stackRef}
+              dir="ltr"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-100 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col items-center gap-2.5 ltr-keep"
+            >
+              {Array.from({ length: copies }).map((_, idx) => (
+                <div key={idx} className="flex flex-col items-center gap-1 shrink-0">
+                  {copies > 1 && (
+                    <span className="text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                      #{idx + 1} / {copies}
+                    </span>
+                  )}
+                  <UnifiedBarcodeStickerCard
+                    item={resolvedItem}
+                    cfg={cfg}
+                    canViewPricePoints={canViewPricePoints}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -2930,7 +3104,7 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
               type="button"
               disabled={printing}
               onClick={() => void handlePrintDirectZpl()}
-              className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 text-xs"
+              className="px-4 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 text-xs shadow-xs"
             >
               <Printer className="w-3.5 h-3.5" />
               {printing ? t('Printing...') : `${t('Print')} (${copies})`}

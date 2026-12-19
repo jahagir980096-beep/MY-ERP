@@ -76,6 +76,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const canOpenModule = (modId: ModuleId): boolean => {
     if (canAccess) return canAccess(modId);
     if (isSuper) return true;
+    if (modId === 'barcode_mgmt' && currentUser.role !== 'driver') return true;
     if (currentUser.customRoleId) {
       return erpStore.getEffectiveModuleAccess(currentUser, modId, 'view');
     }

@@ -764,4 +764,19 @@ describe('Shop Money Excess Register — Full Branch Staff Access, Password-Gate
     expect(silentDoc.bodyHtml).toContain(rec.invoiceNumber);
     expect(silentDoc.bodyHtml).not.toContain('sma-copy-break');
   });
+
+  it('locks ShopMoneyAccessView into a single-screen desktop viewport with sticky visible Actions and no clipped Save/Adjust buttons', () => {
+    const rootDir = path.resolve(__dirname, '../../..');
+    const appSrc = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
+    const viewSrc = fs.readFileSync(path.join(rootDir, 'src/components/ShopMoneyAccessView.tsx'), 'utf8');
+
+    expect(appSrc).toMatch(/FULLSCREEN_MODULES[\s\S]*?'shop_money_access'/);
+    expect(appSrc).toContain("const isShopMoneyModule = activeModule === 'shop_money_access';");
+    expect(appSrc).toContain('(isShopMoneyModule && viewportSize.width >= 768 && viewportSize.height >= 540)');
+
+    expect(viewSrc).toContain('flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 overflow-y-auto lg:overflow-hidden');
+    expect(viewSrc).toContain('flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch lg:overflow-hidden');
+    expect(viewSrc).toContain('sticky end-0 z-10');
+    expect(viewSrc).toContain('sticky top-0 z-20');
+  });
 });

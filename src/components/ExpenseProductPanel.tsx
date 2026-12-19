@@ -1061,65 +1061,61 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
     <div className="flex flex-col flex-1 min-h-0 bg-[#FFF8F6] dark:bg-[#1A110E] text-[#231916] dark:text-[#F1DFD8] rounded-lg border border-[#DBC1B9]/80 dark:border-[#55433D] overflow-hidden">
       {/* Main Body + Automatic Right-Side Expense Stock List */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        {/* Scrollable Main Area (Matches Stitch Full Display Design) */}
-        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
-          {/* Page Title & 3 Summary KPI Cards */}
-          <section className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[19px] sm:text-[21px] leading-tight font-bold tracking-tight text-[#231916] dark:text-[#F1DFD8]">
-                  EXPENSE PRODUCT — Shop Consumables &amp; Separate Stock
-                </h1>
-                <button
-                  type="button"
-                  onClick={() => setShowSideExpenseList((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
-                    showSideExpenseList
-                      ? 'bg-[#873B1E] text-white border-[#873B1E]'
-                      : 'bg-[#FFF1EC] dark:bg-[#271D1A] text-[#873B1E] dark:text-[#FFB59C] border-[#DBC1B9] dark:border-[#55433D] hover:bg-[#FDEAE3]'
-                  }`}
-                  title="Show / Hide automatic side list of Expense Stock items"
-                >
-                  <ShoppingBag className="w-3 h-3" />
-                  <span>Stock List ({pendingItems.length})</span>
-                </button>
-              </div>
-              <p className="text-[12.5px] text-[#55433D] dark:text-[#DBC1B9]">
-                Plastic Bags, Price Rolls, Packaging Materials — kept strictly separate from normal saleable POS stock.
-              </p>
+        {/* Compact Fixed Top Controls + Always-Visible Scrollable Table Area */}
+        <div className="flex-1 min-w-0 min-h-0 p-2 sm:p-2.5 flex flex-col gap-2 overflow-hidden">
+          <div className="shrink-0 space-y-2">
+          {/* Compact Single-Row Title & Inline KPI Pills */}
+          <section className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916]">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1 className="text-[13px] sm:text-[14px] leading-tight font-bold tracking-tight text-[#231916] dark:text-[#F1DFD8] truncate">
+                EXPENSE PRODUCT — Shop Consumables &amp; Separate Stock
+              </h1>
+              <button
+                type="button"
+                onClick={() => setShowSideExpenseList((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition-colors ${
+                  showSideExpenseList
+                    ? 'bg-[#873B1E] text-white border-[#873B1E]'
+                    : 'bg-[#FFF1EC] dark:bg-[#271D1A] text-[#873B1E] dark:text-[#FFB59C] border-[#DBC1B9] dark:border-[#55433D] hover:bg-[#FDEAE3]'
+                }`}
+                title="Show / Hide automatic side list of Expense Stock items"
+              >
+                <ShoppingBag className="w-3 h-3" />
+                <span>Stock List ({pendingItems.length})</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 shrink-0">
-              <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[104px]">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
-                  TOTAL ITEMS
-                </p>
-                <p className="text-[20px] leading-tight font-bold text-[#231916] dark:text-[#F1DFD8] tabular-nums mt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0 text-[11px]">
+              <div className="px-2 py-0.5 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase text-[#55433D] dark:text-[#DBC1B9]">
+                  TOTAL ITEMS:
+                </span>
+                <span className="font-mono font-bold text-[#231916] dark:text-[#F1DFD8] tabular-nums">
                   {totalItemsCount}
-                </p>
+                </span>
               </div>
-              <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[132px]">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
-                  PENDING COST
-                </p>
-                <p className="text-[20px] leading-tight font-bold text-[#873B1E] dark:text-[#FFB59C] tabular-nums mt-0.5 ltr-keep">
+              <div className="px-2 py-0.5 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase text-[#55433D] dark:text-[#DBC1B9]">
+                  PENDING COST:
+                </span>
+                <span className="font-mono font-bold text-[#873B1E] dark:text-[#FFB59C] tabular-nums ltr-keep">
                   {formatCurrency(pendingCostTotal)}
-                </p>
+                </span>
               </div>
-              <div className="px-3.5 py-2.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] min-w-[132px]">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
-                  SELECTED COST
-                </p>
-                <p className="text-[20px] leading-tight font-bold text-[#005B5F] dark:text-[#7DD5D9] tabular-nums mt-0.5 ltr-keep">
+              <div className="px-2 py-0.5 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase text-[#55433D] dark:text-[#DBC1B9]">
+                  SELECTED COST:
+                </span>
+                <span className="font-mono font-bold text-[#005B5F] dark:text-[#7DD5D9] tabular-nums ltr-keep">
                   {formatCurrency(selectedCostTotal)}
-                </p>
+                </span>
               </div>
             </div>
           </section>
 
         {/* Feedback Banners */}
         {error && (
-          <div className="px-3.5 py-2 rounded-lg bg-[#FFDAD6] dark:bg-rose-950/60 border border-[#BA1A1A]/35 text-[#93000A] dark:text-rose-200 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="px-2.5 py-1.5 rounded-lg bg-[#FFDAD6] dark:bg-rose-950/60 border border-[#BA1A1A]/35 text-[#93000A] dark:text-rose-200 text-xs font-semibold flex items-center justify-between gap-2">
             <span>{error}</span>
             <button type="button" onClick={() => setError(null)} className="opacity-70 hover:opacity-100">
               <X className="w-3.5 h-3.5" />
@@ -1127,7 +1123,7 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
           </div>
         )}
         {success && (
-          <div className="px-3.5 py-2 rounded-lg bg-[#DDF5E6] dark:bg-emerald-950/60 border border-[#1E6F43]/35 text-[#134B2D] dark:text-emerald-200 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="px-2.5 py-1.5 rounded-lg bg-[#DDF5E6] dark:bg-emerald-950/60 border border-[#1E6F43]/35 text-[#134B2D] dark:text-emerald-200 text-xs font-semibold flex items-center justify-between gap-2">
             <span>{success}</span>
             <button type="button" onClick={() => setSuccess(null)} className="opacity-70 hover:opacity-100">
               <X className="w-3.5 h-3.5" />
@@ -1135,26 +1131,26 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
           </div>
         )}
 
-        {/* Add New Expense Product Bar (Supports manual consumables OR selecting any Branch Stock Master item used in shop) */}
+        {/* Compact Add New Expense Product Bar (Supports manual consumables OR selecting any Branch Stock Master item used in shop) */}
         <section
           ref={addFormContainerRef}
           aria-label="Add Expense Product"
-          className="relative z-30 p-3.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] space-y-2"
+          className="relative z-30 p-2 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] space-y-1.5"
         >
           <form
             onSubmit={handleAddExpenseProduct}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[2.1fr_1.3fr_0.8fr_1fr_1.25fr_1.05fr_1.2fr] gap-2.5 items-end"
+            className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-[2.1fr_1.3fr_0.7fr_0.95fr_1.15fr_1fr_1.2fr] gap-1.5 items-end"
           >
-            <div className="relative flex flex-col gap-1">
+            <div className="relative flex flex-col gap-0.5 col-span-2 sm:col-span-2 xl:col-span-1">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
+                <span className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] leading-none">
                   Product / Item Name
                 </span>
                 {branchStockItems.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setStockDropdownOpen((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#005B5F] dark:text-[#7DD5D9] hover:underline"
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-[#005B5F] dark:text-[#7DD5D9] hover:underline leading-none"
                     title="Pick any item from this branch's Stock Master used in shop"
                   >
                     <Package className="w-3 h-3" />
@@ -1177,7 +1173,7 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                   if (branchStockItems.length > 0) setStockDropdownOpen(true);
                 }}
                 placeholder="Type consumable or search Stock item..."
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
 
               {/* Live Branch Stock Master Picker Dropdown (100% Solid Opaque — never bleeds background through) */}
@@ -1236,8 +1232,8 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
               )}
             </div>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] leading-none">
                 Barcode / Code
               </span>
               <input
@@ -1266,13 +1262,13 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                     }
                   }
                 }}
-                placeholder="Scan or enter code"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[12.5px] font-mono text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                placeholder="Scan or code"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs font-mono text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] leading-none">
                 Qty
               </span>
               <input
@@ -1283,12 +1279,12 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                 required
                 value={purchaseQuantity}
                 onChange={(e) => setPurchaseQuantity(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] font-mono tabular-nums focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] font-mono tabular-nums focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] leading-none">
                 Unit Cost ({currencyLabel})
               </span>
               <input
@@ -1298,25 +1294,25 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                 required
                 value={purchasePrice}
                 onChange={(e) => setPurchasePrice(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] font-mono tabular-nums focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] font-mono tabular-nums focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] leading-none">
                 Supplier
               </span>
               <input
                 type="text"
                 value={supplier}
                 onChange={(e) => setSupplier(e.target.value)}
-                placeholder="Supplier name"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                placeholder="Supplier"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9] leading-none">
                 Invoice No.
               </span>
               <input
@@ -1324,12 +1320,12 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                 value={invoiceRefInput}
                 onChange={(e) => setInvoiceRefInput(e.target.value)}
                 placeholder="INV-..."
-                className="w-full px-2.5 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[12.5px] font-mono text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs font-mono text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               />
             </label>
 
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-[#55433D] dark:text-[#DBC1B9] tabular-nums truncate">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[10px] font-semibold text-[#55433D] dark:text-[#DBC1B9] tabular-nums truncate leading-none">
                 Auto:{' '}
                 <strong className="text-[#873B1E] dark:text-[#FFB59C] font-mono ltr-keep">
                   {formatCurrency(liveAutoCost)}
@@ -1337,9 +1333,9 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
               </span>
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#873B1E] hover:bg-[#A65233] text-white text-[12.5px] font-semibold transition-colors shadow-2xs whitespace-nowrap"
+                className="w-full h-7 inline-flex items-center justify-center gap-1 px-2.5 rounded-md bg-[#873B1E] hover:bg-[#A65233] text-white text-xs font-semibold transition-colors shadow-2xs whitespace-nowrap"
               >
-                <PlusCircle className="w-4 h-4 shrink-0" />
+                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{selectedStockItem ? 'Use & Add' : 'Add Product'}</span>
               </button>
             </div>
@@ -1379,89 +1375,85 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
           )}
         </section>
 
-        {/* Expense Selection Filter Panel */}
+        {/* Compact Expense Selection Filter Panel */}
         <section
           aria-label="Expense Selection Filter"
-          className="p-3.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] flex flex-col gap-3"
+          className="p-2 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] flex flex-col gap-1.5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DBC1B9]/80 dark:border-[#55433D] pb-2.5">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-[#873B1E] dark:text-[#FFB59C]" />
-              <h2 className="text-[14px] font-semibold text-[#231916] dark:text-[#F1DFD8]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#DBC1B9]/70 dark:border-[#55433D] pb-1.5">
+            <div className="flex items-center gap-1.5">
+              <Filter className="w-3.5 h-3.5 text-[#873B1E] dark:text-[#FFB59C]" />
+              <h2 className="text-xs font-semibold text-[#231916] dark:text-[#F1DFD8]">
                 Expense Selection Filter
               </h2>
-              <span className="px-2 py-0.5 rounded-full bg-[#FDEAE3] dark:bg-[#322824] text-[#55433D] dark:text-[#DBC1B9] text-[11px] font-semibold tabular-nums">
+              <span className="px-1.5 py-0.2 rounded-full bg-[#FDEAE3] dark:bg-[#322824] text-[#55433D] dark:text-[#DBC1B9] text-[10.5px] font-semibold tabular-nums">
                 {filteredItems.length} shown
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={handleSelectFiltered}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF1EC] dark:bg-[#271D1A] text-[#873B1E] dark:text-[#FFB59C] text-[11.5px] font-semibold hover:bg-[#FDEAE3] dark:hover:bg-[#322824] transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF1EC] dark:bg-[#271D1A] text-[#873B1E] dark:text-[#FFB59C] text-[11px] font-semibold hover:bg-[#FDEAE3] dark:hover:bg-[#322824] transition-colors"
               >
-                <CheckSquare className="w-3.5 h-3.5" />
+                <CheckSquare className="w-3 h-3" />
                 <span>Select Filtered</span>
               </button>
               <button
                 type="button"
                 onClick={handleDeselectFiltered}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#1A110E] text-[#55433D] dark:text-[#DBC1B9] text-[11.5px] font-semibold hover:bg-[#FFF1EC] dark:hover:bg-[#271D1A] transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#1A110E] text-[#55433D] dark:text-[#DBC1B9] text-[11px] font-semibold hover:bg-[#FFF1EC] dark:hover:bg-[#271D1A] transition-colors"
               >
-                <Square className="w-3.5 h-3.5" />
+                <Square className="w-3 h-3" />
                 <span>Deselect Filtered</span>
               </button>
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded text-[#55433D] dark:text-[#DBC1B9] text-[11.5px] font-semibold hover:bg-[#FFF1EC] dark:hover:bg-[#271D1A] transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[#55433D] dark:text-[#DBC1B9] text-[11px] font-semibold hover:bg-[#FFF1EC] dark:hover:bg-[#271D1A] transition-colors"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3 h-3" />
                 <span>Reset</span>
               </button>
               {outRecords.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowVoucherHistory((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11.5px] font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors ${
                     showVoucherHistory
                       ? 'border-[#005B5F] bg-[#005B5F] text-white'
                       : 'border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#1A110E] text-[#005B5F] dark:text-[#7DD5D9] hover:bg-[#FFF1EC]'
                   }`}
                 >
-                  <History className="w-3.5 h-3.5" />
+                  <History className="w-3 h-3" />
                   <span>Vouchers ({outRecords.length})</span>
                 </button>
               )}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-            <div className="lg:col-span-4 flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
-                Search Item / Barcode / Invoice
-              </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-1.5 items-end">
+            <div className="lg:col-span-5 flex flex-col gap-0.5">
               <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-[#88726C] absolute left-2.5 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#88726C] absolute left-2 pointer-events-none" />
                 <input
                   type="search"
+                  aria-label="Search Item / Barcode / Invoice"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Product, barcode, code, supplier, invoice..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                  placeholder="Search product, barcode, code, supplier, invoice..."
+                  className="w-full h-7 pl-7 pr-2.5 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] placeholder:text-[#88726C] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
                 />
               </div>
             </div>
 
-            <label className="lg:col-span-3 flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
-                Supplier
-              </span>
+            <div className="lg:col-span-3">
               <select
+                aria-label="Supplier filter"
                 value={filterSupplier}
                 onChange={(e) => setFilterSupplier(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               >
                 <option value="all">All Suppliers</option>
                 {availableSuppliers.map((sup) => (
@@ -1470,27 +1462,22 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
 
-            <label className="lg:col-span-2 flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
-                Selection State
-              </span>
+            <div className="lg:col-span-2">
               <select
+                aria-label="Selection State"
                 value={filterSelection}
                 onChange={(e) => setFilterSelection(e.target.value as 'all' | 'selected' | 'unselected')}
-                className="w-full px-3 py-1.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-[13px] text-[#231916] dark:text-[#F1DFD8] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
+                className="w-full h-7 px-2 rounded-md border border-[#DBC1B9] dark:border-[#55433D] bg-[#FFF8F6] dark:bg-[#1A110E] text-xs text-[#231916] dark:text-[#F1DFD8] focus:border-[#873B1E] focus:ring-1 focus:ring-[#873B1E] focus:outline-none"
               >
                 <option value="all">All Rows</option>
                 <option value="selected">Selected Only</option>
                 <option value="unselected">Unselected Only</option>
               </select>
-            </label>
+            </div>
 
-            <div className="lg:col-span-3 flex flex-col gap-1">
-              <span className="text-[11.5px] font-semibold text-[#55433D] dark:text-[#DBC1B9]">
-                Expense Status
-              </span>
+            <div className="lg:col-span-2">
               <div className="flex items-center gap-1">
                 {(['all', 'Pending', 'Expensed'] as const).map((statusKey) => {
                   const active = filterStatus === statusKey;
@@ -1499,7 +1486,7 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
                       key={statusKey}
                       type="button"
                       onClick={() => setFilterStatus(statusKey)}
-                      className={`flex-1 px-2 py-1.5 rounded-lg text-[12px] font-semibold transition-colors ${
+                      className={`flex-1 h-7 px-1.5 rounded-md text-[11px] font-semibold transition-colors ${
                         active
                           ? 'bg-[#392E2A] text-[#FFEDE7] dark:bg-[#F1DFD8] dark:text-[#392E2A]'
                           : 'border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#1A110E] text-[#55433D] dark:text-[#DBC1B9] hover:bg-[#FFF1EC] dark:hover:bg-[#271D1A]'
@@ -1513,11 +1500,12 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
             </div>
           </div>
         </section>
+        </div>
 
-        {/* Full-Display Selectable Table (Shows Item Name, Barcode/Code, Qty, Price, Cost, Dates, Supplier, Invoice Ref, Status, Action) */}
-        <section className="w-full overflow-x-auto rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916]">
+        {/* Full-Display Scrollable Selectable Table (Never Pushed Off-Screen When Adding Items) */}
+        <section className="flex-1 min-h-[190px] w-full overflow-auto rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916]">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-[#FFF1EC] dark:bg-[#271D1A] border-b border-[#DBC1B9] dark:border-[#55433D]">
+            <thead className="sticky top-0 z-10 bg-[#FFF1EC] dark:bg-[#271D1A] border-b border-[#DBC1B9] dark:border-[#55433D]">
               <tr>
                 <th scope="col" className="w-10 px-2.5 py-2.5 text-center">
                   <input
@@ -1762,7 +1750,7 @@ export const ExpenseProductPanel: React.FC<ExpenseProductPanelProps> = ({
 
         {/* Optional Toggleable Expense Out Vouchers & Print History */}
         {showVoucherHistory && outRecords.length > 0 && (
-          <section className="p-3.5 rounded-xl border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] space-y-2">
+          <section className="shrink-0 p-2.5 rounded-lg border border-[#DBC1B9] dark:border-[#55433D] bg-white dark:bg-[#231916] space-y-1.5">
             <div className="flex items-center justify-between border-b border-[#DBC1B9]/70 dark:border-[#55433D] pb-2">
               <h3 className="text-xs font-bold uppercase tracking-wide text-[#55433D] dark:text-[#DBC1B9]">
                 Expense Out Vouchers &amp; Print History ({outRecords.length})

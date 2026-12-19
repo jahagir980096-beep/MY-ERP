@@ -198,6 +198,7 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
   const [allowedModules, setAllowedModules] = useState<ModuleId[]>([
     'dashboard',
     'sales_billing',
+    'barcode_mgmt',
     'customers',
     'customer_dues',
     'suppliers',
@@ -334,7 +335,7 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
       setStockCheckPerms({ save: true, saveDraft: true, submitForApproval: true, approve: true, reject: true, cancel: true, edit: true, viewHistory: true });
       setShopMoneyPerms({ view: true, create: true, edit: true, adjust: true, print: true });
     } else if (role === 'supervisor') {
-      setAllowedModules(['dashboard', 'supervisor_portal', 'reports', 'inventory', 'stock_history', 'stock_checking', 'driver_collection', 'warranty_collection', 'daily_cash', 'shop_money_access', 'about_me']);
+      setAllowedModules(['dashboard', 'supervisor_portal', 'reports', 'inventory', 'stock_history', 'stock_checking', 'barcode_mgmt', 'driver_collection', 'warranty_collection', 'daily_cash', 'shop_money_access', 'about_me']);
       setStockCheckPerms({ save: false, saveDraft: false, submitForApproval: false, approve: false, reject: false, cancel: false, edit: false, viewHistory: true });
       setShopMoneyPerms({ view: true, create: false, edit: false, adjust: false, print: true });
       setEmpBranchAccessMode('all');
@@ -344,7 +345,7 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
       setShopMoneyPerms({ view: false, create: false, edit: false, adjust: false, print: false });
       setEmpBranchAccessMode('all');
     } else {
-      setAllowedModules(['dashboard', 'sales_billing', 'mobile_accessories', 'watch_module', 'customers', 'customer_dues', 'sales_returns', 'inventory', 'stock_checking', 'suppliers', 'daily_cash', 'shop_money_access', 'about_me']);
+      setAllowedModules(['dashboard', 'sales_billing', 'mobile_accessories', 'watch_module', 'barcode_mgmt', 'customers', 'customer_dues', 'sales_returns', 'inventory', 'stock_checking', 'suppliers', 'daily_cash', 'shop_money_access', 'about_me']);
       setStockCheckPerms({ save: true, saveDraft: true, submitForApproval: true, approve: false, reject: false, cancel: true, edit: true, viewHistory: true });
       setShopMoneyPerms({ view: true, create: true, edit: true, adjust: true, print: true });
       setEmpBranchAccessMode('single');

@@ -62,7 +62,7 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
   title,
 }) => {
   const { t, dir } = useLanguage();
-  const { config: zebraCfg, saveConfig } = useZebraGC420tConfig();
+  const { config: zebraCfg, saveBarcodeLayoutSettings } = useZebraGC420tConfig();
   const cfg = zebraConfigToStickerSettings(zebraCfg);
   const canEditGlobal = currentUser ? isAdminRole(currentUser.role) : false;
   const activeBranchForPrinter =
@@ -154,39 +154,35 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
   );
 
   const handleAdminSettingChange = (next: BarcodeStickerSettings) => {
-    void saveConfig(
+    void saveBarcodeLayoutSettings(
       {
-        ...(canEditGlobal
-          ? {
-              preset: next.preset,
-              widthMm: next.widthMm,
-              heightMm: next.heightMm,
-              fontSizePx: next.fontSizePx,
-              englishFontFamily: next.englishFontFamily,
-              englishFontSizePx: next.englishFontSizePx,
-              arabicFontFamily: next.arabicFontFamily,
-              arabicFontSizePx: next.arabicFontSizePx,
-              productNameFontWeight: next.productNameFontWeight,
-              distributorFontSizePx: next.distributorFontSizePx,
-              priceFontSizePx: next.priceFontSizePx,
-              fontPresetVersion: 3,
-              fontSizeLockedByUser: true,
-              barcodeHeightPx: next.barcodeHeightPx,
-              barcodeWidthScale: next.barcodeWidthScale,
-              showSellingPrice: next.showSellingPrice,
-              showPriceCode: next.showPriceCode,
-              showItemCode: next.showItemCode,
-              showSecondaryName: next.showSecondaryName !== false,
-              showDistributorName: next.showDistributorName !== false,
-              textAlignment: next.textAlignment,
-              textOffsetYmm: next.textOffsetYmm,
-              marginTopMm: next.marginTopMm,
-              marginBottomMm: next.marginBottomMm,
-              marginLeftMm: next.marginLeftMm,
-              marginRightMm: next.marginRightMm,
-              printScale: next.printScale,
-            }
-          : {}),
+        preset: next.preset,
+        widthMm: next.widthMm,
+        heightMm: next.heightMm,
+        fontSizePx: next.fontSizePx,
+        englishFontFamily: next.englishFontFamily,
+        englishFontSizePx: next.englishFontSizePx,
+        arabicFontFamily: next.arabicFontFamily,
+        arabicFontSizePx: next.arabicFontSizePx,
+        productNameFontWeight: next.productNameFontWeight,
+        distributorFontSizePx: next.distributorFontSizePx,
+        priceFontSizePx: next.priceFontSizePx,
+        fontPresetVersion: 3,
+        fontSizeLockedByUser: true,
+        barcodeHeightPx: next.barcodeHeightPx,
+        barcodeWidthScale: next.barcodeWidthScale,
+        showSellingPrice: next.showSellingPrice,
+        showPriceCode: next.showPriceCode,
+        showItemCode: next.showItemCode,
+        showSecondaryName: next.showSecondaryName !== false,
+        showDistributorName: next.showDistributorName !== false,
+        textAlignment: next.textAlignment,
+        textOffsetYmm: next.textOffsetYmm,
+        marginTopMm: next.marginTopMm,
+        marginBottomMm: next.marginBottomMm,
+        marginLeftMm: next.marginLeftMm,
+        marginRightMm: next.marginRightMm,
+        printScale: next.printScale,
         darkness: next.darkness,
         printDensity: next.printDensity,
       },
@@ -295,9 +291,9 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-4 overflow-hidden no-print"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-2 sm:p-4 overflow-hidden no-print"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+      <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-slate-700 rounded-2xl w-full max-w-6xl h-[92vh] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl text-xs">
         <UnifiedPrintModalChrome
           documentTitle={title || t('Barcode Label Print Queue')}
           branchTitle={erpStore.getBranchName(activeBranchForPrinter)}
@@ -315,7 +311,7 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
           onSelectFormat={(id) => {
             const [w, h] = id.split('x').map(Number);
             if (w && h) {
-              void saveConfig({ widthMm: w, heightMm: h }, currentUser);
+              void saveBarcodeLayoutSettings({ widthMm: w, heightMm: h }, currentUser);
             }
           }}
           onPrinterProfileApplied={(prof) => {
@@ -335,7 +331,6 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
 
         {/* Zebra Connection Strip + Live Barcode Darkness Slider (0-30) */}
         <div className="px-4 pt-2.5 pb-2 space-y-2 shrink-0 bg-slate-50/70 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
-
           <ZebraConnectionStatusStrip
             connectedPrinter={detectedBpPrinter}
             checking={checkingZebra}
@@ -345,7 +340,7 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
             sizeSummary={`${effectiveStickerCfg.widthMm}×${effectiveStickerCfg.heightMm}mm`}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-900/60 text-[11px]">
             <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
               {t('Barcode Darkness')}:
             </span>
@@ -357,16 +352,20 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
           </div>
 
           {showSettingsDrawer && (
-            <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/90 dark:bg-slate-950/90">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                <BarcodeSizeControlsBar
-                  cfg={effectiveStickerCfg}
-                  onChange={handleAdminSettingChange}
-                  canViewPricePoints={canViewPricePoints}
-                  readOnly={!canEditGlobal}
-                  currentUser={currentUser}
-                />
-                <ZebraMediaSettingsPanel compact currentUser={currentUser} onNotice={setNotice} />
+            <div className="space-y-2 max-h-[38vh] overflow-y-auto overscroll-contain pr-0.5 rounded-xl border border-pink-200 dark:border-slate-800 p-2.5 bg-pink-50/40 dark:bg-slate-950/90">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+                <div className="lg:col-span-7">
+                  <BarcodeSizeControlsBar
+                    cfg={effectiveStickerCfg}
+                    onChange={handleAdminSettingChange}
+                    canViewPricePoints={canViewPricePoints}
+                    readOnly={!canEditGlobal}
+                    currentUser={currentUser}
+                  />
+                </div>
+                <div className="lg:col-span-5">
+                  <ZebraMediaSettingsPanel compact branchId={activeBranchForPrinter} currentUser={currentUser} onNotice={setNotice} />
+                </div>
               </div>
             </div>
           )}
@@ -392,7 +391,7 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
         </div>
 
         {/* Scrollable Queue + Scrollable Barcode Preview Inside Modal Body */}
-        <div className="px-4 pb-3 flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-3 overflow-hidden">
+        <div className="p-3.5 sm:px-4 sm:py-3 flex-1 min-h-[200px] grid grid-cols-1 md:grid-cols-12 gap-3 overflow-hidden">
           {/* Left: Scrollable Item Queue */}
           <div className="md:col-span-6 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col min-h-0">
             <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
@@ -474,7 +473,7 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
               <span className="font-bold text-[11px] text-slate-700 dark:text-slate-200">
                 {t('Label Preview (Scroll)')}
               </span>
-              <span className="font-mono text-[10.5px] font-bold text-cyan-700 dark:text-cyan-300 tabular-nums ltr-keep">
+              <span className="font-mono text-[10.5px] font-bold text-pink-700 dark:text-pink-300 tabular-nums ltr-keep">
                 {totalLabels} {totalLabels === 1 ? t('label') : t('labels')}
               </span>
             </div>
@@ -538,7 +537,7 @@ export const StockMasterBatchBarcodeModal: React.FC<StockMasterBatchBarcodeModal
               type="button"
               disabled={printing || totalLabels === 0}
               onClick={() => void handleBatchPrint()}
-              className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 shadow-xs"
+              className="px-4 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 shadow-xs"
             >
               <Printer className="w-3.5 h-3.5" />
               {printing ? t('Printing...') : `${t('Print Labels')} (${totalLabels})`}

@@ -345,6 +345,23 @@ type MediaSettings = Pick<
   | 'cutterMode'
   | 'darkness'
   | 'printDensity'
+  | 'preset'
+  | 'widthMm'
+  | 'heightMm'
+  | 'barcodeHeightPx'
+  | 'barcodeWidthScale'
+  | 'printScale'
+  | 'textAlignment'
+  | 'textOffsetYmm'
+  | 'marginTopMm'
+  | 'marginBottomMm'
+  | 'marginLeftMm'
+  | 'marginRightMm'
+  | 'showSellingPrice'
+  | 'showPriceCode'
+  | 'showItemCode'
+  | 'showSecondaryName'
+  | 'showDistributorName'
   | 'fontSizePx'
   | 'englishFontFamily'
   | 'englishFontSizePx'
@@ -602,6 +619,67 @@ class ZebraGC420tConfigStore {
     }
   }
 
+  /**
+   * Saves barcode sticker size, bar height, bar width scale, print scale, visibility toggles,
+   * and margins. Always persists locally on this PC (so Branch PCs can resize barcodes smoothly),
+   * and also syncs globally to Firestore when saved by an Admin.
+   */
+  async saveBarcodeLayoutSettings(
+    patch: Partial<ZebraGC420tConfig>,
+    currentUser?: EmployeeUser
+  ): Promise<{ savedToCloud: boolean; config: ZebraGC420tConfig }> {
+    const nextCfg = sanitizeZebraGC420tConfig({
+      ...this.current,
+      ...patch,
+      fontPresetVersion: 3,
+      fontSizeLockedByUser: true,
+    });
+    const overrideData: Partial<MediaSettings> = {
+      preset: nextCfg.preset,
+      widthMm: nextCfg.widthMm,
+      heightMm: nextCfg.heightMm,
+      barcodeHeightPx: nextCfg.barcodeHeightPx,
+      barcodeWidthScale: nextCfg.barcodeWidthScale,
+      printScale: nextCfg.printScale,
+      darkness: nextCfg.darkness,
+      printDensity: nextCfg.printDensity,
+      textAlignment: nextCfg.textAlignment,
+      textOffsetYmm: nextCfg.textOffsetYmm,
+      marginTopMm: nextCfg.marginTopMm,
+      marginBottomMm: nextCfg.marginBottomMm,
+      marginLeftMm: nextCfg.marginLeftMm,
+      marginRightMm: nextCfg.marginRightMm,
+      showSellingPrice: nextCfg.showSellingPrice,
+      showPriceCode: nextCfg.showPriceCode,
+      showItemCode: nextCfg.showItemCode,
+      showSecondaryName: nextCfg.showSecondaryName,
+      showDistributorName: nextCfg.showDistributorName,
+      fontSizePx: nextCfg.fontSizePx,
+      englishFontFamily: nextCfg.englishFontFamily,
+      englishFontSizePx: nextCfg.englishFontSizePx,
+      arabicFontFamily: nextCfg.arabicFontFamily,
+      arabicFontSizePx: nextCfg.arabicFontSizePx,
+      productNameFontWeight: nextCfg.productNameFontWeight,
+      distributorFontSizePx: nextCfg.distributorFontSizePx,
+      priceFontSizePx: nextCfg.priceFontSizePx,
+      fontPresetVersion: 3,
+      fontSizeLockedByUser: true,
+    };
+    writeMediaOverride(overrideData);
+    this.setLocalPreview(overrideData);
+
+    const canSyncCloud = !currentUser || isAdminRole(currentUser.role);
+    if (!canSyncCloud) {
+      return { savedToCloud: false, config: this.current };
+    }
+    try {
+      const res = await this.saveToFirestore(overrideData, currentUser);
+      return { savedToCloud: res.savedToCloud, config: res.config };
+    } catch {
+      return { savedToCloud: false, config: this.current };
+    }
+  }
+
   async saveToFirestore(
     nextRaw: Partial<ZebraGC420tConfig>,
     currentUser?: EmployeeUser
@@ -621,6 +699,23 @@ class ZebraGC420tConfigStore {
       'cutterMode',
       'darkness',
       'printDensity',
+      'preset',
+      'widthMm',
+      'heightMm',
+      'barcodeHeightPx',
+      'barcodeWidthScale',
+      'printScale',
+      'textAlignment',
+      'textOffsetYmm',
+      'marginTopMm',
+      'marginBottomMm',
+      'marginLeftMm',
+      'marginRightMm',
+      'showSellingPrice',
+      'showPriceCode',
+      'showItemCode',
+      'showSecondaryName',
+      'showDistributorName',
       'fontSizePx',
       'englishFontFamily',
       'englishFontSizePx',
@@ -726,6 +821,13 @@ export function useZebraGC420tConfig() {
     return zebraConfigStore.saveFontSettings(patch, currentUser);
   };
 
+  const saveBarcodeLayoutSettings = async (
+    patch: Partial<ZebraGC420tConfig>,
+    currentUser?: EmployeeUser
+  ) => {
+    return zebraConfigStore.saveBarcodeLayoutSettings(patch, currentUser);
+  };
+
   return {
     config,
     syncedFromCloud: meta.syncedFromCloud,
@@ -733,6 +835,7 @@ export function useZebraGC420tConfig() {
     saveConfig,
     saveDarkness,
     saveFontSettings,
+    saveBarcodeLayoutSettings,
     setLocalPreview: (patch: Partial<ZebraGC420tConfig>) => zebraConfigStore.setLocalPreview(patch),
   };
 }

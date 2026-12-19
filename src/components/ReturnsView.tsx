@@ -16,6 +16,7 @@ import { useCancelGuard } from '../hooks/useCancelGuard';
 import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
 import { sortRecordsNewestFirst } from '../utils/sortNewestFirst';
+import { formatProductDisplayName } from '../utils/productSpecFormat';
 
 interface ReturnsViewProps {
   currentUser: EmployeeUser;
@@ -88,6 +89,66 @@ function getPurchaseReturnStatusBadgeClass(status: PurchaseReturnStatus): string
   }
 }
 
+interface ReturnGridRow {
+  rowId: string;
+  itemId: string;
+  itemType: 'mobile' | 'watch' | 'accessory';
+  productCode: string;
+  barcode: string;
+  nameEn: string;
+  brand?: string;
+  model?: string;
+  color?: string;
+  ram?: string;
+  storage?: string;
+  unit: string;
+  imei1?: string;
+  imei2?: string;
+  serialNumber?: string;
+  unitPrice: number;
+  quantity: number;
+  discount: number;
+  total: number;
+}
+
+const createBlankReturnRow = (): ReturnGridRow => ({
+  rowId: `pr-row-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  itemId: '',
+  itemType: 'accessory',
+  productCode: '',
+  barcode: '',
+  nameEn: '',
+  unit: 'PCS',
+  unitPrice: 0,
+  quantity: 1,
+  discount: 0,
+  total: 0,
+});
+
+const isReturnRowEmpty = (row: ReturnGridRow): boolean =>
+  !row.itemId &&
+  !row.productCode.trim() &&
+  !row.barcode.trim() &&
+  !row.nameEn.trim();
+
+const normalizeReturnGridRows = (list: ReturnGridRow[]): ReturnGridRow[] => {
+  const out = [...list];
+  while (
+    out.length > 1 &&
+    isReturnRowEmpty(out[out.length - 1]) &&
+    isReturnRowEmpty(out[out.length - 2])
+  ) {
+    out.pop();
+  }
+  if (out.length === 0 || !isReturnRowEmpty(out[out.length - 1])) {
+    out.push(createBlankReturnRow());
+  }
+  return out;
+};
+
+type ReturnGridCol = 'itemCode' | 'barcode' | 'description' | 'cost' | 'qty';
+const RETURN_GRID_COLS: ReturnGridCol[] = ['itemCode', 'barcode', 'description', 'cost', 'qty'];
+
 export const ReturnsView: React.FC<ReturnsViewProps> = ({
   currentUser,
   initialMode = 'purchase',
@@ -141,11 +202,44 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
-  // Added items list & remarks
-  const [addedItems, setAddedItems] = useState<LineItem[]>([]);
+  // Dynamic unlimited grid rows (starts with #1; automatically adds #2, #3, ... as items are entered) & remarks
+  const [gridRows, setGridRows] = useState<ReturnGridRow[]>(() => [createBlankReturnRow()]);
+  const [activeSuggestCell, setActiveSuggestCell] = useState<{
+    rowIdx: number;
+    field: 'itemCode' | 'barcode' | 'description';
+  } | null>(null);
   const [remarks, setRemarks] = useState('');
 
+  const addedItems: LineItem[] = useMemo(
+    () =>
+      gridRows
+        .filter((r) => !isReturnRowEmpty(r) && Number(r.quantity || 0) > 0)
+        .map((r) => ({
+          itemId: r.itemId || r.barcode.trim() || r.productCode.trim() || r.rowId,
+          itemType: r.itemType,
+          productCode: r.productCode.trim() || undefined,
+          nameEn: r.nameEn.trim() || r.productCode.trim() || r.barcode.trim() || 'Returned Item',
+          brand: r.brand,
+          model: r.model,
+          color: r.color,
+          ram: r.ram,
+          storage: r.storage,
+          unit: r.unit || 'PCS',
+          imei1: r.imei1,
+          imei2: r.imei2,
+          serialNumber: r.serialNumber,
+          barcode: r.barcode.trim() || undefined,
+          unitPrice: Number(r.unitPrice || 0),
+          quantity: Number(r.quantity || 1),
+          discount: Number(r.discount || 0),
+          total: Number((Number(r.unitPrice || 0) * Number(r.quantity || 1)).toFixed(2)),
+        })),
+    [gridRows]
+  );
+
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const gridContainerRef = useRef<HTMLDivElement>(null);
+  const cellRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const prevBranchRef = useRef<string>(activeBranchId);
 
   // Strict branch isolation: reset supplier & unsaved draft items when branch changes
@@ -156,7 +250,8 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
       const firstSup = branchSuppliers[0];
       setSelectedSupplierId(firstSup?.id || '');
       setSupplierNameInput(firstSup?.name || '');
-      setAddedItems([]);
+      setGridRows([createBlankReturnRow()]);
+      setActiveSuggestCell(null);
       setReferenceNote('');
       setRemarks('');
       setCashReceivedInput('0');
@@ -176,7 +271,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
     }
   }, [activeBranchId, branchSuppliers, selectedSupplierId]);
 
-  // Close search dropdown on outside click or Escape
+  // Close search dropdown on outside click
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       if (
@@ -184,6 +279,12 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
         !searchContainerRef.current.contains(event.target as Node)
       ) {
         setShowSuggestions(false);
+      }
+      if (
+        gridContainerRef.current &&
+        !gridContainerRef.current.contains(event.target as Node)
+      ) {
+        setActiveSuggestCell(null);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -463,7 +564,117 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
     }
   };
 
-  // Instant Auto-Add Product on Search/Scan/Click with real itemType & clean description
+  const focusGridCell = (rowIdx: number, col: ReturnGridCol, selectText = true) => {
+    window.setTimeout(() => {
+      const el = cellRefs.current[`${rowIdx}-${col}`];
+      if (!el) return;
+      el.focus();
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (selectText) {
+        el.select();
+      }
+    }, 20);
+  };
+
+  const buildRowFromProduct = (prod: FastSearchProduct, existingRowId?: string): ReturnGridRow => {
+    const mappedItemType: 'mobile' | 'watch' | 'accessory' =
+      prod.itemType === 'mobile'
+        ? 'mobile'
+        : prod.itemType === 'watch'
+          ? 'watch'
+          : 'accessory';
+    const cost = Math.max(0, Number(prod.purchasePrice || 0));
+    return {
+      rowId: existingRowId || createBlankReturnRow().rowId,
+      itemId: prod.id,
+      itemType: mappedItemType,
+      productCode: prod.productCode || '',
+      barcode: prod.barcode || '',
+      nameEn: prod.nameEn,
+      brand: prod.brand || undefined,
+      model: prod.model || undefined,
+      color: prod.color || undefined,
+      ram: prod.ram || undefined,
+      storage: prod.storage || undefined,
+      unit: prod.unit || 'PCS',
+      imei1: prod.imei1 || undefined,
+      imei2: prod.imei2 || undefined,
+      serialNumber: prod.serialNumber || undefined,
+      unitPrice: cost,
+      quantity: 1,
+      discount: 0,
+      total: Number(cost.toFixed(2)),
+    };
+  };
+
+  const findProductMatchForCell = (rawQuery: string): FastSearchProduct | null => {
+    const q = rawQuery.trim();
+    if (!q) return null;
+    const ql = q.toLowerCase();
+    const matches = erpStore
+      .searchProductsFast(q, activeBranchId, 'all', { includeZeroStock: true, limit: 12 })
+      .filter((p) => p.itemType !== 'no_stock_service');
+    if (matches.length === 0) return null;
+    const exactMatch = matches.find(
+      (p) =>
+        String(p.barcode || '').trim().toLowerCase() === ql ||
+        String(p.productCode || '').trim().toLowerCase() === ql ||
+        String(p.imei1 || '').trim().toLowerCase() === ql
+    );
+    return exactMatch || matches[0];
+  };
+
+  const applyProductToGridRow = (
+    targetRowIdx: number,
+    prod: FastSearchProduct,
+    nextFocusCol: ReturnGridCol | null = 'cost'
+  ): boolean => {
+    if (prod.itemType === 'no_stock_service') {
+      setErrorMsg(t('No-stock services cannot be added to a supplier purchase return.'));
+      setActiveSuggestCell(null);
+      return false;
+    }
+
+    const mappedItemType: 'mobile' | 'watch' | 'accessory' =
+      prod.itemType === 'mobile'
+        ? 'mobile'
+        : prod.itemType === 'watch'
+          ? 'watch'
+          : 'accessory';
+    const isSerializedMobile = mappedItemType === 'mobile' && Boolean(prod.imei1);
+
+    if (isSerializedMobile) {
+      const dupIdx = gridRows.findIndex(
+        (r, i) =>
+          i !== targetRowIdx &&
+          !isReturnRowEmpty(r) &&
+          (r.itemId === prod.id || (prod.imei1 && r.imei1 === prod.imei1))
+      );
+      if (dupIdx >= 0) {
+        setErrorMsg(`Serialized mobile "${prod.nameEn}" (IMEI: ${prod.imei1}) is already added with qty 1.`);
+        setActiveSuggestCell(null);
+        return false;
+      }
+    }
+
+    setGridRows((prev) => {
+      const next = [...prev];
+      while (next.length <= targetRowIdx) {
+        next.push(createBlankReturnRow());
+      }
+      next[targetRowIdx] = buildRowFromProduct(prod, next[targetRowIdx]?.rowId);
+      return normalizeReturnGridRows(next);
+    });
+
+    setActiveSuggestCell(null);
+    setErrorMsg(null);
+    if (nextFocusCol) {
+      focusGridCell(targetRowIdx, nextFocusCol);
+    }
+    return true;
+  };
+
+  // Instant Auto-Add Product on Top Search/Scan/Click (populates active blank row and auto-creates next row)
   const handleAutoAddProduct = (prod: FastSearchProduct) => {
     if (prod.itemType === 'no_stock_service') {
       setErrorMsg(t('No-stock services cannot be added to a supplier purchase return.'));
@@ -481,7 +692,8 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
     const isSerializedMobile = mappedItemType === 'mobile' && Boolean(prod.imei1);
     const cost = Math.max(0, Number(prod.purchasePrice || 0));
 
-    const existingIndex = addedItems.findIndex((it) => {
+    const existingIndex = gridRows.findIndex((it) => {
+      if (isReturnRowEmpty(it)) return false;
       if (isSerializedMobile) {
         return it.itemId === prod.id || (prod.imei1 && it.imei1 === prod.imei1);
       }
@@ -498,40 +710,28 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
         setShowSuggestions(false);
         return;
       }
-      setAddedItems((prev) =>
-        prev.map((it, idx) => {
-          if (idx !== existingIndex) return it;
-          const nextQty = Number(it.quantity || 1) + 1;
-          const unitCost = Number(it.unitPrice ?? cost);
-          return {
-            ...it,
-            quantity: nextQty,
-            total: Number((unitCost * nextQty).toFixed(2)),
-          };
-        })
+      setGridRows((prev) =>
+        normalizeReturnGridRows(
+          prev.map((it, idx) => {
+            if (idx !== existingIndex) return it;
+            const nextQty = Number(it.quantity || 1) + 1;
+            const unitCost = Number(it.unitPrice ?? cost);
+            return {
+              ...it,
+              quantity: nextQty,
+              total: Number((unitCost * nextQty).toFixed(2)),
+            };
+          })
+        )
       );
     } else {
-      const newLine: LineItem = {
-        itemId: prod.id,
-        itemType: mappedItemType,
-        productCode: prod.productCode || undefined,
-        nameEn: prod.nameEn,
-        brand: prod.brand || undefined,
-        model: prod.model || undefined,
-        color: prod.color || undefined,
-        ram: prod.ram || undefined,
-        storage: prod.storage || undefined,
-        unit: prod.unit || 'PCS',
-        imei1: prod.imei1 || undefined,
-        imei2: prod.imei2 || undefined,
-        serialNumber: prod.serialNumber || undefined,
-        barcode: prod.barcode || undefined,
-        unitPrice: cost,
-        quantity: 1,
-        discount: 0,
-        total: Number(cost.toFixed(2)),
-      };
-      setAddedItems((prev) => [...prev, newLine]);
+      setGridRows((prev) => {
+        const next = [...prev];
+        const firstEmptyIdx = next.findIndex(isReturnRowEmpty);
+        const insertIdx = firstEmptyIdx >= 0 ? firstEmptyIdx : next.length;
+        next[insertIdx] = buildRowFromProduct(prod, next[insertIdx]?.rowId);
+        return normalizeReturnGridRows(next);
+      });
     }
 
     setSearchQuery('');
@@ -546,11 +746,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
     }
     if (e.key === 'Enter' && searchQuery.trim()) {
       e.preventDefault();
-      const q = searchQuery.trim().toLowerCase();
-      const matches = erpStore
-        .searchProductsFast(q, activeBranchId, 'all', { includeZeroStock: true, limit: 5 })
-        .filter((p) => p.itemType !== 'no_stock_service');
-      const matched = matches[0];
+      const matched = findProductMatchForCell(searchQuery);
       if (matched) {
         handleAutoAddProduct(matched);
       } else {
@@ -559,8 +755,105 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
     }
   };
 
+  const handleGridCellFieldChange = (
+    rowIdx: number,
+    patch: Partial<Pick<ReturnGridRow, 'productCode' | 'barcode' | 'nameEn'>>
+  ) => {
+    setGridRows((prev) => {
+      const next = [...prev];
+      const existing = next[rowIdx] || createBlankReturnRow();
+      next[rowIdx] = {
+        ...existing,
+        ...patch,
+        itemId: '',
+        ...(patch.nameEn !== undefined ? { ram: undefined, storage: undefined } : {}),
+      };
+      return normalizeReturnGridRows(next);
+    });
+  };
+
+  const handleGridCellKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    rowIdx: number,
+    col: ReturnGridCol
+  ) => {
+    if (e.key === 'Escape') {
+      setActiveSuggestCell(null);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      if (rowIdx < gridRows.length - 1) {
+        e.preventDefault();
+        setActiveSuggestCell(null);
+        focusGridCell(rowIdx + 1, col);
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (rowIdx > 0) {
+        e.preventDefault();
+        setActiveSuggestCell(null);
+        focusGridCell(rowIdx - 1, col);
+      }
+      return;
+    }
+    if (e.key !== 'Enter') return;
+
+    e.preventDefault();
+    const currentRow = gridRows[rowIdx] || createBlankReturnRow();
+
+    // Auto-resolve product if typing code / barcode / description and not yet matched
+    if (col === 'itemCode' && currentRow.productCode.trim() && !currentRow.itemId) {
+      const hit = findProductMatchForCell(currentRow.productCode);
+      if (hit) {
+        applyProductToGridRow(rowIdx, hit, 'barcode');
+        return;
+      }
+    } else if (col === 'barcode' && currentRow.barcode.trim() && !currentRow.itemId) {
+      const hit = findProductMatchForCell(currentRow.barcode);
+      if (hit) {
+        applyProductToGridRow(rowIdx, hit, 'description');
+        return;
+      }
+    } else if (col === 'description' && currentRow.nameEn.trim() && !currentRow.itemId) {
+      const hit = findProductMatchForCell(currentRow.nameEn);
+      if (hit) {
+        applyProductToGridRow(rowIdx, hit, 'cost');
+        return;
+      }
+    }
+
+    setActiveSuggestCell(null);
+
+    const colIdx = RETURN_GRID_COLS.indexOf(col);
+    for (let nextColIdx = colIdx + 1; nextColIdx < RETURN_GRID_COLS.length; nextColIdx++) {
+      const candidateCol = RETURN_GRID_COLS[nextColIdx];
+      const nextEl = cellRefs.current[`${rowIdx}-${candidateCol}`];
+      if (nextEl && !nextEl.disabled) {
+        focusGridCell(rowIdx, candidateCol);
+        return;
+      }
+    }
+
+    // Last column on the row: automatically ensure next numbered row exists and focus rowIdx + 1
+    if (isReturnRowEmpty(currentRow)) {
+      focusGridCell(rowIdx, 'itemCode', false);
+      return;
+    }
+
+    const nextRowIdx = rowIdx + 1;
+    setGridRows((prev) => {
+      const next = normalizeReturnGridRows(prev);
+      while (next.length <= nextRowIdx) {
+        next.push(createBlankReturnRow());
+      }
+      return next;
+    });
+    focusGridCell(nextRowIdx, 'itemCode');
+  };
+
   const handleUpdateLineQty = (index: number, newQtyVal: number) => {
-    setAddedItems((prev) =>
+    setGridRows((prev) =>
       prev.map((it, idx) => {
         if (idx !== index) return it;
         const isSerialized = it.itemType === 'mobile' && Boolean(it.imei1);
@@ -576,7 +869,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
 
   const handleUpdateLineCost = (index: number, newCostVal: number) => {
     const cost = Number.isFinite(newCostVal) ? Math.max(0, newCostVal) : 0;
-    setAddedItems((prev) =>
+    setGridRows((prev) =>
       prev.map((it, idx) => {
         if (idx !== index) return it;
         return {
@@ -589,11 +882,18 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
   };
 
   const handleDeleteItem = (index: number) => {
-    setAddedItems((prev) => prev.filter((_, i) => i !== index));
+    setGridRows((prev) => {
+      const target = prev[index];
+      if (!target || (prev.length === 1 && isReturnRowEmpty(target))) {
+        return [createBlankReturnRow()];
+      }
+      return normalizeReturnGridRows(prev.filter((_, i) => i !== index));
+    });
   };
 
   const handleClearForm = () => {
-    setAddedItems([]);
+    setGridRows([createBlankReturnRow()]);
+    setActiveSuggestCell(null);
     setReferenceNote('');
     setRemarks('');
     setSearchQuery('');
@@ -1283,8 +1583,8 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
           </div>
         </div>
       ) : (
-        /* PURCHASE RETURN (ITEM-WISE) — AUTO FIT SINGLE DISPLAY, AUTO-ADD ON SEARCH/SCAN */
-        <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 rounded-xl p-2.5 flex-1 min-h-0 flex flex-col justify-between overflow-hidden shadow-sm gap-2">
+        /* PURCHASE RETURN (ITEM-WISE) — FULL DISPLAY SINGLE SCREEN, AUTO-ADD ON SEARCH/SCAN */
+        <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 rounded-xl p-2.5 flex-1 min-h-0 flex flex-col overflow-hidden shadow-sm gap-2">
           {/* TOP SECTION: COMPACT RETURN INFO + SUPPLIER PURCHASE SUMMARY + AUTO-ADD SEARCH */}
           <div className="space-y-1.5 shrink-0">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-lg bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800/60 text-xs">
@@ -1380,9 +1680,10 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                         >
                           <div className="min-w-0">
                             <div className="font-bold text-slate-900 dark:text-white truncate">
-                              {prod.nameEn}
+                              {formatProductDisplayName(prod.nameEn, prod.ram, prod.storage)}
                             </div>
                             <div className="text-[10px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                              {prod.productCode ? `Code: ${prod.productCode} · ` : ''}
                               {prod.barcode ? `BC: ${prod.barcode}` : 'BC: -'}
                               {desc ? ` · ${desc}` : ''}
                               {` · Cost: QAR ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
@@ -1420,20 +1721,23 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
           </div>
 
           {/* Mobile Card View */}
-          <div className="md:hidden border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-y-auto flex-1 min-h-[110px] divide-y divide-pink-100 dark:divide-slate-800 bg-white dark:bg-slate-950" data-erp-mobile-pr-added="true">
+          <div className="md:hidden border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-y-auto flex-1 min-h-[140px] divide-y divide-pink-100 dark:divide-slate-800 bg-white dark:bg-slate-950" data-erp-mobile-pr-added="true">
             {addedItems.map((item, idx) => {
               const lineAmount = (Number(item.unitPrice || 0) * Number(item.quantity || 0)).toFixed(2);
               const descText = buildItemDescription(item);
+              const displayTitle = formatProductDisplayName(item.nameEn, item.ram, item.storage);
               const isSerialized = item.itemType === 'mobile' && Boolean(item.imei1);
               return (
                 <div key={`${item.itemId}-${idx}`} className="p-2.5 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-bold text-slate-900 dark:text-white break-words">
-                        {idx + 1}. {item.nameEn}
+                        {idx + 1}. {displayTitle}
                       </div>
                       <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300">
-                        {item.barcode || '-'}{descText ? ` · ${descText}` : ''}
+                        {item.productCode ? `${item.productCode} · ` : ''}
+                        {item.barcode || '-'}
+                        {descText ? ` · ${descText}` : ''}
                       </div>
                     </div>
                     <button
@@ -1482,96 +1786,315 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
               </div>
             )}
           </div>
-          {/* ADDED ITEMS TABLE — Compact & Flexible to Auto-Fit Any Desktop Display */}
-          <div className="hidden md:block border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-auto flex-1 min-h-[110px]">
-            <table className="w-full text-start text-xs">
-              <thead className="bg-pink-100 dark:bg-pink-950/70 text-pink-900 dark:text-pink-100 uppercase font-bold border-b border-pink-200 dark:border-pink-800 sticky top-0 z-10">
-                <tr>
-                  <th className="p-1.5 w-8 text-center">#</th>
-                  <th className="p-1.5">{t('Item Name')}</th>
-                  <th className="p-1.5">{t('Barcode')}</th>
-                  <th className="p-1.5">{t('Description')}</th>
-                  <th className="p-1.5 text-end w-24">{t('Cost (QAR)')}</th>
-                  <th className="p-1.5 text-center w-20">{t('Return Qty')}</th>
-                  <th className="p-1.5 text-end w-24">{t('Amount')}</th>
-                  <th className="p-1.5 text-center w-12">{t('Action')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-pink-100 dark:divide-slate-800">
-                {addedItems.map((item, idx) => {
-                  const lineAmount = (Number(item.unitPrice || 0) * Number(item.quantity || 0)).toFixed(2);
-                  const descText = buildItemDescription(item);
-                  const isSerialized = item.itemType === 'mobile' && Boolean(item.imei1);
-                  return (
-                    <tr key={`${item.itemId}-${idx}`} className="hover:bg-pink-50/50 dark:hover:bg-slate-800/60">
-                      <td className="p-1.5 text-center font-mono font-bold text-slate-500">{idx + 1}</td>
-                      <td className="p-1.5 font-bold text-slate-900 dark:text-white">{item.nameEn}</td>
-                      <td className="p-1.5 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                        {item.barcode || '-'}
-                      </td>
-                      <td className="p-1.5 text-slate-600 dark:text-slate-300 text-[11px]">
-                        {descText || '-'}
-                      </td>
-                      <td className="p-1.5 text-end font-mono">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={item.unitPrice}
-                          onChange={(e) => handleUpdateLineCost(idx, Number(e.target.value))}
-                          className="w-20 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1.5 py-0.5 text-end font-mono font-bold text-xs text-slate-900 dark:text-white"
-                        />
-                      </td>
-                      <td className="p-1.5 text-center font-mono">
-                        <input
-                          type="number"
-                          min="1"
-                          max={isSerialized ? 1 : undefined}
-                          disabled={isSerialized}
-                          title={isSerialized ? t('Serialized mobile IMEI quantity is fixed to 1') : undefined}
-                          value={item.quantity}
-                          onChange={(e) => handleUpdateLineQty(idx, Number(e.target.value))}
-                          className="w-16 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1.5 py-0.5 text-center font-mono font-bold text-xs text-slate-900 dark:text-white disabled:opacity-60"
-                        />
-                      </td>
-                      <td className="p-1.5 text-end font-mono font-bold text-pink-700 dark:text-pink-300 whitespace-nowrap">
-                        {lineAmount}
-                      </td>
-                      <td className="p-1.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteItem(idx)}
-                          className="p-1 rounded bg-rose-100 dark:bg-rose-950 hover:bg-rose-200 dark:hover:bg-rose-900 text-rose-700 dark:text-rose-300"
-                          title={t('Delete')}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {addedItems.length === 0 && (
+
+          {/* ADDED ITEMS TABLE — Full Display Center Grid (Auto-advancing unlimited rows starting at #1; Enter advances columns & automatically spawns next row) */}
+          <div
+            ref={gridContainerRef}
+            className="hidden md:flex md:flex-col flex-1 min-h-[210px] border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-hidden bg-white dark:bg-slate-950"
+          >
+            <div className={`flex-1 min-h-0 overflow-auto ${activeSuggestCell ? 'pb-44' : ''}`}>
+              <table className="w-full text-start text-xs border-collapse">
+                <thead className="bg-pink-100 dark:bg-pink-950/70 text-pink-900 dark:text-pink-100 uppercase font-bold border-b border-pink-200 dark:border-pink-800 sticky top-0 z-10 text-[10.5px]">
                   <tr>
-                    <td colSpan={8} className="p-5 text-center text-slate-400 font-medium">
-                      {t('Search or scan a product above — items will auto-add instantly.')}
-                    </td>
+                    <th className="p-1.5 w-10 text-center border-e border-pink-200/70 dark:border-slate-800">#</th>
+                    <th className="p-1.5 w-32 border-e border-pink-200/70 dark:border-slate-800">{t('Item Code')}</th>
+                    <th className="p-1.5 w-36 border-e border-pink-200/70 dark:border-slate-800">{t('Barcode')}</th>
+                    <th className="p-1.5 min-w-[230px] border-e border-pink-200/70 dark:border-slate-800">{t('Description')}</th>
+                    <th className="p-1.5 text-end w-24 border-e border-pink-200/70 dark:border-slate-800">{t('Cost (QAR)')}</th>
+                    <th className="p-1.5 text-center w-22 border-e border-pink-200/70 dark:border-slate-800">{t('Return Qty')}</th>
+                    <th className="p-1.5 text-end w-24 border-e border-pink-200/70 dark:border-slate-800">{t('Amount')}</th>
+                    <th className="p-1.5 text-center w-14">{t('Action')}</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-pink-100 dark:divide-slate-800">
+                  {gridRows.map((row, idx) => {
+                    const isEmptyRow = isReturnRowEmpty(row);
+                    const lineAmount = isEmptyRow
+                      ? '0.00'
+                      : (Number(row.unitPrice || 0) * Number(row.quantity || 0)).toFixed(2);
+                    const descText = buildItemDescription(row);
+                    const displayTitle = row.itemId
+                      ? formatProductDisplayName(row.nameEn, row.ram, row.storage)
+                      : row.nameEn;
+                    const isSerialized = row.itemType === 'mobile' && Boolean(row.imei1);
+
+                    const renderRowSuggestDropdown = (
+                      field: 'itemCode' | 'barcode' | 'description',
+                      queryVal: string
+                    ) => {
+                      if (
+                        !activeSuggestCell ||
+                        activeSuggestCell.rowIdx !== idx ||
+                        activeSuggestCell.field !== field ||
+                        !queryVal.trim()
+                      ) {
+                        return null;
+                      }
+                      const matches = erpStore
+                        .searchProductsFast(queryVal.trim(), activeBranchId, 'all', {
+                          includeZeroStock: true,
+                          limit: 12,
+                        })
+                        .filter((p) => p.itemType !== 'no_stock_service')
+                        .slice(0, 10);
+                      if (matches.length === 0) return null;
+                      return (
+                        <div className="absolute start-0 top-full mt-0.5 z-50 w-96 max-w-[80vw] bg-white dark:bg-slate-900 border-2 border-pink-400 dark:border-pink-600 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-pink-100 dark:divide-slate-800">
+                          {matches.map((prod) => {
+                            const pDesc = buildItemDescription(prod);
+                            return (
+                              <button
+                                key={prod.id}
+                                type="button"
+                                onMouseDown={(ev) => {
+                                  ev.preventDefault();
+                                  applyProductToGridRow(idx, prod, 'cost');
+                                }}
+                                className="w-full text-start px-2.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-pink-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 dark:text-white truncate">
+                                    {formatProductDisplayName(prod.nameEn, prod.ram, prod.storage)}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                                    {prod.productCode ? `${prod.productCode} · ` : ''}
+                                    {prod.barcode || '-'}
+                                    {pDesc ? ` · ${pDesc}` : ''}
+                                    {` · Cost: QAR ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
+                                  </div>
+                                </div>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 shrink-0">
+                                  {prod.itemType === 'mobile'
+                                    ? t('Mobile')
+                                    : prod.itemType === 'watch'
+                                      ? t('Watch')
+                                      : t('Accessory')}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    };
+
+                    return (
+                      <tr
+                        key={row.rowId}
+                        className={`h-9 transition-colors ${
+                          isEmptyRow
+                            ? 'bg-pink-50/30 dark:bg-slate-900/40 hover:bg-pink-50/60 dark:hover:bg-slate-800/50'
+                            : 'hover:bg-pink-50/50 dark:hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <td className="p-1.5 text-center font-mono font-bold text-slate-600 dark:text-slate-300 border-e border-pink-100/80 dark:border-slate-800 ltr-keep">
+                          {idx + 1}
+                        </td>
+
+                        {/* Item Code */}
+                        <td className="p-1 border-e border-pink-100/80 dark:border-slate-800 relative">
+                          <input
+                            ref={(el) => {
+                              cellRefs.current[`${idx}-itemCode`] = el;
+                            }}
+                            type="text"
+                            value={row.productCode}
+                            onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'itemCode' })}
+                            onChange={(e) => {
+                              handleGridCellFieldChange(idx, { productCode: e.target.value });
+                              setActiveSuggestCell({ rowIdx: idx, field: 'itemCode' });
+                            }}
+                            onBlur={() =>
+                              setTimeout(
+                                () =>
+                                  setActiveSuggestCell((c) =>
+                                    c?.rowIdx === idx && c.field === 'itemCode' ? null : c
+                                  ),
+                                150
+                              )
+                            }
+                            onKeyDown={(e) => handleGridCellKeyDown(e, idx, 'itemCode')}
+                            placeholder={isEmptyRow ? t('Code / Enter') : '-'}
+                            className="w-full h-7 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-pink-400 dark:focus:border-pink-600 rounded px-1.5 font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 outline-none ltr-keep"
+                          />
+                          {renderRowSuggestDropdown('itemCode', row.productCode)}
+                        </td>
+
+                        {/* Barcode */}
+                        <td className="p-1 border-e border-pink-100/80 dark:border-slate-800 relative">
+                          <input
+                            ref={(el) => {
+                              cellRefs.current[`${idx}-barcode`] = el;
+                            }}
+                            type="text"
+                            value={row.barcode}
+                            onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'barcode' })}
+                            onChange={(e) => {
+                              handleGridCellFieldChange(idx, { barcode: e.target.value });
+                              setActiveSuggestCell({ rowIdx: idx, field: 'barcode' });
+                            }}
+                            onBlur={() =>
+                              setTimeout(
+                                () =>
+                                  setActiveSuggestCell((c) =>
+                                    c?.rowIdx === idx && c.field === 'barcode' ? null : c
+                                  ),
+                                150
+                              )
+                            }
+                            onKeyDown={(e) => handleGridCellKeyDown(e, idx, 'barcode')}
+                            placeholder={isEmptyRow ? t('Scan Barcode') : '-'}
+                            className="w-full h-7 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-pink-400 dark:focus:border-pink-600 rounded px-1.5 font-mono text-[11px] text-pink-700 dark:text-pink-300 outline-none ltr-keep"
+                          />
+                          {renderRowSuggestDropdown('barcode', row.barcode)}
+                        </td>
+
+                        {/* Description */}
+                        <td className="p-1 border-e border-pink-100/80 dark:border-slate-800 relative">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <input
+                              ref={(el) => {
+                                cellRefs.current[`${idx}-description`] = el;
+                              }}
+                              type="text"
+                              value={row.nameEn}
+                              onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'description' })}
+                              onChange={(e) => {
+                                handleGridCellFieldChange(idx, { nameEn: e.target.value });
+                                setActiveSuggestCell({ rowIdx: idx, field: 'description' });
+                              }}
+                              onBlur={() =>
+                                setTimeout(
+                                  () =>
+                                    setActiveSuggestCell((c) =>
+                                      c?.rowIdx === idx && c.field === 'description' ? null : c
+                                    ),
+                                  150
+                                )
+                              }
+                              onKeyDown={(e) => handleGridCellKeyDown(e, idx, 'description')}
+                              placeholder={
+                                idx === 0 && isEmptyRow
+                                  ? t('Type item name or scan barcode...')
+                                  : isEmptyRow
+                                    ? t('Add next item...')
+                                    : ''
+                              }
+                              title={displayTitle}
+                              className="flex-1 min-w-0 h-7 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-pink-400 dark:focus:border-pink-600 rounded px-1.5 font-bold text-slate-900 dark:text-white outline-none leading-tight"
+                            />
+                            {(row.ram || row.storage) && (
+                              <span className="shrink-0 px-1 py-0.5 rounded bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-[9.5px] font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">
+                                {[row.ram, row.storage].filter(Boolean).join('/')}
+                              </span>
+                            )}
+                          </div>
+                          {descText && (
+                            <div className="px-1.5 text-[10px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+                              {descText}
+                            </div>
+                          )}
+                          {renderRowSuggestDropdown('description', row.nameEn)}
+                        </td>
+
+                        {/* Cost (QAR) */}
+                        <td className="p-1 text-end font-mono border-e border-pink-100/80 dark:border-slate-800">
+                          <input
+                            ref={(el) => {
+                              cellRefs.current[`${idx}-cost`] = el;
+                            }}
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={row.unitPrice}
+                            onChange={(e) => handleUpdateLineCost(idx, Number(e.target.value))}
+                            onKeyDown={(e) => handleGridCellKeyDown(e, idx, 'cost')}
+                            className="w-20 h-7 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1.5 text-end font-mono font-bold text-xs text-slate-900 dark:text-white"
+                          />
+                        </td>
+
+                        {/* Return Qty */}
+                        <td className="p-1 text-center font-mono border-e border-pink-100/80 dark:border-slate-800">
+                          <input
+                            ref={(el) => {
+                              cellRefs.current[`${idx}-qty`] = el;
+                            }}
+                            type="number"
+                            min="1"
+                            max={isSerialized ? 1 : undefined}
+                            disabled={isSerialized}
+                            title={isSerialized ? t('Serialized mobile IMEI quantity is fixed to 1') : undefined}
+                            value={row.quantity}
+                            onChange={(e) => handleUpdateLineQty(idx, Number(e.target.value))}
+                            onKeyDown={(e) => handleGridCellKeyDown(e, idx, 'qty')}
+                            className="w-16 h-7 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1.5 text-center font-mono font-bold text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                          />
+                        </td>
+
+                        {/* Amount */}
+                        <td className="p-1.5 text-end font-mono font-bold text-pink-700 dark:text-pink-300 whitespace-nowrap border-e border-pink-100/80 dark:border-slate-800 ltr-keep">
+                          {lineAmount}
+                        </td>
+
+                        {/* Action */}
+                        <td className="p-1.5 text-center">
+                          {!isEmptyRow && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(idx)}
+                              className="p-1 rounded bg-rose-100 dark:bg-rose-950 hover:bg-rose-200 dark:hover:bg-rose-900 text-rose-700 dark:text-rose-300"
+                              title={t('Delete')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          {/* BOTTOM FOOTER SECTION: STATUS, CASH RECEIVED, PAYABLE ADJUST, REMARKS & ACTIONS */}
-          <div className="shrink-0 space-y-1.5 pt-1 border-t border-pink-100 dark:border-slate-800">
+          {/* BOTTOM FOOTER SECTION: FULL-WIDTH TOTALING STRIP + STATUS, CASH RECEIVED, REMARKS & ACTIONS */}
+          <div className="shrink-0 space-y-2 pt-1.5 border-t border-pink-200 dark:border-slate-800">
+            {/* Single-Level Totaling Row Matching Selling View */}
+            <div className="erp-totals-row px-3 py-1.5 rounded-lg bg-pink-50/90 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800/80 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <div className="erp-totals-item flex items-center gap-1.5">
+                  <span className="erp-totals-label text-slate-600 dark:text-slate-300 font-semibold uppercase">{t('Items')}:</span>
+                  <span className="erp-totals-value font-mono font-bold text-slate-900 dark:text-white ltr-keep">{addedItems.length}</span>
+                </div>
+                <div className="erp-totals-item flex items-center gap-1.5">
+                  <span className="erp-totals-label text-slate-600 dark:text-slate-300 font-semibold uppercase">{t('Total Qty')}:</span>
+                  <span className="erp-totals-value font-mono font-bold text-slate-900 dark:text-white ltr-keep">{totalReturnQty}</span>
+                </div>
+                <div className="erp-totals-item flex items-center gap-1.5">
+                  <span className="erp-totals-label text-slate-600 dark:text-slate-300 font-semibold uppercase">{t('Cash Rec.')}:</span>
+                  <span className="erp-totals-value font-mono font-bold text-emerald-700 dark:text-emerald-300 ltr-keep">QAR {parsedCashReceived.toFixed(2)}</span>
+                </div>
+                <div className="erp-totals-item flex items-center gap-1.5">
+                  <span className="erp-totals-label text-slate-600 dark:text-slate-300 font-semibold uppercase">{t('Payable Adj.')}:</span>
+                  <span className="erp-totals-value font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">QAR {supplierPayableReductionPreview.toFixed(2)}</span>
+                </div>
+              </div>
+              <div className="erp-totals-item ms-auto flex items-center gap-2 pl-3 border-s border-pink-200 dark:border-pink-800">
+                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase whitespace-nowrap">{t('Total')}:</span>
+                <span className="text-sm sm:text-base font-black font-mono text-pink-700 dark:text-pink-300 tabular-nums whitespace-nowrap ltr-keep">
+                  QAR {totalReturnAmount.toFixed(2)}
+                </span>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-              <div className="md:col-span-3">
+              <div className="md:col-span-2">
                 <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
                   {t('Status')}
                 </label>
                 <select
                   value={prStatus}
                   onChange={(e) => setPrStatus(e.target.value as PurchaseReturnStatus)}
-                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 text-xs font-bold text-slate-900 dark:text-white"
+                  className="w-full h-8 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 text-xs font-bold text-slate-900 dark:text-white"
                 >
                   {PURCHASE_RETURN_STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>
@@ -1593,12 +2116,12 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   disabled={!isPrStatusConfirmed}
                   value={isPrStatusConfirmed ? cashReceivedInput : '0'}
                   onChange={(e) => setCashReceivedInput(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 font-mono font-bold text-xs text-slate-900 dark:text-white disabled:opacity-50"
+                  className="w-full h-8 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 font-mono font-bold text-xs text-slate-900 dark:text-white disabled:opacity-50"
                 />
               </div>
 
-              <div className="md:col-span-3 pb-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+              <div className="md:col-span-2 pb-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap">
                   <input
                     type="checkbox"
                     checked={adjustSupplierBalance}
@@ -1607,12 +2130,9 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   />
                   <span>{t('Adjust Supplier Balance')}</span>
                 </label>
-                <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300 ps-5">
-                  {t('Payable Adj.')}: QAR {supplierPayableReductionPreview.toFixed(2)}
-                </div>
               </div>
 
-              <div className="md:col-span-4">
+              <div className="md:col-span-3">
                 <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
                   {t('Remarks / Reason')}
                 </label>
@@ -1621,31 +2141,15 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                   placeholder={t('Remarks / Return reason (optional)...')}
-                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white"
+                  className="w-full h-8 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 text-xs text-slate-900 dark:text-white"
                 />
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 rounded-lg px-3 py-1 text-xs font-mono">
-                <span>
-                  {t('Items')}: <strong className="text-pink-700 dark:text-pink-300">{addedItems.length}</strong>
-                </span>
-                <span>·</span>
-                <span>
-                  {t('Qty')}: <strong className="text-pink-700 dark:text-pink-300">{totalReturnQty}</strong>
-                </span>
-                <span>·</span>
-                <span>
-                  {t('Total')}: <strong className="text-pink-700 dark:text-pink-300 font-extrabold">QAR {totalReturnAmount.toFixed(2)}</strong>
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
+              <div className="md:col-span-3 flex items-center justify-end gap-1.5">
                 <button
                   type="button"
                   onClick={handleClearForm}
-                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold text-xs border border-slate-300 dark:border-slate-700"
+                  className="h-8 px-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold text-xs border border-slate-300 dark:border-slate-700"
                 >
                   {t('Clear')}
                 </button>
@@ -1677,7 +2181,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                     };
                     setPrintModalDoc({ type: 'purchase_return', invoice: previewRet });
                   }}
-                  className="px-3 py-1.5 rounded-lg border-2 border-pink-600 text-pink-700 dark:text-pink-300 hover:bg-pink-50 dark:hover:bg-pink-950/40 font-bold text-xs transition flex items-center gap-1"
+                  className="h-8 px-2.5 rounded-lg border-2 border-pink-600 text-pink-700 dark:text-pink-300 hover:bg-pink-50 dark:hover:bg-pink-950/40 font-bold text-xs transition flex items-center gap-1"
                 >
                   <Printer className="w-3.5 h-3.5" /> {t('Print')}
                 </button>
@@ -1685,7 +2189,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   type="button"
                   onClick={handleSavePurchaseReturn}
                   disabled={isReadOnly || addedItems.length === 0}
-                  className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white font-extrabold text-xs shadow transition flex items-center gap-1 disabled:opacity-50"
+                  className="h-8 px-3.5 rounded-lg bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white font-extrabold text-xs shadow transition flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> {t('Save Return')}
                 </button>

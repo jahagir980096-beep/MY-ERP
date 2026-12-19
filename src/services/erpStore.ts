@@ -28402,6 +28402,14 @@ class ErpDataStore {
   ): boolean {
     if (!user) return false;
     if (isSuperAdmin(user.role)) return true;
+    if (moduleId === 'barcode_mgmt' && user.role !== 'driver') {
+      if (user.role === 'supervisor' && ['add', 'edit', 'delete', 'approve'].includes(action)) {
+        return false;
+      }
+      if (action === 'view' || action === 'print') {
+        return true;
+      }
+    }
     const customOverride = hasCustomModuleAccess(user, moduleId, action, this.customRoles);
     if (customOverride !== null) {
       return customOverride;

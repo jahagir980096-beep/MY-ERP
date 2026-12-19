@@ -406,6 +406,88 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
     expect(stickerSrc).toContain('export const BarcodeDarknessControl');
     expect(stickerSrc).toContain('zebraConfigStore.saveDarkness');
   });
+
+  it('keeps Barcode print menu (barcode_mgmt) openly visible for Salesman, Staff, Custom Roles, and Admin across Desktop Dashboard, Sidebar, and Mobile', async () => {
+    const appSrc = readProjectFile('src/App.tsx');
+    const dashSrc = readProjectFile('src/components/DashboardView.tsx');
+    const empSrc = readProjectFile('src/components/EmployeeManagementView.tsx');
+    const mobDashSrc = readProjectFile('src/components/mobile/MobileDashboardView.tsx');
+    const mobShellSrc = readProjectFile('src/components/mobile/MobileAppShell.tsx');
+
+    // App.tsx canAccess opens barcode_mgmt for every non-driver user regardless of allowedModules/customRole
+    expect(appSrc).toContain("if (moduleId === 'barcode_mgmt' && currentUser.role !== 'driver') {");
+    expect(appSrc).toContain("{ id: 'barcode_mgmt', label: tr.nav.barcode_mgmt, icon: Barcode }");
+    expect(appSrc).toContain("'barcode_mgmt',");
+
+    // Desktop Dashboard & Quick Functions include Barcode next to Suppliers / Payment Vouchers
+    expect(dashSrc).toContain("if (modId === 'barcode_mgmt' && currentUser.role !== 'driver') return true;");
+    expect(dashSrc).toContain("{ id: 'barcode_mgmt', label: t('Barcode')");
+    expect(dashSrc).toContain("canOpenModule('barcode_mgmt')");
+
+    // Mobile Dashboard & Mobile More drawer expose Barcode via canAccess
+    expect(mobDashSrc).toContain("onClick: () => onNavigate('barcode_mgmt')");
+    expect(mobDashSrc).toContain("visible: canAccess('barcode_mgmt')");
+    expect(mobShellSrc).toContain("{ id: 'barcode_mgmt', label: t('Barcode')");
+
+    // Default employee role presets include barcode_mgmt
+    expect(empSrc).toContain("'barcode_mgmt'");
+
+    // erpStore.getEffectiveModuleAccess allows barcode_mgmt view & print for salesman/custom-role/admin even when allowedModules omits it
+    const { erpStore } = await import('../erpStore');
+    const salesmanNoBarcode: any = {
+      id: 'emp-salesman-nobc',
+      name: 'Salesman Test',
+      role: 'salesman',
+      branchId: 'br-main',
+      allowedModules: ['dashboard', 'sales_billing'],
+      customRoleId: 'custom-role-without-barcode',
+      status: 'active',
+    };
+    expect(erpStore.getEffectiveModuleAccess(salesmanNoBarcode, 'barcode_mgmt', 'view')).toBe(true);
+    expect(erpStore.getEffectiveModuleAccess(salesmanNoBarcode, 'barcode_mgmt', 'print')).toBe(true);
+
+    const branchAdminNoBarcode: any = {
+      id: 'emp-admin-nobc',
+      name: 'Branch Admin Test',
+      role: 'admin',
+      branchId: 'br-main',
+      allowedModules: ['dashboard'],
+      status: 'active',
+    };
+    expect(erpStore.getEffectiveModuleAccess(branchAdminNoBarcode, 'barcode_mgmt', 'view')).toBe(true);
+    expect(erpStore.getEffectiveModuleAccess(branchAdminNoBarcode, 'barcode_mgmt', 'print')).toBe(true);
+
+    const driverUser: any = {
+      id: 'emp-driver',
+      name: 'Driver Test',
+      role: 'driver',
+      branchId: 'ALL',
+      allowedModules: ['dashboard', 'driver_collection'],
+      status: 'active',
+    };
+    expect(erpStore.getEffectiveModuleAccess(driverUser, 'barcode_mgmt', 'view')).toBe(false);
+  });
+
+  it('locks BarcodeManagerView into a compact single-screen full-display desktop layout without outer page scroll', () => {
+    const appSrc = readProjectFile('src/App.tsx');
+    const barcodeMgrSrc = readProjectFile('src/components/BarcodeManagerView.tsx');
+
+    // App.tsx puts barcode_mgmt in FULLSCREEN_MODULES and lockDesktopPosViewport
+    expect(appSrc).toMatch(/FULLSCREEN_MODULES[\s\S]*?'barcode_mgmt'/);
+    expect(appSrc).toContain("const isBarcodeMgmtModule = activeModule === 'barcode_mgmt';");
+    expect(appSrc).toContain('(isBarcodeMgmtModule && viewportSize.width >= 768 && viewportSize.height >= 540)');
+
+    // BarcodeManagerView locks root to h-full min-h-0 flex-col overflow-hidden and table container to flex-1 min-h-0
+    expect(barcodeMgrSrc).toContain('className="h-full min-h-0 flex flex-col gap-1.5 overflow-hidden"');
+    expect(barcodeMgrSrc).toContain('className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden no-print"');
+    expect(barcodeMgrSrc).toContain('className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto"');
+    expect(barcodeMgrSrc).toContain('sticky right-0 z-20');
+
+    // Barcode Setup separates Dimensions (5 cols) from Print Quality (12 cols with col-span-6 min-w-0 for Darkness slider)
+    expect(barcodeMgrSrc).not.toContain('lg:grid-cols-8');
+    expect(barcodeMgrSrc).toContain('grid-cols-1 sm:grid-cols-12 gap-2.5 items-end');
+    expect(barcodeMgrSrc).toContain('sm:col-span-6 min-w-0');
+  });
 });
 
 

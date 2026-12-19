@@ -4539,8 +4539,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         const totalLabelCount = flatStickers.length;
 
         return (
-          <div dir={dir} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 sm:p-4 overflow-hidden no-print">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl text-xs">
+          <div dir={dir} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 backdrop-blur-xs p-2 sm:p-4 overflow-hidden no-print">
+            <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-slate-700 rounded-2xl w-full max-w-5xl h-[92vh] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl text-xs">
               <UnifiedPrintModalChrome
                 documentTitle={`${t('Print Purchase Barcode Labels')} · ${invoiceNumber}`}
                 branchTitle={erpStore.getBranchName(selectedBranchId)}
@@ -4557,7 +4557,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 activeFormatId={`${stickerCfg.widthMm}x${stickerCfg.heightMm}`}
                 onSelectFormat={(id) => {
                   const [w, h] = id.split('x').map(Number);
-                  if (w && h) setStickerCfg({ ...stickerCfg, widthMm: w, heightMm: h });
+                  if (w && h) {
+                    setStickerCfg({ ...stickerCfg, widthMm: w, heightMm: h });
+                    void zebraConfigStore.saveBarcodeLayoutSettings({ widthMm: w, heightMm: h }, currentUser);
+                  }
                 }}
                 onTestPrint={() => purchaseBarcodePrintBtnRef.current?.click()}
                 onPrint={() => purchaseBarcodePrintBtnRef.current?.click()}
@@ -4567,118 +4570,118 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 onClose={() => setBarcodeModalOpen(false)}
               />
 
-              {/* Compact Top Controls + Zebra Status + Live Barcode Darkness + Collapsible Settings */}
-              <div className="px-4 pt-2.5 pb-2 space-y-2 shrink-0">
-                <ZebraConnectionStatusStrip
-                  connectedPrinter={purchaseZebraPrinter}
-                  checking={purchaseCheckingZebra}
-                  onRefresh={() => void probePurchaseZebra(true)}
-                  showSettings={purchaseBarcodeSettingsOpen}
-                  onToggleSettings={() => setPurchaseBarcodeSettingsOpen((v) => !v)}
-                  sizeSummary={`${stickerCfg.widthMm}×${stickerCfg.heightMm}mm`}
-                />
-
-                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200 dark:border-indigo-800/70 text-[11px]">
-                  <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                    {t('Barcode Darkness')}:
-                  </span>
-                  <BarcodeDarknessControl
-                    value={stickerCfg.darkness ?? 15}
-                    printDensity={stickerCfg.printDensity ?? 3}
-                    currentUser={currentUser}
+              {/* Two-Column Responsive Body: Scrollable Controls & Settings (Left) + Always-Visible Live Label Preview (Right) */}
+              <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-hidden">
+                <div className="lg:col-span-7 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-2.5 min-h-0 bg-white dark:bg-slate-900">
+                  <ZebraConnectionStatusStrip
+                    connectedPrinter={purchaseZebraPrinter}
+                    checking={purchaseCheckingZebra}
+                    onRefresh={() => void probePurchaseZebra(true)}
+                    showSettings={purchaseBarcodeSettingsOpen}
+                    onToggleSettings={() => setPurchaseBarcodeSettingsOpen((v) => !v)}
+                    sizeSummary={`${stickerCfg.widthMm}×${stickerCfg.heightMm}mm`}
                   />
-                </div>
 
-                <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {[
-                    { id: 'all', label: `${t('All Purchased Items')} (${printableBarcodeRows.length})` },
-                    { id: 'selected', label: t('Select Multiple Items') },
-                    { id: 'single', label: t('Single Item Custom Qty') },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setBarcodePrintMode(m.id as any)}
-                      className={`px-2.5 py-1 rounded-lg font-bold border ${
-                        barcodePrintMode === m.id
-                          ? 'bg-cyan-600 text-white border-cyan-600'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-
-                {barcodePrintMode === 'selected' && (
-                  <div className="max-h-24 overflow-y-auto overscroll-contain p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 text-[11px]">
-                    {printableBarcodeRows.map((it) => {
-                      const checked = selectedBarcodeRowIds.includes(it.rowId);
-                      return (
-                        <label key={it.rowId} className="flex items-center justify-between gap-2 cursor-pointer">
-                          <span className="flex items-center gap-2 font-semibold truncate">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) =>
-                                setSelectedBarcodeRowIds((prev) =>
-                                  e.target.checked ? [...prev, it.rowId] : prev.filter((id) => id !== it.rowId)
-                                )
-                              }
-                              className="accent-cyan-600"
-                            />
-                            <span className="truncate">{it.description}</span> (<span className="ltr-keep font-mono">{it.barcode || it.itemCode}</span>)
-                          </span>
-                          <span className="font-mono text-slate-500 shrink-0">{t('Qty')}: <span className="ltr-keep">{it.qty}</span></span>
-                        </label>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-900/60 text-[11px]">
+                    <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                      {t('Barcode Darkness')}:
+                    </span>
+                    <BarcodeDarknessControl
+                      value={stickerCfg.darkness ?? 15}
+                      printDensity={stickerCfg.printDensity ?? 3}
+                      currentUser={currentUser}
+                    />
                   </div>
-                )}
 
-                {barcodePrintMode === 'single' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <label className="text-[10.5px] text-slate-600 dark:text-slate-400 block mb-0.5 font-semibold">{t('Select Product')}</label>
-                      <select
-                        value={barcodeTargetIdx}
-                        onChange={(e) => {
-                          const idx = Number(e.target.value);
-                          setBarcodeTargetIdx(idx);
-                          setBarcodeCopies(Math.max(1, printableBarcodeRows[idx]?.qty || 1));
-                        }}
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    {[
+                      { id: 'all', label: `${t('All Purchased Items')} (${printableBarcodeRows.length})` },
+                      { id: 'selected', label: t('Select Multiple Items') },
+                      { id: 'single', label: t('Single Item Custom Qty') },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setBarcodePrintMode(m.id as any)}
+                        className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                          barcodePrintMode === m.id
+                            ? 'bg-pink-600 text-white border-pink-600 shadow-xs'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-pink-200 dark:border-slate-700 hover:bg-pink-50 dark:hover:bg-slate-700'
+                        }`}
                       >
-                        {printableBarcodeRows.map((it, i) => (
-                          <option key={it.rowId + i} value={i}>
-                            {it.description} ({it.qty} {t('Qty')})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-[10.5px] text-slate-600 dark:text-slate-400 block mb-0.5 font-semibold">{t('Label Quantity')}</label>
-                      <NumericInput
-                        mode="integer"
-                        min={1}
-                        max={200}
-                        defaultOnBlur={1}
-                        value={barcodeCopies}
-                        onChangeValue={(v) => setBarcodeCopies(v)}
-                        className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-mono font-bold"
-                      />
-                    </div>
+                        {m.label}
+                      </button>
+                    ))}
                   </div>
-                )}
 
-                {purchaseBarcodeSettingsOpen && (
-                  <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-0.5 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/90 dark:bg-slate-950/90">
-                    <BarcodeSizeControlsBar
-                      cfg={stickerCfg}
-                      onChange={(next) => {
-                        setStickerCfg(next);
-                        if (isAdmin) {
-                          void zebraConfigStore.saveToFirestore(
+                  {barcodePrintMode === 'selected' && (
+                    <div className="max-h-28 overflow-y-auto overscroll-contain p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-pink-200 dark:border-slate-800 space-y-1 text-[11px]">
+                      {printableBarcodeRows.map((it) => {
+                        const checked = selectedBarcodeRowIds.includes(it.rowId);
+                        return (
+                          <label key={it.rowId} className="flex items-center justify-between gap-2 cursor-pointer">
+                            <span className="flex items-center gap-2 font-semibold truncate">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) =>
+                                  setSelectedBarcodeRowIds((prev) =>
+                                    e.target.checked ? [...prev, it.rowId] : prev.filter((id) => id !== it.rowId)
+                                  )
+                                }
+                                className="accent-pink-600"
+                              />
+                              <span className="truncate">{it.description}</span> (<span className="ltr-keep font-mono">{it.barcode || it.itemCode}</span>)
+                            </span>
+                            <span className="font-mono text-slate-500 shrink-0">{t('Qty')}: <span className="ltr-keep">{it.qty}</span></span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {barcodePrintMode === 'single' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <label className="text-[10.5px] text-slate-600 dark:text-slate-400 block mb-0.5 font-semibold">{t('Select Product')}</label>
+                        <select
+                          value={barcodeTargetIdx}
+                          onChange={(e) => {
+                            const idx = Number(e.target.value);
+                            setBarcodeTargetIdx(idx);
+                            setBarcodeCopies(Math.max(1, printableBarcodeRows[idx]?.qty || 1));
+                          }}
+                          className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                        >
+                          {printableBarcodeRows.map((it, i) => (
+                            <option key={it.rowId + i} value={i}>
+                              {it.description} ({it.qty} {t('Qty')})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[10.5px] text-slate-600 dark:text-slate-400 block mb-0.5 font-semibold">{t('Label Quantity')}</label>
+                        <NumericInput
+                          mode="integer"
+                          min={1}
+                          max={200}
+                          defaultOnBlur={1}
+                          value={barcodeCopies}
+                          onChangeValue={(v) => setBarcodeCopies(v)}
+                          className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {purchaseBarcodeSettingsOpen && (
+                    <div className="space-y-2.5 rounded-xl border border-pink-200 dark:border-slate-800 p-2.5 bg-pink-50/40 dark:bg-slate-950/90">
+                      <BarcodeSizeControlsBar
+                        cfg={stickerCfg}
+                        onChange={(next) => {
+                          setStickerCfg(next);
+                          void zebraConfigStore.saveBarcodeLayoutSettings(
                             {
                               preset: next.preset,
                               widthMm: next.widthMm,
@@ -4712,62 +4715,62 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             },
                             currentUser
                           );
-                        }
-                      }}
-                      canViewPricePoints={canViewPricePoints}
-                      readOnly={!isAdmin}
-                      currentUser={currentUser}
-                    />
-                    <ZebraMediaSettingsPanel compact currentUser={currentUser} />
-                  </div>
-                )}
-
-                {purchaseBarcodeNotice && (
-                  <div
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                      purchaseBarcodeNotice.type === 'ok'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
-                        : purchaseBarcodeNotice.type === 'warn'
-                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
-                        : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
-                    }`}
-                  >
-                    {purchaseBarcodeNotice.text}
-                  </div>
-                )}
-              </div>
-
-              {/* Scrollable Barcode Label Preview List Inside Modal Body */}
-              <div className="px-4 pb-3 flex-1 min-h-0 flex flex-col">
-                <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5 shrink-0">
-                  <span>{t('Queued Labels Preview (Scroll to Inspect)')}</span>
-                  <span className="font-mono tabular-nums ltr-keep">
-                    {totalLabelCount} × {stickerCfg.widthMm}×{stickerCfg.heightMm}mm
-                  </span>
-                </div>
-                <div
-                  ref={purchaseBarcodeStackRef}
-                  dir="ltr"
-                  className="flex-1 min-h-[150px] overflow-y-auto overscroll-contain bg-slate-100 dark:bg-slate-950 p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col items-center gap-2.5 ltr-keep"
-                >
-                  {flatStickers.length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6">{t('Select at least one item above to print barcode stickers.')}</p>
-                  ) : (
-                    flatStickers.map((entry, idx) => (
-                      <div key={entry.key} className="flex flex-col items-center gap-1 shrink-0">
-                        {flatStickers.length > 1 && (
-                          <span className="text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                            #{idx + 1} / {flatStickers.length}
-                          </span>
-                        )}
-                        <UnifiedBarcodeStickerCard
-                          item={entry.sticker}
-                          cfg={stickerCfg}
-                          canViewPricePoints={canViewPricePoints}
-                        />
-                      </div>
-                    ))
+                        }}
+                        canViewPricePoints={canViewPricePoints}
+                        readOnly={!isAdmin}
+                        currentUser={currentUser}
+                      />
+                      <ZebraMediaSettingsPanel compact branchId={selectedBranchId} currentUser={currentUser} />
+                    </div>
                   )}
+
+                  {purchaseBarcodeNotice && (
+                    <div
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                        purchaseBarcodeNotice.type === 'ok'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+                          : purchaseBarcodeNotice.type === 'warn'
+                          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
+                          : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {purchaseBarcodeNotice.text}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Column: Live Barcode Label Preview Stack (Never Hidden or Crushed) */}
+                <div className="lg:col-span-5 p-3.5 flex-1 min-h-[200px] lg:min-h-0 flex flex-col bg-slate-50/70 dark:bg-slate-950/70 border-t lg:border-t-0 lg:border-s border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 shrink-0">
+                    <span>{t('Queued Labels Preview (Scroll to Inspect)')}</span>
+                    <span className="font-mono font-bold text-pink-700 dark:text-pink-300 tabular-nums ltr-keep">
+                      {totalLabelCount} × {stickerCfg.widthMm}×{stickerCfg.heightMm}mm
+                    </span>
+                  </div>
+                  <div
+                    ref={purchaseBarcodeStackRef}
+                    dir="ltr"
+                    className="flex-1 min-h-[160px] overflow-y-auto overscroll-contain bg-slate-100 dark:bg-slate-950 p-3 rounded-xl border border-pink-100 dark:border-slate-800 flex flex-col items-center gap-2.5 ltr-keep"
+                  >
+                    {flatStickers.length === 0 ? (
+                      <p className="text-xs text-slate-500 py-6">{t('Select at least one item above to print barcode stickers.')}</p>
+                    ) : (
+                      flatStickers.map((entry, idx) => (
+                        <div key={entry.key} className="flex flex-col items-center gap-1 shrink-0">
+                          {flatStickers.length > 1 && (
+                            <span className="text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                              #{idx + 1} / {flatStickers.length}
+                            </span>
+                          )}
+                          <UnifiedBarcodeStickerCard
+                            item={entry.sticker}
+                            cfg={stickerCfg}
+                            canViewPricePoints={canViewPricePoints}
+                          />
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -4829,7 +4832,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       setPurchaseBarcodePrinting(false);
                     }
                   }}
-                  className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5"
+                  className="px-4 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
                 >
                   <Printer className="w-3.5 h-3.5" /> {purchaseBarcodePrinting ? t('Printing...') : `${t('Print Labels')} (${totalLabelCount})`}
                 </button>
