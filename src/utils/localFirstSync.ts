@@ -94,6 +94,12 @@ const BUSINESS_SNAPSHOT_KEYS: (keyof OfflineErpSnapshot)[] = [
   'shopMoneyAccessRecords',
   'warrantyDiaryEntries',
   'warrantyDiaryContacts',
+  'branchCashCollections',
+  'dailyCashVouchers',
+  'storeAccounts',
+  'storePayments',
+  'storePurchaseBills',
+  'storeSettlements',
 ];
 
 function fnv1aHex(input: string): string {
@@ -702,3 +708,172 @@ export function mergeServerAndLocalCollection<T extends { id: string }>(params: 
     skippedStaleLocalOpIds,
   };
 }
+
+/**
+ * Compares the local IndexedDB snapshot against a silent disk/vault/folder auto-backup
+ * and selects whichever valid non-empty snapshot is strictly newer (with >500ms skew guard).
+ */
+export function selectPreferredLocalSnapshot(
+  offlineDbSnap: OfflineErpSnapshot | null | undefined,
+  silentAutoSnap: OfflineErpSnapshot | null | undefined
+): {
+  chosen: 'offline_db' | 'silent_backup' | 'none';
+  snapshot: OfflineErpSnapshot | null;
+} {
+  const offlineVal = offlineDbSnap ? validateOfflineSnapshot(offlineDbSnap) : null;
+  const silentVal = silentAutoSnap ? validateOfflineSnapshot(silentAutoSnap) : null;
+
+  const offlineUsable = Boolean(offlineDbSnap && offlineVal?.valid && offlineVal.recordCount > 0);
+  const silentUsable = Boolean(silentAutoSnap && silentVal?.valid && silentVal.recordCount > 0);
+
+  if (!offlineUsable && !silentUsable) {
+    // Allow settings/branch-only snapshot if one exists
+    if (offlineDbSnap && offlineVal?.valid && offlineVal.branchCount > 0) {
+      return { chosen: 'offline_db', snapshot: offlineDbSnap };
+    }
+    if (silentAutoSnap && silentVal?.valid && silentVal.branchCount > 0) {
+      return { chosen: 'silent_backup', snapshot: silentAutoSnap };
+    }
+    return { chosen: 'none', snapshot: null };
+  }
+
+  if (!offlineUsable && silentUsable) {
+    return { chosen: 'silent_backup', snapshot: silentAutoSnap! };
+  }
+  if (offlineUsable && !silentUsable) {
+    return { chosen: 'offline_db', snapshot: offlineDbSnap! };
+  }
+
+  // Both valid and non-empty: compare savedAt timestamps accurately
+  const offMs = offlineDbSnap?.savedAt ? Date.parse(offlineDbSnap.savedAt) : Number.NaN;
+  const silMs = silentAutoSnap?.savedAt ? Date.parse(silentAutoSnap.savedAt) : Number.NaN;
+
+  if (!Number.isNaN(offMs) && !Number.isNaN(silMs)) {
+    if (silMs - offMs > 500) {
+      return { chosen: 'silent_backup', snapshot: silentAutoSnap! };
+    }
+    return { chosen: 'offline_db', snapshot: offlineDbSnap! };
+  }
+
+  if (Number.isNaN(offMs) && !Number.isNaN(silMs)) {
+    return { chosen: 'silent_backup', snapshot: silentAutoSnap! };
+  }
+  if (!Number.isNaN(offMs) && Number.isNaN(silMs)) {
+    return { chosen: 'offline_db', snapshot: offlineDbSnap! };
+  }
+
+  if ((silentVal?.recordCount || 0) > (offlineVal?.recordCount || 0)) {
+    return { chosen: 'silent_backup', snapshot: silentAutoSnap! };
+  }
+  return { chosen: 'offline_db', snapshot: offlineDbSnap! };
+}
+
+/**
+ * Overlays queued offline operations (`sync_queue`) on top of an already-hydrated local snapshot
+ * so offline sales, purchases, and stock deductions captured in `sync_queue` immediately before
+ * app close/crash are NEVER lost or reverted to older backup stock counts.
+ */
+export function overlayPendingOfflineOpsOntoCollection<T extends { id: string }>(params: {
+  colName: string;
+  currentDocs: T[];
+  pendingOps: OfflineSyncOperation[];
+  allowedBranchIds: Set<string> | null;
+  isBranchScoped: boolean;
+  snapshotSavedAt?: string;
+  resolveBranch: (raw?: string) => string;
+}): {
+  merged: T[];
+  appliedCount: number;
+} {
+  const {
+    colName,
+    currentDocs,
+    pendingOps,
+    allowedBranchIds,
+    isBranchScoped,
+    snapshotSavedAt,
+    resolveBranch,
+  } = params;
+
+  if (!Array.isArray(pendingOps) || pendingOps.length === 0) {
+    return { merged: currentDocs, appliedCount: 0 };
+  }
+
+  const relevantOps = pendingOps.filter(
+    (op) =>
+      op &&
+      op.collection === colName &&
+      Boolean(op.docId) &&
+      op.status !== 'synced' &&
+      !op.quarantined
+  );
+  if (relevantOps.length === 0) {
+    return { merged: currentDocs, appliedCount: 0 };
+  }
+
+  const map = new Map<string, T>();
+  for (const docItem of currentDocs) {
+    if (docItem?.id) map.set(docItem.id, docItem);
+  }
+
+  const isAllowedByBranch = (record: any): boolean => {
+    if (!allowedBranchIds || !isBranchScoped) return true;
+    const rawBr = (record?.branchId || '').trim();
+    if (!rawBr) return false;
+    if (rawBr === 'ALL') return allowedBranchIds.has('ALL');
+    return allowedBranchIds.has(resolveBranch(rawBr));
+  };
+
+  let appliedCount = 0;
+  for (const op of relevantOps) {
+    if (op.actionType === 'delete') {
+      const existing = map.get(op.docId);
+      if (existing) {
+        const existingTs = extractRecordVersionTimestamp(existing) || snapshotSavedAt || '';
+        const opTs = op.updatedAt || op.timestamp || '';
+        if (existingTs && opTs && compareVersionTimestamps(existingTs, opTs) > 0) {
+          continue;
+        }
+        map.delete(op.docId);
+        appliedCount += 1;
+      }
+      continue;
+    }
+
+    const payload =
+      op.payload && typeof op.payload === 'object'
+        ? ({ ...op.payload, id: op.docId } as Record<string, any>)
+        : null;
+    if (!payload) continue;
+
+    if (isBranchScoped) {
+      const rawBr = payload.branchId || op.branchId;
+      const opBr = rawBr === 'ALL' ? 'ALL' : resolveBranch(rawBr);
+      if (allowedBranchIds && !isAllowedByBranch({ branchId: opBr })) {
+        continue;
+      }
+      if (opBr && opBr !== 'ALL') {
+        payload.branchId = opBr;
+      }
+    }
+
+    const existing = map.get(op.docId);
+    if (existing) {
+      const existingTs = extractRecordVersionTimestamp(existing) || '';
+      const opTs = extractRecordVersionTimestamp(payload) || op.updatedAt || op.timestamp || '';
+      if (existingTs && opTs && compareVersionTimestamps(existingTs, opTs) > 0) {
+        // Snapshot already holds an even newer mutation for this record
+        continue;
+      }
+    }
+
+    map.set(op.docId, payload as T);
+    appliedCount += 1;
+  }
+
+  return {
+    merged: Array.from(map.values()),
+    appliedCount,
+  };
+}
+

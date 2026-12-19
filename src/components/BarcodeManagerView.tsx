@@ -169,8 +169,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
   const [branchFilter, setBranchFilter] = useState<string>(liveSessionBranchId);
   const [storeTick, setStoreTick] = useState(0);
 
+  const prevSessionBranchRef = useRef<string>(liveSessionBranchId);
+
   useEffect(() => {
-    setBranchFilter(liveSessionBranchId);
+    if (prevSessionBranchRef.current !== liveSessionBranchId) {
+      prevSessionBranchRef.current = liveSessionBranchId;
+      setBranchFilter(liveSessionBranchId);
+    }
   }, [liveSessionBranchId]);
 
   useEffect(() => {
@@ -183,7 +188,10 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         : erpStore.activeBranchId === 'ALL'
         ? 'ALL'
         : erpStore.activeBranchId;
-      setBranchFilter((prev) => (prev === nextBranch ? prev : nextBranch));
+      if (prevSessionBranchRef.current !== nextBranch) {
+        prevSessionBranchRef.current = nextBranch;
+        setBranchFilter(nextBranch);
+      }
     });
     return unsub;
   }, [lockedUserBranch]);
@@ -1417,7 +1425,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               </button>
             )}
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
-              <Barcode className="w-5 h-5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <Barcode className="w-5 h-5 text-pink-600 dark:text-pink-400 shrink-0" />
               <span className="truncate">{t('Zebra GC420t Barcode & Label Manager')}</span>
             </h2>
           </div>
@@ -1446,7 +1454,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             {effectiveBranchScope !== 'ALL' && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums ltr-keep text-cyan-700 dark:text-cyan-300 font-semibold">
+                <span className="font-mono tabular-nums ltr-keep text-pink-700 dark:text-pink-300 font-semibold">
                   {t('Branch Series')}: {erpStore.getOrAssignBranchBarcodePrefix(effectiveBranchScope, false)}xxxxxx
                 </span>
               </>
@@ -1491,7 +1499,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               title={t('Scan all branches, generate unique branch-prefixed barcodes, and consolidate duplicates without losing stock')}
               className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 font-semibold text-xs rounded-lg transition whitespace-nowrap"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 ${isAutoFixingBarcodes ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-pink-600 dark:text-pink-400 ${isAutoFixingBarcodes ? 'animate-spin' : ''}`} />
               {isAutoFixingBarcodes ? t('Syncing Barcodes...') : t('Auto-Fix Branch Barcodes')}
             </button>
           )}
@@ -1501,7 +1509,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               type="button"
               disabled={isPrinting}
               onClick={() => handleBatchPrintSelected(false)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-4 py-2 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               {t('Batch Print')} ({totalBatchLabels})
@@ -1516,7 +1524,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   `Barcode-${selectedStickerItem.barcode}`
                 )
               }
-              className="flex items-center gap-1.5 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-4 py-2 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               {t('Print {count} Label(s)', { count: labelCopies })}
@@ -1564,7 +1572,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               onClick={() => void handleSwitchPrintMethod('DIRECT_THERMAL')}
               className={`px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-60 ${
                 activeConfig.printMethod === 'DIRECT_THERMAL'
-                  ? 'bg-cyan-600 text-white'
+                  ? 'bg-pink-600 text-white'
                   : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
@@ -1576,7 +1584,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               onClick={() => void handleSwitchPrintMethod('THERMAL_TRANSFER')}
               className={`px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-60 ${
                 activeConfig.printMethod === 'THERMAL_TRANSFER'
-                  ? 'bg-indigo-600 text-white'
+                  ? 'bg-rose-600 text-white'
                   : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
@@ -1707,8 +1715,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
 
             {/* Batch Queue Summary Strip */}
             {selectedBatchRows.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-xs">
-                <span className="font-semibold text-cyan-900 dark:text-cyan-200 tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 text-xs">
+                <span className="font-semibold text-pink-900 dark:text-pink-200 tabular-nums">
                   {t('Selected for Batch Print')}: {selectedBatchRows.length} {t('item(s)')} · {totalBatchLabels} {t('total label(s)')}
                 </span>
                 <div className="flex items-center gap-2">
@@ -1722,7 +1730,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   <button
                     type="button"
                     onClick={() => handleBatchPrintSelected(true)}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-700 text-cyan-700 dark:text-cyan-300 font-semibold text-[11px] flex items-center gap-1"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-pink-300 dark:border-pink-700 text-pink-700 dark:text-pink-300 font-semibold text-[11px] flex items-center gap-1"
                   >
                     <Copy className="w-3.5 h-3.5" /> {t('Copy ZPL')}
                   </button>
@@ -1730,7 +1738,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     type="button"
                     disabled={isPrinting}
                     onClick={() => handleBatchPrintSelected(false)}
-                    className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[11px] flex items-center gap-1"
+                    className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-semibold text-[11px] flex items-center gap-1"
                   >
                     <Printer className="w-3.5 h-3.5" /> {t('Print Batch')} ({totalBatchLabels})
                   </button>
@@ -1755,7 +1763,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           filtered.slice(0, 100).every((r) => Boolean(selectedRowKeys[r.key]))
                         }
                         onChange={(e) => toggleSelectAllVisible(e.target.checked)}
-                        className="accent-cyan-600"
+                        className="accent-pink-600"
                         title={t('Select all for batch print')}
                       />
                     </th>
@@ -1793,8 +1801,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           });
                         }}
                         title={t('Double-click row for Read-Only Stock & Purchase Details')}
-                        className={`cursor-pointer transition hover:bg-cyan-50/70 dark:hover:bg-cyan-950/30 focus:bg-cyan-100/70 dark:focus:bg-cyan-900/40 focus:outline-none ${
-                          isSelected ? 'bg-cyan-50/70 dark:bg-cyan-950/30 ring-1 ring-inset ring-cyan-500/40' : ''
+                        className={`cursor-pointer transition hover:bg-pink-50/70 dark:hover:bg-pink-950/30 focus:bg-pink-100/70 dark:focus:bg-pink-900/40 focus:outline-none ${
+                          isSelected ? 'bg-pink-50/70 dark:bg-pink-950/30 ring-1 ring-inset ring-pink-500/40' : ''
                         }`}
                       >
                         <td
@@ -1810,13 +1818,13 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                                 [item.key]: e.target.checked,
                               }))
                             }
-                            className="accent-cyan-600"
+                            className="accent-pink-600"
                           />
                         </td>
                         <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap text-slate-600 dark:text-slate-300">
                           {item.branchName}
                         </td>
-                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 font-mono text-cyan-700 dark:text-cyan-400 whitespace-nowrap ltr-keep">
+                        <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 font-mono text-pink-700 dark:text-pink-400 whitespace-nowrap ltr-keep">
                           {item.itemCode}
                         </td>
                         <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap">
@@ -1909,7 +1917,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                                 type="button"
                                 onClick={() => openProductEditor(item)}
                                 title={t('Edit Product Details')}
-                                className="p-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-cyan-700 dark:text-cyan-300"
+                                className="p-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-pink-700 dark:text-pink-300"
                               >
                                 <Edit3 className="w-3 h-3" />
                               </button>
@@ -1926,7 +1934,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                                 );
                               }}
                               title={t('Print / Reprint Label')}
-                              className="p-1 rounded bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 border border-cyan-300 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300"
+                              className="p-1 rounded bg-pink-50 dark:bg-pink-950/60 hover:bg-pink-100 border border-pink-300 dark:border-pink-800 text-pink-700 dark:text-pink-300"
                             >
                               <Printer className="w-3 h-3" />
                             </button>
@@ -1960,7 +1968,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <h3 className="text-xs font-bold text-slate-900 dark:text-white">
                   {t('Live 52×25mm Unified Preview')}
                 </h3>
-                <span className="text-[11px] font-mono tabular-nums text-cyan-700 dark:text-cyan-400 ltr-keep">
+                <span className="text-[11px] font-mono tabular-nums text-pink-700 dark:text-pink-400 ltr-keep">
                   {activeConfig.widthMm}×{activeConfig.heightMm}mm
                 </span>
               </div>
@@ -2025,7 +2033,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       await saveConfig({ ...activeConfig, showSellingPrice: nextVal }, currentUser);
                       setDraftConfig(null);
                     }}
-                    className="accent-cyan-600"
+                    className="accent-pink-600"
                   />
                   <span>{t('Show Selling Price Globally')}</span>
                 </label>
@@ -2072,7 +2080,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           `Barcode-${selectedStickerItem.barcode}`
                         )
                       }
-                      className="py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold"
+                      className="py-2 rounded-lg bg-pink-600 hover:bg-pink-500 text-white font-semibold"
                     >
                       {t('Print ({count})', { count: labelCopies })}
                     </button>
@@ -2090,7 +2098,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         true
                       )
                     }
-                    className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-cyan-500 text-slate-700 dark:text-slate-300 font-medium flex items-center justify-center gap-1.5"
+                    className="w-full py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-pink-500 text-slate-700 dark:text-slate-300 font-medium flex items-center justify-center gap-1.5"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     {t('Copy ZPL (^GFA Bitmap)')}
@@ -2158,7 +2166,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-cyan-600" />
+                  <Sliders className="w-4 h-4 text-pink-600" />
                   {t('Step A: Zebra GC420t Device & Settings Selection (203 DPI / 8 dpmm Monochrome)')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -2182,7 +2190,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   className={`px-3 py-2 rounded-lg border font-semibold flex items-center gap-1.5 transition ${
                     connStatus.connected && connStatus.transport === 'webusb'
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-500'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-500'
                   }`}
                 >
                   <Usb className="w-3.5 h-3.5" /> {t('Connect USB (WebUSB)')}
@@ -2193,7 +2201,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   className={`px-3 py-2 rounded-lg border font-semibold transition ${
                     connStatus.connected && connStatus.transport === 'webserial'
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-500'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-500'
                   }`}
                 >
                   {t('Connect Serial (COM)')}
@@ -2204,7 +2212,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   className={`px-3 py-2 rounded-lg border font-semibold flex items-center gap-1.5 transition ${
                     activeConfig.connectionType === 'lan_tcp'
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-500'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-500'
                   }`}
                 >
                   <Network className="w-3.5 h-3.5" /> {t('LAN Network (TCP 9100)')}
@@ -2215,7 +2223,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   className={`px-3 py-2 rounded-lg border font-semibold flex items-center gap-1.5 transition ${
                     activeConfig.connectionType === 'wifi_tcp'
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-500'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-500'
                   }`}
                 >
                   <Wifi className="w-3.5 h-3.5" /> {t('Wi-Fi Network (TCP 9100)')}
@@ -2226,7 +2234,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   className={`px-3 py-2 rounded-lg border font-semibold transition ${
                     connStatus.connected && connStatus.transport === 'network_bridge'
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-500'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-500'
                   }`}
                 >
                   {t('Test Local ZPL Bridge')}
@@ -2236,7 +2244,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   onClick={() => handleConnectPrinter('browser_direct')}
                   className={`px-3 py-2 rounded-lg border font-semibold transition ${
                     activeConfig.connectionType === 'browser_direct' && !connStatus.connected
-                      ? 'bg-cyan-600 border-cyan-600 text-white'
+                      ? 'bg-pink-600 border-pink-600 text-white'
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                   }`}
                 >
@@ -2285,7 +2293,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     <button
                       type="button"
                       onClick={() => handleConnectPrinter(activeConfig.connectionType)}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5"
                     >
                       <Activity className="w-3.5 h-3.5" /> {t('Test LAN / Wi-Fi Connection')}
                     </button>
@@ -2328,8 +2336,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     onClick={() => void handleSwitchPrintMethod('DIRECT_THERMAL')}
                     className={`p-2.5 rounded-lg border text-left transition disabled:opacity-60 ${
                       activeConfig.printMethod === 'DIRECT_THERMAL'
-                        ? 'bg-cyan-600 border-cyan-600 text-white'
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-400'
+                        ? 'bg-pink-600 border-pink-600 text-white'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-pink-400'
                     }`}
                   >
                     <div className="font-bold">Direct Thermal (^MTD)</div>
@@ -2341,8 +2349,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     onClick={() => void handleSwitchPrintMethod('THERMAL_TRANSFER')}
                     className={`p-2.5 rounded-lg border text-left transition disabled:opacity-60 ${
                       activeConfig.printMethod === 'THERMAL_TRANSFER'
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
+                        ? 'bg-rose-600 border-rose-600 text-white'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-rose-400'
                     }`}
                   >
                     <div className="font-bold">Thermal Transfer (^MTT)</div>
@@ -2370,7 +2378,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       onClick={() => patchDraftConfig({ mediaType: m.id })}
                       className={`p-2.5 rounded-lg border text-left transition disabled:opacity-60 ${
                         activeConfig.mediaType === m.id
-                          ? 'bg-cyan-600 border-cyan-600 text-white'
+                          ? 'bg-pink-600 border-pink-600 text-white'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                       }`}
                     >
@@ -2490,7 +2498,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       }
                       className={`px-2 py-1 rounded-md border font-mono text-[11px] font-semibold disabled:opacity-60 ${
                         activeConfig.preset === p.id
-                          ? 'bg-cyan-600 border-cyan-600 text-white'
+                          ? 'bg-pink-600 border-pink-600 text-white'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                       }`}
                     >
@@ -2593,7 +2601,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <div>
                   <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-1">
                     <span>{t('Darkness')} (~SD 0–30)</span>
-                    <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 ltr-keep">
+                    <span className="font-mono font-bold text-rose-700 dark:text-rose-300 ltr-keep">
                       {activeConfig.darkness}/30
                     </span>
                   </label>
@@ -2623,7 +2631,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       }}
                       onMouseUp={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
                       onTouchEnd={() => void zebraConfigStore.saveDarkness(activeConfig.darkness, currentUser)}
-                      className="flex-1 accent-indigo-600 cursor-pointer"
+                      className="flex-1 accent-rose-600 cursor-pointer"
                     />
                     <button
                       type="button"
@@ -2735,8 +2743,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       }
                       className={`px-2 py-0.5 rounded border font-mono text-[11px] font-bold disabled:opacity-60 transition ${
                         Math.abs((activeConfig.fontSizePx ?? 6) - sz) < 0.25
-                          ? 'bg-indigo-600 border-indigo-600 text-white'
-                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-500'
+                          ? 'bg-rose-600 border-rose-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-500'
                       }`}
                     >
                       {sz}
@@ -2773,7 +2781,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         });
                       });
                   }}
-                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 transition"
+                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold flex items-center gap-1 transition"
                 >
                   <Save className="w-3 h-3" /> {t('Save Font Size')}
                 </button>
@@ -2787,7 +2795,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     disabled={!isAdmin}
                     checked={activeConfig.showSellingPrice}
                     onChange={(e) => patchDraftConfig({ showSellingPrice: e.target.checked })}
-                    className="accent-cyan-600"
+                    className="accent-pink-600"
                   />
                   {t('Show Selling Price Globally')}
                 </label>
@@ -2797,7 +2805,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     disabled={!isAdmin}
                     checked={activeConfig.showPriceCode}
                     onChange={(e) => patchDraftConfig({ showPriceCode: e.target.checked })}
-                    className="accent-cyan-600"
+                    className="accent-pink-600"
                   />
                   {t('Show Price Code')}
                 </label>
@@ -2807,7 +2815,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     disabled={!isAdmin}
                     checked={activeConfig.showSecondaryName}
                     onChange={(e) => patchDraftConfig({ showSecondaryName: e.target.checked })}
-                    className="accent-cyan-600"
+                    className="accent-pink-600"
                   />
                   {t('Show Secondary / Arabic Name')}
                 </label>
@@ -2817,7 +2825,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     disabled={!isAdmin}
                     checked={activeConfig.showItemCode}
                     onChange={(e) => patchDraftConfig({ showItemCode: e.target.checked })}
-                    className="accent-cyan-600"
+                    className="accent-pink-600"
                   />
                   {t('Show Item Code Fallback')}
                 </label>
@@ -2927,7 +2935,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <button
                   type="button"
                   onClick={() => handleRunRedSignalFix(undefined, 'GAP_NOTCH')}
-                  className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 font-semibold text-slate-800 dark:text-slate-200"
+                  className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 font-semibold text-slate-800 dark:text-slate-200"
                 >
                   {t('Fix Gap Sensor (^MNY + ~JC)')}
                 </button>
@@ -2944,14 +2952,14 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   <button
                     type="button"
                     onClick={() => handleRunRedSignalFix('DIRECT_THERMAL')}
-                    className="py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 font-semibold text-slate-800 dark:text-slate-200"
+                    className="py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 font-semibold text-slate-800 dark:text-slate-200"
                   >
                     ^MTD (No Ribbon)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRunRedSignalFix('THERMAL_TRANSFER')}
-                    className="py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 font-semibold text-slate-800 dark:text-slate-200"
+                    className="py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 font-semibold text-slate-800 dark:text-slate-200"
                   >
                     ^MTT (Ribbon)
                   </button>
@@ -2968,7 +2976,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <button
                   type="button"
                   onClick={handleRunStatusCheck}
-                  className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 font-semibold text-slate-800 dark:text-slate-200"
+                  className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 font-semibold text-slate-800 dark:text-slate-200"
                 >
                   {t('Re-Verify Printhead (~HQES)')}
                 </button>
@@ -2984,7 +2992,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <button
                   type="button"
                   onClick={() => handleConnectPrinter('webusb')}
-                  className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 font-semibold text-slate-800 dark:text-slate-200"
+                  className="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 font-semibold text-slate-800 dark:text-slate-200"
                 >
                   {t('Reconnect Printer')}
                 </button>
@@ -3018,7 +3026,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   type="button"
                   disabled={isSavingConfig}
                   onClick={handleSaveToFirestoreAndPrinter}
-                  className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5"
                 >
                   <Save className="w-4 h-4" />
                   {isSavingConfig ? t('Saving...') : t('Save to Firestore & Printer (^JUS)')}
@@ -3087,7 +3095,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     </button>
                   </div>
                 </div>
-                <pre className="p-3 rounded-lg bg-slate-950 text-cyan-300 font-mono text-[10px] max-h-44 overflow-auto ltr-keep">
+                <pre className="p-3 rounded-lg bg-slate-950 text-pink-300 font-mono text-[10px] max-h-44 overflow-auto ltr-keep">
                   {(lastGeneratedZpl || buildZebraConfigZpl(activeConfig, true)).slice(0, 3500)}
                   {(lastGeneratedZpl || '').length > 3500 ? '\n... (^GFA bitmap payload truncated in preview)' : ''}
                 </pre>
@@ -3131,7 +3139,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-cyan-600" />
+                <Edit3 className="w-4 h-4 text-pink-600" />
                 {t('Edit Product Details (Barcode Module)')}
               </h3>
               <button
@@ -3154,7 +3162,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   required
                   value={editTarget.itemCode}
                   onChange={(e) => setEditTarget({ ...editTarget, itemCode: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs font-mono font-semibold text-cyan-700 dark:text-cyan-300"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs font-mono font-semibold text-pink-700 dark:text-pink-300"
                 />
                 {editTarget.itemCode.trim() && !erpStore.isItemCodeUnique(editTarget.itemCode, editTarget.id, editTarget.branchId) && (
                   <p className="text-[10px] text-rose-600 font-semibold mt-1">
@@ -3167,7 +3175,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   <label className="text-slate-700 dark:text-slate-300 font-semibold">
                     {t('Barcode Number')} *
                   </label>
-                  <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                  <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-pink-700 dark:text-pink-300">
                     <Lock className="w-3 h-3" /> {t('Auto · Read-Only')}
                   </span>
                 </div>
@@ -3268,7 +3276,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       onClick={() => setEditTarget({ ...editTarget, ram: r })}
                       className={`px-2 py-0.5 rounded-md font-mono font-semibold text-[10px] border ${
                         editTarget.ram === r
-                          ? 'bg-cyan-600 border-cyan-600 text-white'
+                          ? 'bg-pink-600 border-pink-600 text-white'
                           : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                       }`}
                     >
@@ -3297,7 +3305,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       onClick={() => setEditTarget({ ...editTarget, storage: st })}
                       className={`px-2 py-0.5 rounded-md font-mono font-semibold text-[10px] border ${
                         editTarget.storage === st
-                          ? 'bg-cyan-600 border-cyan-600 text-white'
+                          ? 'bg-pink-600 border-pink-600 text-white'
                           : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                       }`}
                     >
@@ -3345,7 +3353,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               )}
               {canViewPricePoints && (
                 <div>
-                  <label className="text-cyan-700 dark:text-cyan-300 block mb-1 font-semibold">
+                  <label className="text-pink-700 dark:text-pink-300 block mb-1 font-semibold">
                     {t('Auto Price Code')}
                   </label>
                   <input
@@ -3357,7 +3365,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         ? erpStore.resolveAutoPriceCode(Number(editTarget.purchasePrice), { forceRegenerate: true }).priceCode
                         : '—'
                     }
-                    className="w-full bg-cyan-50/70 dark:bg-slate-900 border border-cyan-400 dark:border-cyan-700 rounded-xl px-3 py-2 text-base md:text-xs font-mono font-bold uppercase tracking-wider text-cyan-800 dark:text-cyan-200 ltr-keep"
+                    className="w-full bg-pink-50/70 dark:bg-slate-900 border border-pink-400 dark:border-pink-700 rounded-xl px-3 py-2 text-base md:text-xs font-mono font-bold uppercase tracking-wider text-pink-800 dark:text-pink-200 ltr-keep"
                   />
                 </div>
               )}
@@ -3377,7 +3385,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 />
               </div>
               <div>
-                <label className="text-indigo-700 dark:text-indigo-300 block mb-1 font-semibold">
+                <label className="text-rose-700 dark:text-rose-300 block mb-1 font-semibold">
                   {t('Barcode Print Price (MRP)')}
                 </label>
                 <input
@@ -3389,7 +3397,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   placeholder={t('Optional label price')}
                   value={editTarget.mrp}
                   onChange={(e) => setEditTarget({ ...editTarget, mrp: e.target.value })}
-                  className="w-full bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-xl px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white disabled:opacity-60"
+                  className="w-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-xl px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white disabled:opacity-60"
                 />
               </div>
             </div>
@@ -3405,7 +3413,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               <button
                 type="submit"
                 disabled={isSavingEdit}
-                className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold disabled:opacity-50"
+                className="px-5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold disabled:opacity-50"
               >
                 {isSavingEdit ? t('Saving...') : t('Save Changes')}
               </button>

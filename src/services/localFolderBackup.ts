@@ -6,6 +6,7 @@
 import { getQatarTodayYmd } from '../utils/qatarDate';
 import { createZip } from '../utils/zipStore';
 import { buildProtectedDailyExcelBackup } from './dailyExcelBackupService';
+import { isLegacyDummyBranch } from '../utils/dummySeedGuard';
 
 const HANDLE_DB_NAME = 'my_shop_erp_local_backup_handles_v1';
 const HANDLE_DB_VERSION = 2;
@@ -550,8 +551,11 @@ export function isNonEmptyErpSnapshot(jsonContent: string): boolean {
       hasArrayItems('sales') ||
       hasArrayItems('purchases') ||
       hasArrayItems('accessories') ||
+      hasArrayItems('accessoryInventory') ||
       hasArrayItems('mobilePhones') ||
+      hasArrayItems('mobileInventory') ||
       hasArrayItems('watches') ||
+      hasArrayItems('watchInventory') ||
       hasArrayItems('stockBatches') ||
       hasArrayItems('parties') ||
       hasArrayItems('cashbook') ||
@@ -560,10 +564,109 @@ export function isNonEmptyErpSnapshot(jsonContent: string): boolean {
       hasArrayItems('paymentVouchers') ||
       hasArrayItems('warrantyDiaryEntries') ||
       hasArrayItems('shopMoneyAccessRecords') ||
-      (hasArrayItems('branches') && (hasArrayItems('employees') || hasArrayItems('noStockServices')))
+      hasArrayItems('storeAccounts') ||
+      hasArrayItems('storePurchaseBills') ||
+      hasArrayItems('branchCashCollections') ||
+      hasArrayItems('dailyCashVouchers') ||
+      hasArrayItems('expenses') ||
+      hasArrayItems('rechargeEntries') ||
+      (hasArrayItems('branches') &&
+        (hasArrayItems('employees') || hasArrayItems('users') || hasArrayItems('noStockServices')))
     );
   } catch {
     return false;
+  }
+}
+
+export function resolveBackupJsonTimestamp(jsonContent: string, fallbackIso?: string): string {
+  try {
+    const parsed = JSON.parse(jsonContent);
+    const root = parsed?.database || parsed?.data || parsed?.snapshot || parsed;
+    const candidates = [
+      parsed?.exportedAt,
+      parsed?.savedAt,
+      root?.savedAt,
+      root?.exportedAt,
+      fallbackIso,
+    ];
+    for (const c of candidates) {
+      if (typeof c === 'string' && c.trim() && !Number.isNaN(Date.parse(c.trim()))) {
+        return c.trim();
+      }
+    }
+  } catch {
+    // Ignore parse error and use fallback
+  }
+  return fallbackIso && !Number.isNaN(Date.parse(fallbackIso)) ? fallbackIso : '';
+}
+
+async function loadLatestBackupFromGrantedLocalFolder(): Promise<{
+  ok: boolean;
+  jsonContent?: string;
+  savedAt?: string;
+  fileName?: string;
+}> {
+  try {
+    const handle = await loadDirectoryHandle();
+    if (!handle) return { ok: false };
+
+    let perm: 'granted' | 'denied' | 'prompt' = 'granted';
+    if (typeof handle.queryPermission === 'function') {
+      perm = await handle.queryPermission({ mode: 'read' });
+    }
+    if (perm !== 'granted') {
+      return { ok: false };
+    }
+
+    const entriesFn = (handle as unknown as {
+      values?: () => AsyncIterable<FileSystemHandle>;
+    }).values;
+    if (typeof entriesFn !== 'function') return { ok: false };
+
+    const jsonHandles: FileSystemFileHandle[] = [];
+    for await (const entry of entriesFn.call(handle)) {
+      if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.json')) {
+        jsonHandles.push(entry as FileSystemFileHandle);
+      }
+    }
+    if (jsonHandles.length === 0) return { ok: false };
+
+    // Sort so auto-backups and newer date filenames are checked first (max 15 files)
+    jsonHandles.sort((a, b) => b.name.localeCompare(a.name));
+    const candidatesToRead = jsonHandles.slice(0, 15);
+
+    let best: { jsonContent: string; savedAt: string; fileName: string; ms: number } | null = null;
+    for (const fileHandle of candidatesToRead) {
+      try {
+        const file = await fileHandle.getFile();
+        if (!file || file.size < 20 || file.size > 64 * 1024 * 1024) continue;
+        const text = await file.text();
+        if (!isNonEmptyErpSnapshot(text)) continue;
+        const fileIso = file.lastModified ? new Date(file.lastModified).toISOString() : undefined;
+        const savedAt = resolveBackupJsonTimestamp(text, fileIso);
+        const ms = savedAt ? Date.parse(savedAt) : file.lastModified || 0;
+        if (!best || ms > best.ms) {
+          best = {
+            jsonContent: text,
+            savedAt: savedAt || fileIso || new Date().toISOString(),
+            fileName: fileHandle.name,
+            ms,
+          };
+        }
+      } catch {
+        // Ignore single corrupt/unreadable file and check remaining backups
+      }
+    }
+
+    if (!best) return { ok: false };
+    return {
+      ok: true,
+      jsonContent: best.jsonContent,
+      savedAt: best.savedAt,
+      fileName: best.fileName,
+    };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -786,43 +889,140 @@ export async function loadLatestSilentLocalAutoBackup(): Promise<{
   jsonContent?: string;
   savedAt?: string;
   fileName?: string;
-  source?: 'electron-disk' | 'indexeddb';
+  source?: 'electron-disk' | 'indexeddb' | 'folder';
 }> {
+  const candidates: Array<{
+    jsonContent: string;
+    savedAt?: string;
+    fileName?: string;
+    source: 'electron-disk' | 'indexeddb' | 'folder';
+    ms: number;
+    priority: number;
+  }> = [];
+
   const desktopBridge = getDesktopAutoBackupBridge();
-  if (desktopBridge && typeof desktopBridge.loadLatest === 'function') {
-    try {
-      const diskRes = await desktopBridge.loadLatest();
-      if (
-        diskRes?.ok &&
-        typeof diskRes.jsonContent === 'string' &&
-        isNonEmptyErpSnapshot(diskRes.jsonContent)
-      ) {
-        return {
-          ok: true,
-          jsonContent: diskRes.jsonContent,
-          savedAt: diskRes.savedAt,
-          fileName: diskRes.fileName,
-          source: 'electron-disk',
-        };
-      }
-    } catch {
-      // Fall through to IndexedDB vault
-    }
+  const [diskRes, vaultRes, folderRes] = await Promise.all([
+    desktopBridge && typeof desktopBridge.loadLatest === 'function'
+      ? desktopBridge.loadLatest().catch(() => ({ ok: false as const }))
+      : Promise.resolve({ ok: false as const }),
+    loadLatestSnapshotFromIndexedDbVault().catch(() => ({ ok: false as const })),
+    loadLatestBackupFromGrantedLocalFolder().catch(() => ({ ok: false as const })),
+  ]);
+
+  if (
+    diskRes?.ok &&
+    typeof diskRes.jsonContent === 'string' &&
+    isNonEmptyErpSnapshot(diskRes.jsonContent)
+  ) {
+    const resolvedSavedAt =
+      resolveBackupJsonTimestamp(diskRes.jsonContent, diskRes.savedAt) || diskRes.savedAt;
+    const ms = resolvedSavedAt ? Date.parse(resolvedSavedAt) || 0 : 0;
+    candidates.push({
+      jsonContent: diskRes.jsonContent,
+      savedAt: resolvedSavedAt,
+      fileName: diskRes.fileName,
+      source: 'electron-disk',
+      ms,
+      priority: 3,
+    });
   }
 
-  const vaultRes: Awaited<ReturnType<typeof loadLatestSnapshotFromIndexedDbVault>> =
-    await loadLatestSnapshotFromIndexedDbVault().catch(() => ({ ok: false }));
-  if (vaultRes.ok && vaultRes.jsonContent) {
-    return {
-      ok: true,
+  if (vaultRes?.ok && vaultRes.jsonContent && isNonEmptyErpSnapshot(vaultRes.jsonContent)) {
+    const resolvedSavedAt =
+      resolveBackupJsonTimestamp(vaultRes.jsonContent, vaultRes.savedAt) || vaultRes.savedAt;
+    const ms = resolvedSavedAt ? Date.parse(resolvedSavedAt) || 0 : 0;
+    candidates.push({
       jsonContent: vaultRes.jsonContent,
-      savedAt: vaultRes.savedAt,
+      savedAt: resolvedSavedAt,
       fileName: vaultRes.fileName,
       source: 'indexeddb',
-    };
+      ms,
+      priority: 2,
+    });
   }
 
-  return { ok: false };
+  if (folderRes?.ok && folderRes.jsonContent && isNonEmptyErpSnapshot(folderRes.jsonContent)) {
+    const resolvedSavedAt =
+      resolveBackupJsonTimestamp(folderRes.jsonContent, folderRes.savedAt) || folderRes.savedAt;
+    const ms = resolvedSavedAt ? Date.parse(resolvedSavedAt) || 0 : 0;
+    candidates.push({
+      jsonContent: folderRes.jsonContent,
+      savedAt: resolvedSavedAt,
+      fileName: folderRes.fileName,
+      source: 'folder',
+      ms,
+      priority: 1,
+    });
+  }
+
+  if (candidates.length === 0) {
+    return { ok: false };
+  }
+
+  candidates.sort((a, b) => {
+    const diff = b.ms - a.ms;
+    if (Math.abs(diff) > 500) return diff;
+    return b.priority - a.priority;
+  });
+
+  const winner = candidates[0];
+  return {
+    ok: true,
+    jsonContent: winner.jsonContent,
+    savedAt: winner.savedAt,
+    fileName: winner.fileName,
+    source: winner.source,
+  };
+}
+
+export interface DetectedLocalBackupSummary {
+  fileName: string;
+  source: 'electron-disk' | 'indexeddb' | 'folder';
+  savedAt: string;
+  branchCount: number;
+  branchNames: string[];
+  jsonContent: string;
+}
+
+/**
+ * Pure read-only detection of the newest real local backup file (never creates any dummy file).
+ * Returns active non-dummy branch names & count so LoginScreen can offer 1-click recovery when
+ * Firebase quota is exhausted or the device is offline.
+ */
+export async function getDetectedLocalBackupSummary(): Promise<DetectedLocalBackupSummary | null> {
+  const latest = await loadLatestSilentLocalAutoBackup().catch(() => ({ ok: false as const }));
+  if (!latest.ok || !latest.jsonContent) return null;
+  try {
+    const parsed = JSON.parse(latest.jsonContent);
+    const root = parsed?.database || parsed?.data || parsed?.snapshot || parsed;
+    const rawBranches = Array.isArray(root?.branches) ? root.branches : [];
+    const realBranches = rawBranches.filter(
+      (b: any) =>
+        b &&
+        typeof b === 'object' &&
+        b.id &&
+        b.isActive !== false &&
+        b.status !== 'inactive' &&
+        !b.isDeleted &&
+        !isLegacyDummyBranch(b)
+    );
+    const branchNames = realBranches
+      .map((b: any) => String(b.name || b.branchCode || b.id).trim())
+      .filter(Boolean);
+    const savedAt =
+      resolveBackupJsonTimestamp(latest.jsonContent, latest.savedAt) || latest.savedAt || '';
+
+    return {
+      fileName: latest.fileName || 'latest-auto-backup.json',
+      source: latest.source || 'indexeddb',
+      savedAt,
+      branchCount: realBranches.length,
+      branchNames,
+      jsonContent: latest.jsonContent,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function hasRunDailySilentBackupToday(): boolean {

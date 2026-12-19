@@ -249,13 +249,37 @@
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+  margin-inline: 0;
 }
 
 @media (max-width: 767px) {
+  .erp-mobile-module-host .grid-cols-3,
   .erp-mobile-module-host .grid-cols-4,
   .erp-mobile-module-host .grid-cols-5,
   .erp-mobile-module-host .grid-cols-6 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .erp-mobile-module-host [class*="min-w-["] {
+    min-width: 0 !important;
+  }
+  .erp-mobile-module-host .overflow-auto,
+  .erp-mobile-module-host .overflow-x-auto {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .erp-mobile-module-host .whitespace-nowrap {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 390px) {
+  .erp-mobile-module-host .grid-cols-3,
+  .erp-mobile-module-host .grid-cols-4,
+  .erp-mobile-module-host .grid-cols-5,
+  .erp-mobile-module-host .grid-cols-6 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

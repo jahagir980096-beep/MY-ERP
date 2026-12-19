@@ -501,6 +501,57 @@ export const DEFAULT_USER_PREFERENCES: UserAppearancePreferences = {
 // Session Persistence (Login-First Gate + Timeout + Optional Remember Device)
 const AUTH_SESSION_KEY = 'myshoperp_auth_session_v1';
 const AUTH_REMEMBER_KEY = 'myshoperp_remember_session_v1';
+const AUTH_REMEMBER_HINT_KEY = 'myshoperp_remember_login_hint_v1';
+
+export interface RememberedLoginHint {
+  rememberMe: boolean;
+  flow?: 'select' | 'admin' | 'staff' | 'supervisor' | 'driver';
+  branchId?: string;
+  adminUser?: string;
+  staffIdentifier?: string;
+  supUser?: string;
+  driverIdentifier?: string;
+  updatedAt?: string;
+}
+
+export function saveRememberedLoginHint(hint: RememberedLoginHint): void {
+  try {
+    if (!hint.rememberMe) {
+      localStorage.removeItem(AUTH_REMEMBER_HINT_KEY);
+      return;
+    }
+    const existing = loadRememberedLoginHint();
+    const merged: RememberedLoginHint = {
+      ...(existing || {}),
+      ...hint,
+      rememberMe: true,
+      updatedAt: new Date().toISOString(),
+    };
+    localStorage.setItem(AUTH_REMEMBER_HINT_KEY, JSON.stringify(merged));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadRememberedLoginHint(): RememberedLoginHint | null {
+  try {
+    const raw = localStorage.getItem(AUTH_REMEMBER_HINT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RememberedLoginHint;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearRememberedLoginHint(): void {
+  try {
+    localStorage.removeItem(AUTH_REMEMBER_HINT_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 export function saveAuthSession(session: AuthenticatedSession, rememberMe = session.rememberMe): void {
   const payload: AuthenticatedSession = { ...session, rememberMe: !!rememberMe };

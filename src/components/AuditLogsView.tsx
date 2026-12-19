@@ -871,7 +871,26 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               className={`w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl ${isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3'} py-2 text-base md:text-xs text-slate-900 dark:text-white outline-none focus:border-cyan-500`}
             />
           </div>
-          <div className="overflow-x-auto">
+          <div className="md:hidden space-y-2" data-erp-mobile-audit-logs="true">
+            {logs.slice(0, 120).map((l) => (
+              <div key={l.id} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-1 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono font-bold text-pink-700 dark:text-pink-300 text-[11px] break-words">{l.action}</span>
+                  <span className="font-mono text-[10px] text-slate-500 shrink-0 ltr-keep">{formatQatarDateTime(l.timestamp)}</span>
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white text-[11px]">
+                  {l.performedBy} {l.userRole ? `(${translateRole(l.userRole)})` : ''}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300 break-words">{l.details}</div>
+                {l.reason && (
+                  <div className="text-[10px] text-amber-700 dark:text-amber-400 break-words">
+                    {t('Reason')}: {l.reason}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
               <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -905,39 +924,63 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
 
       {/* TAB 2: LOGIN HISTORY */}
       {tab === 'login' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 overflow-x-auto shadow-sm">
-          <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
-            <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="p-2.5">{t('Time (Qatar)')}</th>
-                <th className="p-2.5">{t('Staff Member')}</th>
-                <th className="p-2.5">{t('Role')}</th>
-                <th className="p-2.5">{t('Method')}</th>
-                <th className="p-2.5">{t('Status')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {erpStore.loginHistory.map((h) => (
-                <tr key={h.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  <td className="p-2.5 font-mono text-slate-500 dark:text-slate-400 ltr-keep">{formatQatarDateTime(h.timestamp)}</td>
-                  <td className="p-2.5 text-slate-900 dark:text-white font-bold">{h.userName}</td>
-                  <td className="p-2.5 uppercase font-mono text-[10px] text-cyan-700 dark:text-cyan-400">{translateRole(h.role)}</td>
-                  <td className="p-2.5 uppercase text-slate-600 dark:text-slate-300">{h.method === 'pin' ? t('PASSWORD') : h.method}</td>
-                  <td className="p-2.5">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        h.success
-                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-400'
-                      }`}
-                    >
-                      {h.success ? t('SUCCESS') : t('FAILED ATTEMPT')}
-                    </span>
-                  </td>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 shadow-sm">
+          <div className="md:hidden space-y-2" data-erp-mobile-login-history="true">
+            {erpStore.loginHistory.map((h) => (
+              <div key={h.id} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="font-bold text-slate-900 dark:text-white break-words">{h.userName}</div>
+                  <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300 uppercase">
+                    {translateRole(h.role)} · {h.method === 'pin' ? t('PASSWORD') : h.method}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-500 ltr-keep">{formatQatarDateTime(h.timestamp)}</div>
+                </div>
+                <span
+                  className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-bold ${
+                    h.success
+                      ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400'
+                      : 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  {h.success ? t('SUCCESS') : t('FAILED ATTEMPT')}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
+            <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
+              <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="p-2.5">{t('Time (Qatar)')}</th>
+                  <th className="p-2.5">{t('Staff Member')}</th>
+                  <th className="p-2.5">{t('Role')}</th>
+                  <th className="p-2.5">{t('Method')}</th>
+                  <th className="p-2.5">{t('Status')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {erpStore.loginHistory.map((h) => (
+                  <tr key={h.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td className="p-2.5 font-mono text-slate-500 dark:text-slate-400 ltr-keep">{formatQatarDateTime(h.timestamp)}</td>
+                    <td className="p-2.5 text-slate-900 dark:text-white font-bold">{h.userName}</td>
+                    <td className="p-2.5 uppercase font-mono text-[10px] text-cyan-700 dark:text-cyan-400">{translateRole(h.role)}</td>
+                    <td className="p-2.5 uppercase text-slate-600 dark:text-slate-300">{h.method === 'pin' ? t('PASSWORD') : h.method}</td>
+                    <td className="p-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          h.success
+                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {h.success ? t('SUCCESS') : t('FAILED ATTEMPT')}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1689,7 +1732,52 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
               <History className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               {t('Cloud Backup History')} (<span className="ltr-keep">{erpStore.cloudBackups.length}</span>)
             </h3>
-            <div className="overflow-x-auto">
+            <div className="md:hidden space-y-2" data-erp-mobile-cloud-backups="true">
+              {erpStore.cloudBackups.map((bak) => (
+                <div key={bak.id} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-800 dark:text-pink-300 font-mono font-bold uppercase text-[10px]">
+                      {bak.type}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-500 ltr-keep">{formatQatarDateTime(bak.createdAt)}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-[10.5px] bg-pink-50/50 dark:bg-slate-900/60 p-2 rounded-lg">
+                    <div><span className="text-slate-500 block">{t('Records')}</span><strong className="font-mono">{bak.recordCount.toLocaleString()}</strong></div>
+                    <div><span className="text-slate-500 block">{t('Size')}</span><strong className="font-mono">{(bak.sizeBytes / 1024).toFixed(1)} KB</strong></div>
+                    <div className="min-w-0"><span className="text-slate-500 block">{t('Created By')}</span><strong className="truncate block">{bak.createdBy}</strong></div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSnapshot(bak)}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px]"
+                    >
+                      JSON
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => {
+                        setConfirmRecoverChecked(false);
+                        setRecoverBranchId(isOwner ? 'ALL' : ownBranchId);
+                        setRecoverModules(['all']);
+                        setRecoverMode('merge_missing');
+                        setRecoverTarget(bak);
+                      }}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center justify-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" /> {t('Recover')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {erpStore.cloudBackups.length === 0 && (
+                <div className="p-5 text-center text-slate-500 dark:text-slate-400">
+                  {t('No cloud backup snapshots recorded yet. Connect Google Cloud and click "Create Verified Cloud Backup".')}
+                </div>
+              )}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
                 <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                   <tr>
@@ -1772,41 +1860,65 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
                 {t('No deleted or archived records found. All business data is intact.')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
-                  <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
-                    <tr>
-                      <th className="p-2.5">{t('Record')}</th>
-                      <th className="p-2.5">{t('Details')}</th>
-                      <th className="p-2.5">{t('Deleted By & Time')}</th>
-                      <th className="p-2.5">{t('Reason')}</th>
-                      <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('Action')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {softDeletedFlat.map((rec) => (
-                      <tr key={rec.module + rec.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="p-2.5 font-bold text-slate-900 dark:text-white">{rec.title}</td>
-                        <td className="p-2.5 font-mono text-slate-600 dark:text-slate-300 ltr-keep">{rec.subtitle}</td>
-                        <td className="p-2.5 text-slate-500 dark:text-slate-400">
-                          {rec.deletedBy || t('Admin')} {rec.deletedAt ? `• ${formatQatarDateTime(rec.deletedAt)}` : ''}
-                        </td>
-                        <td className="p-2.5 text-amber-700 dark:text-amber-300">{rec.reason || t('Archived')}</td>
-                        <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>
-                          <button
-                            type="button"
-                            disabled={isReadOnly}
-                            onClick={() => handleRestoreSoftDeleted(rec.module, rec.id, rec.title)}
-                            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1"
-                          >
-                            <RotateCcw className="w-3 h-3" /> {t('Restore Record')}
-                          </button>
-                        </td>
+              <>
+                <div className="md:hidden space-y-2" data-erp-mobile-deleted-records="true">
+                  {softDeletedFlat.map((rec) => (
+                    <div key={rec.module + rec.id} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-1.5 text-xs">
+                      <div className="font-bold text-slate-900 dark:text-white break-words">{rec.title}</div>
+                      <div className="font-mono text-[10.5px] text-slate-600 dark:text-slate-300 break-words ltr-keep">{rec.subtitle}</div>
+                      <div className="text-[10px] text-slate-500">
+                        {rec.deletedBy || t('Admin')} {rec.deletedAt ? `• ${formatQatarDateTime(rec.deletedAt)}` : ''}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[10px] text-amber-700 dark:text-amber-300">{rec.reason || t('Archived')}</span>
+                        <button
+                          type="button"
+                          disabled={isReadOnly}
+                          onClick={() => handleRestoreSoftDeleted(rec.module, rec.id, rec.title)}
+                          className="shrink-0 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 text-[10.5px]"
+                        >
+                          <RotateCcw className="w-3 h-3" /> {t('Restore Record')}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
+                    <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
+                      <tr>
+                        <th className="p-2.5">{t('Record')}</th>
+                        <th className="p-2.5">{t('Details')}</th>
+                        <th className="p-2.5">{t('Deleted By & Time')}</th>
+                        <th className="p-2.5">{t('Reason')}</th>
+                        <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('Action')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {softDeletedFlat.map((rec) => (
+                        <tr key={rec.module + rec.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="p-2.5 font-bold text-slate-900 dark:text-white">{rec.title}</td>
+                          <td className="p-2.5 font-mono text-slate-600 dark:text-slate-300 ltr-keep">{rec.subtitle}</td>
+                          <td className="p-2.5 text-slate-500 dark:text-slate-400">
+                            {rec.deletedBy || t('Admin')} {rec.deletedAt ? `• ${formatQatarDateTime(rec.deletedAt)}` : ''}
+                          </td>
+                          <td className="p-2.5 text-amber-700 dark:text-amber-300">{rec.reason || t('Archived')}</td>
+                          <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>
+                            <button
+                              type="button"
+                              disabled={isReadOnly}
+                              onClick={() => handleRestoreSoftDeleted(rec.module, rec.id, rec.title)}
+                              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-3 h-3" /> {t('Restore Record')}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
@@ -1814,7 +1926,19 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
           {erpStore.recoveryLogs.length > 0 && (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
               <h3 className="text-sm font-black text-slate-900 dark:text-white">{t('Recovery History Log')}</h3>
-              <div className="overflow-x-auto">
+              <div className="md:hidden space-y-2" data-erp-mobile-recovery-logs="true">
+                {erpStore.recoveryLogs.map((r) => (
+                  <div key={r.id} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold uppercase text-pink-700 dark:text-pink-300">{r.mode}</span>
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">+{r.recordsRestored}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-800 dark:text-slate-200 break-words">{r.modulesRecovered.join(', ')}</div>
+                    <div className="text-[10px] text-slate-500 ltr-keep">{r.performedBy} • {formatQatarDateTime(r.timestamp)}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
                 <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-xs`}>
                   <thead className="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                     <tr>

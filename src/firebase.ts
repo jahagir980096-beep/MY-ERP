@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import * as firebaseAppPkg from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -13,6 +13,7 @@ import {
   browserLocalPersistence,
   User,
 } from 'firebase/auth';
+import * as firestorePkg from 'firebase/firestore';
 import {
   getFirestore,
   initializeFirestore,
@@ -46,7 +47,7 @@ export const resolvedFirebaseConfig = {
 
 const firebaseConfig = resolvedFirebaseConfig;
 
-const app = initializeApp(firebaseConfig);
+const app = firebaseAppPkg.initializeApp(firebaseConfig);
 
 const configuredDbId = String(rawFirebaseConfig.firestoreDatabaseId ?? '').trim() || undefined;
 let firestoreInstance: Firestore;
@@ -55,6 +56,8 @@ try {
     app,
     {
       ignoreUndefinedProperties: true,
+      experimentalAutoDetectLongPolling: true,
+      experimentalLongPollingOptions: { timeoutSeconds: 8 },
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     },
     configuredDbId
@@ -66,6 +69,83 @@ try {
 export const db = firestoreInstance;
 export const auth = getAuth(app);
 export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+const firestoreBackendOfflineListeners = new Set<(detail: string) => void>();
+let lastFirestoreNetworkDesired: boolean | null = null;
+
+export function onFirestoreBackendOffline(listener: (detail: string) => void): () => void {
+  firestoreBackendOfflineListeners.add(listener);
+  return () => {
+    firestoreBackendOfflineListeners.delete(listener);
+  };
+}
+
+export async function setFirestoreNetworkEnabled(enabled: boolean): Promise<void> {
+  if (isAutomatedTestRuntime()) return;
+  if (lastFirestoreNetworkDesired === enabled) return;
+  lastFirestoreNetworkDesired = enabled;
+  try {
+    const fn = enabled
+      ? (firestorePkg as Record<string, any>).enableNetwork
+      : (firestorePkg as Record<string, any>).disableNetwork;
+    if (typeof fn === 'function') {
+      await fn(db);
+    }
+  } catch {
+    // Allow future retries if toggle failed
+    lastFirestoreNetworkDesired = null;
+  }
+}
+
+// Route Firestore's 10s backend-unreachable fallback notice into clean Offline-First mode
+// instead of emitting an unhandled console.error, while preserving all real Firebase errors.
+(function setupFirestoreOfflineLogRouter() {
+  if (typeof window === 'undefined' || isAutomatedTestRuntime()) return;
+  const onLogFn = (firebaseAppPkg as Record<string, any>).onLog;
+  const setFsLogLevelFn = (firestorePkg as Record<string, any>).setLogLevel;
+  if (typeof onLogFn !== 'function' || typeof setFsLogLevelFn !== 'function') return;
+
+  let lastOfflineNoticeAt = 0;
+  try {
+    onLogFn(
+      (params: { level?: string; message?: string; type?: string }) => {
+        const msg = String(params?.message || '');
+        const loggerType = String(params?.type || '');
+        const isExpectedOfflineWarning =
+          loggerType.includes('firestore') &&
+          (msg.includes('Could not reach Cloud Firestore backend') ||
+            msg.includes("Backend didn't respond within") ||
+            msg.includes('the client is offline'));
+
+        if (isExpectedOfflineWarning) {
+          const now = Date.now();
+          if (now - lastOfflineNoticeAt > 15_000) {
+            lastOfflineNoticeAt = now;
+            console.info(
+              '[Offline-First] Cloud Firestore backend unreachable — operating safely on local offline cache.'
+            );
+          }
+          firestoreBackendOfflineListeners.forEach((fn) => {
+            try {
+              fn(msg);
+            } catch {
+              // Ignore listener errors
+            }
+          });
+          return;
+        }
+
+        if (params?.level === 'error') {
+          console.error(`[${new Date().toISOString()}]  ${loggerType || 'firebase'}: ${msg}`);
+        }
+      },
+      { level: 'error' }
+    );
+    setFsLogLevelFn('silent');
+  } catch {
+    // Keep default Firebase logger behavior if environment restricts onLog
+  }
+})();
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -983,6 +1063,7 @@ export async function verifyCloudConnection(): Promise<{
     };
   }
   try {
+    await setFirestoreNetworkEnabled(true);
     await getDocFromServer(doc(db, 'settings', 'general'));
     clearFirestoreQuotaCircuit();
     return {

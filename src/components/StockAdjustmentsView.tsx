@@ -285,12 +285,65 @@ export const StockAdjustmentsView: React.FC<StockAdjustmentsViewProps> = ({ curr
         </div>
       )}
 
-      {/* Compact 10–15 Row Box-Grid Table */}
+      {/* Mobile Card View (Zero horizontal clipping on phones) */}
+      <div className="md:hidden space-y-2 pb-2" data-erp-mobile-stock-adjustments="true">
+        {adjustments.map((adj) => (
+          <div
+            key={adj.id}
+            onClick={() => listRestore.captureItemPosition(adj.id)}
+            className="rounded-2xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-slate-700 p-3 shadow-xs space-y-1.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-bold text-slate-900 dark:text-white leading-snug break-words">
+                  {adj.itemLabel}
+                </div>
+                {adj.imei && (
+                  <div className="text-[10.5px] font-mono text-[#7D1747] dark:text-[#F8B4CB] ltr-keep">{adj.imei}</div>
+                )}
+              </div>
+              <span
+                className={`shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-black font-mono tabular-nums ltr-keep ${
+                  adj.quantityChange < 0
+                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                }`}
+              >
+                {adj.quantityChange > 0 ? `+${adj.quantityChange}` : adj.quantityChange}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span className="px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/40 text-[#7D1747] dark:text-[#F8B4CB] font-bold uppercase">
+                {t(adj.type)}
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 uppercase">
+                {t(adj.module)}
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                {erpStore.getBranchName(adj.branchId)} · {new Date(adj.createdAt).toLocaleDateString()}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-700 dark:text-slate-300 pt-1 border-t border-slate-100 dark:border-slate-800">
+              {adj.reason}
+            </div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              {t('Authorized By')}: <strong className="text-slate-700 dark:text-slate-200">{adj.authorizedBy}</strong>
+            </div>
+          </div>
+        ))}
+        {adjustments.length === 0 && (
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+            {t('No stock adjustments recorded yet.')}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop PC Box-Grid Table (100% preserved for Desktop) */}
       <div
         ref={tableScrollRef}
         onScroll={listRestore.handleContainerScroll}
         onKeyDown={listRestore.handleListKeyDown}
-        className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 overflow-auto shadow-sm"
+        className="hidden md:block flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 overflow-auto shadow-sm"
       >
         <table className="w-full border-collapse text-start text-[11px]">
           <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-200">

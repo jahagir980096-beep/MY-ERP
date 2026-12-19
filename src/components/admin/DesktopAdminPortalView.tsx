@@ -95,6 +95,7 @@ const VIEW_ONLY_ALLOWED_MODULES: ModuleId[] = [
   'supervisor_portal',
   'driver_portal',
   'branch_management',
+  'barcode_mgmt',
   'reports',
   'backup_restore',
   'settings',
@@ -308,7 +309,7 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
       { id: 'fn-sales', moduleId: 'sales_billing', label: t('Sales & POS'), icon: ShoppingBag, color: 'text-[#7D1747] bg-[#F8E9EF] dark:bg-[#7D1747]/30' },
       { id: 'fn-purchase', moduleId: 'purchase_management', label: t('Purchase'), icon: ShoppingCart, color: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50' },
       { id: 'fn-inv', moduleId: 'inventory', label: t('Stock & Inventory'), icon: Boxes, color: 'text-fuchsia-600 bg-fuchsia-50 dark:bg-fuchsia-950/50' },
-      { id: 'fn-barcode', moduleId: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, color: 'text-violet-600 bg-violet-50 dark:bg-violet-950/50' },
+      { id: 'fn-barcode', moduleId: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, color: 'text-[#7D1747] bg-[#F8E9EF] dark:bg-[#7D1747]/30' },
       { id: 'fn-cust', moduleId: 'customers', label: t('Customers'), icon: Users, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' },
       { id: 'fn-supp', moduleId: 'suppliers', label: t('Suppliers'), icon: Wallet, color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50' },
       { id: 'fn-cashbook', moduleId: 'cashbook', label: t('Accounts & Cash'), icon: Banknote, color: 'text-teal-600 bg-teal-50 dark:bg-teal-950/50' },
@@ -590,6 +591,22 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
             <Receipt className="w-3.5 h-3.5" />
             {t('Purchase History')}
           </button>
+
+          {canAccess('barcode_mgmt') && (
+            <button
+              type="button"
+              data-erp-admin-barcode-btn="true"
+              onClick={() => onNavigate('barcode_mgmt')}
+              className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+                isWorkingMode
+                  ? 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                  : 'bg-[#7D1747] hover:bg-[#5E1438] text-white shadow-sm'
+              }`}
+            >
+              <Barcode className="w-3.5 h-3.5" />
+              {t('Barcode')}
+            </button>
+          )}
         </div>
       </div>
 

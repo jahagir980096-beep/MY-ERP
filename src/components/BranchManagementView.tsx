@@ -23,6 +23,7 @@ import {
   Archive,
   Upload,
   Coins,
+  Barcode,
 } from 'lucide-react';
 import { Branch, BranchBarcodePrinterConfig, BranchPrinterConfig, EmployeeUser } from '../types/erp';
 import { erpStore } from '../services/erpStore';
@@ -51,6 +52,7 @@ interface BranchManagementViewProps {
   onBack?: () => void;
   onOpenBranch?: (branchId: string) => void;
   onOpenBranchReports?: (branchId: string) => void;
+  onOpenBranchBarcode?: (branchId: string) => void;
   onOpenShopMoneyExcess?: (branchId: string) => void;
 }
 
@@ -59,6 +61,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
   onBack,
   onOpenBranch,
   onOpenBranchReports,
+  onOpenBranchBarcode,
   onOpenShopMoneyExcess,
 }) => {
   const { t, tr, dir, isRtl } = useLanguage();
@@ -865,6 +868,16 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                         <BarChart3 className="w-3.5 h-3.5" />
                         {t('Branch Reports')}
                       </button>
+                      {!isArchived && onOpenBranchBarcode && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenBranchBarcode(br.id)}
+                          className="px-3 py-1.5 rounded-lg bg-pink-50 dark:bg-pink-950/60 hover:bg-pink-100 dark:hover:bg-pink-900/60 border border-pink-300 dark:border-pink-700 text-[#7D1747] dark:text-[#F8B4CB] font-bold flex items-center gap-1"
+                        >
+                          <Barcode className="w-3.5 h-3.5" />
+                          {t('Barcode')}
+                        </button>
+                      )}
                       {!isArchived && onOpenShopMoneyExcess && erpStore.getShopMoneyAccessPermissionsForUser(currentUser).view && (
                         <button
                           type="button"

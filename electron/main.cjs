@@ -796,6 +796,61 @@ function registerIpcHandlers() {
     }
   });
 
+  const hasOperationalBackupData = (parsed) => {
+    if (!parsed || typeof parsed !== 'object') return false;
+    const root = parsed.database || parsed.data || parsed.snapshot || parsed;
+    if (!root || typeof root !== 'object') return false;
+    const keys = [
+      'sales',
+      'purchases',
+      'accessories',
+      'accessoryInventory',
+      'mobilePhones',
+      'mobileInventory',
+      'watches',
+      'watchInventory',
+      'stockBatches',
+      'parties',
+      'cashbook',
+      'dailyCashRecords',
+      'serviceJobs',
+      'paymentVouchers',
+      'warrantyDiaryEntries',
+      'shopMoneyAccessRecords',
+      'storeAccounts',
+      'branchCashCollections',
+      'dailyCashVouchers',
+    ];
+    for (const k of keys) {
+      if (Array.isArray(root[k]) && root[k].length > 0) return true;
+    }
+    const hasBranches = Array.isArray(root.branches) && root.branches.length > 0;
+    const hasEmps =
+      (Array.isArray(root.employees) && root.employees.length > 0) ||
+      (Array.isArray(root.users) && root.users.length > 0);
+    return hasBranches && hasEmps;
+  };
+
+  const resolveDiskBackupTimestamp = (parsed, fallbackMtimeIso) => {
+    try {
+      const root = parsed && (parsed.database || parsed.data || parsed.snapshot || parsed);
+      const candidates = [
+        parsed && parsed.exportedAt,
+        parsed && parsed.savedAt,
+        root && root.savedAt,
+        fallbackMtimeIso,
+      ];
+      for (const c of candidates) {
+        if (typeof c === 'string' && c.trim() && !Number.isNaN(Date.parse(c.trim()))) {
+          return c.trim();
+        }
+      }
+    } catch {
+      // ignore timestamp parse failure
+    }
+    return fallbackMtimeIso;
+  };
+
   // Crash-Safe Silent Local Disk Auto-Backup (atomic temp-file + rename so power cuts never corrupt/delete data)
   ipcMain.handle('erp:auto-backup:save', async (event, options) => {
     if (!isAuthorizedMainWindowSender(event)) {
@@ -807,8 +862,11 @@ function registerIpcHandlers() {
       if (!jsonContent || jsonContent.length < 20 || jsonContent.length > 64 * 1024 * 1024) {
         return { ok: false, error: 'Invalid backup payload size.' };
       }
-      // Verify JSON parses cleanly before touching disk (never overwrite good backup with corrupt/empty data)
-      JSON.parse(jsonContent);
+      // Verify JSON parses cleanly and contains real operational data before touching disk
+      const parsed = JSON.parse(jsonContent);
+      if (!hasOperationalBackupData(parsed)) {
+        return { ok: false, error: 'Skipped empty backup payload to protect existing disk backup.' };
+      }
 
       const backupDir = path.join(app.getPath('userData'), 'auto-backups');
       fs.mkdirSync(backupDir, { recursive: true });
@@ -849,7 +907,7 @@ function registerIpcHandlers() {
         ok: true,
         fileName: dailyFileName,
         dir: backupDir,
-        savedAt: new Date().toISOString(),
+        savedAt: resolveDiskBackupTimestamp(parsed, new Date().toISOString()),
       };
     } catch (err) {
       return {
@@ -868,37 +926,54 @@ function registerIpcHandlers() {
       if (!fs.existsSync(backupDir)) {
         return { ok: false, error: 'No auto-backups directory found.' };
       }
-      const latestPath = path.join(backupDir, 'latest-auto-backup.json');
-      if (fs.existsSync(latestPath)) {
-        const raw = fs.readFileSync(latestPath, 'utf8');
-        if (raw && raw.trim().startsWith('{')) {
-          JSON.parse(raw);
-          const stat = fs.statSync(latestPath);
-          return {
-            ok: true,
-            fileName: 'latest-auto-backup.json',
-            jsonContent: raw,
-            savedAt: stat.mtime.toISOString(),
-          };
-        }
-      }
-      const dailyFiles = fs
-        .readdirSync(backupDir)
-        .filter((f) => /^MY_ERP_SHOP_Auto_\d{4}-\d{2}-\d{2}\.json$/.test(f))
-        .sort()
-        .reverse();
-      for (const file of dailyFiles) {
+
+      const candidates = [];
+      const tryCollectCandidate = (filePath, fileName) => {
         try {
-          const full = path.join(backupDir, file);
-          const raw = fs.readFileSync(full, 'utf8');
-          if (raw && raw.trim().startsWith('{')) {
-            JSON.parse(raw);
-            const stat = fs.statSync(full);
-            return { ok: true, fileName: file, jsonContent: raw, savedAt: stat.mtime.toISOString() };
-          }
+          if (!fs.existsSync(filePath)) return;
+          const raw = fs.readFileSync(filePath, 'utf8');
+          if (!raw || !raw.trim().startsWith('{')) return;
+          const parsed = JSON.parse(raw);
+          if (!hasOperationalBackupData(parsed)) return;
+          const stat = fs.statSync(filePath);
+          const savedAt = resolveDiskBackupTimestamp(parsed, stat.mtime.toISOString());
+          candidates.push({
+            fileName,
+            jsonContent: raw,
+            savedAt,
+            ms: Date.parse(savedAt) || stat.mtimeMs || 0,
+          });
         } catch {
-          // try next older daily backup
+          // Ignore corrupt/partial file and continue checking fallback candidates
         }
+      };
+
+      tryCollectCandidate(path.join(backupDir, 'latest-auto-backup.json'), 'latest-auto-backup.json');
+
+      let dailyFiles = [];
+      try {
+        dailyFiles = fs
+          .readdirSync(backupDir)
+          .filter((f) => /^MY_ERP_SHOP_(Daily)?Auto_\d{4}-\d{2}-\d{2}.*\.json$/.test(f))
+          .sort()
+          .reverse()
+          .slice(0, 7);
+      } catch {
+        dailyFiles = [];
+      }
+      for (const file of dailyFiles) {
+        tryCollectCandidate(path.join(backupDir, file), file);
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.ms - a.ms);
+        const best = candidates[0];
+        return {
+          ok: true,
+          fileName: best.fileName,
+          jsonContent: best.jsonContent,
+          savedAt: best.savedAt,
+        };
       }
       return { ok: false, error: 'No valid local disk auto-backup found.' };
     } catch (err) {

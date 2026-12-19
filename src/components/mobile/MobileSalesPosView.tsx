@@ -250,14 +250,38 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
 
   const addProductToBill = (product: CatalogProduct) => {
     setErrorMsg(null);
+    const liveStockInfo = erpStore.getLiveAvailableStockForLine(
+      {
+        itemId: product.id,
+        itemType: product.type,
+        nameEn: product.name,
+        barcode: product.code,
+        imei1: product.imei,
+        isNoStockService: product.type === 'service',
+      },
+      activeBranchId
+    );
+    const maxStock = liveStockInfo.isNoStockService ? 999999 : liveStockInfo.availableStock;
+    if (!liveStockInfo.isNoStockService && maxStock <= 0) {
+      setErrorMsg(
+        `Out of Stock – Billing Not Allowed: "${product.name}" has 0 PCS available.`
+      );
+      return;
+    }
+    const existingLine = billLines.find((l) => l.product.id === product.id);
+    if (existingLine && !liveStockInfo.isNoStockService && existingLine.qty + 1 > maxStock) {
+      setErrorMsg(
+        `Insufficient Stock – Billing Not Allowed: "${product.name}" only ${maxStock} PCS available.`
+      );
+      return;
+    }
     triggerMobileTapFeedback('add');
-    const maxStock = Math.max(1, Number(product.stock || 1));
     setBillLines((prev) => {
       const idx = prev.findIndex((l) => l.product.id === product.id);
       if (idx >= 0) {
         const nextQty = Math.min(maxStock, prev[idx].qty + 1);
         const copy = [...prev];
-        copy[idx] = { ...copy[idx], qty: nextQty };
+        copy[idx] = { ...copy[idx], product: { ...copy[idx].product, stock: maxStock }, qty: nextQty };
         return copy;
       }
       return [...prev, { product: { ...product, stock: maxStock }, qty: 1, unitPrice: product.price }];
@@ -325,7 +349,7 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
         imei: resolved.exactImeiUnit?.imei1 || p.imei1,
         price: Number(p.sellingPrice || p.barcodePrintPrice || p.mrp || 0),
         purchaseCost: Number(p.purchasePrice || 0),
-        stock: Math.max(1, Number(p.availableStock || 1)),
+        stock: mappedType === 'service' ? 999999 : Math.max(0, Number(p.availableStock || 0)),
         categoryLabel: mappedType,
       });
       return true;
@@ -376,11 +400,32 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
 
   const updateLineQty = (productId: string, delta: number) => {
     triggerMobileTapFeedback('tap');
+    setErrorMsg(null);
+    const targetLine = billLines.find((l) => l.product.id === productId);
+    if (!targetLine) return;
+    const liveStockInfo = erpStore.getLiveAvailableStockForLine(
+      {
+        itemId: targetLine.product.id,
+        itemType: targetLine.product.type,
+        nameEn: targetLine.product.name,
+        barcode: targetLine.product.code,
+        imei1: targetLine.product.imei,
+        isNoStockService: targetLine.product.type === 'service',
+      },
+      activeBranchId
+    );
+    const maxStock = liveStockInfo.isNoStockService ? 999999 : liveStockInfo.availableStock;
+    if (delta > 0 && !liveStockInfo.isNoStockService && targetLine.qty + delta > maxStock) {
+      setErrorMsg(
+        `Insufficient Stock – Billing Not Allowed: "${targetLine.product.name}" only ${maxStock} PCS available.`
+      );
+      return;
+    }
     setBillLines((prev) =>
       prev
         .map((l) =>
           l.product.id === productId
-            ? { ...l, qty: Math.min(l.product.stock, l.qty + delta) }
+            ? { ...l, product: { ...l.product, stock: maxStock }, qty: Math.min(maxStock, l.qty + delta) }
             : l
         )
         .filter((l) => l.qty > 0)
@@ -425,15 +470,25 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
       const primaryType: TransactionType = billLines[0].product.type;
       const lineItems: LineItem[] = billLines.map((l) => ({
         itemId: l.product.id,
+        itemType: l.product.type,
+        isNoStockService: l.product.type === 'service',
         nameEn: l.product.name,
         barcode: l.product.code,
-        imei: l.product.imei,
+        imei1: l.product.imei,
         quantity: l.qty,
         unitPrice: l.unitPrice,
         purchaseCost: l.product.purchaseCost,
         discount: 0,
         total: roundMoney(l.qty * l.unitPrice),
       }));
+
+      // Same shared stock validator as PC SalesBillingView & erpStore.postSalesInvoice
+      const stockErr = erpStore.validateSaleLinesStock(lineItems, primaryType, activeBranchId);
+      if (stockErr) {
+        setErrorMsg(stockErr);
+        setSubmitting(false);
+        return;
+      }
 
       const paidAmount = paymentMethod === 'credit' ? 0 : grandTotal;
       const balance = paymentMethod === 'credit' ? grandTotal : 0;

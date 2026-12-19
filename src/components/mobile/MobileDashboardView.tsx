@@ -333,7 +333,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
       id: 'barcode_scan',
       label: t('Barcode'),
       icon: Barcode,
-      color: 'bg-violet-600 text-white',
+      color: 'bg-[#7D1747] text-white',
       onClick: () => onNavigate('barcode_mgmt'),
       visible: canAccess('barcode_mgmt'),
     },

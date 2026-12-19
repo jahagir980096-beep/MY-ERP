@@ -11,6 +11,112 @@
     color: #251923;
     font-size: 14px;
   }
+  @media screen {
+    /* Unified MY ERP SHOP Pink & White Light Theme across all screens & toolbars
+       (semantic emerald/green, amber/yellow/orange, rose/red remain distinct; print media untouched) */
+    html:not(.dark) {
+      --color-cyan-50: #fff0f7;
+      --color-cyan-100: #ffd6ea;
+      --color-cyan-200: #e89ec0;
+      --color-cyan-300: #d86ea1;
+      --color-cyan-400: #cf2f7e;
+      --color-cyan-500: #cc0064;
+      --color-cyan-600: #b8005a;
+      --color-cyan-700: #910048;
+      --color-cyan-800: #6e0037;
+      --color-cyan-900: #520029;
+      --color-cyan-950: #380921;
+
+      --color-sky-50: #fff0f7;
+      --color-sky-100: #ffd6ea;
+      --color-sky-200: #e89ec0;
+      --color-sky-300: #d86ea1;
+      --color-sky-400: #cf2f7e;
+      --color-sky-500: #cc0064;
+      --color-sky-600: #b8005a;
+      --color-sky-700: #910048;
+      --color-sky-800: #6e0037;
+      --color-sky-900: #520029;
+      --color-sky-950: #380921;
+
+      --color-blue-50: #fff0f7;
+      --color-blue-100: #ffd6ea;
+      --color-blue-200: #e89ec0;
+      --color-blue-300: #d86ea1;
+      --color-blue-400: #cf2f7e;
+      --color-blue-500: #cc0064;
+      --color-blue-600: #b8005a;
+      --color-blue-700: #910048;
+      --color-blue-800: #6e0037;
+      --color-blue-900: #520029;
+      --color-blue-950: #380921;
+
+      --color-indigo-50: #fdf0f7;
+      --color-indigo-100: #f9d5e8;
+      --color-indigo-200: #e497be;
+      --color-indigo-300: #d1659a;
+      --color-indigo-400: #bd2d72;
+      --color-indigo-500: #a80f58;
+      --color-indigo-600: #8f0047;
+      --color-indigo-700: #700037;
+      --color-indigo-800: #57002b;
+      --color-indigo-900: #420020;
+      --color-indigo-950: #2e071a;
+
+      --color-violet-50: #fdf0f7;
+      --color-violet-100: #f9d5e8;
+      --color-violet-200: #e497be;
+      --color-violet-300: #d1659a;
+      --color-violet-400: #bd2d72;
+      --color-violet-500: #a80f58;
+      --color-violet-600: #8f0047;
+      --color-violet-700: #700037;
+      --color-violet-800: #57002b;
+      --color-violet-900: #420020;
+      --color-violet-950: #2e071a;
+
+      --color-purple-50: #fdf0f7;
+      --color-purple-100: #f9d5e8;
+      --color-purple-200: #e497be;
+      --color-purple-300: #d1659a;
+      --color-purple-400: #bd2d72;
+      --color-purple-500: #a80f58;
+      --color-purple-600: #8f0047;
+      --color-purple-700: #700037;
+      --color-purple-800: #57002b;
+      --color-purple-900: #420020;
+      --color-purple-950: #2e071a;
+
+      --color-fuchsia-50: #fff0f7;
+      --color-fuchsia-100: #ffd6ea;
+      --color-fuchsia-200: #e89ec0;
+      --color-fuchsia-300: #d86ea1;
+      --color-fuchsia-400: #cf2f7e;
+      --color-fuchsia-500: #cc0064;
+      --color-fuchsia-600: #b8005a;
+      --color-fuchsia-700: #910048;
+      --color-fuchsia-800: #6e0037;
+      --color-fuchsia-900: #520029;
+      --color-fuchsia-950: #380921;
+
+      /* LCD-safe crisp light-mode neutral text & border contrast (sharp on both TN/LCD & LED/IPS) */
+      --color-pink-200: #e5a3c2;
+      --color-pink-300: #d474a1;
+      --color-slate-200: #cfbfc8;
+      --color-slate-300: #b39fa9;
+      --color-slate-400: #6e5b67;
+      --color-slate-500: #4f3d49;
+      --color-slate-600: #382732;
+      --color-slate-700: #281a23;
+      --color-slate-800: #1e121a;
+      --color-slate-900: #140a11;
+      --color-gray-200: #cfbfc8;
+      --color-gray-300: #b39fa9;
+      --color-gray-400: #6e5b67;
+      --color-gray-500: #4f3d49;
+      --color-gray-600: #382732;
+    }
+  }
   html, body, #root {
     width: 100%;
     max-width: 100vw;
@@ -193,30 +299,39 @@
     color: #99a8be;
   }
 
-  /* Compact, crisp label & table cell weight discipline (bold reserved for headings, key totals & highlights) */
+  /* Crisp, LCD-friendly readable text & table weights */
   label {
-    font-weight: 400;
+    font-weight: 500;
   }
   table {
     font-size: 11.5px;
-    line-height: 1.35;
+    line-height: 1.38;
   }
   table thead th {
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.02em;
   }
   table tbody td {
-    font-weight: 400;
+    font-weight: 500;
+  }
+  html:not(.dark) table thead th {
+    color: #3d0c24;
+  }
+  html:not(.dark) table tbody tr:nth-child(even) {
+    background-color: rgba(125, 23, 71, 0.032);
+  }
+  html:not(.dark) table tbody td {
+    color: #1c1019;
   }
   html.dark table thead th {
-    color: #dbe3ee;
+    color: #eef2f7;
   }
   html.dark table tbody tr:nth-child(even) {
-    background-color: rgba(255, 255, 255, 0.022);
+    background-color: rgba(255, 255, 255, 0.035);
   }
   html.dark table tbody td {
-    color: #e4ebf4;
+    color: #eef3f9;
   }
 
   /* Consistent mouse hover highlight across all table rows, list rows, and buttons */
@@ -627,59 +742,60 @@ html.dark .purchase-history-scroll::-webkit-scrollbar-thumb {
   --erp-rose: #E9B7C8;
   --erp-soft-pink: #F8E9EF;
   --erp-champagne: #F7F0EB;
-  --erp-glass-white: rgba(255, 255, 255, 0.55);
+  --erp-glass-white: rgba(255, 255, 255, 0.94);
   --erp-text: #251923;
   --erp-muted: #81717B;
   --erp-success: #059669;
   --erp-warning: #D97706;
   --erp-danger: #DC2626;
 
-  --lg-surface-bg: rgba(255, 255, 255, 0.55);
-  --lg-surface-bg-strong: rgba(255, 255, 255, 0.78);
-  --lg-subcard-bg: rgba(255, 255, 255, 0.62);
-  --lg-sidebar-bg: rgba(255, 255, 255, 0.64);
-  --lg-topbar-bg: rgba(255, 255, 255, 0.68);
-  --lg-control-bg: rgba(255, 255, 255, 0.62);
-  --lg-control-hover-bg: rgba(248, 233, 239, 0.90);
-  --lg-dropdown-bg: rgba(255, 255, 255, 0.90);
-  --lg-modal-bg: rgba(255, 252, 253, 0.93);
-  --lg-border: rgba(255, 255, 255, 0.82);
-  --lg-border-outer: rgba(233, 183, 200, 0.58);
-  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(74, 16, 45, 0.05);
-  --lg-shadow-sm: 0 4px 16px -4px rgba(74, 16, 45, 0.08), 0 1px 3px rgba(74, 16, 45, 0.04);
-  --lg-shadow-md: 0 12px 28px -8px rgba(74, 16, 45, 0.13), 0 2px 6px rgba(74, 16, 45, 0.06);
-  --lg-shadow-lg: 0 22px 46px -12px rgba(74, 16, 45, 0.22), 0 4px 14px rgba(74, 16, 45, 0.08);
-  --lg-blur-sm: blur(10px) saturate(145%);
-  --lg-blur-md: blur(14px) saturate(160%);
-  --lg-blur-lg: blur(18px) saturate(170%);
+  /* High-clarity surfaces & crisp borders tuned for both LCD & LED monitors */
+  --lg-surface-bg: rgba(255, 255, 255, 0.94);
+  --lg-surface-bg-strong: rgba(255, 255, 255, 0.98);
+  --lg-subcard-bg: rgba(255, 252, 254, 0.96);
+  --lg-sidebar-bg: rgba(255, 255, 255, 0.96);
+  --lg-topbar-bg: rgba(255, 255, 255, 0.97);
+  --lg-control-bg: rgba(255, 255, 255, 0.96);
+  --lg-control-hover-bg: rgba(248, 224, 236, 0.98);
+  --lg-dropdown-bg: #ffffff;
+  --lg-modal-bg: #ffffff;
+  --lg-border: rgba(255, 255, 255, 0.92);
+  --lg-border-outer: rgba(168, 36, 98, 0.30);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(74, 16, 45, 0.08);
+  --lg-shadow-sm: 0 3px 12px -4px rgba(74, 16, 45, 0.12), 0 1px 3px rgba(74, 16, 45, 0.07);
+  --lg-shadow-md: 0 10px 24px -8px rgba(74, 16, 45, 0.17), 0 2px 6px rgba(74, 16, 45, 0.09);
+  --lg-shadow-lg: 0 20px 42px -12px rgba(74, 16, 45, 0.26), 0 4px 14px rgba(74, 16, 45, 0.11);
+  --lg-blur-sm: blur(4px) saturate(118%);
+  --lg-blur-md: blur(6px) saturate(122%);
+  --lg-blur-lg: blur(8px) saturate(125%);
   --lg-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html.dark {
-  --erp-burgundy: #A82A64;
-  --erp-wine: #7D1747;
+  --erp-burgundy: #C43A78;
+  --erp-wine: #8F1C52;
   --erp-rose: #E9B7C8;
-  --erp-soft-pink: rgba(125, 23, 71, 0.22);
+  --erp-soft-pink: rgba(168, 36, 98, 0.28);
   --erp-champagne: #232e40;
-  --erp-glass-white: rgba(35, 46, 64, 0.82);
-  --erp-text: #F4EDF1;
-  --erp-muted: #B8C4D5;
+  --erp-glass-white: rgba(35, 46, 64, 0.94);
+  --erp-text: #F7F2F5;
+  --erp-muted: #CBD5E1;
 
-  --lg-surface-bg: rgba(35, 46, 64, 0.84);
-  --lg-surface-bg-strong: rgba(38, 50, 70, 0.93);
-  --lg-subcard-bg: rgba(29, 38, 53, 0.82);
-  --lg-sidebar-bg: rgba(29, 38, 53, 0.90);
-  --lg-topbar-bg: rgba(29, 38, 53, 0.92);
-  --lg-control-bg: rgba(44, 56, 76, 0.82);
-  --lg-control-hover-bg: rgba(125, 23, 71, 0.30);
-  --lg-dropdown-bg: rgba(33, 44, 61, 0.97);
-  --lg-modal-bg: rgba(33, 44, 61, 0.98);
-  --lg-border: rgba(233, 183, 200, 0.16);
-  --lg-border-outer: rgba(233, 183, 200, 0.22);
-  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 -1px 0 rgba(10, 16, 26, 0.24);
-  --lg-shadow-sm: 0 6px 18px -4px rgba(10, 16, 26, 0.30), 0 1px 3px rgba(10, 16, 26, 0.18);
-  --lg-shadow-md: 0 12px 30px -8px rgba(10, 16, 26, 0.42), 0 2px 8px rgba(10, 16, 26, 0.24);
-  --lg-shadow-lg: 0 24px 48px -12px rgba(10, 16, 26, 0.56), 0 6px 18px rgba(10, 16, 26, 0.32);
+  --lg-surface-bg: rgba(35, 46, 64, 0.94);
+  --lg-surface-bg-strong: rgba(38, 50, 70, 0.98);
+  --lg-subcard-bg: rgba(29, 38, 53, 0.94);
+  --lg-sidebar-bg: rgba(29, 38, 53, 0.97);
+  --lg-topbar-bg: rgba(29, 38, 53, 0.98);
+  --lg-control-bg: rgba(44, 56, 76, 0.94);
+  --lg-control-hover-bg: rgba(125, 23, 71, 0.38);
+  --lg-dropdown-bg: #212c3d;
+  --lg-modal-bg: #212c3d;
+  --lg-border: rgba(233, 183, 200, 0.24);
+  --lg-border-outer: rgba(233, 183, 200, 0.32);
+  --lg-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(10, 16, 26, 0.30);
+  --lg-shadow-sm: 0 6px 18px -4px rgba(10, 16, 26, 0.36), 0 1px 3px rgba(10, 16, 26, 0.22);
+  --lg-shadow-md: 0 12px 30px -8px rgba(10, 16, 26, 0.48), 0 2px 8px rgba(10, 16, 26, 0.28);
+  --lg-shadow-lg: 0 24px 48px -12px rgba(10, 16, 26, 0.62), 0 6px 18px rgba(10, 16, 26, 0.36);
 }
 
 /* Low-Spec PC Mode: Light Blur reduces GPU fill cost while keeping glass elegance */
@@ -928,11 +1044,11 @@ html.dark .erp-kbd {
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 
-/* Harmonize all existing ERP module cards in light mode with soft Liquid Glass translucency & Rose borders */
+/* Harmonize all existing ERP module cards in light mode with crisp high-clarity surfaces & visible Rose borders (LCD + LED clear) */
 html:not(.dark):not([data-liquid-glass="off"]) .erp-module-viewport .bg-white.rounded-2xl,
 html:not(.dark):not([data-liquid-glass="off"]) .erp-module-viewport .bg-white.rounded-xl {
-  background-color: rgba(255, 255, 255, 0.72);
-  border-color: rgba(233, 183, 200, 0.55);
+  background-color: rgba(255, 255, 255, 0.97);
+  border-color: rgba(168, 36, 98, 0.28);
   box-shadow: var(--lg-specular), var(--lg-shadow-sm);
 }
 
@@ -1390,15 +1506,15 @@ html[data-ui-animations="off"] .liquid-glass-nav-item:active {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   padding-left: max(0.85rem, env(safe-area-inset-left));
   padding-right: max(0.85rem, env(safe-area-inset-right));
-  /* Light Glass Theme: Luminous sky-cyan-periwinkle fluid glass backdrop */
-  background-color: #dbeafe;
+  /* Light Glass Theme: Luminous Pink & White fluid glass backdrop matching MY ERP SHOP */
+  background-color: #fce7f3;
   background-image:
-    radial-gradient(64rem circle at 8% 12%, rgba(56, 189, 248, 0.42), transparent 54%),
-    radial-gradient(56rem circle at 92% 14%, rgba(129, 140, 248, 0.38), transparent 52%),
-    radial-gradient(54rem circle at 82% 88%, rgba(168, 85, 247, 0.28), transparent 54%),
-    radial-gradient(50rem circle at 18% 86%, rgba(14, 165, 233, 0.30), transparent 54%),
-    linear-gradient(140deg, #e0f2fe 0%, #dbeafe 34%, #e0e7ff 68%, #ede9fe 100%);
-  color: #0f172a;
+    radial-gradient(64rem circle at 8% 12%, rgba(233, 0, 114, 0.22), transparent 54%),
+    radial-gradient(56rem circle at 92% 14%, rgba(217, 0, 104, 0.18), transparent 52%),
+    radial-gradient(54rem circle at 82% 88%, rgba(240, 138, 185, 0.30), transparent 54%),
+    radial-gradient(50rem circle at 18% 86%, rgba(255, 224, 239, 0.55), transparent 54%),
+    linear-gradient(140deg, #fff5fa 0%, #fce7f3 38%, #f8e9ef 70%, #f5ece7 100%);
+  color: #251923;
 }
 
 /* Desktop Auto-Fit Full Display: entire Login Portal fits in ONE single screen without top/bottom clipping or scrolling */
@@ -1454,26 +1570,26 @@ html:not(.dark) .login-glass-ribbon--top {
 }
 
 html:not(.dark) .login-glass-ribbon--right {
-  background: radial-gradient(ellipse at center, rgba(192, 132, 252, 0.28) 0%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(233, 0, 114, 0.16) 0%, transparent 70%);
 }
 
-/* Main Frosted Liquid Glass Stage Container */
+/* Main Frosted Liquid Glass Stage Container (crisp on both LCD & LED monitors) */
 .login-glass-stage {
   position: relative;
   border-radius: 1.75rem;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.66) 0%,
-    rgba(241, 245, 255, 0.54) 100%
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 245, 250, 0.90) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(168, 36, 98, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1px 0 rgba(59, 130, 246, 0.14),
-    0 24px 56px -18px rgba(30, 58, 138, 0.24),
-    0 0 0 1px rgba(147, 197, 253, 0.38);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  backdrop-filter: blur(22px) saturate(165%);
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(125, 23, 71, 0.10),
+    0 20px 46px -16px rgba(74, 16, 45, 0.22),
+    0 0 0 1px rgba(212, 116, 161, 0.35);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
+  backdrop-filter: blur(8px) saturate(125%);
 }
 
 html.dark .login-glass-stage {

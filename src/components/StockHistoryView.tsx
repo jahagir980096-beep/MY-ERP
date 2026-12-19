@@ -208,8 +208,84 @@ export const StockHistoryView: React.FC<StockHistoryViewProps> = ({ currentUser,
         </div>
       </div>
 
-      {/* Compact 10–15 Row Scrollable Movement Ledger Table */}
-      <div className="flex-1 min-h-0 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto shadow-sm">
+      {/* Mobile Card View (Mobile keeps proper stacked cards with zero horizontal clipping) */}
+      <div className="md:hidden space-y-2 pb-2" data-erp-mobile-stock-history="true">
+        {filteredMovements.slice(0, 200).map((m, idx) => {
+          const isPositive = m.qtyChange.startsWith('+');
+          const isNegative = m.qtyChange.startsWith('-');
+          return (
+            <div
+              key={idx}
+              onClick={() => m.target && setDetailsTarget(m.target)}
+              className={`rounded-2xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-slate-700 p-3 shadow-xs space-y-1.5 ${
+                m.target ? 'active:scale-[0.99] transition-transform cursor-pointer' : ''
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-bold text-slate-900 dark:text-white leading-snug break-words">
+                    {m.itemLabel}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                    <span className="font-mono font-bold text-[#7D1747] dark:text-[#F8B4CB] ltr-keep">{m.ref}</span>
+                    <span>·</span>
+                    <span className="font-mono ltr-keep">{m.date}</span>
+                  </div>
+                </div>
+                <span
+                  className={`shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-black font-mono tabular-nums ltr-keep ${
+                    isPositive
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : isNegative
+                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {m.qtyChange}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800 text-[10.5px]">
+                <div className="min-w-0 flex flex-wrap items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                  <span className="px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/40 text-[#7D1747] dark:text-[#F8B4CB] font-bold uppercase text-[9.5px]">
+                    {m.type}
+                  </span>
+                  <span className="font-mono ltr-keep text-slate-500 dark:text-slate-400">{m.imeiOrBarcode}</span>
+                </div>
+                {m.target && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDetailsTarget(m.target!);
+                    }}
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-pink-50 dark:bg-pink-950/50 text-[#7D1747] dark:text-[#F8B4CB] border border-pink-200 dark:border-pink-800 text-[10.5px] font-bold inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3 h-3" /> {t('Details')}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-600 dark:text-slate-400">
+                <span className="truncate">{m.party}</span>
+                {canViewProfit && typeof m.profit === 'number' && (
+                  <span className="shrink-0 font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums ltr-keep">
+                    {t('Profit')}: QAR {m.profit.toFixed(2)}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {filteredMovements.length === 0 && (
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+            {t('No stock movements match your search.')}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop PC Spreadsheet Table (100% preserved for Desktop) */}
+      <div className="hidden md:block flex-1 min-h-0 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl overflow-auto shadow-sm">
         <table className="w-full border-collapse text-start text-[11px]">
           <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-200">
             <tr>

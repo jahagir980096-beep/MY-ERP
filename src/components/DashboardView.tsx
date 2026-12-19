@@ -28,6 +28,7 @@ import {
   Coins,
   BarChart3,
   CreditCard,
+  Barcode,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
 import { isNoStockServiceCategory } from '../utils/categoryIsolation';
@@ -1056,6 +1057,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span>{t('Stock Checking')}</span>
               </button>
             )}
+            {canOpenModule('barcode_mgmt') && (
+              <button
+                type="button"
+                data-erp-branch-barcode-btn="true"
+                onClick={() => onNavigate('barcode_mgmt')}
+                className="flex items-center gap-1.5 px-3 py-2 liquid-glass-control border text-[#251923] dark:text-slate-200 font-bold text-xs rounded-xl liquid-glass-btn-press"
+              >
+                <Barcode className="w-3.5 h-3.5 text-[#7D1747] dark:text-[#E9B7C8]" />
+                <span>{t('Barcode')}</span>
+              </button>
+            )}
             {canAccessWarranty && (
               <button
                 type="button"
@@ -1258,7 +1270,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           { id: 'mobile_service', label: t('Warranty Paper'), icon: FileText, iconBg: 'bg-fuchsia-100/90 dark:bg-fuchsia-950/60', iconColor: 'text-fuchsia-700 dark:text-fuchsia-300' },
           { id: 'purchase_management', label: t('Purchase'), icon: Truck, iconBg: 'bg-cyan-100/90 dark:bg-cyan-950/60', iconColor: 'text-cyan-700 dark:text-cyan-300' },
           { id: 'inventory', label: t('Stock & Inventory'), icon: Layers, iconBg: 'bg-violet-100/90 dark:bg-violet-950/60', iconColor: 'text-violet-700 dark:text-violet-300' },
-          { id: 'barcode_mgmt', label: t('Barcode'), icon: BarChart3, iconBg: 'bg-slate-200/90 dark:bg-slate-800', iconColor: 'text-slate-700 dark:text-slate-300' },
+          { id: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, iconBg: 'bg-pink-100/90 dark:bg-pink-950/60', iconColor: 'text-[#7D1747] dark:text-[#F8B4CB]' },
           { id: 'customers', label: t('Customers'), icon: Users, iconBg: 'bg-emerald-100/90 dark:bg-emerald-950/60', iconColor: 'text-emerald-700 dark:text-emerald-300' },
           { id: 'suppliers', label: t('Suppliers'), icon: Building2, iconBg: 'bg-blue-100/90 dark:bg-blue-950/60', iconColor: 'text-blue-700 dark:text-blue-300' },
           { id: 'customer_dues', label: t('Customer Dues'), icon: Coins, iconBg: 'bg-amber-100/90 dark:bg-amber-950/60', iconColor: 'text-amber-700 dark:text-amber-300' },

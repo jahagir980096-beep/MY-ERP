@@ -3,6 +3,7 @@ import {
   isNonEmptyErpSnapshot,
   saveSilentLocalAutoBackup,
   loadLatestSilentLocalAutoBackup,
+  getDetectedLocalBackupSummary,
 } from '../localFolderBackup';
 
 describe('Crash-Safe Silent PC Auto-Backup & Offline Recovery', () => {
@@ -104,5 +105,48 @@ describe('Crash-Safe Silent PC Auto-Backup & Offline Recovery', () => {
     expect(loadRes.ok).toBe(true);
     expect(loadRes.source).toBe('electron-disk');
     expect(loadRes.jsonContent).toBe(validSnap);
+  });
+
+  it('detects real branches read-only for LoginScreen restore without creating dummy files and filters legacy dummy branches', async () => {
+    const backupWithRealAndDummy = JSON.stringify({
+      exportedAt: '2026-12-18T11:30:00.000Z',
+      app: 'MY ERP SHOP',
+      database: {
+        branches: [
+          { id: 'br-main', name: 'Al Sadd Main Branch', branchCode: 'BR01', isActive: true },
+          { id: 'br-pearl', name: 'The Pearl Showroom', branchCode: 'BR02', isActive: true },
+          { id: 'br-doha', name: 'Doha Flagship', branchCode: 'BR03', isActive: true },
+          { id: 'br-wakra', name: 'Wakra Store', branchCode: 'BR04', isActive: true },
+        ],
+        watches: [{ id: 'wat-1', branchId: 'br-doha', stock: 9 }],
+      },
+    });
+
+    const saveSpy = vi.fn();
+    vi.stubGlobal('window', {
+      myErpDesktop: {
+        autoBackup: {
+          save: saveSpy,
+          loadLatest: vi.fn(async () => ({
+            ok: true,
+            fileName: 'latest-auto-backup.json',
+            jsonContent: backupWithRealAndDummy,
+            savedAt: '2026-12-18T11:30:00.000Z',
+          })),
+        },
+      },
+    });
+
+    const summary = await getDetectedLocalBackupSummary();
+    expect(summary).not.toBeNull();
+    expect(summary?.fileName).toBe('latest-auto-backup.json');
+    expect(summary?.branchCount).toBe(2);
+    expect(summary?.branchNames).toEqual(['Doha Flagship', 'Wakra Store']);
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    // When no backup exists, returns null cleanly
+    vi.stubGlobal('window', {});
+    const emptySummary = await getDetectedLocalBackupSummary();
+    expect(emptySummary).toBeNull();
   });
 });

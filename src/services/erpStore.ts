@@ -147,6 +147,32 @@ import {
   onQuotaCircuitChange,
   type CloudLoadDiagnostic,
 } from '../firebase';
+import * as firebaseRuntimeModule from '../firebase';
+
+function getOptionalFirebaseFn<T extends (...args: any[]) => any>(name: string): T | null {
+  try {
+    const mod = firebaseRuntimeModule as Record<string, unknown>;
+    if (!Object.prototype.hasOwnProperty.call(mod, name)) return null;
+    const candidate = mod[name];
+    return typeof candidate === 'function' ? (candidate as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function isErpTestRuntime(): boolean {
+  try {
+    return Boolean(
+      typeof process !== 'undefined' &&
+        process?.env &&
+        (process.env.VITEST === 'true' ||
+          Boolean(process.env.VITEST_WORKER_ID) ||
+          process.env.NODE_ENV === 'test')
+    );
+  } catch {
+    return false;
+  }
+}
 import {
   deepSanitizeForFirestore,
   splitSnapshotIntoBackupChunks,
@@ -350,9 +376,15 @@ import {
   compareVersionTimestamps,
   extractRecordVersionTimestamp,
   mergeServerAndLocalCollection,
+  overlayPendingOfflineOpsOntoCollection,
   recoverStuckSyncingOps,
+  selectPreferredLocalSnapshot,
   validateOfflineSnapshot,
 } from '../utils/localFirstSync';
+import {
+  loadLatestSilentLocalAutoBackup,
+  resolveBackupJsonTimestamp,
+} from './localFolderBackup';
 import {
   LEGACY_DUMMY_BRANCH_IDS,
   LEGACY_DUMMY_EMPLOYEE_IDS,
@@ -575,12 +607,15 @@ class ErpDataStore {
   private relaySyncTimer: ReturnType<typeof setInterval> | null = null;
   private snapshotSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private serverSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private cloudConnectWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
   private auditFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private auditFlushPromise: Promise<void> | null = null;
   private pendingAuditBatch: AuditLog[] = [];
   private dirtyCollections = new Set<string>();
   private attemptedAnonAuth = false;
   private flushInFlight: Promise<void> | null = null;
+  private hydrateOfflinePromise: Promise<void> | null = null;
+  private autoRecoveryInFlight: Promise<{ restored: boolean; restoredRecords: number; source?: string }> | null = null;
   private legacyCleaned = false;
   private lastRelayUpdatedAt = '';
   private lastLocalSnapshotChecksum = '';
@@ -731,11 +766,37 @@ class ErpDataStore {
       if (typeof tripFirestoreQuotaCircuit === 'function') {
         tripFirestoreQuotaCircuit(diag.detail);
       }
+      const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
+      if (toggleNet) {
+        void toggleNet(false);
+      }
+      this.clearCloudConnectWatchdog();
       this.syncGeneration += 1;
       this.detachFirestoreListeners(true);
     }
     this.notifyListenersOnly();
     return diag;
+  }
+
+  private clearCloudConnectWatchdog() {
+    if (this.cloudConnectWatchdogTimer) {
+      clearTimeout(this.cloudConnectWatchdogTimer);
+      this.cloudConnectWatchdogTimer = null;
+    }
+  }
+
+  private handleFirestoreBackendOfflineTransition(detail = 'Could not reach Cloud Firestore backend') {
+    this.clearCloudConnectWatchdog();
+    this.cloudConnected = false;
+    this.cloudHydrationState = 'offline';
+    const hasPending = this.getPendingSyncCount() > 0;
+    this.syncStatus = hasPending ? 'pending' : 'offline';
+    this.lastSyncError = detail;
+    if (this.isFreshDeviceEmptyCache && !this.cloudLoadDiagnostic) {
+      this.recordCloudLoadFailure(new Error(detail), 'firestore');
+      return;
+    }
+    this.notifyListenersOnly();
   }
 
   recordMissingBranchDiagnostic(user: EmployeeUser, detail?: string): CloudLoadDiagnostic {
@@ -764,6 +825,10 @@ class ErpDataStore {
     if (typeof clearFirestoreQuotaCircuit === 'function') {
       clearFirestoreQuotaCircuit();
     }
+    if (this.isOnline) {
+      const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
+      if (toggleNet) void toggleNet(true);
+    }
     this.notifyListenersOnly();
   }
 
@@ -776,6 +841,13 @@ class ErpDataStore {
     registerSaveRetryHandler('offline_sync', async () => {
       await this.flushOfflineQueue();
     });
+    if (!this.isOnline) {
+      this.syncStatus = 'offline';
+      this.cloudHydrationState = 'offline';
+      this.cloudConnected = false;
+      const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
+      if (toggleNet) void toggleNet(false);
+    }
     if (this.quotaCircuitOpen) {
       this.cloudLoadDiagnostic = classifyFirestoreFailure(
         new Error('resource-exhausted: Firestore quota cooldown active'),
@@ -783,14 +855,19 @@ class ErpDataStore {
       );
       this.cloudHydrationState = 'error';
       this.cloudConnected = false;
+      const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
+      if (toggleNet) void toggleNet(false);
     }
     if (typeof onQuotaCircuitChange === 'function') {
       onQuotaCircuitChange((open) => {
         if (open) {
           this.quotaCircuitOpen = true;
           this.cloudConnected = false;
+          this.clearCloudConnectWatchdog();
           this.syncGeneration += 1;
           this.detachFirestoreListeners(true);
+          const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
+          if (toggleNet) void toggleNet(false);
           if (!this.cloudLoadDiagnostic || this.cloudLoadDiagnostic.category !== 'quota_exceeded') {
             this.cloudLoadDiagnostic = classifyFirestoreFailure(
               new Error('resource-exhausted: Quota exceeded'),
@@ -801,7 +878,19 @@ class ErpDataStore {
           this.notifyListenersOnly();
         } else {
           this.quotaCircuitOpen = false;
+          if (this.isOnline) {
+            const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
+            if (toggleNet) void toggleNet(true);
+          }
         }
+      });
+    }
+    const subBackendOffline = getOptionalFirebaseFn<(cb: (detail: string) => void) => () => void>(
+      'onFirestoreBackendOffline'
+    );
+    if (subBackendOffline) {
+      subBackendOffline((detail) => {
+        this.handleFirestoreBackendOfflineTransition(detail);
       });
     }
     // Local-First Startup: IMMEDIATELY begin hydrating from IndexedDB BEFORE waiting on network or Firebase
@@ -2533,6 +2622,7 @@ class ErpDataStore {
   }
 
   private detachFirestoreListeners(includeMasters = true) {
+    this.clearCloudConnectWatchdog();
     this.firestoreUnsubs.forEach((unsub) => {
       try { unsub(); } catch {}
     });
@@ -2571,10 +2661,20 @@ class ErpDataStore {
 
   setOnline(online: boolean) {
     this.isOnline = online;
+    const toggleNet = getOptionalFirebaseFn<(enabled: boolean) => Promise<void>>('setFirestoreNetworkEnabled');
     if (online) {
       resetCloudAuthRetryState();
       this.attemptedAnonAuth = false;
       this.consecutiveFlushFailures = 0;
+      if (!this.quotaCircuitOpen && toggleNet) {
+        void toggleNet(true);
+      }
+    } else {
+      this.clearCloudConnectWatchdog();
+      this.cloudHydrationState = 'offline';
+      if (toggleNet) {
+        void toggleNet(false);
+      }
     }
     this.cloudConnected = online && !this.quotaCircuitOpen && (Boolean(auth.currentUser) || this.isAdminCloudActive());
     const hasPending = this.getPendingSyncCount() > 0;
@@ -3344,6 +3444,50 @@ class ErpDataStore {
       isNoStockService: false,
       availableStock: Math.max(0, Number(acc?.stock || 0) + priorEditBonus),
     };
+  }
+
+  /**
+   * Single shared stock-guard used by BOTH PC (`SalesBillingView`), Mobile (`MobileSalesPosView`),
+   * and store writes (`postSalesInvoice` / `updateEditedSalesInvoice`) so zero-stock or negative-stock
+   * billing is ALWAYS blocked identically across every PC and Mobile device.
+   * Returns a human-readable error message when blocked, or null when allowed.
+   */
+  public validateSaleLinesStock(
+    items: LineItem[],
+    fallbackType: TransactionType,
+    branchId: string,
+    excludeSaleId?: string
+  ): string | null {
+    if (!Array.isArray(items) || items.length === 0) {
+      return 'Cart is empty. Add an item before billing.';
+    }
+    const requestedByKey = new Map<string, { item: LineItem; totalQty: number }>();
+    for (const rawItem of items) {
+      const iType = rawItem.itemType || fallbackType;
+      const qty = Number(rawItem.quantity || 0);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return `Invalid quantity for "${rawItem.nameEn || 'Item'}". Quantity must be at least 1.`;
+      }
+      const normalizedLine: LineItem = { ...rawItem, itemType: iType };
+      const liveCheck = this.getLiveAvailableStockForLine(normalizedLine, branchId, excludeSaleId);
+      if (liveCheck.isNoStockService) continue;
+
+      const key = `${iType}:${normalizedLine.itemId || normalizedLine.barcode || normalizedLine.productCode || normalizedLine.nameEn}`;
+      const prev = requestedByKey.get(key);
+      if (prev) prev.totalQty += qty;
+      else requestedByKey.set(key, { item: normalizedLine, totalQty: qty });
+    }
+    for (const { item, totalQty } of requestedByKey.values()) {
+      const liveInfo = this.getLiveAvailableStockForLine(item, branchId, excludeSaleId);
+      if (liveInfo.isNoStockService) continue;
+      if (liveInfo.availableStock <= 0) {
+        return `Out of Stock – Billing Not Allowed: "${item.nameEn}" has 0 PCS available in ${this.getBranchName(branchId)}. Only "No Stock Service" items can be billed without stock.`;
+      }
+      if (totalQty > liveInfo.availableStock) {
+        return `Insufficient Stock – Billing Not Allowed: "${item.nameEn}" requested ${totalQty} PCS, but only ${liveInfo.availableStock} PCS available in ${this.getBranchName(branchId)}.`;
+      }
+    }
+    return null;
   }
 
   getSaleCategorySlice(
@@ -8166,230 +8310,666 @@ class ErpDataStore {
     }
   }
 
-  private async hydrateFromOfflineDb() {
+  private parseBackupPayloadToOfflineSnapshot(
+    jsonContent: string,
+    fallbackSavedAt?: string
+  ): OfflineErpSnapshot | null {
+    if (typeof jsonContent !== 'string' || !jsonContent.trim()) return null;
     try {
-      // Local-First Startup: Immediately hydrate best valid snapshot & crash-recovered sync queue
-      // BEFORE waiting on network or Firebase so billing & stock lookup work immediately even offline.
-      const [bestSnap, queuedOps, idbAuditLogs] = await Promise.all([
-        loadBestValidOfflineSnapshot(),
-        loadOfflineQueue(),
-        loadOfflineAuditLogs(500),
-      ]);
+      const parsed = JSON.parse(jsonContent);
+      const root = parsed?.database || parsed?.data || parsed?.snapshot || parsed;
+      if (!root || typeof root !== 'object') return null;
 
-      const snap = bestSnap.snapshot;
-      let recoveredStuckOps = 0;
+      const resolvedSavedAt =
+        resolveBackupJsonTimestamp(jsonContent, fallbackSavedAt) ||
+        fallbackSavedAt ||
+        new Date().toISOString();
 
-      if (Array.isArray(queuedOps) && queuedOps.length > 0) {
-        const recovered = recoverStuckSyncingOps(queuedOps);
-        recoveredStuckOps = recovered.recoveredCount;
-        const dedupedOps = recovered.ops;
-        this.offlineOperations = dedupedOps;
-        this.pendingQueue = dedupedOps
-          .filter((op) => op.status !== 'failed' && !op.quarantined && op.status !== 'synced')
-          .map((op) => ({
-            id: `${op.collection}/${op.docId}`,
-            collection: op.collection,
-            docId: op.docId,
-            data: op.payload,
-            timestamp: op.timestamp,
-          }));
-        if (this.getPendingSyncCount() > 0) {
-          this.syncStatus = this.isOnline ? 'pending' : 'offline';
-        }
-        if (recoveredStuckOps > 0 || dedupedOps.length !== queuedOps.length) {
-          saveOfflineQueue(dedupedOps).catch(() => {});
-        }
+      const arr = (val: unknown) => (Array.isArray(val) ? val : undefined);
+
+      return {
+        savedAt: resolvedSavedAt,
+        trigger: 'manual',
+        settings: root.settings && typeof root.settings === 'object' ? root.settings : undefined,
+        branches: arr(root.branches),
+        employees: arr(root.employees || root.users),
+        mobileInventory: arr(root.mobileInventory || root.mobilePhones),
+        watchInventory: arr(root.watchInventory || root.watches),
+        accessoryInventory: arr(root.accessoryInventory || root.accessories),
+        stockBatches: arr(root.stockBatches)?.map((b: any) => {
+          if (!b || typeof b !== 'object') return b;
+          const rawRem = b.remainingQty ?? b.qtyRemaining ?? 0;
+          const numRem = Number(rawRem);
+          return {
+            ...b,
+            remainingQty: Number.isFinite(numRem) ? Math.max(0, numRem) : 0,
+          };
+        }),
+        noStockServices: arr(root.noStockServices),
+        purchases: arr(root.purchases),
+        sales: arr(root.sales),
+        heldInvoices: arr(root.heldInvoices),
+        serviceJobs: arr(root.serviceJobs),
+        parties: arr(root.parties),
+        partyTransactions: arr(root.partyTransactions),
+        paymentVouchers: arr(root.paymentVouchers),
+        driverCollections: arr(root.driverCollections),
+        driverCollectionTasks: arr(root.driverCollectionTasks),
+        warrantyCollectionTasks: arr(root.warrantyCollectionTasks),
+        salesReturns: arr(root.salesReturns),
+        purchaseReturns: arr(root.purchaseReturns),
+        warrantyTickets: arr(root.warrantyTickets),
+        cashbook: arr(root.cashbook),
+        dailyCashRecords: arr(root.dailyCashRecords),
+        stockAdjustments: arr(root.stockAdjustments),
+        attendance: arr(root.attendance || root.attendanceRecords),
+        advances: arr(root.advances || root.advanceLoans),
+        salaries: arr(root.salaries || root.salaryPayments),
+        documents: arr(root.documents),
+        auditLogs: arr(root.auditLogs),
+        loginHistory: arr(root.loginHistory),
+        staffNotifications: arr(root.staffNotifications),
+        passwordRequests: arr(root.passwordRequests),
+        importLogs: arr(root.importLogs),
+        customRoles: arr(root.customRoles),
+        stockCheckSessions: arr(root.stockCheckSessions),
+        stockShortageBills: arr(root.stockShortageBills),
+        shopMoneyAccessRecords: arr(root.shopMoneyAccessRecords),
+        warrantyDiaryEntries: arr(root.warrantyDiaryEntries),
+        warrantyDiaryContacts: arr(root.warrantyDiaryContacts),
+        branchCashCollections: arr(root.branchCashCollections),
+        dailyCashVouchers: arr(root.dailyCashVouchers),
+        storeAccounts: arr(root.storeAccounts),
+        storePayments: arr(root.storePayments),
+        storePurchaseBills: arr(root.storePurchaseBills),
+        storeSettlements: arr(root.storeSettlements),
+        portalActivityLogs: arr(root.portalActivityLogs),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private ensureStockSnapshotIntegrity(): void {
+    this.watches = this.watches.map((w) => {
+      const numericStock = Number(w.stock);
+      if (Number.isFinite(numericStock) && numericStock >= 0) return w;
+      return { ...w, stock: 0 };
+    });
+    this.accessories = this.accessories.map((a) => {
+      const numericStock = Number(a.stock);
+      if (Number.isFinite(numericStock) && numericStock >= 0) return a;
+      return { ...a, stock: 0 };
+    });
+    this.stockBatches = this.stockBatches.map((b) => {
+      const rawRem = (b as any).remainingQty ?? (b as any).qtyRemaining;
+      const numericRem = Number(rawRem);
+      const safeRem = Number.isFinite(numericRem) ? Math.max(0, numericRem) : 0;
+      if (b.remainingQty === safeRem) return b;
+      return { ...b, remainingQty: safeRem };
+    });
+  }
+
+  private applyOfflineQueueOverlayAfterHydration(snapshotSavedAt?: string): number {
+    if (!Array.isArray(this.offlineOperations) || this.offlineOperations.length === 0) {
+      return 0;
+    }
+    const lockedBranch = this.getLockedSessionBranchId();
+    const standardAllowed = lockedBranch ? new Set<string>([lockedBranch]) : null;
+    const portalAllowed = lockedBranch ? new Set<string>([lockedBranch, 'ALL']) : null;
+    const resolveBranch = (raw?: string) => this.resolveCanonicalBranchId(raw);
+    let totalApplied = 0;
+
+    const applyCol = <T extends { id: string }>(
+      colName: string,
+      current: T[],
+      setter: (next: T[]) => void,
+      options?: { isBranchScoped?: boolean; allowAllBranch?: boolean; skipIfFirestoreLive?: boolean }
+    ) => {
+      if (options?.skipIfFirestoreLive !== false && this.hydratedFirestoreCols.has(colName)) return;
+      const isBranchScoped =
+        options?.isBranchScoped !== undefined
+          ? options.isBranchScoped
+          : this.branchScopedCollections.has(colName);
+      const allowedBranchIds = isBranchScoped
+        ? options?.allowAllBranch || this.portalAllBranchCapableCollections.has(colName)
+          ? portalAllowed
+          : standardAllowed
+        : null;
+      const res = overlayPendingOfflineOpsOntoCollection<T>({
+        colName,
+        currentDocs: current,
+        pendingOps: this.offlineOperations,
+        allowedBranchIds,
+        isBranchScoped,
+        snapshotSavedAt,
+        resolveBranch,
+      });
+      if (res.appliedCount > 0) {
+        setter(res.merged);
+        totalApplied += res.appliedCount;
       }
+    };
 
-      if (!this.hydratedFirestoreCols.has('audit_logs') && (idbAuditLogs.length > 0 || snap?.auditLogs?.length)) {
-        const mergedMap = new Map<string, AuditLog>();
-        idbAuditLogs.forEach((l) => {
-          if (l?.id) mergedMap.set(l.id, l);
+    // Pending general settings
+    if (!this.hydratedFirestoreCols.has('settings')) {
+      const pendingSettingsOp = this.offlineOperations.find(
+        (op) =>
+          op.collection === 'settings' &&
+          op.docId === 'general' &&
+          op.actionType === 'persist' &&
+          op.status !== 'synced' &&
+          !op.quarantined &&
+          op.payload
+      );
+      if (pendingSettingsOp?.payload) {
+        this.settings = this.normalizeLoadedSettings({
+          ...this.settings,
+          ...pendingSettingsOp.payload,
         });
-        const legacyOnly: AuditLog[] = [];
-        (snap?.auditLogs || []).forEach((l) => {
-          if (l?.id && !mergedMap.has(l.id)) {
-            mergedMap.set(l.id, l);
-            legacyOnly.push(l);
-          }
-        });
-        this.auditLogs = Array.from(mergedMap.values())
-          .sort((a, b) => String(b?.timestamp || '').localeCompare(String(a?.timestamp || '')))
-          .slice(0, 1000);
-        if (legacyOnly.length > 0) {
-          saveOfflineAuditLogsBatch(legacyOnly).catch(() => {});
+        totalApplied += 1;
+      }
+    }
+
+    applyCol('branches', this.branches, (v) => {
+      this.branches = this.migrateBranches(this.dedupeById(v));
+    }, { isBranchScoped: false });
+    applyCol('users', this.employees, (v) => {
+      this.employees = this.migrateEmployees(this.dedupeById(v));
+    }, { isBranchScoped: false });
+    applyCol('mobile_inventory', this.mobilePhones, (v) => {
+      this.mobilePhones = this.dedupeById(v).map(stampMobileCategory);
+    });
+    applyCol('watch_inventory', this.watches, (v) => {
+      this.watches = this.dedupeById(v).map(stampWatchCategory);
+    });
+    const customSubs = this.getAccessorySubCategories();
+    applyCol('accessory_inventory', this.accessories, (v) => {
+      this.accessories = this.dedupeById(v).map((a) => stampAccessoryCategory(a, customSubs));
+    });
+    applyCol('no_stock_services', this.noStockServices, (v) => {
+      this.noStockServices = this.dedupeById(v).map(stampNoStockServiceCategory);
+    }, { isBranchScoped: Boolean(lockedBranch), allowAllBranch: true });
+    applyCol('stock_batches', this.stockBatches, (v) => {
+      this.stockBatches = this.dedupeById(v);
+    });
+
+    const lookup = this.buildCategoryCatalogLookup();
+    applyCol('purchases', this.purchases, (v) => {
+      this.purchases = this.dedupeById(v).map((p) =>
+        this.backfillMissingBillSnapshot(stampPurchaseCategory(p, lookup))
+      );
+    });
+    applyCol('sales', this.sales, (v) => {
+      this.sales = this.dedupeById(v).map((s) =>
+        this.backfillMissingBillSnapshot(stampSaleCategory(s, lookup))
+      );
+    });
+    applyCol('held_invoices', this.heldInvoices, (v) => {
+      this.heldInvoices = this.dedupeById(v).map((h) =>
+        this.backfillMissingBillSnapshot(stampSaleCategory(h, lookup))
+      );
+    });
+    applyCol('service_jobs', this.serviceJobs, (v) => {
+      this.serviceJobs = this.dedupeById(v).map(stampServiceJobCategory);
+    });
+    applyCol('parties', this.parties, (v) => {
+      this.parties = this.dedupeById(v);
+    }, { isBranchScoped: false });
+    applyCol('party_transactions', this.partyTransactions, (v) => {
+      this.partyTransactions = this.dedupeById(v);
+    });
+    applyCol('payment_vouchers', this.paymentVouchers, (v) => {
+      this.paymentVouchers = this.dedupeById(v);
+    });
+    applyCol('driver_collections', this.driverCollections, (v) => {
+      this.driverCollections = this.dedupeById(v);
+    });
+    applyCol('driver_collection_tasks', this.driverCollectionTasks, (v) => {
+      this.driverCollectionTasks = this.dedupeById(v);
+    });
+    applyCol('warranty_collection_tasks', this.warrantyCollectionTasks, (v) => {
+      this.warrantyCollectionTasks = this.dedupeById(v);
+    });
+    applyCol('sales_returns', this.salesReturns, (v) => {
+      this.salesReturns = this.dedupeById(v);
+    });
+    applyCol('purchase_returns', this.purchaseReturns, (v) => {
+      this.purchaseReturns = this.dedupeById(v);
+    });
+    applyCol('warranty_tickets', this.warrantyTickets, (v) => {
+      this.warrantyTickets = this.dedupeById(v);
+    });
+    applyCol('cashbook', this.cashbook, (v) => {
+      this.cashbook = this.dedupeById(v);
+    });
+    applyCol('daily_cash', this.dailyCashRecords, (v) => {
+      this.dailyCashRecords = this.dedupeById(v);
+    });
+    applyCol('stock_adjustments', this.stockAdjustments, (v) => {
+      this.stockAdjustments = this.dedupeById(v);
+    });
+    applyCol('attendance', this.attendanceRecords, (v) => {
+      this.attendanceRecords = this.dedupeById(v);
+    });
+    applyCol('advances', this.advanceLoans, (v) => {
+      this.advanceLoans = this.dedupeById(v);
+    });
+    applyCol('salaries', this.salaryPayments, (v) => {
+      this.salaryPayments = this.dedupeById(v);
+    });
+    applyCol('documents', this.documents, (v) => {
+      this.documents = this.dedupeById(v);
+    });
+    applyCol('staff_notifications', this.staffNotifications, (v) => {
+      this.staffNotifications = this.dedupeById(v);
+    });
+    applyCol('password_requests', this.passwordRequests, (v) => {
+      this.passwordRequests = this.dedupeById(v);
+    });
+    applyCol('custom_roles', this.customRoles, (v) => {
+      this.customRoles = this.dedupeById(v);
+    }, { isBranchScoped: false });
+    applyCol('stock_check_sessions', this.stockCheckSessions, (v) => {
+      this.stockCheckSessions = this.dedupeById(v);
+    });
+    applyCol('stock_shortage_bills', this.stockShortageBills, (v) => {
+      this.stockShortageBills = this.dedupeById(v);
+    });
+    applyCol('shop_money_access', this.shopMoneyAccessRecords, (v) => {
+      this.shopMoneyAccessRecords = this.dedupeById(v);
+    });
+    applyCol('warranty_diary_entries', this.warrantyDiaryEntries, (v) => {
+      this.warrantyDiaryEntries = this.dedupeById(v);
+    });
+    applyCol('warranty_diary_contacts', this.warrantyDiaryContacts, (v) => {
+      this.warrantyDiaryContacts = this.dedupeById(v);
+    });
+    applyCol('branch_cash_collections', this.branchCashCollections, (v) => {
+      this.branchCashCollections = this.dedupeById(v);
+    });
+    applyCol('daily_cash_vouchers', this.dailyCashVouchers, (v) => {
+      this.dailyCashVouchers = this.dedupeById(v);
+    });
+    applyCol('store_accounts', this.storeAccounts, (v) => {
+      this.storeAccounts = this.dedupeById(v);
+    }, { allowAllBranch: true });
+    applyCol('store_payments', this.storePayments, (v) => {
+      this.storePayments = this.dedupeById(v);
+    }, { allowAllBranch: true });
+    applyCol('store_purchase_bills', this.storePurchaseBills, (v) => {
+      this.storePurchaseBills = this.dedupeById(v);
+    }, { allowAllBranch: true });
+    applyCol('store_settlements', this.storeSettlements, (v) => {
+      this.storeSettlements = this.dedupeById(v);
+    }, { allowAllBranch: true });
+
+    if (totalApplied > 0) {
+      this.ensureStockSnapshotIntegrity();
+      this.buildFastSearchIndex();
+    }
+    return totalApplied;
+  }
+
+  async waitForOfflineHydration(): Promise<void> {
+    if (this.hydrateOfflinePromise) {
+      await this.hydrateOfflinePromise;
+      return;
+    }
+    if (!this.offlineHydrated) {
+      await this.hydrateFromOfflineDb();
+    }
+  }
+
+  async rehydrateOfflineStateFromDiskAndCache(): Promise<void> {
+    this.hydrateOfflinePromise = null;
+    await this.hydrateFromOfflineDb();
+  }
+
+  async tryAutoRecoverFromLocalBackupOnStartupOrOffline(
+    operator = 'Auto Offline Recovery',
+    operatorRole?: UserRole
+  ): Promise<{ restored: boolean; restoredRecords: number; source?: string }> {
+    if (this.autoRecoveryInFlight) {
+      return this.autoRecoveryInFlight;
+    }
+    const run = async (): Promise<{ restored: boolean; restoredRecords: number; source?: string }> => {
+      const latest = await loadLatestSilentLocalAutoBackup().catch(() => ({ ok: false as const }));
+      if (!latest.ok || !latest.jsonContent) {
+        return { restored: false, restoredRecords: 0 };
+      }
+
+      const silentSavedAt =
+        resolveBackupJsonTimestamp(latest.jsonContent, latest.savedAt) || latest.savedAt || '';
+
+      const hasOperationalData =
+        this.mobilePhones.length > 0 ||
+        this.watches.length > 0 ||
+        this.accessories.length > 0 ||
+        this.sales.length > 0 ||
+        this.purchases.length > 0 ||
+        this.stockBatches.length > 0 ||
+        this.cashbook.length > 0 ||
+        this.dailyCashRecords.length > 0 ||
+        this.serviceJobs.length > 0 ||
+        this.storePurchaseBills.length > 0;
+
+      // Never overwrite already-loaded live Firestore or newer IndexedDB/queue data with an older/same-age backup
+      if (hasOperationalData) {
+        const currentSavedAt =
+          this.localRecoveryStatus.recoveredSavedAt ||
+          this.localRecoveryStatus.lastAutoLocalBackupAt ||
+          '';
+        if (!silentSavedAt || !currentSavedAt) {
+          return { restored: false, restoredRecords: 0 };
+        }
+        const silMs = Date.parse(silentSavedAt);
+        const curMs = Date.parse(currentSavedAt);
+        if (Number.isNaN(silMs) || Number.isNaN(curMs) || silMs - curMs <= 500) {
+          return { restored: false, restoredRecords: 0 };
         }
       }
 
-      this.isFreshDeviceEmptyCache = !snap;
-      if (snap) {
-        // Hydrate every collection that has NOT yet received live server data from Firestore.
-        // Never skip local recovery just because initFirestoreSync() set this.initialized = true early!
-        if (snap.settings && !this.hydratedFirestoreCols.has('settings')) {
-          const keepConnected = this.isAdminCloudActive();
-          const keepEmail = this.adminCloudStatus.email || this.settings.adminCloudEmail || '';
-          this.settings = this.normalizeLoadedSettings({ ...this.settings, ...snap.settings });
-          if (keepConnected) {
-            this.settings.adminCloudConnected = true;
-            this.settings.adminCloudRevokedNotice = '';
-            if (!this.settings.adminCloudEmail && keepEmail) {
-              this.settings.adminCloudEmail = keepEmail;
-            }
-          }
+      const res = await this.restoreLocalBackupSafely(
+        latest.jsonContent,
+        operator,
+        operatorRole,
+        {
+          preserveSyncMode: true,
+          replaceInMemoryCollections: !hasOperationalData,
+          silentToast: false,
         }
-        if (snap.branches?.length && !this.hydratedFirestoreCols.has('branches')) this.branches = this.migrateBranches(this.dedupeById(snap.branches));
-        if (snap.employees?.length && !this.hydratedFirestoreCols.has('users')) this.employees = this.migrateEmployees(this.dedupeById(snap.employees));
-        if (snap.mobileInventory?.length && !this.hydratedFirestoreCols.has('mobile_inventory')) this.mobilePhones = this.dedupeById(snap.mobileInventory).map(stampMobileCategory);
-        if (snap.watchInventory?.length && !this.hydratedFirestoreCols.has('watch_inventory')) this.watches = this.dedupeById(snap.watchInventory).map(stampWatchCategory);
-        if (snap.accessoryInventory?.length && !this.hydratedFirestoreCols.has('accessory_inventory')) {
-          const customSubs = this.getAccessorySubCategories();
-          this.accessories = this.dedupeById(snap.accessoryInventory).map((a) => stampAccessoryCategory(a, customSubs));
-        }
-        if (snap.noStockServices?.length && !this.hydratedFirestoreCols.has('no_stock_services')) this.noStockServices = this.dedupeById(snap.noStockServices).map(stampNoStockServiceCategory);
-        const snapLookup = this.buildCategoryCatalogLookup();
-        if (snap.purchases?.length && !this.hydratedFirestoreCols.has('purchases')) this.purchases = this.dedupeById(snap.purchases).map((p) => this.backfillMissingBillSnapshot(stampPurchaseCategory(p, snapLookup)));
-        if (snap.sales?.length && !this.hydratedFirestoreCols.has('sales')) this.sales = this.dedupeById(snap.sales).map((s) => this.backfillMissingBillSnapshot(stampSaleCategory(s, snapLookup)));
-        if (snap.heldInvoices?.length && !this.hydratedFirestoreCols.has('held_invoices')) this.heldInvoices = this.dedupeById(snap.heldInvoices).map((h) => this.backfillMissingBillSnapshot(stampSaleCategory(h, snapLookup)));
-        if (snap.serviceJobs?.length && !this.hydratedFirestoreCols.has('service_jobs')) this.serviceJobs = this.dedupeById(snap.serviceJobs).map(stampServiceJobCategory);
-        if (snap.parties?.length && !this.hydratedFirestoreCols.has('parties')) this.parties = this.dedupeById(snap.parties);
-        if (snap.partyTransactions?.length && !this.hydratedFirestoreCols.has('party_transactions')) this.partyTransactions = this.dedupeById(snap.partyTransactions);
-        if (snap.paymentVouchers?.length && !this.hydratedFirestoreCols.has('payment_vouchers')) this.paymentVouchers = this.dedupeById(snap.paymentVouchers);
-        if (snap.driverCollections?.length && !this.hydratedFirestoreCols.has('driver_collections')) this.driverCollections = this.dedupeById(snap.driverCollections);
-        if (snap.driverCollectionTasks?.length && !this.hydratedFirestoreCols.has('driver_collection_tasks')) this.driverCollectionTasks = this.dedupeById(snap.driverCollectionTasks);
-        if (snap.warrantyCollectionTasks?.length && !this.hydratedFirestoreCols.has('warranty_collection_tasks')) this.warrantyCollectionTasks = this.dedupeById(snap.warrantyCollectionTasks);
-        if (snap.salesReturns?.length && !this.hydratedFirestoreCols.has('sales_returns')) this.salesReturns = this.dedupeById(snap.salesReturns);
-        if (snap.purchaseReturns?.length && !this.hydratedFirestoreCols.has('purchase_returns')) this.purchaseReturns = this.dedupeById(snap.purchaseReturns);
-        if (snap.warrantyTickets?.length && !this.hydratedFirestoreCols.has('warranty_tickets')) this.warrantyTickets = this.dedupeById(snap.warrantyTickets);
-        if (snap.cashbook?.length && !this.hydratedFirestoreCols.has('cashbook')) this.cashbook = this.dedupeById(snap.cashbook);
-        if (snap.dailyCashRecords?.length && !this.hydratedFirestoreCols.has('daily_cash')) this.dailyCashRecords = this.dedupeById(snap.dailyCashRecords);
-        if (snap.stockAdjustments?.length && !this.hydratedFirestoreCols.has('stock_adjustments')) this.stockAdjustments = this.dedupeById(snap.stockAdjustments);
-        if (snap.attendance?.length && !this.hydratedFirestoreCols.has('attendance')) this.attendanceRecords = this.dedupeById(snap.attendance);
-        if (snap.advances?.length && !this.hydratedFirestoreCols.has('advances')) this.advanceLoans = this.dedupeById(snap.advances);
-        if (snap.salaries?.length && !this.hydratedFirestoreCols.has('salaries')) this.salaryPayments = this.dedupeById(snap.salaries);
-        if (snap.documents?.length && !this.hydratedFirestoreCols.has('documents')) this.documents = this.dedupeById(snap.documents);
-        if (snap.loginHistory?.length && !this.hydratedFirestoreCols.has('login_history')) this.loginHistory = this.dedupeById(snap.loginHistory);
-        if (snap.staffNotifications?.length && !this.hydratedFirestoreCols.has('staff_notifications')) this.staffNotifications = this.dedupeById(snap.staffNotifications);
-        if (snap.passwordRequests?.length && !this.hydratedFirestoreCols.has('password_requests')) this.passwordRequests = this.dedupeById(snap.passwordRequests);
-        if (snap.importLogs?.length && !this.hydratedFirestoreCols.has('import_logs')) this.importLogs = this.dedupeById(snap.importLogs);
-        if (snap.customRoles?.length && !this.hydratedFirestoreCols.has('custom_roles')) this.customRoles = this.dedupeById(snap.customRoles);
-        if (snap.stockCheckSessions?.length && !this.hydratedFirestoreCols.has('stock_check_sessions')) this.stockCheckSessions = this.dedupeById(snap.stockCheckSessions);
-        if (snap.stockShortageBills?.length && !this.hydratedFirestoreCols.has('stock_shortage_bills')) this.stockShortageBills = this.dedupeById(snap.stockShortageBills);
-        if (snap.stockBatches?.length && !this.hydratedFirestoreCols.has('stock_batches')) this.stockBatches = this.dedupeById(snap.stockBatches);
-        if (snap.shopMoneyAccessRecords?.length && !this.hydratedFirestoreCols.has('shop_money_access')) this.shopMoneyAccessRecords = this.dedupeById(snap.shopMoneyAccessRecords);
-        if (snap.warrantyDiaryEntries?.length && !this.hydratedFirestoreCols.has('warranty_diary_entries')) this.warrantyDiaryEntries = this.dedupeById(snap.warrantyDiaryEntries);
-        if (snap.warrantyDiaryContacts?.length && !this.hydratedFirestoreCols.has('warranty_diary_contacts')) this.warrantyDiaryContacts = this.dedupeById(snap.warrantyDiaryContacts);
-        if (snap.branchCashCollections?.length && !this.hydratedFirestoreCols.has('branch_cash_collections')) this.branchCashCollections = this.dedupeById(snap.branchCashCollections);
-        if (snap.dailyCashVouchers?.length && !this.hydratedFirestoreCols.has('daily_cash_vouchers')) this.dailyCashVouchers = this.dedupeById(snap.dailyCashVouchers);
-        if (snap.storeAccounts?.length && !this.hydratedFirestoreCols.has('store_accounts')) this.storeAccounts = this.dedupeById(snap.storeAccounts);
-        if (snap.storePayments?.length && !this.hydratedFirestoreCols.has('store_payments')) this.storePayments = this.dedupeById(snap.storePayments);
-        if (snap.storePurchaseBills?.length && !this.hydratedFirestoreCols.has('store_purchase_bills')) this.storePurchaseBills = this.dedupeById(snap.storePurchaseBills);
-        if (snap.storeSettlements?.length && !this.hydratedFirestoreCols.has('store_settlements')) this.storeSettlements = this.dedupeById(snap.storeSettlements);
-        if (snap.portalActivityLogs?.length && !this.hydratedFirestoreCols.has('portal_activity_logs')) this.portalActivityLogs = this.dedupeById(snap.portalActivityLogs);
-        setSoundAlertsEnabled(this.settings.soundAlertsEnabled !== false);
-        const lockedAfterHydrate = this.getLockedSessionBranchId();
-        if (lockedAfterHydrate) {
-          this.purgeCrossBranchInMemoryCache(lockedAfterHydrate);
-        }
-        this.ensureInitialStockBatches(false);
-        this.buildFastSearchIndex();
-        this.scheduleInventoryBarcodeReconcile();
-        this.lastLocalSnapshotChecksum = bestSnap.checksum;
-        this.localRecoveryStatus = {
-          hydratedFromLocal: true,
-          sourceSlotKey: bestSnap.sourceSlotKey,
-          recoveredSavedAt: snap.savedAt || null,
-          recoveredRecordCount: bestSnap.recordCount,
-          fallbackUsed: bestSnap.fallbackUsed,
-          lastAutoLocalBackupAt: snap.savedAt || null,
-          rollingPointsCount: bestSnap.rollingPoints.length,
-          integrityOk: true,
-          checksum: bestSnap.checksum,
-          recoveredStuckOps,
-        };
-      } else {
-        this.localRecoveryStatus = {
-          ...this.localRecoveryStatus,
-          rollingPointsCount: bestSnap.rollingPoints.length,
-          recoveredStuckOps,
-        };
-      }
+      );
 
-      const savedDrafts = await listDraftRecords().catch(() => []);
-      if (savedDrafts.length > 0) {
-        savedDrafts.forEach((d) => {
-          const draftSession = d.data;
-          if (d.module === 'stock_check' && draftSession && draftSession.id) {
-            const exists = this.stockCheckSessions.find((s) => s.id === draftSession.id);
-            if (!exists) {
-              this.stockCheckSessions.unshift(draftSession);
-            } else if (d.updatedAt > (exists.updatedAt || '')) {
-              const idx = this.stockCheckSessions.findIndex((s) => s.id === draftSession.id);
-              if (idx !== -1) this.stockCheckSessions[idx] = draftSession;
-            }
-          }
-        });
-      }
-
-      // Automatically & idempotently migrate all historical records after local hydration
-      this.runHistoricalDataMigration();
-
-      // Mark offline hydration complete & notify UI IMMEDIATELY before waiting on any network calls!
-      this.offlineHydrated = true;
-      if (this.hydratedFirestoreCols.size > 0) {
-        // Firestore delivered live collections while IndexedDB was still opening — persist immediately for offline safety!
-        this.scheduleOfflineSnapshotSave();
-      }
-      if (!this.isOnline) {
-        this.cloudHydrationState = 'offline';
-        this.syncStatus = this.getPendingSyncCount() > 0 ? 'pending' : 'offline';
-        // Never show a scary error diagnostic when valid local data hydrated cleanly offline
-        if (snap && this.cloudLoadDiagnostic?.category === 'offline_network') {
-          this.cloudLoadDiagnostic = null;
-        }
-      }
+      this.localRecoveryStatus = {
+        ...this.localRecoveryStatus,
+        hydratedFromLocal: true,
+        sourceSlotKey: `silent:${latest.source || 'local'}`,
+        recoveredSavedAt: silentSavedAt || this.localRecoveryStatus.recoveredSavedAt,
+        recoveredRecordCount: Math.max(
+          this.localRecoveryStatus.recoveredRecordCount,
+          res.restoredRecords
+        ),
+        fallbackUsed: true,
+        lastAutoLocalBackupAt: silentSavedAt || this.localRecoveryStatus.lastAutoLocalBackupAt,
+      };
       this.notifyListenersOnly();
+      return {
+        restored: true,
+        restoredRecords: res.restoredRecords,
+        source: latest.source || 'local',
+      };
+    };
 
-      // Run optional network relay & admin status checks silently in the background (never blocks startup!)
-      if (this.isOnline) {
-        void this.fetchAdminCloudStatus()
-          .then(async () => {
-            if (!this.adminCloudStatus.connected && !this.adminCloudStatus.revoked) {
-              const hint = this.loadAdminCloudHint();
-              if (hint?.connected && hint.email) {
-                await this.ensureServerCloudRegistration(hint.email, hint.connectedBy);
+    const p = run().finally(() => {
+      if (this.autoRecoveryInFlight === p) {
+        this.autoRecoveryInFlight = null;
+      }
+    });
+    this.autoRecoveryInFlight = p;
+    return p;
+  }
+
+  private hydrateFromOfflineDb(): Promise<void> {
+    if (this.hydrateOfflinePromise) return this.hydrateOfflinePromise;
+
+    const task = (async () => {
+      try {
+        // Local-First Startup: Immediately check IndexedDB snapshot + silent disk/vault/folder auto-backup
+        // + crash-recovered sync queue BEFORE waiting on network or Firebase.
+        const [bestSnap, silentBackup, queuedOps, idbAuditLogs] = await Promise.all([
+          loadBestValidOfflineSnapshot(),
+          loadLatestSilentLocalAutoBackup().catch(() => ({ ok: false as const })),
+          loadOfflineQueue(),
+          loadOfflineAuditLogs(500),
+        ]);
+
+        const silentSnap =
+          silentBackup?.ok && silentBackup.jsonContent
+            ? this.parseBackupPayloadToOfflineSnapshot(silentBackup.jsonContent, silentBackup.savedAt)
+            : null;
+
+        const preferred = selectPreferredLocalSnapshot(bestSnap.snapshot, silentSnap);
+        const snap = preferred.snapshot;
+        const usedSilentBackup = preferred.chosen === 'silent_backup' && Boolean(snap);
+        const chosenValidation = snap ? validateOfflineSnapshot(snap) : null;
+
+        let recoveredStuckOps = 0;
+        if (Array.isArray(queuedOps) && queuedOps.length > 0) {
+          const recovered = recoverStuckSyncingOps(queuedOps);
+          recoveredStuckOps = recovered.recoveredCount;
+          const dedupedOps = recovered.ops;
+          this.offlineOperations = dedupedOps;
+          this.pendingQueue = dedupedOps
+            .filter((op) => op.status !== 'failed' && !op.quarantined && op.status !== 'synced')
+            .map((op) => ({
+              id: `${op.collection}/${op.docId}`,
+              collection: op.collection,
+              docId: op.docId,
+              data: op.payload,
+              timestamp: op.timestamp,
+            }));
+          if (this.getPendingSyncCount() > 0) {
+            this.syncStatus = this.isOnline ? 'pending' : 'offline';
+          }
+          if (recoveredStuckOps > 0 || dedupedOps.length !== queuedOps.length) {
+            saveOfflineQueue(dedupedOps).catch(() => {});
+          }
+        }
+
+        if (!this.hydratedFirestoreCols.has('audit_logs') && (idbAuditLogs.length > 0 || snap?.auditLogs?.length)) {
+          const mergedMap = new Map<string, AuditLog>();
+          idbAuditLogs.forEach((l) => {
+            if (l?.id) mergedMap.set(l.id, l);
+          });
+          const legacyOnly: AuditLog[] = [];
+          (snap?.auditLogs || []).forEach((l) => {
+            if (l?.id && !mergedMap.has(l.id)) {
+              mergedMap.set(l.id, l);
+              legacyOnly.push(l);
+            }
+          });
+          this.auditLogs = Array.from(mergedMap.values())
+            .sort((a, b) => String(b?.timestamp || '').localeCompare(String(a?.timestamp || '')))
+            .slice(0, 1000);
+          if (legacyOnly.length > 0) {
+            saveOfflineAuditLogsBatch(legacyOnly).catch(() => {});
+          }
+        }
+
+        if (snap) {
+          // Hydrate every collection that has NOT yet received live server data from Firestore.
+          // Never skip local recovery just because initFirestoreSync() set this.initialized = true early!
+          if (snap.settings && !this.hydratedFirestoreCols.has('settings')) {
+            const keepConnected = this.isAdminCloudActive();
+            const keepEmail = this.adminCloudStatus.email || this.settings.adminCloudEmail || '';
+            this.settings = this.normalizeLoadedSettings({ ...this.settings, ...snap.settings });
+            if (keepConnected) {
+              this.settings.adminCloudConnected = true;
+              this.settings.adminCloudRevokedNotice = '';
+              if (!this.settings.adminCloudEmail && keepEmail) {
+                this.settings.adminCloudEmail = keepEmail;
               }
             }
-            if (typeof fetch !== 'undefined' && this.hydratedFirestoreCols.size === 0 && this.offlineOperations.length === 0) {
-              try {
-                const relayRes = await fetch('/api/sync/state', {
-                  headers: await this.getApiAuthHeaders(),
-                });
-                if (relayRes.ok) {
-                  const relayJson = await relayRes.json();
-                  if (relayJson?.cloud?.connected) {
-                    this.adminCloudStatus = relayJson.cloud;
-                    this.settings.adminCloudConnected = true;
-                    this.settings.adminCloudEmail = relayJson.cloud.email || this.settings.adminCloudEmail;
-                    this.cloudConnected = this.isOnline;
-                  }
-                  if (relayJson?.updatedAt) this.lastRelayUpdatedAt = relayJson.updatedAt;
-                  const cols = relayJson?.collections;
-                  // Never overwrite existing valid local snapshot with empty relay collections
-                  if (cols && typeof cols === 'object' && Object.keys(cols).length > 0 && !snap) {
-                    this.applyRelayCollections(cols);
-                    this.runHistoricalDataMigration();
-                    this.notifyListenersOnly();
-                  }
-                }
-              } catch {}
+          }
+          if (snap.branches?.length && !this.hydratedFirestoreCols.has('branches')) this.branches = this.migrateBranches(this.dedupeById(snap.branches));
+          if (snap.employees?.length && !this.hydratedFirestoreCols.has('users')) this.employees = this.migrateEmployees(this.dedupeById(snap.employees));
+          if (snap.mobileInventory?.length && !this.hydratedFirestoreCols.has('mobile_inventory')) this.mobilePhones = this.dedupeById(snap.mobileInventory).map(stampMobileCategory);
+          if (snap.watchInventory?.length && !this.hydratedFirestoreCols.has('watch_inventory')) this.watches = this.dedupeById(snap.watchInventory).map(stampWatchCategory);
+          if (snap.accessoryInventory?.length && !this.hydratedFirestoreCols.has('accessory_inventory')) {
+            const customSubs = this.getAccessorySubCategories();
+            this.accessories = this.dedupeById(snap.accessoryInventory).map((a) => stampAccessoryCategory(a, customSubs));
+          }
+          if (snap.noStockServices?.length && !this.hydratedFirestoreCols.has('no_stock_services')) this.noStockServices = this.dedupeById(snap.noStockServices).map(stampNoStockServiceCategory);
+          const snapLookup = this.buildCategoryCatalogLookup();
+          if (snap.purchases?.length && !this.hydratedFirestoreCols.has('purchases')) this.purchases = this.dedupeById(snap.purchases).map((p) => this.backfillMissingBillSnapshot(stampPurchaseCategory(p, snapLookup)));
+          if (snap.sales?.length && !this.hydratedFirestoreCols.has('sales')) this.sales = this.dedupeById(snap.sales).map((s) => this.backfillMissingBillSnapshot(stampSaleCategory(s, snapLookup)));
+          if (snap.heldInvoices?.length && !this.hydratedFirestoreCols.has('held_invoices')) this.heldInvoices = this.dedupeById(snap.heldInvoices).map((h) => this.backfillMissingBillSnapshot(stampSaleCategory(h, snapLookup)));
+          if (snap.serviceJobs?.length && !this.hydratedFirestoreCols.has('service_jobs')) this.serviceJobs = this.dedupeById(snap.serviceJobs).map(stampServiceJobCategory);
+          if (snap.parties?.length && !this.hydratedFirestoreCols.has('parties')) this.parties = this.dedupeById(snap.parties);
+          if (snap.partyTransactions?.length && !this.hydratedFirestoreCols.has('party_transactions')) this.partyTransactions = this.dedupeById(snap.partyTransactions);
+          if (snap.paymentVouchers?.length && !this.hydratedFirestoreCols.has('payment_vouchers')) this.paymentVouchers = this.dedupeById(snap.paymentVouchers);
+          if (snap.driverCollections?.length && !this.hydratedFirestoreCols.has('driver_collections')) this.driverCollections = this.dedupeById(snap.driverCollections);
+          if (snap.driverCollectionTasks?.length && !this.hydratedFirestoreCols.has('driver_collection_tasks')) this.driverCollectionTasks = this.dedupeById(snap.driverCollectionTasks);
+          if (snap.warrantyCollectionTasks?.length && !this.hydratedFirestoreCols.has('warranty_collection_tasks')) this.warrantyCollectionTasks = this.dedupeById(snap.warrantyCollectionTasks);
+          if (snap.salesReturns?.length && !this.hydratedFirestoreCols.has('sales_returns')) this.salesReturns = this.dedupeById(snap.salesReturns);
+          if (snap.purchaseReturns?.length && !this.hydratedFirestoreCols.has('purchase_returns')) this.purchaseReturns = this.dedupeById(snap.purchaseReturns);
+          if (snap.warrantyTickets?.length && !this.hydratedFirestoreCols.has('warranty_tickets')) this.warrantyTickets = this.dedupeById(snap.warrantyTickets);
+          if (snap.cashbook?.length && !this.hydratedFirestoreCols.has('cashbook')) this.cashbook = this.dedupeById(snap.cashbook);
+          if (snap.dailyCashRecords?.length && !this.hydratedFirestoreCols.has('daily_cash')) this.dailyCashRecords = this.dedupeById(snap.dailyCashRecords);
+          if (snap.stockAdjustments?.length && !this.hydratedFirestoreCols.has('stock_adjustments')) this.stockAdjustments = this.dedupeById(snap.stockAdjustments);
+          if (snap.attendance?.length && !this.hydratedFirestoreCols.has('attendance')) this.attendanceRecords = this.dedupeById(snap.attendance);
+          if (snap.advances?.length && !this.hydratedFirestoreCols.has('advances')) this.advanceLoans = this.dedupeById(snap.advances);
+          if (snap.salaries?.length && !this.hydratedFirestoreCols.has('salaries')) this.salaryPayments = this.dedupeById(snap.salaries);
+          if (snap.documents?.length && !this.hydratedFirestoreCols.has('documents')) this.documents = this.dedupeById(snap.documents);
+          if (snap.loginHistory?.length && !this.hydratedFirestoreCols.has('login_history')) this.loginHistory = this.dedupeById(snap.loginHistory);
+          if (snap.staffNotifications?.length && !this.hydratedFirestoreCols.has('staff_notifications')) this.staffNotifications = this.dedupeById(snap.staffNotifications);
+          if (snap.passwordRequests?.length && !this.hydratedFirestoreCols.has('password_requests')) this.passwordRequests = this.dedupeById(snap.passwordRequests);
+          if (snap.importLogs?.length && !this.hydratedFirestoreCols.has('import_logs')) this.importLogs = this.dedupeById(snap.importLogs);
+          if (snap.customRoles?.length && !this.hydratedFirestoreCols.has('custom_roles')) this.customRoles = this.dedupeById(snap.customRoles);
+          if (snap.stockCheckSessions?.length && !this.hydratedFirestoreCols.has('stock_check_sessions')) this.stockCheckSessions = this.dedupeById(snap.stockCheckSessions);
+          if (snap.stockShortageBills?.length && !this.hydratedFirestoreCols.has('stock_shortage_bills')) this.stockShortageBills = this.dedupeById(snap.stockShortageBills);
+          if (snap.stockBatches?.length && !this.hydratedFirestoreCols.has('stock_batches')) this.stockBatches = this.dedupeById(snap.stockBatches);
+          if (snap.shopMoneyAccessRecords?.length && !this.hydratedFirestoreCols.has('shop_money_access')) this.shopMoneyAccessRecords = this.dedupeById(snap.shopMoneyAccessRecords);
+          if (snap.warrantyDiaryEntries?.length && !this.hydratedFirestoreCols.has('warranty_diary_entries')) this.warrantyDiaryEntries = this.dedupeById(snap.warrantyDiaryEntries);
+          if (snap.warrantyDiaryContacts?.length && !this.hydratedFirestoreCols.has('warranty_diary_contacts')) this.warrantyDiaryContacts = this.dedupeById(snap.warrantyDiaryContacts);
+          if (snap.branchCashCollections?.length && !this.hydratedFirestoreCols.has('branch_cash_collections')) this.branchCashCollections = this.dedupeById(snap.branchCashCollections);
+          if (snap.dailyCashVouchers?.length && !this.hydratedFirestoreCols.has('daily_cash_vouchers')) this.dailyCashVouchers = this.dedupeById(snap.dailyCashVouchers);
+          if (snap.storeAccounts?.length && !this.hydratedFirestoreCols.has('store_accounts')) this.storeAccounts = this.dedupeById(snap.storeAccounts);
+          if (snap.storePayments?.length && !this.hydratedFirestoreCols.has('store_payments')) this.storePayments = this.dedupeById(snap.storePayments);
+          if (snap.storePurchaseBills?.length && !this.hydratedFirestoreCols.has('store_purchase_bills')) this.storePurchaseBills = this.dedupeById(snap.storePurchaseBills);
+          if (snap.storeSettlements?.length && !this.hydratedFirestoreCols.has('store_settlements')) this.storeSettlements = this.dedupeById(snap.storeSettlements);
+          if (snap.portalActivityLogs?.length && !this.hydratedFirestoreCols.has('portal_activity_logs')) this.portalActivityLogs = this.dedupeById(snap.portalActivityLogs);
+          setSoundAlertsEnabled(this.settings.soundAlertsEnabled !== false);
+          const lockedAfterHydrate = this.getLockedSessionBranchId();
+          if (lockedAfterHydrate) {
+            this.purgeCrossBranchInMemoryCache(lockedAfterHydrate);
+          }
+          this.ensureStockSnapshotIntegrity();
+        }
+
+        // CRITICAL STOCK SAFETY: Apply any un-synced offline sales/purchases/stock deductions from sync_queue
+        // on top of the restored snapshot so offline work immediately before crash/restart is NEVER reverted!
+        const overlaidOpsCount = this.applyOfflineQueueOverlayAfterHydration(snap?.savedAt);
+        const hasAnyRecoveredData = Boolean(snap) || overlaidOpsCount > 0;
+        this.isFreshDeviceEmptyCache = !hasAnyRecoveredData;
+
+        if (hasAnyRecoveredData) {
+          this.ensureStockSnapshotIntegrity();
+          this.ensureInitialStockBatches(false);
+          this.buildFastSearchIndex();
+          this.scheduleInventoryBarcodeReconcile();
+          const recoveredCount = chosenValidation?.recordCount || overlaidOpsCount;
+          const checksum = chosenValidation?.checksum || bestSnap.checksum;
+          this.lastLocalSnapshotChecksum = checksum;
+          this.localRecoveryStatus = {
+            hydratedFromLocal: true,
+            sourceSlotKey: usedSilentBackup
+              ? `silent:${silentBackup.ok && silentBackup.source ? silentBackup.source : 'local'}`
+              : bestSnap.sourceSlotKey || (overlaidOpsCount > 0 ? 'sync_queue' : null),
+            recoveredSavedAt: snap?.savedAt || new Date().toISOString(),
+            recoveredRecordCount: recoveredCount,
+            fallbackUsed: usedSilentBackup ? true : bestSnap.fallbackUsed,
+            lastAutoLocalBackupAt: snap?.savedAt || null,
+            rollingPointsCount: bestSnap.rollingPoints.length,
+            integrityOk: true,
+            checksum,
+            recoveredStuckOps,
+          };
+
+          // Self-heal IndexedDB offline cache when we recovered from silent PC disk / vault / folder backup or queue overlay
+          if (usedSilentBackup || overlaidOpsCount > 0) {
+            const healedSnap = this.buildOfflineSnapshotObject();
+            saveValidatedOfflineSnapshot(healedSnap, { trigger: 'manual' }).catch(() => {});
+          }
+        } else {
+          this.localRecoveryStatus = {
+            ...this.localRecoveryStatus,
+            rollingPointsCount: bestSnap.rollingPoints.length,
+            recoveredStuckOps,
+          };
+        }
+
+        const savedDrafts = await listDraftRecords().catch(() => []);
+        if (savedDrafts.length > 0) {
+          savedDrafts.forEach((d) => {
+            const draftSession = d.data;
+            if (d.module === 'stock_check' && draftSession && draftSession.id) {
+              const exists = this.stockCheckSessions.find((s) => s.id === draftSession.id);
+              if (!exists) {
+                this.stockCheckSessions.unshift(draftSession);
+              } else if (d.updatedAt > (exists.updatedAt || '')) {
+                const idx = this.stockCheckSessions.findIndex((s) => s.id === draftSession.id);
+                if (idx !== -1) this.stockCheckSessions[idx] = draftSession;
+              }
             }
-          })
-          .catch(() => {});
+          });
+        }
+
+        // Automatically & idempotently migrate all historical records after local hydration
+        this.runHistoricalDataMigration();
+
+        // Mark offline hydration complete & notify UI IMMEDIATELY before waiting on any network calls!
+        this.offlineHydrated = true;
+        if (this.hydratedFirestoreCols.size > 0) {
+          // Firestore delivered live collections while IndexedDB was still opening — persist immediately for offline safety!
+          this.scheduleOfflineSnapshotSave();
+        }
+        if (!this.isOnline) {
+          this.cloudHydrationState = 'offline';
+          this.syncStatus = this.getPendingSyncCount() > 0 ? 'pending' : 'offline';
+          // Never show a scary error diagnostic when valid local data hydrated cleanly offline
+          if (hasAnyRecoveredData && this.cloudLoadDiagnostic?.category === 'offline_network') {
+            this.cloudLoadDiagnostic = null;
+          }
+        }
+        this.notifyListenersOnly();
+
+        // Run optional network relay & admin status checks silently in the background (never blocks startup!)
+        if (this.isOnline) {
+          void this.fetchAdminCloudStatus()
+            .then(async () => {
+              if (!this.adminCloudStatus.connected && !this.adminCloudStatus.revoked) {
+                const hint = this.loadAdminCloudHint();
+                if (hint?.connected && hint.email) {
+                  await this.ensureServerCloudRegistration(hint.email, hint.connectedBy);
+                }
+              }
+              if (typeof fetch !== 'undefined' && this.hydratedFirestoreCols.size === 0 && this.offlineOperations.length === 0) {
+                try {
+                  const relayRes = await fetch('/api/sync/state', {
+                    headers: await this.getApiAuthHeaders(),
+                  });
+                  if (relayRes.ok) {
+                    const relayJson = await relayRes.json();
+                    if (relayJson?.cloud?.connected) {
+                      this.adminCloudStatus = relayJson.cloud;
+                      this.settings.adminCloudConnected = true;
+                      this.settings.adminCloudEmail = relayJson.cloud.email || this.settings.adminCloudEmail;
+                      this.cloudConnected = this.isOnline;
+                    }
+                    if (relayJson?.updatedAt) this.lastRelayUpdatedAt = relayJson.updatedAt;
+                    const cols = relayJson?.collections;
+                    // Never overwrite existing valid local snapshot with empty relay collections
+                    if (cols && typeof cols === 'object' && Object.keys(cols).length > 0 && !hasAnyRecoveredData) {
+                      this.applyRelayCollections(cols);
+                      this.runHistoricalDataMigration();
+                      this.notifyListenersOnly();
+                    }
+                  }
+                } catch {}
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {
+        this.offlineHydrated = true;
+        this.notifyListenersOnly();
       }
-    } catch {
-      this.offlineHydrated = true;
-      this.notifyListenersOnly();
-    }
+    })();
+
+    this.hydrateOfflinePromise = task;
+    return task;
   }
 
   private syncPendingQueueMirror() {
@@ -8577,6 +9157,29 @@ class ErpDataStore {
           cleanData.branchId = this.resolveCanonicalBranchId(cleanData.branchId);
         } else if (!cleanData.branchId) {
           cleanData.branchId = 'ALL';
+        }
+      }
+
+      // Refresh updatedAt on mutable operational documents so offline edits (especially stock updates)
+      // carry the exact latest mutation timestamp when syncing back to Firestore later.
+      const SKIP_AUTO_TIMESTAMP_COLS = new Set([
+        'audit_logs',
+        'erp_audit_logs',
+        'active_sessions',
+        'system_settings',
+        'shop_money_access',
+        'warranty_diary_entries',
+        'warranty_diary_contacts',
+        'login_history',
+        'import_logs',
+        'recovery_logs',
+        'portal_activity_logs',
+      ]);
+      if (!SKIP_AUTO_TIMESTAMP_COLS.has(collectionName)) {
+        const freshUpdatedAt = new Date().toISOString();
+        cleanData.updatedAt = freshUpdatedAt;
+        if (data && typeof data === 'object') {
+          data.updatedAt = freshUpdatedAt;
         }
       }
 
@@ -9445,24 +10048,45 @@ class ErpDataStore {
             getArr(),
             Boolean(snapshot.metadata?.fromCache)
           );
-          if (!snapshot.metadata?.fromCache) {
+          const fromCache = Boolean(snapshot.metadata?.fromCache);
+          if (!fromCache) {
             this.hydratedFirestoreCols.add(colName);
+            this.clearCloudConnectWatchdog();
           }
           if (colName === 'branches' || colName === 'mobile_inventory' || colName === 'watch_inventory' || colName === 'accessory_inventory') {
             this.loadedInventoryCols.add(colName);
           }
           setArr(merged);
-          this.cloudConnected = true;
-          this.cloudHydrationState = 'ready';
+          if (!fromCache || (this.isOnline && this.cloudHydrationState !== 'offline')) {
+            this.cloudConnected = !fromCache ? true : this.cloudConnected;
+            if (!fromCache) {
+              this.cloudHydrationState = 'ready';
+            }
+          } else {
+            this.cloudConnected = false;
+            this.cloudHydrationState = 'offline';
+          }
           if (
-            !snapshot.metadata.fromCache &&
+            !fromCache &&
             this.cloudLoadDiagnostic &&
             this.cloudLoadDiagnostic.category !== 'missing_branch'
           ) {
             this.cloudLoadDiagnostic = null;
           }
-          this.syncStatus = this.getPendingSyncCount() > 0 ? (this.flushInFlight ? 'syncing' : 'pending') : 'synced';
-          this.lastSyncTime = new Date().toISOString();
+          const pendingCnt = this.getPendingSyncCount();
+          this.syncStatus =
+            !this.isOnline || (fromCache && this.cloudHydrationState === 'offline')
+              ? pendingCnt > 0
+                ? 'pending'
+                : 'offline'
+              : pendingCnt > 0
+              ? this.flushInFlight
+                ? 'syncing'
+                : 'pending'
+              : 'synced';
+          if (!fromCache) {
+            this.lastSyncTime = new Date().toISOString();
+          }
           if (colName === 'branches' || colName === 'mobile_inventory' || colName === 'watch_inventory' || colName === 'accessory_inventory') {
             this.scheduleInventoryBarcodeReconcile();
           }
@@ -9509,6 +10133,7 @@ class ErpDataStore {
             }
           }
           this.hydratedFirestoreCols.add(colName);
+          this.clearCloudConnectWatchdog();
           if (colName === 'branches' || colName === 'mobile_inventory' || colName === 'watch_inventory' || colName === 'accessory_inventory') {
             this.loadedInventoryCols.add(colName);
           }
@@ -9690,6 +10315,17 @@ class ErpDataStore {
     }
     this.notifyListenersOnly();
 
+    if (typeof window !== 'undefined' && !isErpTestRuntime()) {
+      this.clearCloudConnectWatchdog();
+      this.cloudConnectWatchdogTimer = setTimeout(() => {
+        if (this.syncGeneration === gen && this.cloudHydrationState === 'syncing') {
+          this.handleFirestoreBackendOfflineTransition(
+            'Could not reach Cloud Firestore backend within timeout. Operating safely on local offline store.'
+          );
+        }
+      }, 9500);
+    }
+
     try {
       if (!canReuseMasters) {
         this.masterListenersUid = uid;
@@ -9697,6 +10333,10 @@ class ErpDataStore {
           doc(db, 'settings', 'general'),
           (snapshot) => {
             if (this.masterFirestoreUnsubs.length === 0) return;
+            const fromCache = Boolean(snapshot.metadata?.fromCache);
+            if (!fromCache) {
+              this.clearCloudConnectWatchdog();
+            }
             if (snapshot.exists()) {
               const incoming = snapshot.data() as ShopSettings;
               const preserveActiveCloud = this.adminCloudStatus.connected || Boolean(this.firebaseUser?.email);
@@ -9715,18 +10355,27 @@ class ErpDataStore {
                     }
                   : {}),
               });
-              this.hydratedFirestoreCols.add('settings');
-              this.cloudConnected = true;
-              this.cloudHydrationState = 'ready';
-              if (
-                !snapshot.metadata.fromCache &&
-                this.cloudLoadDiagnostic &&
-                this.cloudLoadDiagnostic.category !== 'missing_branch'
-              ) {
-                this.cloudLoadDiagnostic = null;
+              if (!fromCache) {
+                this.hydratedFirestoreCols.add('settings');
+                this.cloudConnected = true;
+                this.cloudHydrationState = 'ready';
+                this.lastSyncTime = new Date().toISOString();
+                if (this.cloudLoadDiagnostic && this.cloudLoadDiagnostic.category !== 'missing_branch') {
+                  this.cloudLoadDiagnostic = null;
+                }
+              } else if (!this.isOnline || this.cloudHydrationState === 'offline') {
+                this.cloudConnected = false;
+                this.cloudHydrationState = 'offline';
               }
-              this.syncStatus = (this.offlineOperations.length > 0 || this.pendingQueue.length > 0) ? 'syncing' : 'synced';
-              this.lastSyncTime = new Date().toISOString();
+              const pendingCnt = this.getPendingSyncCount();
+              this.syncStatus =
+                !this.isOnline || (fromCache && this.cloudHydrationState === 'offline')
+                  ? pendingCnt > 0
+                    ? 'pending'
+                    : 'offline'
+                  : pendingCnt > 0
+                  ? 'syncing'
+                  : 'synced';
               this.notify();
             } else if (
               !snapshot.metadata.fromCache &&
@@ -13376,6 +14025,10 @@ class ErpDataStore {
     const pendingAccAllocations = new Map<number, { acc: AccessoryItem; allocations: BatchAllocation[] }>();
 
     if (invoice.status === 'posted') {
+      const sharedStockErr = this.validateSaleLinesStock(normalizedItems, invoice.type, branchId);
+      if (sharedStockErr) {
+        throw new Error(sharedStockErr);
+      }
       const preConsumedMobiles = new Set<string>();
       const preConsumedWatchQty = new Map<string, number>();
       const preConsumedAccQty = new Map<string, number>();
@@ -13785,14 +14438,26 @@ class ErpDataStore {
         } else if (iType === 'watch') {
           const hit = pendingWatchAllocations.get(lineIdx);
           if (hit) {
-            hit.watch.stock = Math.max(0, Number(hit.watch.stock || 0) - item.quantity);
+            const currentWatchStock = Number(hit.watch.stock || 0);
+            if (currentWatchStock < item.quantity) {
+              throw new Error(
+                `Out of Stock – Billing Not Allowed: "${item.nameEn}" has ${Math.max(0, currentWatchStock)} PCS available in ${this.getBranchName(branchId)} (requested ${item.quantity} PCS).`
+              );
+            }
+            hit.watch.stock = currentWatchStock - item.quantity;
             this.persistDoc('watch_inventory', hit.watch.id, hit.watch);
             this.commitBatchAllocations(hit.allocations, branchId, 'watch', hit.watch.id);
           }
         } else if (iType === 'accessory' || iType === 'service') {
           const hit = pendingAccAllocations.get(lineIdx);
           if (hit) {
-            hit.acc.stock = Math.max(0, Number(hit.acc.stock || 0) - item.quantity);
+            const currentAccStock = Number(hit.acc.stock || 0);
+            if (currentAccStock < item.quantity) {
+              throw new Error(
+                `Out of Stock – Billing Not Allowed: "${item.nameEn}" has ${Math.max(0, currentAccStock)} PCS available in ${this.getBranchName(branchId)} (requested ${item.quantity} PCS).`
+              );
+            }
+            hit.acc.stock = currentAccStock - item.quantity;
             this.persistDoc('accessory_inventory', hit.acc.id, hit.acc);
             this.commitBatchAllocations(hit.allocations, branchId, 'accessory', hit.acc.id);
           }
@@ -13954,41 +14619,26 @@ class ErpDataStore {
       throw new Error('Access Denied: You can only edit bills belonging to your assigned branch.');
     }
 
-    // 0. Strict stock validation BEFORE mutating any inventory (only "No Stock Service" can bill at 0 stock)
-    const editRequestedByKey = new Map<string, { item: LineItem; totalQty: number }>();
+    // 0. Strict shared stock validation BEFORE mutating any inventory (only "No Stock Service" can bill at 0 stock)
     for (const item of normalizedItems) {
       const iType = item.itemType || updates.type;
       const linkedAcc =
         iType === 'accessory' || iType === 'service'
           ? this.accessories.find((a) => !a.isDeleted && this.isSameBranch(a.branchId, branchId) && (a.id === item.itemId || (item.barcode && a.barcode === item.barcode)))
           : undefined;
-      const isNoStock = isNoStockServiceCategory(
-        item.category || linkedAcc?.category,
-        Boolean(item.isNoStockService || linkedAcc?.noStockServiceWork),
-        iType
-      );
-      if (isNoStock) {
+      if (
+        isNoStockServiceCategory(
+          item.category || linkedAcc?.category,
+          Boolean(item.isNoStockService || linkedAcc?.noStockServiceWork),
+          iType
+        )
+      ) {
         item.isNoStockService = true;
-        continue;
-      }
-      const reqQty = Math.max(1, Number(item.quantity || 1));
-      const key = `${iType}:${item.itemId || item.barcode || item.productCode || item.nameEn}`;
-      const existingReq = editRequestedByKey.get(key);
-      if (existingReq) {
-        existingReq.totalQty += reqQty;
-      } else {
-        editRequestedByKey.set(key, { item, totalQty: reqQty });
       }
     }
-    for (const { item, totalQty } of editRequestedByKey.values()) {
-      const liveInfo = this.getLiveAvailableStockForLine(item, branchId, existing.id);
-      if (liveInfo.isNoStockService) continue;
-      if (liveInfo.availableStock <= 0) {
-        throw new Error(`Out of Stock – Billing Not Allowed: "${item.nameEn}" has 0 PCS available. Only "No Stock Service" items can be billed without stock.`);
-      }
-      if (totalQty > liveInfo.availableStock) {
-        throw new Error(`Insufficient Stock for "${item.nameEn}": Requested ${totalQty} PCS, but only ${liveInfo.availableStock} PCS available.`);
-      }
+    const editStockErr = this.validateSaleLinesStock(normalizedItems, updates.type, branchId, existing.id);
+    if (editStockErr) {
+      throw new Error(editStockErr);
     }
 
     // 1. Restore previous posted stock & batch allocations of this invoice before re-allocating edited lines
@@ -15208,9 +15858,14 @@ class ErpDataStore {
             (w.id === item.itemId || (item.barcode && w.barcode === item.barcode))
         );
         if (wat) {
+          const retQty = Number(item.quantity || 0);
+          const availWatch = Number(wat.stock || 0);
+          if (availWatch < retQty) {
+            throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availWatch)} PCS available, cannot deduct ${retQty} PCS.`);
+          }
           const alloc = this.allocateBatchesPreview(branchId, 'watch', item, wat.purchasePrice, wat.priceCode, wat.warrantyPeriod);
           this.commitBatchAllocations(alloc.allocations, branchId, 'watch', wat.id);
-          wat.stock = Math.max(0, Number(wat.stock || 0) - Number(item.quantity || 0));
+          wat.stock = availWatch - retQty;
           this.persistDoc('watch_inventory', wat.id, wat);
         }
       } else {
@@ -15220,10 +15875,15 @@ class ErpDataStore {
             this.isSameBranch(a.branchId, branchId) &&
             (a.id === item.itemId || (item.barcode && a.barcode === item.barcode))
         );
-        if (acc) {
+        if (acc && !acc.noStockServiceWork) {
+          const retQty = Number(item.quantity || 0);
+          const availAcc = Number(acc.stock || 0);
+          if (availAcc < retQty) {
+            throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availAcc)} PCS available, cannot deduct ${retQty} PCS.`);
+          }
           const alloc = this.allocateBatchesPreview(branchId, 'accessory', item, acc.purchasePrice, acc.priceCode, acc.warrantyPeriod);
           this.commitBatchAllocations(alloc.allocations, branchId, 'accessory', acc.id);
-          acc.stock = Math.max(0, Number(acc.stock || 0) - Number(item.quantity || 0));
+          acc.stock = availAcc - retQty;
           this.persistDoc('accessory_inventory', acc.id, acc);
         }
       }
@@ -16717,16 +17377,30 @@ class ErpDataStore {
     const existing = this.serviceJobs.find((j) => j.id === id);
 
     if (job.partsUsed?.length) {
-      job.partsUsed.forEach((part) => {
-        const acc = this.accessories.find((a) => a.id === part.partId);
-        if (acc && (!existing || !existing.partsUsed.some((p) => p.partId === part.partId))) {
-          if (acc.stock < part.quantity) {
-            throw new Error(`Insufficient spare part stock for ${acc.nameEn}`);
+      const pendingPartQty = new Map<string, { acc: AccessoryItem; qty: number }>();
+      for (const part of job.partsUsed) {
+        const acc = this.accessories.find(
+          (a) => !a.isDeleted && this.isSameBranch(a.branchId, branchId) && a.id === part.partId
+        );
+        if (acc && !acc.noStockServiceWork && (!existing || !existing.partsUsed.some((p) => p.partId === part.partId))) {
+          const qty = Number(part.quantity || 0);
+          if (qty <= 0) {
+            throw new Error(`Invalid spare part quantity for ${acc.nameEn}`);
           }
-          acc.stock -= part.quantity;
-          this.persistDoc('accessory_inventory', acc.id, acc);
+          const prev = pendingPartQty.get(acc.id);
+          if (prev) prev.qty += qty;
+          else pendingPartQty.set(acc.id, { acc, qty });
         }
-      });
+      }
+      for (const { acc, qty } of pendingPartQty.values()) {
+        if (Number(acc.stock || 0) < qty) {
+          throw new Error(`Insufficient spare part stock for ${acc.nameEn}: Available ${Math.max(0, Number(acc.stock || 0))} PCS, requested ${qty} PCS.`);
+        }
+      }
+      for (const { acc, qty } of pendingPartQty.values()) {
+        acc.stock = Number(acc.stock || 0) - qty;
+        this.persistDoc('accessory_inventory', acc.id, acc);
+      }
     }
 
     const fullJob: ServiceJob = stampServiceJobCategory({
@@ -21117,6 +21791,13 @@ class ErpDataStore {
           importLogs: this.importLogs,
           auditLogs: this.auditLogs,
           erpAuditLogs: this.erpAuditLogs,
+          branchCashCollections: this.branchCashCollections,
+          dailyCashVouchers: this.dailyCashVouchers,
+          storeAccounts: this.storeAccounts,
+          storePayments: this.storePayments,
+          storePurchaseBills: this.storePurchaseBills,
+          storeSettlements: this.storeSettlements,
+          portalActivityLogs: this.portalActivityLogs.slice(0, 300),
         },
       },
       null,
@@ -23561,7 +24242,12 @@ class ErpDataStore {
   async restoreLocalBackupSafely(
     jsonData: string,
     operator = 'Local Recovery',
-    operatorRole?: UserRole
+    operatorRole?: UserRole,
+    options?: {
+      preserveSyncMode?: boolean;
+      replaceInMemoryCollections?: boolean;
+      silentToast?: boolean;
+    }
   ): Promise<{ restoredRecords: number; branchesRestored: number }> {
     let parsed: any;
     try {
@@ -23615,6 +24301,17 @@ class ErpDataStore {
       customRoles: [...this.customRoles],
       stockCheckSessions: [...this.stockCheckSessions],
       stockShortageBills: [...this.stockShortageBills],
+      branchCashCollections: [...this.branchCashCollections],
+      dailyCashVouchers: [...this.dailyCashVouchers],
+      storeAccounts: [...this.storeAccounts],
+      storePayments: [...this.storePayments],
+      storePurchaseBills: [...this.storePurchaseBills],
+      storeSettlements: [...this.storeSettlements],
+      portalActivityLogs: [...this.portalActivityLogs],
+      staffNotifications: [...this.staffNotifications],
+      loginHistory: [...this.loginHistory],
+      passwordRequests: [...this.passwordRequests],
+      importLogs: [...this.importLogs],
     };
 
     const rollbackToPreRestore = () => {
@@ -23652,9 +24349,21 @@ class ErpDataStore {
       this.customRoles = preRestoreState.customRoles;
       this.stockCheckSessions = preRestoreState.stockCheckSessions;
       this.stockShortageBills = preRestoreState.stockShortageBills;
+      this.branchCashCollections = preRestoreState.branchCashCollections;
+      this.dailyCashVouchers = preRestoreState.dailyCashVouchers;
+      this.storeAccounts = preRestoreState.storeAccounts;
+      this.storePayments = preRestoreState.storePayments;
+      this.storePurchaseBills = preRestoreState.storePurchaseBills;
+      this.storeSettlements = preRestoreState.storeSettlements;
+      this.portalActivityLogs = preRestoreState.portalActivityLogs;
+      this.staffNotifications = preRestoreState.staffNotifications;
+      this.loginHistory = preRestoreState.loginHistory;
+      this.passwordRequests = preRestoreState.passwordRequests;
+      this.importLogs = preRestoreState.importLogs;
     };
 
     try {
+      const replaceMode = Boolean(options?.replaceInMemoryCollections && !lockedBranch);
       // 1. Merge dynamic branches first (preserving live hardware printer configurations)
       const existingBranchPrinters = new Map<string, { printerConfig?: BranchPrinterConfig; barcodePrinterConfig?: BranchBarcodePrinterConfig }>();
       this.branches.forEach((b) => {
@@ -23674,7 +24383,7 @@ class ErpDataStore {
             barcodePrinterConfig: livePrinters?.barcodePrinterConfig || b.barcodePrinterConfig,
           };
         });
-        const brMap = new Map(this.branches.map((b) => [b.id, b]));
+        const brMap = replaceMode ? new Map<string, Branch>() : new Map(this.branches.map((b) => [b.id, b]));
         migrated.forEach((b) => {
           brMap.set(b.id, b);
           branchesRestored += 1;
@@ -23697,8 +24406,9 @@ class ErpDataStore {
         incoming: T[] | undefined,
         branchScoped = true
       ): T[] => {
-        if (!Array.isArray(incoming) || incoming.length === 0) return current;
-        const map = new Map(current.map((x) => [x.id, x]));
+        if (!Array.isArray(incoming)) return current;
+        if (incoming.length === 0) return replaceMode ? [] : current;
+        const map = replaceMode ? new Map<string, T>() : new Map(current.map((x) => [x.id, x]));
         for (const item of incoming) {
           if (!item || !item.id) continue;
           if (lockedBranch && branchScoped) {
@@ -23771,6 +24481,17 @@ class ErpDataStore {
       this.customRoles = mergeUnique(this.customRoles, root.customRoles, false);
       this.stockCheckSessions = mergeUnique(this.stockCheckSessions, root.stockCheckSessions);
       this.stockShortageBills = mergeUnique(this.stockShortageBills, root.stockShortageBills);
+      this.branchCashCollections = mergeUnique(this.branchCashCollections, root.branchCashCollections);
+      this.dailyCashVouchers = mergeUnique(this.dailyCashVouchers, root.dailyCashVouchers);
+      this.storeAccounts = mergeUnique(this.storeAccounts, root.storeAccounts, false);
+      this.storePayments = mergeUnique(this.storePayments, root.storePayments, false);
+      this.storePurchaseBills = mergeUnique(this.storePurchaseBills, root.storePurchaseBills, false);
+      this.storeSettlements = mergeUnique(this.storeSettlements, root.storeSettlements, false);
+      this.portalActivityLogs = mergeUnique(this.portalActivityLogs, root.portalActivityLogs, false);
+      this.staffNotifications = mergeUnique(this.staffNotifications, root.staffNotifications);
+      this.loginHistory = mergeUnique(this.loginHistory, root.loginHistory, false);
+      this.passwordRequests = mergeUnique(this.passwordRequests, root.passwordRequests);
+      this.importLogs = mergeUnique(this.importLogs, root.importLogs, false);
 
       if (lockedBranch) {
         this.purgeCrossBranchInMemoryCache(lockedBranch);
@@ -23780,8 +24501,14 @@ class ErpDataStore {
         throw new Error('Backup file did not contain any matching ERP records to load.');
       }
 
-      // Enter Local Recovery Mode so background sync/backups NEVER overwrite Firestore records
-      this.localRecoveryMode = true;
+      const backupSavedAt = resolveBackupJsonTimestamp(jsonData);
+      this.applyOfflineQueueOverlayAfterHydration(backupSavedAt || undefined);
+      this.ensureStockSnapshotIntegrity();
+
+      if (!options?.preserveSyncMode) {
+        // Enter Local Recovery Mode so manual emergency recovery NEVER overwrites Firestore records
+        this.localRecoveryMode = true;
+      }
       this.cloudLoadDiagnostic = null;
       this.offlineHydrated = true;
       this.isFreshDeviceEmptyCache = false;
@@ -23789,7 +24516,13 @@ class ErpDataStore {
       this.buildFastSearchIndex();
       await this.flushOfflineSnapshotNow().catch(() => {});
       this.notifyListenersOnly();
-      triggerSavedToast(`Loaded ${restoredRecords} Records Locally (Cloud Untouched)`);
+      if (!options?.silentToast) {
+        triggerSavedToast(
+          options?.preserveSyncMode
+            ? `Auto-Restored ${restoredRecords} Offline Records (${operator})`
+            : `Loaded ${restoredRecords} Records Locally (Cloud Untouched)`
+        );
+      }
       return { restoredRecords, branchesRestored };
     } catch (restoreErr) {
       // Atomic Rollback: restore previous in-memory database state cleanly on ANY failure

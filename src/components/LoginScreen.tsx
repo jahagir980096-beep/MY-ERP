@@ -32,10 +32,18 @@ import {
   Maximize2,
   Minimize2,
   X,
+  Upload,
+  RotateCcw,
+  Loader2,
 } from 'lucide-react';
 import { EmployeeUser, Language, ThemeMode } from '../types/erp';
 import { erpStore } from '../services/erpStore';
-import { checkLoginLockout } from '../services/security';
+import {
+  checkLoginLockout,
+  loadRememberedLoginHint,
+  saveRememberedLoginHint,
+  clearRememberedLoginHint,
+} from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
 import { APP_VERSION } from '../config/appVersion';
 import {
@@ -44,6 +52,16 @@ import {
   isEmbeddedIframe,
   isPopupBlockedError,
 } from '../firebase';
+import {
+  getDetectedLocalBackupSummary,
+  type DetectedLocalBackupSummary,
+} from '../services/localFolderBackup';
+import {
+  buildRestorePreviewFromJson,
+  parseAndPreviewExcelBackup,
+  parseAndPreviewZipBackup,
+  type RestorePreviewSummary,
+} from '../services/backupRestoreCenterService';
 import { CloudLoadDiagnosticBanner } from './CloudLoadDiagnosticBanner';
 import { PowerControls } from './PowerControls';
 import {
@@ -75,6 +93,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   sessionNotice,
 }) => {
   const { language, setLanguage, t, dir, isRtl, supportedLanguages } = useLanguage();
+  const initialHintRef = useRef(loadRememberedLoginHint());
   const [flow, setFlow] = useState<LoginFlow>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -82,11 +101,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         return 'driver';
       }
     }
+    const hint = initialHintRef.current;
+    if (hint?.rememberMe && hint.flow && ['admin', 'staff', 'supervisor', 'driver'].includes(hint.flow)) {
+      return hint.flow;
+    }
     return 'select';
   });
 
   // Admin Login State (Password-Only)
-  const [adminUser, setAdminUser] = useState('');
+  const [adminUser, setAdminUser] = useState(() =>
+    initialHintRef.current?.rememberMe ? initialHintRef.current.adminUser || '' : ''
+  );
   const [adminPass, setAdminPass] = useState('');
   const [showAdminPass, setShowAdminPass] = useState(false);
 
@@ -98,31 +123,54 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const activeBranches = erpStore.branches.filter(
     (b) => b.isActive !== false && b.status !== 'inactive' && !b.isDeleted
   );
-  const [selectedBranchId, setSelectedBranchId] = useState(activeBranches[0]?.id || '');
+  const [selectedBranchId, setSelectedBranchId] = useState(() => {
+    const rememberedBranchId = initialHintRef.current?.rememberMe
+      ? initialHintRef.current.branchId || ''
+      : '';
+    if (rememberedBranchId && activeBranches.some((b) => b.id === rememberedBranchId)) {
+      return rememberedBranchId;
+    }
+    return activeBranches[0]?.id || rememberedBranchId || '';
+  });
   useEffect(() => {
     if (activeBranches.length > 0 && !activeBranches.some((b) => b.id === selectedBranchId)) {
-      setSelectedBranchId(activeBranches[0].id);
+      const rememberedBranchId = initialHintRef.current?.rememberMe
+        ? initialHintRef.current.branchId || ''
+        : '';
+      if (rememberedBranchId && activeBranches.some((b) => b.id === rememberedBranchId)) {
+        setSelectedBranchId(rememberedBranchId);
+      } else {
+        setSelectedBranchId(activeBranches[0].id);
+      }
     }
   }, [activeBranches.length, selectedBranchId]);
   const [branchPassword, setBranchPassword] = useState('');
   const [showBranchPass, setShowBranchPass] = useState(false);
-  const [staffIdentifier, setStaffIdentifier] = useState('');
+  const [staffIdentifier, setStaffIdentifier] = useState(() =>
+    initialHintRef.current?.rememberMe ? initialHintRef.current.staffIdentifier || '' : ''
+  );
   const [staffPassword, setStaffPassword] = useState('');
   const [showStaffPass, setShowStaffPass] = useState(false);
 
   // Supervisor Login State
-  const [supUser, setSupUser] = useState('');
+  const [supUser, setSupUser] = useState(() =>
+    initialHintRef.current?.rememberMe ? initialHintRef.current.supUser || '' : ''
+  );
   const [supPass, setSupPass] = useState('');
   const [showSupPass, setShowSupPass] = useState(false);
 
   // Driver Login State
-  const [driverIdentifier, setDriverIdentifier] = useState('');
+  const [driverIdentifier, setDriverIdentifier] = useState(() =>
+    initialHintRef.current?.rememberMe ? initialHintRef.current.driverIdentifier || '' : ''
+  );
   const [driverPassword, setDriverPassword] = useState('');
   const [showDriverPass, setShowDriverPass] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(() =>
+    initialHintRef.current ? Boolean(initialHintRef.current.rememberMe) : true
+  );
 
   // Header Quick Display Settings Popover & Fullscreen Control
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -167,6 +215,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [showEmailFallback, setShowEmailFallback] = useState(false);
   const [fbFallbackEmail, setFbFallbackEmail] = useState('');
   const [fbFallbackPassword, setFbFallbackPassword] = useState('');
+
+  // Hidden Offline Backup Restore Modal State (for Firebase Quota Exhausted / Offline Recovery)
+  const loginBackupInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [detectedBackup, setDetectedBackup] = useState<DetectedLocalBackupSummary | null>(null);
+  const [backupDetecting, setBackupDetecting] = useState(false);
+  const [backupRestoring, setBackupRestoring] = useState(false);
+  const [loginRestoreNotice, setLoginRestoreNotice] = useState<string | null>(null);
+  const [loginRestoreError, setLoginRestoreError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -240,7 +297,52 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       window.removeEventListener('resize', recomputeFit);
       ro?.disconnect();
     };
-  }, [flow, isFullscreen, errorMsg, sessionNotice, lockoutSeconds, language]);
+  }, [flow, isFullscreen, errorMsg, sessionNotice, lockoutSeconds, language, loginRestoreNotice, loginRestoreError]);
+
+  // Pure read-only auto-detection of newest real local backup file when hidden restore modal opens (never creates any dummy file)
+  useEffect(() => {
+    if (!backupModalOpen) return;
+    let active = true;
+    const detectBackup = async () => {
+      setBackupDetecting(true);
+      try {
+        const summary = await getDetectedLocalBackupSummary();
+        if (active) {
+          setDetectedBackup(summary);
+        }
+      } catch {
+        if (active) {
+          setDetectedBackup(null);
+        }
+      } finally {
+        if (active) {
+          setBackupDetecting(false);
+        }
+      }
+    };
+    void detectBackup();
+    return () => {
+      active = false;
+    };
+  }, [backupModalOpen, erpStore.offlineHydrated, activeBranches.length]);
+
+  // Hidden keyboard shortcut (Ctrl+Shift+B) to open Offline Backup Restore modal
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSettingsOpen(false);
+        setResetModalOpen(false);
+        setLoginRestoreError(null);
+        setBackupModalOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && backupModalOpen && !backupRestoring) {
+        setBackupModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [backupModalOpen, backupRestoring]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -313,6 +415,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setErrorMsg(null);
     try {
       const user = erpStore.authenticateAdmin(adminUser, adminPass);
+      if (rememberMe) {
+        saveRememberedLoginHint({
+          rememberMe: true,
+          flow: 'admin',
+          adminUser: adminUser.trim() || user.username || user.email || '',
+        });
+      } else {
+        clearRememberedLoginHint();
+      }
       onAuthenticated(user, 'admin', erpStore.activeBranchId, rememberMe);
     } catch (err: any) {
       setErrorMsg(err.message || 'Authentication failed.');
@@ -335,6 +446,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         staffIdentifier,
         staffPassword
       );
+      if (rememberMe) {
+        saveRememberedLoginHint({
+          rememberMe: true,
+          flow: 'staff',
+          branchId: selectedBranch.id,
+          staffIdentifier: staffIdentifier.trim() || user.username || user.employeeCode || '',
+        });
+      } else {
+        clearRememberedLoginHint();
+      }
       onAuthenticated(user, 'staff', selectedBranch.id, rememberMe);
     } catch (err: any) {
       setErrorMsg(err.message || 'Staff authentication failed.');
@@ -348,6 +469,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setErrorMsg(null);
     try {
       const user = erpStore.authenticateSupervisor(supUser, supPass);
+      if (rememberMe) {
+        saveRememberedLoginHint({
+          rememberMe: true,
+          flow: 'supervisor',
+          supUser: supUser.trim() || user.username || user.employeeCode || '',
+        });
+      } else {
+        clearRememberedLoginHint();
+      }
       onAuthenticated(user, 'supervisor', erpStore.getDefaultBranchId(user.branchId), rememberMe);
     } catch (err: any) {
       setErrorMsg(err.message || 'Supervisor authentication failed.');
@@ -361,6 +491,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setErrorMsg(null);
     try {
       const user = erpStore.authenticateDriver(driverIdentifier, driverPassword);
+      if (rememberMe) {
+        saveRememberedLoginHint({
+          rememberMe: true,
+          flow: 'driver',
+          driverIdentifier: driverIdentifier.trim() || user.username || user.employeeCode || '',
+        });
+      } else {
+        clearRememberedLoginHint();
+      }
       onAuthenticated(user, 'driver', erpStore.getDefaultBranchId(user.branchId), rememberMe);
     } catch (err: any) {
       setErrorMsg(err.message || 'Driver authentication failed.');
@@ -487,6 +626,92 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
+  const applyValidatedRestorePreview = async (
+    preview: RestorePreviewSummary,
+    label: string
+  ) => {
+    if (!preview.valid || !preview.normalizedJsonPayload) {
+      throw new Error(preview.error || t('Selected backup file is invalid or empty.'));
+    }
+    if (preview.counts.branches === 0 && preview.totalIncomingRecords === 0) {
+      throw new Error(t('Backup file does not contain any branch or ERP data to restore.'));
+    }
+    const res = await erpStore.restoreLocalBackupSafely(
+      preview.normalizedJsonPayload,
+      'Login Screen Restore',
+      undefined,
+      {
+        replaceInMemoryCollections: activeBranches.length === 0,
+        silentToast: false,
+      }
+    );
+    const loadedBranches = erpStore.branches.filter(
+      (b) => b.isActive !== false && b.status !== 'inactive' && !b.isDeleted
+    );
+    if (loadedBranches.length > 0) {
+      setSelectedBranchId((prev) =>
+        loadedBranches.some((b) => b.id === prev) ? prev : loadedBranches[0].id
+      );
+    }
+    setLoginRestoreError(null);
+    setLoginRestoreNotice(
+      t('Restored {branches} branches & {count} records locally from "{file}". Ready to login.', {
+        branches: loadedBranches.length || res.branchesRestored,
+        count: res.restoredRecords,
+        file: label,
+      })
+    );
+    setBackupModalOpen(false);
+  };
+
+  const handleRestoreDetectedBackup = async () => {
+    if (backupRestoring || !detectedBackup?.jsonContent) return;
+    setBackupRestoring(true);
+    setLoginRestoreError(null);
+    setLoginRestoreNotice(null);
+    try {
+      const preview = await buildRestorePreviewFromJson(
+        detectedBackup.jsonContent,
+        'offline_db',
+        detectedBackup.fileName
+      );
+      await applyValidatedRestorePreview(preview, detectedBackup.fileName);
+    } catch (err: any) {
+      setLoginRestoreError(err?.message || t('Unable to restore detected local backup.'));
+    } finally {
+      setBackupRestoring(false);
+    }
+  };
+
+  const handleLoginBackupFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setBackupRestoring(true);
+    setLoginRestoreError(null);
+    setLoginRestoreNotice(null);
+    try {
+      const lowerName = file.name.toLowerCase();
+      let preview: RestorePreviewSummary;
+      if (lowerName.endsWith('.zip')) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        preview = await parseAndPreviewZipBackup(bytes, file.name);
+      } else if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        preview = await parseAndPreviewExcelBackup(bytes, file.name);
+      } else {
+        const text = await file.text();
+        preview = await buildRestorePreviewFromJson(text, 'local_json', file.name);
+      }
+      await applyValidatedRestorePreview(preview, file.name);
+    } catch (err: any) {
+      setLoginRestoreError(err?.message || t('Failed to restore selected backup file.'));
+    } finally {
+      setBackupRestoring(false);
+    }
+  };
+
   const isDark =
     themeMode === 'dark' ||
     (themeMode === 'system' &&
@@ -499,6 +724,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setResetNotice(null);
     setResetTab(flow === 'admin' ? 'super_admin' : 'staff');
     setResetModalOpen(true);
+  };
+
+  const openHiddenBackupModal = () => {
+    setSettingsOpen(false);
+    setResetModalOpen(false);
+    setLoginRestoreError(null);
+    setBackupModalOpen(true);
   };
 
   const crestTitle =
@@ -716,7 +948,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-200/80 dark:border-white/10">
+                <div className="pt-2 border-t border-slate-200/80 dark:border-white/10 space-y-1.5">
                   <button
                     type="button"
                     onClick={openRecoveryModal}
@@ -724,6 +956,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>{t('Forgot Password / Super Admin Recovery')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openHiddenBackupModal}
+                    className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 font-semibold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{t('Offline Backup Restore')}</span>
                   </button>
                 </div>
               </div>
@@ -1048,7 +1288,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberMe(checked);
+                    if (!checked) clearRememberedLoginHint();
+                  }}
                   className="w-4 h-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
                 />
                 <span>{t('Remember Me on this device (stay logged in for 30 days)')}</span>
@@ -1110,11 +1354,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       onChange={(e) => setSelectedBranchId(e.target.value)}
                       className="login-glass-input px-3 py-2 font-semibold"
                     >
-                      {activeBranches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name} ({b.branchCode})
+                      {activeBranches.length === 0 ? (
+                        <option value="">
+                          {t('No branches loaded')}
                         </option>
-                      ))}
+                      ) : (
+                        activeBranches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.branchCode})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -1198,7 +1448,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberMe(checked);
+                    if (!checked) clearRememberedLoginHint();
+                  }}
                   className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                 />
                 <span>{t('Remember Me on this device (stay logged in for 30 days)')}</span>
@@ -1291,7 +1545,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberMe(checked);
+                    if (!checked) clearRememberedLoginHint();
+                  }}
                   className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
                 />
                 <span>{t('Remember Me on this device (stay logged in for 30 days)')}</span>
@@ -1379,7 +1637,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRememberMe(checked);
+                    if (!checked) clearRememberedLoginHint();
+                  }}
                   className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                 />
                 <span>{t('Remember Me on this device (stay logged in for 30 days)')}</span>
@@ -1396,7 +1658,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </form>
           )}
 
-              {/* Forgot Password / Super Admin Recovery Link */}
+              {/* Compact Login Restore Status Banner */}
+              {(loginRestoreNotice || loginRestoreError) && (
+                <div
+                  className={`mt-2.5 px-3 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center justify-between gap-2 ${
+                    loginRestoreError
+                      ? 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/40 text-rose-800 dark:text-rose-100'
+                      : 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/40 text-emerald-800 dark:text-emerald-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {loginRestoreError ? (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-300" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                    )}
+                    <span className="truncate">{loginRestoreError || loginRestoreNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginRestoreError(null);
+                      setLoginRestoreNotice(null);
+                    }}
+                    aria-label={t('Close')}
+                    className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Clean Bottom Utility Bar (Backup Restore Kept Hidden From Casual Clicks) */}
               <div className="pt-2.5 mt-3 border-t border-slate-900/10 dark:border-white/15 flex items-center justify-center">
                 <button
                   type="button"
@@ -1719,24 +2012,156 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setResetModalOpen(false)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
+                    onClick={openHiddenBackupModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition"
                   >
-                    {t('Cancel')}
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{t('Offline Backup Restore')}</span>
                   </button>
-                  <button
-                    type="submit"
-                    disabled={saBusy}
-                    className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-black"
-                  >
-                    {saBusy ? t('Resetting...') : t('Reset Super Admin Credentials')}
-                  </button>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setResetModalOpen(false)}
+                      className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
+                    >
+                      {t('Cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={saBusy}
+                      className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-black"
+                    >
+                      {saBusy ? t('Resetting...') : t('Reset Super Admin Credentials')}
+                    </button>
+                  </div>
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Hidden Admin Offline Backup Restore Modal (Opened from Settings, Super Admin Recovery, or Ctrl+Shift+B) */}
+      {backupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 liquid-glass-backdrop p-4 overflow-y-auto">
+          <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-sky-300/25 rounded-3xl w-full max-w-md p-6 space-y-4 shadow-2xl text-xs my-auto text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>{t('Offline Backup Restore')}</span>
+              </h3>
+              <button
+                type="button"
+                disabled={backupRestoring}
+                onClick={() => setBackupModalOpen(false)}
+                className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white font-bold px-2 py-1 disabled:opacity-50"
+              >
+                {t('Close')}
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 text-[11px] leading-relaxed">
+              {t('Restore branches, stock, and ERP records locally on this computer when offline or when Firebase quota is exhausted. Cloud data is never modified and no dummy files are created.')}
+            </div>
+
+            {loginRestoreError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/70 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200 font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{loginRestoreError}</span>
+              </div>
+            )}
+
+            <input
+              ref={loginBackupInputRef}
+              type="file"
+              accept=".json,.zip,.xlsx,.xls,application/json,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => void handleLoginBackupFileSelected(e)}
+              className="hidden"
+            />
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  {t('Auto-Detected Local Backup')}
+                </span>
+                {backupDetecting && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>{t('Checking...')}</span>
+                  </span>
+                )}
+              </div>
+
+              {detectedBackup ? (
+                <div className="space-y-2">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+                    <div className="font-mono font-semibold text-slate-900 dark:text-white truncate">
+                      {detectedBackup.fileName}
+                    </div>
+                    {detectedBackup.branchNames.length > 0 && (
+                      <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
+                        <Building2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{detectedBackup.branchNames.join(', ')}</span>
+                      </div>
+                    )}
+                    {detectedBackup.savedAt && (
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {Number.isFinite(Date.parse(detectedBackup.savedAt))
+                          ? new Date(detectedBackup.savedAt).toLocaleString()
+                          : detectedBackup.savedAt}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={backupRestoring}
+                    onClick={() => void handleRestoreDetectedBackup()}
+                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-2 transition"
+                  >
+                    {backupRestoring ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RotateCcw className="w-4 h-4" />
+                    )}
+                    <span>
+                      {detectedBackup.branchCount > 0
+                        ? t('Restore Auto-Backup ({count} Branch)', {
+                            count: detectedBackup.branchCount,
+                          })
+                        : t('Restore Detected Backup')}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {backupDetecting
+                    ? t('Scanning saved auto-backup folder...')
+                    : t('No automatic backup file detected on this device.')}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={backupRestoring}
+                onClick={() => {
+                  setLoginRestoreError(null);
+                  loginBackupInputRef.current?.click();
+                }}
+                className="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold flex items-center justify-center gap-2 transition"
+              >
+                {backupRestoring ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4" />
+                )}
+                <span>{t('Restore Backup File (.json / .xlsx / .zip)')}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

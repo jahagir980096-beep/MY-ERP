@@ -2116,7 +2116,70 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
       {/* =====================================================================
           2. SCROLLABLE MIDDLE TABLE (ONLY this region scrolls vertically)
          ===================================================================== */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-white dark:bg-[#0f172a]">
+      {/* Mobile Card View */}
+      <div className="md:hidden flex-1 min-h-0 overflow-y-auto p-2 space-y-2 bg-pink-50/30 dark:bg-[#0f172a]" data-erp-mobile-statement="true">
+        {filteredRows.length === 0 ? (
+          <div className="py-10 px-4 text-center text-xs text-slate-500">
+            No statement entries found for {selectedAccountName || activeBranchLabel}.
+          </div>
+        ) : (
+          filteredRows.map((row) => {
+            const isSelected = selectedRowId === row.id;
+            const rowAccountVer = getExactVerification(row.accountName);
+            return (
+              <div
+                key={row.id}
+                onClick={() => setSelectedRowId(row.id)}
+                className={`p-3 rounded-xl border space-y-1.5 text-xs ${
+                  isSelected
+                    ? 'bg-pink-50 dark:bg-pink-950/30 border-pink-400 dark:border-pink-600'
+                    : 'bg-white dark:bg-slate-900 border-pink-200/80 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 dark:text-white break-words">{row.accountName}</div>
+                    <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300">
+                      {row.type} · {row.refNo} · {formatShortDate(row.date)}
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-semibold text-slate-500">{row.branchName}</span>
+                </div>
+                {row.particulars && (
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 break-words">{row.particulars}</div>
+                )}
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-pink-100 dark:border-slate-800 font-mono text-[11px]">
+                  <div className="flex gap-3">
+                    {row.debit > 0 && <span className="font-bold text-slate-900 dark:text-white">Dr: {formatNum(row.debit)}</span>}
+                    {row.credit > 0 && <span className="font-bold text-emerald-700 dark:text-emerald-400">Cr: {formatNum(row.credit)}</span>}
+                  </div>
+                  {rowAccountVer ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-sans font-bold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3 h-3" /> OK
+                    </span>
+                  ) : canVerifyStatement ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openPasswordVerifyModal(row.accountName);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-pink-600 hover:bg-pink-500 text-white text-[10px] font-sans font-bold"
+                    >
+                      <Lock className="w-2.5 h-2.5" /> Verify
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-sans text-amber-700 dark:text-amber-400 font-medium">Pending</span>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* PC Table View */}
+      <div className="hidden md:block flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-white dark:bg-[#0f172a]">
         <table className="w-full border-collapse text-left min-w-[980px]">
           <thead className="sticky top-0 z-10 shadow-xs">
             <tr className="bg-[#3366ad] dark:bg-[#1e3a6d] text-white select-none">
@@ -2369,141 +2432,200 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
 
           <div className="flex-1 min-h-0 overflow-auto bg-white dark:bg-[#0f172a]">
             {summaryTab === 'party' && (
-              <table className="w-full border-collapse text-left min-w-[820px]">
-                <thead className="sticky top-0 bg-[#eef4fc] dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-[#d5e2f2] dark:border-slate-700">
-                  <tr>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold">Acc No.</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold">Party / Account</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold">Type</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Opening</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Debit</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Credit</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Closing</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-[11.5px]">
+              <>
+                <div className="md:hidden p-2 space-y-2">
                   {partySummary.map((pt) => {
                     const net = (noOpForBalance ? 0 : pt.opening) + pt.debit - pt.credit;
-                    const ver = getExactVerification(pt.accountName);
                     const isActiveAcc = selectedAccountName === pt.accountName;
                     return (
-                      <tr
-                        key={pt.accountName}
-                        className={isActiveAcc ? 'bg-[#e3effd] dark:bg-sky-950/50' : ''}
-                      >
-                        <td className="py-1 px-2.5 font-mono text-slate-500">{pt.accountNo}</td>
-                        <td className="py-1 px-2.5 font-semibold text-slate-900 dark:text-white">
-                          {pt.accountName}
-                        </td>
-                        <td className="py-1 px-2.5 capitalize text-slate-600 dark:text-slate-400">
-                          {pt.partyType}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right">
-                          {formatNum(noOpForBalance ? 0 : pt.opening)}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right">
-                          {formatNum(pt.debit)}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right">
-                          {formatNum(pt.credit)}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right font-semibold">
-                          {formatNum(Math.abs(net))}
-                          {Math.abs(net) < 0.005 ? '' : net > 0 ? ' Dr' : ' Cr'}
-                        </td>
-                        <td className="py-1 px-2.5 text-center whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedAccountName(isActiveAcc ? '' : pt.accountName);
-                                setSummaryDrawerOpen(false);
-                              }}
-                              className="text-[11px] font-semibold text-[#2b5797] dark:text-sky-300 hover:underline"
-                            >
-                              {isActiveAcc ? 'Show All' : 'Select'}
-                            </button>
-                            <span className="text-slate-300 dark:text-slate-600">|</span>
-                            {ver ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                <CheckCircle2 className="w-3 h-3" />
-                                OK
-                              </span>
-                            ) : canVerifyStatement ? (
-                              <button
-                                type="button"
-                                onClick={() => openPasswordVerifyModal(pt.accountName)}
-                                className="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold"
-                              >
-                                Statement OK
-                              </button>
-                            ) : (
-                              <span className="text-[10.5px] text-amber-700">Pending</span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
+                      <div key={pt.accountName} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-slate-800 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white break-words">{pt.accountName}</span>
+                          <span className="font-mono font-bold text-pink-700 dark:text-pink-300 shrink-0">
+                            {formatNum(Math.abs(net))}{Math.abs(net) < 0.005 ? '' : net > 0 ? ' Dr' : ' Cr'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[10.5px] text-slate-500">
+                          <span>{pt.accountNo} · {pt.partyType}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAccountName(isActiveAcc ? '' : pt.accountName);
+                              setSummaryDrawerOpen(false);
+                            }}
+                            className="font-bold text-pink-700 dark:text-pink-300"
+                          >
+                            {isActiveAcc ? 'Show All' : 'Select'}
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+                <table className="hidden md:table w-full border-collapse text-left min-w-[820px]">
+                  <thead className="sticky top-0 bg-[#eef4fc] dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-[#d5e2f2] dark:border-slate-700">
+                    <tr>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold">Acc No.</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold">Party / Account</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold">Type</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Opening</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Debit</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Credit</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Closing</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-[11.5px]">
+                    {partySummary.map((pt) => {
+                      const net = (noOpForBalance ? 0 : pt.opening) + pt.debit - pt.credit;
+                      const ver = getExactVerification(pt.accountName);
+                      const isActiveAcc = selectedAccountName === pt.accountName;
+                      return (
+                        <tr
+                          key={pt.accountName}
+                          className={isActiveAcc ? 'bg-[#e3effd] dark:bg-sky-950/50' : ''}
+                        >
+                          <td className="py-1 px-2.5 font-mono text-slate-500">{pt.accountNo}</td>
+                          <td className="py-1 px-2.5 font-semibold text-slate-900 dark:text-white">
+                            {pt.accountName}
+                          </td>
+                          <td className="py-1 px-2.5 capitalize text-slate-600 dark:text-slate-400">
+                            {pt.partyType}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right">
+                            {formatNum(noOpForBalance ? 0 : pt.opening)}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right">
+                            {formatNum(pt.debit)}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right">
+                            {formatNum(pt.credit)}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right font-semibold">
+                            {formatNum(Math.abs(net))}
+                            {Math.abs(net) < 0.005 ? '' : net > 0 ? ' Dr' : ' Cr'}
+                          </td>
+                          <td className="py-1 px-2.5 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedAccountName(isActiveAcc ? '' : pt.accountName);
+                                  setSummaryDrawerOpen(false);
+                                }}
+                                className="text-[11px] font-semibold text-[#2b5797] dark:text-sky-300 hover:underline"
+                              >
+                                {isActiveAcc ? 'Show All' : 'Select'}
+                              </button>
+                              <span className="text-slate-300 dark:text-slate-600">|</span>
+                              {ver ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  OK
+                                </span>
+                              ) : canVerifyStatement ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openPasswordVerifyModal(pt.accountName)}
+                                  className="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold"
+                                >
+                                  Statement OK
+                                </button>
+                              ) : (
+                                <span className="text-[10.5px] text-amber-700">Pending</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </>
             )}
 
             {summaryTab === 'staff' && (
-              <table className="w-full border-collapse text-left min-w-[740px]">
-                <thead className="sticky top-0 bg-[#eef4fc] dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-[#d5e2f2] dark:border-slate-700">
-                  <tr>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold">Staff Name</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold">Role</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Sales</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Purchases</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Credit / Due</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Payments</th>
-                    <th className="py-1 px-2.5 text-[10.5px] font-semibold text-center">Ledger</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-[11.5px]">
+              <>
+                <div className="md:hidden p-2 space-y-2">
                   {staffSummary.map((st) => {
-                    const isFiltered =
-                      staffFilter.toUpperCase() === st.staffName.trim().toUpperCase();
+                    const isFiltered = staffFilter.toUpperCase() === st.staffName.trim().toUpperCase();
                     return (
-                      <tr key={st.staffName}>
-                        <td className="py-1 px-2.5 font-semibold text-slate-900 dark:text-white">
-                          {st.staffName}
-                        </td>
-                        <td className="py-1 px-2.5 text-slate-600 dark:text-slate-400">
-                          {st.role}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right">
-                          {formatNum(st.sales)}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right">
-                          {formatNum(st.purchases)}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right text-amber-700 dark:text-amber-400">
-                          {formatNum(st.credit)}
-                        </td>
-                        <td className="py-1 px-2.5 font-mono tabular-nums text-right text-emerald-700 dark:text-emerald-400">
-                          {formatNum(st.payments)}
-                        </td>
-                        <td className="py-1 px-2.5 text-center">
+                      <div key={st.staffName} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-slate-800 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white">{st.staffName} ({st.role})</span>
                           <button
                             type="button"
                             onClick={() => {
                               setStaffFilter(isFiltered ? '' : st.staffName);
                               setSummaryDrawerOpen(false);
                             }}
-                            className="text-[11px] font-semibold text-[#2b5797] dark:text-sky-300 hover:underline"
+                            className="font-bold text-pink-700 dark:text-pink-300 shrink-0"
                           >
-                            {isFiltered ? 'Clear Filter' : 'Filter Rows'}
+                            {isFiltered ? 'Clear' : 'Filter'}
                           </button>
-                        </td>
-                      </tr>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1 text-[10.5px] font-mono text-slate-600 dark:text-slate-300">
+                          <span>Sales: {formatNum(st.sales)}</span>
+                          <span>Pay: {formatNum(st.payments)}</span>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+                <table className="hidden md:table w-full border-collapse text-left min-w-[740px]">
+                  <thead className="sticky top-0 bg-[#eef4fc] dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-[#d5e2f2] dark:border-slate-700">
+                    <tr>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold">Staff Name</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold">Role</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Sales</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Purchases</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Credit / Due</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-right">Payments</th>
+                      <th className="py-1 px-2.5 text-[10.5px] font-semibold text-center">Ledger</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-[11.5px]">
+                    {staffSummary.map((st) => {
+                      const isFiltered =
+                        staffFilter.toUpperCase() === st.staffName.trim().toUpperCase();
+                      return (
+                        <tr key={st.staffName}>
+                          <td className="py-1 px-2.5 font-semibold text-slate-900 dark:text-white">
+                            {st.staffName}
+                          </td>
+                          <td className="py-1 px-2.5 text-slate-600 dark:text-slate-400">
+                            {st.role}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right">
+                            {formatNum(st.sales)}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right">
+                            {formatNum(st.purchases)}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right text-amber-700 dark:text-amber-400">
+                            {formatNum(st.credit)}
+                          </td>
+                          <td className="py-1 px-2.5 font-mono tabular-nums text-right text-emerald-700 dark:text-emerald-400">
+                            {formatNum(st.payments)}
+                          </td>
+                          <td className="py-1 px-2.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStaffFilter(isFiltered ? '' : st.staffName);
+                                setSummaryDrawerOpen(false);
+                              }}
+                              className="text-[11px] font-semibold text-[#2b5797] dark:text-sky-300 hover:underline"
+                            >
+                              {isFiltered ? 'Clear Filter' : 'Filter Rows'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </>
             )}
 
             {summaryTab === 'notifications' && (

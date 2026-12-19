@@ -1807,7 +1807,46 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
               onKeyDown={historyListRestore.handleListKeyDown}
               className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-white dark:bg-slate-950"
             >
-              <table className="w-full border-collapse text-[10.5px]">
+              <div className="md:hidden p-2 space-y-1.5" data-erp-mobile-pv-history="true">
+                {filteredVouchers.map((v) => {
+                  const isSelected = selectedVoucherId === v.id;
+                  const isUnposted = (v.status || 'posted') === 'unposted';
+                  const payModeLabel = inferVoucherPayType(v).toUpperCase();
+                  return (
+                    <div
+                      key={v.id}
+                      onClick={() => {
+                        historyListRestore.captureItemPosition(v.id);
+                        handleSelectHistoryVoucher(v);
+                      }}
+                      className={`p-2.5 rounded-xl border text-xs cursor-pointer ${
+                        isSelected
+                          ? 'bg-pink-700 text-white border-pink-700'
+                          : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white border-pink-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold ltr-keep">{v.pvNumber}</div>
+                          <div className="text-[11px] font-semibold break-words">{v.supplierName}</div>
+                          <div className={`text-[10px] font-mono ${isSelected ? 'text-pink-100' : 'text-slate-500'}`}>
+                            {formatDmy(v.date)} · {payModeLabel}
+                          </div>
+                        </div>
+                        <div className="text-end shrink-0">
+                          <div className="font-mono font-black ltr-keep">{formatNum(v.amount)}</div>
+                          <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                            isUnposted ? 'bg-amber-100 text-amber-800' : isSelected ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {isUnposted ? 'Draft' : 'Posted'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <table className="hidden md:table w-full border-collapse text-[10.5px]">
                 <thead className="sticky top-0 z-10 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                   <tr>
                     <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1 text-left font-semibold min-w-[140px]">
@@ -2471,7 +2510,54 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
 
           {/* MIDDLE PENDING / SETTLED PURCHASE BILLS GRID (RESPONSIVE AUTO-FITTING COLUMNS) */}
           <div className="flex-1 min-h-[210px] overflow-x-auto bg-white dark:bg-slate-950">
-            <table className="w-full table-auto border-collapse text-[10px] xl:text-[11px]">
+            {/* Mobile Card View */}
+            <div className="md:hidden p-2 space-y-2" data-erp-mobile-pv-bills="true">
+              {isAdvancePv ? (
+                <div className="p-4 text-center text-xs text-slate-500">
+                  Advance PV is active. Enter the on-account advance amount above.
+                </div>
+              ) : invoiceRows.length === 0 ? (
+                <div className="p-4 text-center text-xs text-slate-500">
+                  No pending purchase bills found.
+                </div>
+              ) : (
+                invoiceRows.map((row) => {
+                  const dueAfter =
+                    mode === 'view' && row.remainingAfterView !== undefined
+                      ? row.remainingAfterView
+                      : Math.max(0, Number((row.balance - row.clearingAmt - row.discount).toFixed(2)));
+                  return (
+                    <div
+                      key={row.purchaseId}
+                      className={`p-2.5 rounded-xl border text-xs space-y-1.5 ${
+                        row.pay ? 'bg-pink-50 dark:bg-pink-950/30 border-pink-400' : 'bg-white dark:bg-slate-900 border-pink-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-pink-700 dark:text-pink-300">{row.refNo}</div>
+                          <div className="text-[10.5px] text-slate-600 dark:text-slate-300 break-words">{row.particulars}</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          disabled={isLocked}
+                          checked={row.pay}
+                          onChange={(e) => toggleRowPay(row.purchaseId, e.target.checked)}
+                          className="w-4 h-4 accent-pink-600 shrink-0 mt-0.5"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono bg-pink-50/40 dark:bg-slate-950 p-1.5 rounded-lg">
+                        <div><span className="font-sans text-slate-500 block">Due</span><strong>{formatNum(row.balance)}</strong></div>
+                        <div><span className="font-sans text-slate-500 block">Pay Now</span><strong className="text-rose-700 dark:text-rose-400">{formatNum(row.clearingAmt)}</strong></div>
+                        <div><span className="font-sans text-slate-500 block">After</span><strong className="text-emerald-700 dark:text-emerald-400">{formatNum(dueAfter)}</strong></div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            {/* PC Table View */}
+            <table className="hidden md:table w-full table-auto border-collapse text-[10px] xl:text-[11px]">
               <thead className="sticky top-0 z-10 bg-sky-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100">
                 <tr>
                   <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-left font-semibold whitespace-nowrap">

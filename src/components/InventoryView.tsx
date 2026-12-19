@@ -158,6 +158,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const effectiveLocalLang = getEffectiveLocalLang(secondaryLang);
   const mobileColorEnabled = erpStore.settings.mobileColorEnabled !== false;
 
+  const initialSavedViewKey = buildBranchViewKey(erpStore.activeBranchId || currentUser.branchId, `inventory:${initialTab}`);
+  const initialSavedInventoryState = getViewState(initialSavedViewKey);
+
   const [activeTab, setActiveTab] = useState<'all' | 'mobiles' | 'watches' | 'general_accessories' | 'service' | 'low_stock' | 'zero_stock' | 'damaged' | 'imei_records'>(initialTab);
   useEffect(() => {
     setActiveTab(initialTab);
@@ -166,9 +169,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
   const [branchFilter, setBranchFilter] = useState<string>('ACTIVE');
   const [stockFilter, setStockFilter] = useState<'all' | 'available' | 'low' | 'zero' | 'no_stock_work'>('all');
-  const [sortBy, setSortBy] = useState<'category' | 'name_asc' | 'code_asc' | 'qty_asc' | 'qty_desc'>('name_asc');
-  const initialSavedViewKey = buildBranchViewKey(erpStore.activeBranchId || currentUser.branchId, `inventory:${initialTab}`);
-  const initialSavedInventoryState = getViewState(initialSavedViewKey);
+  const [sortBy, setSortBy] = useState<'recent' | 'category' | 'name_asc' | 'code_asc' | 'qty_asc' | 'qty_desc'>(
+    (initialSavedInventoryState?.extra?.sortBy as any) || 'recent'
+  );
 
   const [detailsTarget, setDetailsTarget] = useState<{ itemId: string; module: 'mobile' | 'watch' | 'accessory'; readOnly?: boolean } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -667,6 +670,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     });
 
     list.sort((a, b) => {
+      if (sortBy === 'recent') {
+        const tA = a.latestCreatedAt || '';
+        const tB = b.latestCreatedAt || '';
+        if (tA !== tB) return tB.localeCompare(tA);
+        return b.uid.localeCompare(a.uid);
+      }
       if (sortBy === 'name_asc') return a.productName.localeCompare(b.productName);
       if (sortBy === 'code_asc') return a.itemCode.localeCompare(b.itemCode);
       if (sortBy === 'qty_asc') return a.availableStockQty - b.availableStockQty;
@@ -2000,6 +2009,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           className="h-[30px] px-2 py-1 rounded bg-white/90 dark:bg-[#0b0f17] border border-[#E2C9CF] dark:border-zinc-700 focus:border-[#884D61] text-base md:text-[11px] font-semibold text-[#3C2F32] dark:text-zinc-200 outline-none"
           aria-label={t('Sort By')}
         >
+          <option value="recent">{t('Recently Added')}</option>
           <option value="name_asc">{t('Name A–Z')}</option>
           <option value="qty_desc">{t('Stock High → Low')}</option>
           <option value="qty_asc">{t('Stock Low → High')}</option>

@@ -166,6 +166,7 @@ export interface ConsolidatedStockProduct {
   productGroupName: string;
   productGroupTotalQty: number;
   productGroupBarcodeCount: number;
+  latestCreatedAt?: string;
   primaryRaw: MobileDevice | WatchItem | AccessoryItem;
 }
 
@@ -260,6 +261,7 @@ interface SourceItemEntry {
   imei1?: string;
   imei2?: string;
   mobileStatus?: string;
+  createdAt?: string;
   raw: MobileDevice | WatchItem | AccessoryItem;
 }
 
@@ -489,6 +491,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       imei1: m.imei1,
       imei2: m.imei2,
       mobileStatus: m.status,
+      createdAt: m.createdAt,
       raw: m,
     });
   }
@@ -535,6 +538,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       isDamaged: false,
       historicalBarcodes: w.historicalBarcodes || [],
       historicalNames: w.historicalNames || [],
+      createdAt: w.createdAt,
       raw: w,
     });
   }
@@ -599,6 +603,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       isDamaged: false,
       historicalBarcodes: a.historicalBarcodes || [],
       historicalNames: a.historicalNames || [],
+      createdAt: a.createdAt,
       raw: a,
     });
   }
@@ -1292,6 +1297,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       productGroupName,
       productGroupTotalQty: availableStockQty,
       productGroupBarcodeCount: 1,
+      latestCreatedAt: entries.reduce((latest, e) => (String(e.createdAt || '') > latest ? String(e.createdAt || '') : latest), ''),
       primaryRaw: primary.raw,
     });
   }

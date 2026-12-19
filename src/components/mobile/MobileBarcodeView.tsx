@@ -24,8 +24,10 @@ import {
   generateBarcodesForAllEligibleMobiles,
   generateMobileBarcodeForUnit,
   getMobileUnitsForBranch,
+  groupMobileUnitsByVariant,
   MobileBarcodeStatus,
   MobileUnitRecord,
+  MobileVariantSummary,
 } from '../../services/mobileWebStockService';
 
 export interface MobileBarcodeViewProps {
@@ -97,15 +99,37 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
     return base;
   }, [allMobileUnits, query, brandFilter, modelFilter, stockFilter, statusFilter]);
 
+  const groupedVariants = useMemo<MobileVariantSummary[]>(
+    () => groupMobileUnitsByVariant(filteredUnits),
+    [filteredUnits]
+  );
+
+  const pickRepresentativeUnit = (grp: MobileVariantSummary): MobileUnitRecord =>
+    grp.units.find((u) => u.availableStock > 0 && u.barcodeStatus === 'valid') ||
+    grp.units.find((u) => u.barcodeStatus === 'valid') ||
+    grp.units.find((u) => u.availableStock > 0) ||
+    grp.units[0];
+
+  const getGroupBarcodeStatus = (grp: MobileVariantSummary): MobileBarcodeStatus => {
+    const rep = pickRepresentativeUnit(grp);
+    if (grp.units.some((u) => u.barcodeStatus !== 'valid')) {
+      return grp.units.find((u) => u.barcodeStatus === 'duplicate')?.barcodeStatus ||
+        grp.units.find((u) => u.barcodeStatus === 'missing')?.barcodeStatus ||
+        grp.units.find((u) => u.barcodeStatus === 'dummy')?.barcodeStatus ||
+        rep.barcodeStatus;
+    }
+    return rep.barcodeStatus;
+  };
+
   useEffect(() => {
     setPage(1);
   }, [query, brandFilter, modelFilter, stockFilter, statusFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredUnits.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(groupedVariants.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pagedUnits = useMemo(
-    () => filteredUnits.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filteredUnits, safePage]
+  const pagedGroups = useMemo(
+    () => groupedVariants.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [groupedVariants, safePage]
   );
 
   const stats = useMemo(() => {
@@ -131,8 +155,10 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
 
   const selectedUnits = useMemo(() => {
     const idSet = new Set(selectedIds);
-    return allMobileUnits.filter((u) => idSet.has(u.id));
-  }, [allMobileUnits, selectedIds]);
+    return groupedVariants
+      .filter((g) => idSet.has(pickRepresentativeUnit(g).id))
+      .map((g) => pickRepresentativeUnit(g));
+  }, [groupedVariants, selectedIds]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -141,7 +167,7 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
   };
 
   const toggleSelectAllFiltered = () => {
-    const filteredIds = filteredUnits.map((u) => u.id);
+    const filteredIds = groupedVariants.map((g) => pickRepresentativeUnit(g).id);
     const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
     if (allSelected) {
       const fSet = new Set(filteredIds);
@@ -203,7 +229,7 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
       if (!printSheetRef.current) return;
       printElementInHiddenIframe(printSheetRef.current, {
         title: `Mobile-Barcodes-${printable.length}`,
-        pageCss: 'size: 50mm 25mm; margin: 1mm;',
+        pageCss: 'size: 52mm 25mm; margin: 0;',
         dir: 'ltr',
       });
     }, 80);
@@ -255,8 +281,8 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
           <div className="text-sm font-black text-amber-700 dark:text-amber-400 tabular-nums">{stats.eligible}</div>
         </div>
         <div className="erp-m-card p-2 text-center">
-          <div className="text-[9.5px] font-bold uppercase text-indigo-600">{t('Selected')}</div>
-          <div className="text-sm font-black text-indigo-700 dark:text-indigo-400 tabular-nums">{selectedIds.length}</div>
+          <div className="text-[9.5px] font-bold uppercase text-pink-600">{t('Selected')}</div>
+          <div className="text-sm font-black text-pink-700 dark:text-pink-400 tabular-nums">{selectedIds.length}</div>
         </div>
       </div>
 
@@ -338,13 +364,13 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
               className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[11px] font-bold flex items-center gap-1"
             >
               <CheckSquare className="w-3.5 h-3.5" />
-              {t('Select Filtered')} ({filteredUnits.length})
+              {t('Select Filtered')} ({groupedVariants.length})
             </button>
             <button
               type="button"
               disabled={bulkBusy || stats.eligible === 0}
               onClick={handleGenerateAllEligible}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-1"
             >
               <Sparkles className="w-3.5 h-3.5" />
               {bulkBusy ? t('Generating...') : `${t('Generate Missing')} (${stats.eligible})`}
@@ -353,14 +379,20 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
 
           <button
             type="button"
-            disabled={selectedUnits.length === 0 && filteredUnits.length === 0}
-            onClick={() => triggerPrintUnits(selectedUnits.length > 0 ? selectedUnits : filteredUnits)}
+            disabled={selectedUnits.length === 0 && groupedVariants.length === 0}
+            onClick={() =>
+              triggerPrintUnits(
+                selectedUnits.length > 0
+                  ? selectedUnits
+                  : groupedVariants.map((g) => pickRepresentativeUnit(g))
+              )
+            }
             className="px-3 py-1.5 rounded-xl bg-[#7D1747] hover:bg-[#641139] disabled:opacity-40 text-white text-[11px] font-black flex items-center gap-1.5 shadow-sm"
           >
             <Printer className="w-3.5 h-3.5" />
             {selectedUnits.length > 0
               ? `${t('Print Selected')} (${selectedUnits.length})`
-              : `${t('Print Filtered')} (${filteredUnits.length})`}
+              : `${t('Print Filtered')} (${groupedVariants.length})`}
           </button>
         </div>
 
@@ -407,8 +439,8 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
         </div>
       )}
 
-      {/* Complete Real Mobile Products Barcode List */}
-      {pagedUnits.length === 0 ? (
+      {/* Grouped Mobile Products Barcode List (1 card per product variant with combined count) */}
+      {pagedGroups.length === 0 ? (
         <div className="erp-m-card p-8 text-center space-y-1.5">
           <Barcode className="w-8 h-8 text-slate-400 mx-auto" />
           <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -420,12 +452,17 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
         </div>
       ) : (
         <div className="space-y-2">
-          {pagedUnits.map((u) => {
+          {pagedGroups.map((grp) => {
+            const u = pickRepresentativeUnit(grp);
+            const grpStatus = getGroupBarcodeStatus(grp);
             const isSelected = selectedIds.includes(u.id);
-            const specText = [u.ram, u.storage, u.color].filter(Boolean).join(' · ');
+            const specText = [grp.ram, grp.storage, grp.color].filter(Boolean).join(' · ');
+            const imeiCount = grp.units.filter((x) => Boolean(x.imei1)).length;
+            const displayBarcode = grp.primaryBarcode || u.barcode;
+            const needsGenerateUnit = grp.units.find((x) => x.barcodeStatus !== 'valid');
             return (
               <div
-                key={u.id}
+                key={grp.variantKey}
                 className={`erp-m-card p-3 space-y-2 transition ${
                   isSelected ? 'ring-2 ring-[#7D1747]' : ''
                 }`}
@@ -443,18 +480,21 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
                     )}
                     <div className="min-w-0">
                       <div className="text-xs font-black text-slate-900 dark:text-white leading-snug break-words">
-                        {u.productName}
+                        {grp.productName}
                       </div>
                       <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                        {u.brand} · {u.model}
+                        {grp.brand} · {grp.model}
                         {specText ? ` · ${specText}` : ''}
                       </div>
                     </div>
                   </button>
                   <div className="flex flex-col items-end gap-1 shrink-0">
-                    {statusBadge(u.barcodeStatus)}
-                    <span className="text-[10px] font-bold text-slate-500">
-                      {t('Avail')}: <strong className="text-emerald-700 dark:text-emerald-400">{u.variantAvailableStock}</strong>
+                    {statusBadge(grpStatus)}
+                    <span className="text-[10px] font-bold text-slate-500 tabular-nums">
+                      {t('Avail')}: <strong className="text-emerald-700 dark:text-emerald-400">{grp.availableStock}</strong>
+                      {grp.totalUnits !== grp.availableStock ? (
+                        <span className="text-slate-400"> / {grp.totalUnits}</span>
+                      ) : null}
                     </span>
                   </div>
                 </div>
@@ -463,30 +503,32 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] bg-slate-50 dark:bg-slate-950/60 rounded-xl p-2 tabular-nums">
                   <div>
                     <span className="text-slate-500">Barcode: </span>
-                    <strong className="text-slate-900 dark:text-white">{u.barcode || '—'}</strong>
+                    <strong className="text-slate-900 dark:text-white">{displayBarcode || '—'}</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">SKU: </span>
-                    <span className="text-slate-800 dark:text-slate-200">{u.sku}</span>
+                    <span className="text-slate-800 dark:text-slate-200">{grp.sku || u.sku}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500">IMEI 1: </span>
-                    <strong className="text-slate-900 dark:text-white">{u.imei1 || '—'}</strong>
+                    <span className="text-slate-500">IMEI: </span>
+                    <strong className="text-slate-900 dark:text-white">
+                      {imeiCount > 1 ? `${imeiCount} units` : u.imei1 || '—'}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Branch: </span>
-                    <span className="text-slate-800 dark:text-slate-200">{u.branchName}</span>
+                    <span className="text-slate-800 dark:text-slate-200">{grp.branchName}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Cost: </span>
                     <span className="text-slate-800 dark:text-slate-200">
-                      {isCostRevealed ? `${currency} ${u.purchasePrice.toFixed(2)}` : MASKED_COST_TEXT}
+                      {isCostRevealed ? `${currency} ${grp.purchasePrice.toFixed(2)}` : MASKED_COST_TEXT}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-500">Sell: </span>
                     <strong className="text-[#7D1747] dark:text-[#E9B7C8]">
-                      {currency} {u.sellingPrice.toFixed(2)}
+                      {currency} {grp.sellingPrice.toFixed(2)}
                     </strong>
                   </div>
                 </div>
@@ -494,27 +536,27 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
                 {/* Live Scanner-Compatible Barcode Preview + Row Actions */}
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <div className="bg-white px-2 py-1 rounded-lg border border-slate-200 overflow-hidden max-w-[170px]">
-                    {u.barcode && u.barcodeStatus !== 'dummy' ? (
-                      <BarcodeSvg value={u.barcode} height={26} width={1.1} displayValue fontSize={9} />
+                    {displayBarcode && grpStatus !== 'dummy' ? (
+                      <BarcodeSvg value={displayBarcode} height={26} width={1.1} displayValue fontSize={9} />
                     ) : (
                       <span className="text-[10px] font-bold text-amber-700">{t('No Valid Barcode')}</span>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {u.barcodeStatus !== 'valid' && (
+                    {needsGenerateUnit && (
                       <button
                         type="button"
-                        disabled={busyId === u.id}
-                        onClick={() => handleGenerateSingle(u)}
-                        className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-1"
+                        disabled={busyId === needsGenerateUnit.id}
+                        onClick={() => handleGenerateSingle(needsGenerateUnit)}
+                        className="px-2.5 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-1"
                       >
                         <Sparkles className="w-3 h-3" />
-                        {busyId === u.id ? '...' : t('Generate')}
+                        {busyId === needsGenerateUnit.id ? '...' : t('Generate')}
                       </button>
                     )}
                     <button
                       type="button"
-                      disabled={!u.barcode || u.barcodeStatus === 'missing' || u.barcodeStatus === 'dummy'}
+                      disabled={!displayBarcode || grpStatus === 'missing' || grpStatus === 'dummy'}
                       onClick={() => triggerPrintUnits([u])}
                       className="px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-700 disabled:opacity-40 text-white text-[11px] font-bold flex items-center gap-1"
                     >
@@ -541,7 +583,7 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
             <ChevronLeft className="w-3.5 h-3.5" /> {t('Prev')}
           </button>
           <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-            {safePage} / {totalPages} ({filteredUnits.length})
+            {safePage} / {totalPages} ({groupedVariants.length})
           </span>
           <button
             type="button"
@@ -562,7 +604,7 @@ export const MobileBarcodeView: React.FC<MobileBarcodeViewProps> = () => {
               key={u.id}
               className="barcode-sticker"
               style={{
-                width: '48mm',
+                width: '50mm',
                 minHeight: '23mm',
                 padding: '1.5mm',
                 pageBreakAfter: 'always',

@@ -80,6 +80,7 @@ const MOBILE_VIEW_ONLY_ALLOWED: ModuleId[] = [
   'supervisor_portal',
   'driver_portal',
   'branch_management',
+  'barcode_mgmt',
   'reports',
   'backup_restore',
   'settings',
@@ -224,7 +225,7 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
       { id: 'm-pos', moduleId: 'sales_billing', label: t('Sales POS'), icon: ShoppingBag, color: 'bg-[#7D1747]' },
       { id: 'm-pur', moduleId: 'purchase_management', label: t('Purchase'), icon: ShoppingCart, color: 'bg-sky-600' },
       { id: 'm-inv', moduleId: 'inventory', label: t('Inventory'), icon: Boxes, color: 'bg-fuchsia-600' },
-      { id: 'm-bc', moduleId: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, color: 'bg-violet-600' },
+      { id: 'm-bc', moduleId: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, color: 'bg-[#7D1747]' },
       { id: 'm-cust', moduleId: 'customers', label: t('Customers'), icon: Users, color: 'bg-emerald-600' },
       { id: 'm-supp', moduleId: 'suppliers', label: t('Suppliers'), icon: Wallet, color: 'bg-blue-600' },
       { id: 'm-acc', moduleId: 'cashbook', label: t('Accounts'), icon: Banknote, color: 'bg-teal-600' },
@@ -289,24 +290,37 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
           </div>
         )}
 
-        {/* Instant Mobile Branch Selector (View Mode) */}
-        <div className="flex items-center gap-2 bg-white/15 border border-white/25 rounded-2xl px-3 py-2">
-          <GitBranch className="w-4 h-4 text-[#F8B4CB] shrink-0" />
-          <select
-            data-erp-mobile-admin-branch-selector="true"
-            value={activeBranchId}
-            onChange={(e) => {
-              onQuickBranchSelect(e.target.value);
-            }}
-            className="flex-1 bg-transparent text-xs font-extrabold text-white focus:outline-none"
-          >
-            {isSuper && <option value="ALL" className="text-slate-900">{t('All Branches (View Mode)')}</option>}
-            {authorizedBranches.map((b) => (
-              <option key={b.id} value={b.id} className="text-slate-900">
-                {b.shopName || b.name} ({b.branchCode})
-              </option>
-            ))}
-          </select>
+        {/* Instant Mobile Branch Selector (View Mode) + Quick Barcode */}
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0 flex items-center gap-2 bg-white/15 border border-white/25 rounded-2xl px-3 py-2">
+            <GitBranch className="w-4 h-4 text-[#F8B4CB] shrink-0" />
+            <select
+              data-erp-mobile-admin-branch-selector="true"
+              value={activeBranchId}
+              onChange={(e) => {
+                onQuickBranchSelect(e.target.value);
+              }}
+              className="flex-1 min-w-0 bg-transparent text-xs font-extrabold text-white focus:outline-none"
+            >
+              {isSuper && <option value="ALL" className="text-slate-900">{t('All Branches (View Mode)')}</option>}
+              {authorizedBranches.map((b) => (
+                <option key={b.id} value={b.id} className="text-slate-900">
+                  {b.shopName || b.name} ({b.branchCode})
+                </option>
+              ))}
+            </select>
+          </div>
+          {canAccess('barcode_mgmt') && (
+            <button
+              type="button"
+              data-erp-mobile-admin-barcode-btn="true"
+              onClick={() => onNavigate('barcode_mgmt')}
+              className="shrink-0 min-h-[38px] px-3 rounded-2xl bg-white text-[#4A102D] text-xs font-black flex items-center gap-1.5 shadow-sm erp-m-tap"
+            >
+              <Barcode className="w-3.5 h-3.5" />
+              {t('Barcode')}
+            </button>
+          )}
         </div>
       </div>
 

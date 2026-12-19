@@ -54,6 +54,7 @@ import {
   Coins,
   PackageCheck,
   Search,
+  Barcode,
 } from 'lucide-react';
 import { erpStore } from './services/erpStore';
 import { CurrencyCode, EmployeeUser, Language, ModuleId, SettingsSectionId, ThemeMode } from './types/erp';
@@ -97,7 +98,6 @@ import {
   buildZipBackupFileName,
   getSavedLocalBackupFolder,
   hasRunDailySilentBackupToday,
-  loadLatestSilentLocalAutoBackup,
   runDailySilentLocalBackup,
   saveSilentLocalAutoBackup,
   selectLocalBackupFolder,
@@ -504,7 +504,7 @@ export default function App() {
           return prev;
         });
         setPendingSession(null);
-      } else if (erpStore.initialized || rawRecord) {
+      } else if (rawRecord || (erpStore.initialized && erpStore.employees.length > 0)) {
         sessionBranchRestoredForUserRef.current = null;
         clearAuthSession();
         void erpStore.clearActiveFirestoreSession();
@@ -919,27 +919,16 @@ export default function App() {
     };
   }, [currentUser]);
 
-  // Automatic Offline / Firebase-Outage Recovery: if Firebase is unreachable or local cache is empty,
-  // auto-recover from the newest crash-safe PC disk / IndexedDB silent auto-backup so stock stays 100% accurate.
+  // Automatic Offline / Firebase-Outage Recovery (runs BEFORE login and after login):
+  // if Firebase is unreachable or local cache is empty/older, auto-recover from the newest
+  // crash-safe PC disk / IndexedDB vault / granted local folder silent auto-backup so stock stays 100% accurate.
   useEffect(() => {
-    if (!currentUser) return;
     let cancelled = false;
     let recoveryAttempted = false;
 
     const tryAutoRecoverFromLocalBackup = async () => {
       if (cancelled || recoveryAttempted) return;
-      if (erpStore.localRecoveryMode) return;
       if (!erpStore.offlineHydrated) return;
-
-      const hasOperationalData =
-        erpStore.mobilePhones.length > 0 ||
-        erpStore.watches.length > 0 ||
-        erpStore.accessories.length > 0 ||
-        erpStore.sales.length > 0 ||
-        erpStore.purchases.length > 0 ||
-        erpStore.stockBatches.length > 0;
-
-      if (hasOperationalData) return;
 
       const needsOfflineRecovery =
         !erpStore.isOnline ||
@@ -950,12 +939,9 @@ export default function App() {
 
       recoveryAttempted = true;
       try {
-        const latest = await loadLatestSilentLocalAutoBackup();
-        if (cancelled || !latest.ok || !latest.jsonContent) return;
-        await erpStore.restoreLocalBackupSafely(
-          latest.jsonContent,
-          currentUser.name,
-          currentUser.role
+        await erpStore.tryAutoRecoverFromLocalBackupOnStartupOrOffline(
+          currentUser?.name || 'Offline Auto Recovery',
+          currentUser?.role
         );
       } catch {
         // Non-blocking: leave manual recovery option available if auto-restore fails
@@ -964,10 +950,14 @@ export default function App() {
 
     const initialTimer = window.setTimeout(() => {
       void tryAutoRecoverFromLocalBackup();
-    }, 2_500);
+    }, 350);
 
     const unsubRecovery = erpStore.subscribe(() => {
-      if (!recoveryAttempted && (erpStore.cloudLoadDiagnostic || !erpStore.isOnline)) {
+      if (
+        !recoveryAttempted &&
+        erpStore.offlineHydrated &&
+        (!erpStore.isOnline || Boolean(erpStore.cloudLoadDiagnostic) || erpStore.isFreshDeviceEmptyCache)
+      ) {
         void tryAutoRecoverFromLocalBackup();
       }
     });
@@ -1996,7 +1986,7 @@ export default function App() {
     { id: 'sales_returns', label: tr.nav.sales_returns, icon: RotateCcw },
     { id: 'inventory', label: tr.nav.inventory, icon: Package },
     { id: 'stock_checking', label: tr.nav.stock_checking || t('Stock Checking / Physical Verification'), icon: ClipboardCheck },
-    { id: 'barcode_mgmt', label: tr.nav.barcode_mgmt, icon: Package },
+    { id: 'barcode_mgmt', label: tr.nav.barcode_mgmt, icon: Barcode },
     { id: 'customers', label: tr.nav.customers, icon: Users },
     { id: 'suppliers', label: tr.nav.suppliers, icon: Building2 },
     { id: 'customer_dues', label: tr.nav.customer_dues, icon: HandCoins },
@@ -2099,6 +2089,7 @@ export default function App() {
     'sales_reports',
     'profit_reports',
     'item_profiles',
+    'barcode_mgmt',
     'settings',
     'audit_logs',
     'backup_restore',
@@ -2707,6 +2698,12 @@ export default function App() {
             onExitBranch={handleExitBranchWorkspace}
             onRequestLogout={handleRequestLogout}
             renderFallbackModule={() => {
+              if (activeModule === 'purchase_returns') {
+                return <ReturnsView currentUser={currentUser} initialMode="purchase" onDirtyChange={setIsWorkspaceDirty} />;
+              }
+              if (activeModule === 'sales_returns' || activeModule === 'sales_return') {
+                return <ReturnsView currentUser={currentUser} initialMode="sales" onDirtyChange={setIsWorkspaceDirty} />;
+              }
               if (activeModule === 'daily_cash') {
                 return <DailyCashManagementView currentUser={currentUser} onDirtyChange={setIsWorkspaceDirty} />;
               }
@@ -2719,6 +2716,11 @@ export default function App() {
                     currentUser={currentUser}
                     onOpenBranch={(branchId: string) => {
                       handleOpenBranchWorkspace(branchId);
+                    }}
+                    onOpenBranchBarcode={(brId: string) => {
+                      if (!isAdminRole(currentUser.role)) return;
+                      erpStore.openBranchWorkspace(brId, currentUser.name, currentUser.role);
+                      executeNavigate('barcode_mgmt');
                     }}
                   />
                 );
@@ -2771,6 +2773,27 @@ export default function App() {
                     currentUser={currentUser}
                     onBack={() => handleStepBack()}
                     onEntryLockChange={setIsEntrySessionLocked}
+                  />
+                );
+              }
+              if (activeModule === 'customer_dues') {
+                return <PartiesView mode="customer_dues" currentUser={currentUser} onDirtyChange={setIsWorkspaceDirty} />;
+              }
+              if (activeModule === 'supplier_payments') {
+                return (
+                  <PaymentVoucherView
+                    currentUser={currentUser}
+                    onDirtyChange={setIsWorkspaceDirty}
+                    onEntryLockChange={setIsEntrySessionLocked}
+                  />
+                );
+              }
+              if (activeModule === 'party_statement') {
+                return (
+                  <StatementOfAccountView
+                    currentUser={currentUser}
+                    onBack={() => handleStepBack()}
+                    onNavigate={handleNavigate}
                   />
                 );
               }
@@ -4113,6 +4136,11 @@ export default function App() {
                   if (!isAdminRole(currentUser.role)) return;
                   erpStore.openBranchWorkspace(brId, currentUser.name, currentUser.role);
                   executeNavigate('reports');
+                }}
+                onOpenBranchBarcode={(brId) => {
+                  if (!isAdminRole(currentUser.role)) return;
+                  erpStore.openBranchWorkspace(brId, currentUser.name, currentUser.role);
+                  executeNavigate('barcode_mgmt');
                 }}
                 onOpenShopMoneyExcess={(brId) => {
                   if (!isAdminRole(currentUser.role)) return;

@@ -1480,26 +1480,12 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
 
   const validateCartStockBeforeBilling = (): string | null => {
     const liveBranchId = recheckInvoice?.branchId || activeBranchId;
-    const requestedByKey = new Map<string, { item: LineItem; totalQty: number }>();
-    for (const c of cart) {
-      if (isNoStockServiceCategory(c.category, Boolean(c.isNoStockService), c.itemType)) continue;
-      const key = `${c.itemType || 'item'}:${c.itemId || c.barcode || c.productCode || c.nameEn}`;
-      const existing = requestedByKey.get(key);
-      const q = Math.max(1, Number(c.quantity || 1));
-      if (existing) existing.totalQty += q;
-      else requestedByKey.set(key, { item: c, totalQty: q });
-    }
-    for (const { item, totalQty } of requestedByKey.values()) {
-      const liveInfo = erpStore.getLiveAvailableStockForLine(item, liveBranchId, recheckInvoice?.id);
-      if (liveInfo.isNoStockService) continue;
-      if (liveInfo.availableStock <= 0) {
-        return `Out of Stock – Billing Not Allowed: "${item.nameEn}" has 0 PCS available in ${erpStore.getBranchName(liveBranchId)}. Only "No Stock Service" items can be billed without stock.`;
-      }
-      if (totalQty > liveInfo.availableStock) {
-        return `Insufficient Stock – Billing Not Allowed: "${item.nameEn}" requested ${totalQty} PCS, but only ${liveInfo.availableStock} PCS available in ${erpStore.getBranchName(liveBranchId)}.`;
-      }
-    }
-    return null;
+    return erpStore.validateSaleLinesStock(
+      cart,
+      cart[0]?.itemType || 'mobile',
+      liveBranchId,
+      recheckInvoice?.id
+    );
   };
 
   const requestPostSaleConfirmation = () => {

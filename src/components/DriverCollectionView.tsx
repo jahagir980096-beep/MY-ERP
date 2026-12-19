@@ -543,7 +543,125 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
                 </p>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="md:hidden space-y-2.5" data-erp-mobile-driver-tasks="true">
+              {driverTasks.map((task) => (
+                <div
+                  key={task.id}
+                  className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-2 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-black text-xs text-pink-700 dark:text-pink-300 break-words">
+                        {task.taskNumber}
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-900 dark:text-white break-words">
+                        {task.customerName}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500">
+                        {task.invoiceNumber} · {task.createdAt.split('T')[0]}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase ${
+                        task.status === 'received_confirmed' || task.status === 'challan_approved'
+                          ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                          : task.status === 'submitted_to_supervisor'
+                          ? 'bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+                          : task.status === 'disputed'
+                          ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                          : 'bg-pink-50 dark:bg-pink-950 text-pink-700 dark:text-pink-300'
+                      }`}
+                    >
+                      {t(task.status.replace(/_/g, ' '))}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[10.5px] bg-pink-50/50 dark:bg-slate-900/60 rounded-lg p-2 border border-pink-100 dark:border-slate-800">
+                    <div className="min-w-0">
+                      <span className="text-slate-500 block">{tUi.supervisorPortal.branch}</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 break-words">
+                        {task.branchName || erpStore.getBranchName(task.branchId)}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-slate-500 block">{t('Driver')}</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 break-words">
+                        {task.driverName}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">{tUi.supervisorPortal.expectedCash}</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white ltr-keep">
+                        {erpStore.formatMoney(task.collectionAmount)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">{t('Driver Collected')}</span>
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 ltr-keep">
+                        {task.collectedCash !== undefined ? erpStore.formatMoney(task.collectedCash) : '—'}
+                      </span>
+                    </div>
+                  </div>
+                  {task.brandBreakdown && task.brandBreakdown.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {task.brandBreakdown.map((b, idx) => (
+                        <span
+                          key={idx}
+                          className="px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-800 dark:text-pink-300 text-[9.5px] font-mono font-bold ltr-keep"
+                        >
+                          {b.brand}: {erpStore.formatMoney(b.amount)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {canConfirmTask &&
+                      (task.status === 'submitted_to_supervisor' || task.status === 'cash_collected' || task.status === 'disputed') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setErrorMsg(null);
+                              setTaskCashInput(String(task.collectedCash ?? task.collectionAmount));
+                              setTaskDisputeReason('');
+                              setTaskActionModal({ task, mode: 'confirm' });
+                            }}
+                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10.5px] inline-flex items-center justify-center gap-1"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" /> {tUi.supervisorPortal.confirmCash}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setErrorMsg(null);
+                              setTaskDisputeReason('');
+                              setTaskActionModal({ task, mode: 'dispute' });
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10.5px] inline-flex items-center justify-center gap-1"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5" /> {tUi.supervisorPortal.dispute}
+                          </button>
+                        </>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => setPrintTask(task)}
+                      className="px-2.5 py-1.5 rounded-lg bg-pink-50 dark:bg-pink-950/60 hover:bg-pink-100 text-pink-800 dark:text-pink-200 border border-pink-200 dark:border-pink-800 font-bold text-[10.5px] inline-flex items-center justify-center gap-1"
+                    >
+                      <Printer className="w-3.5 h-3.5" /> {tUi.driverPortal.printReceipt}
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {driverTasks.length === 0 && (
+                <div className="p-6 text-center text-slate-500 bg-pink-50/40 dark:bg-slate-950 rounded-xl border border-dashed border-pink-200 dark:border-slate-800">
+                  {t('No driver collection tasks found for the selected filter. Use "Assign Driver" in Sales & Billing History.')}
+                </div>
+              )}
+            </div>
+
+            {/* PC Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-[11px]`}>
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                   <tr>
@@ -801,7 +919,76 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="md:hidden space-y-2.5" data-erp-mobile-driver-handover="true">
+              {rows.map((r) => {
+                const billAmt = r.totalBillAmount ?? r.expectedCollection;
+                const totCash = r.totalCashCollected ?? r.expectedCollection;
+                const givenAmt = r.amountGivenToSupervisor ?? r.actualAmountReceived;
+                const pendBal = r.pendingDriverBalance ?? Math.max(0, totCash - givenAmt);
+                return (
+                  <div
+                    key={r.id}
+                    className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-2 text-[11px] shadow-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono font-black text-pink-700 dark:text-pink-300">{r.receiptNumber}</div>
+                        <div className="font-bold text-slate-900 dark:text-white break-words">{r.driverName}</div>
+                        <div className="text-[10px] text-slate-500">
+                          {erpStore.getBranchName(r.branchId)} · {r.collectionDate}
+                        </div>
+                      </div>
+                      <span className={`shrink-0 font-mono font-black ltr-keep ${pendBal > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        {pendBal > 0 ? `Due ${pendBal.toFixed(2)}` : 'Settled'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-[10px] bg-pink-50/50 dark:bg-slate-900/60 rounded-lg p-2 border border-pink-100 dark:border-slate-800 font-mono">
+                      <div>
+                        <span className="font-sans text-slate-500 block">{t('Bill Amt')}</span>
+                        <span className="font-bold text-slate-900 dark:text-white ltr-keep">{billAmt.toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="font-sans text-slate-500 block">{t('Cash Coll.')}</span>
+                        <span className="font-bold text-slate-900 dark:text-white ltr-keep">{totCash.toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="font-sans text-slate-500 block">{t('Given')}</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400 ltr-keep">{givenAmt.toFixed(2)}</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {canConfirmHandover && r.status !== 'verified' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmTarget(r);
+                            setConfirmGivenAmount(String(givenAmt || totCash));
+                            setAllocateToSupplier(false);
+                            setAllocSupplierId(suppliers[0]?.id || '');
+                            setAllocSupplierAmount(String(givenAmt || totCash));
+                            setAllocRemarks('');
+                          }}
+                          className="flex-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10.5px] font-bold inline-flex items-center justify-center gap-1"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" /> {t('Received Money')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPrintReceipt(r)}
+                        className="px-2.5 py-1.5 bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-200 border border-pink-200 dark:border-pink-800 rounded-lg text-[10.5px] font-bold inline-flex items-center justify-center gap-1"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> {t('Print')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* PC Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-[11px]`}>
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
                   <tr>

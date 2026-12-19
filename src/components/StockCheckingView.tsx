@@ -1225,7 +1225,76 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
 
           {/* Clean & Compact Full-Width Spreadsheet Table View */}
           <div className="bg-white dark:bg-slate-800 print:bg-white border border-slate-300 dark:border-slate-600 rounded-lg overflow-hidden shadow-xs">
-            <div className="overflow-auto max-h-[calc(100vh-275px)] min-h-[360px]">
+            {/* Mobile Card View */}
+            <div className="md:hidden p-2 space-y-2 max-h-[calc(100vh-260px)] overflow-y-auto" data-erp-mobile-stock-checking="true">
+              {filteredItems.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">{t('No products match the active filter.')}</div>
+              ) : (
+                filteredItems.map(({ it, idx }, displayIdx) => {
+                  const effectiveDiff = it.physicalCount === null ? null : it.physicalCount - it.systemStock;
+                  return (
+                    <div key={`${it.module}-${it.itemId}`} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 dark:text-white break-words">
+                            {displayIdx + 1}. {formatProductDisplayName(it.productName, it.ram, it.storage)}
+                          </div>
+                          <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300 break-words">
+                            {it.barcode || it.itemCode || '—'}{it.category ? ` · ${it.category}` : ''}
+                          </div>
+                        </div>
+                        <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-bold ${statusPillColor(it.status)}`}>
+                          {t(it.status)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 bg-pink-50/50 dark:bg-slate-900/60 rounded-lg p-2">
+                        <div className="text-[10.5px] space-y-0.5">
+                          {checkMode === 'system' && (
+                            <div>{t('System Stock')}: <strong className="font-mono">{it.systemStock}</strong></div>
+                          )}
+                          <div>
+                            {t('Diff')}:{' '}
+                            <strong className={`font-mono ${effectiveDiff === null ? 'text-slate-400' : effectiveDiff < 0 ? 'text-rose-600' : effectiveDiff > 0 ? 'text-indigo-600' : 'text-emerald-600'}`}>
+                              {effectiveDiff === null ? '—' : effectiveDiff > 0 ? `+${effectiveDiff}` : effectiveDiff}
+                            </strong>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={!canEditSession || isSessionLocked || (it.physicalCount ?? 0) <= 0}
+                            onClick={() => updateRowCount(idx, Math.max(0, (it.physicalCount ?? 0) - 1))}
+                            className="w-8 h-8 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white disabled:opacity-40 flex items-center justify-center"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <NumericInput
+                            mode="integer"
+                            min={0}
+                            disabled={!canEditSession || isSessionLocked}
+                            value={it.physicalCount === null ? 0 : it.physicalCount}
+                            emptyWhenZero={it.physicalCount === null}
+                            placeholder={checkMode === 'manual' ? '' : '—'}
+                            onChangeValue={(val) => updateRowCount(idx, val)}
+                            className="w-14 text-center py-1 rounded-lg border border-pink-300 dark:border-pink-700 bg-white dark:bg-slate-900 font-mono font-bold text-sm"
+                          />
+                          <button
+                            type="button"
+                            disabled={!canEditSession || isSessionLocked}
+                            onClick={() => updateRowCount(idx, (it.physicalCount ?? 0) + 1)}
+                            className="w-8 h-8 rounded-lg bg-pink-600 text-white disabled:opacity-40 flex items-center justify-center"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            {/* PC Table View */}
+            <div className="hidden md:block overflow-auto max-h-[calc(100vh-275px)] min-h-[360px]">
               <table className={`w-full border-collapse bg-white dark:bg-slate-800 print:bg-white text-[11px] leading-tight ${isRtl ? 'text-right' : 'text-left'}`}>
                 <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-700 print:bg-slate-100 text-slate-800 dark:text-slate-100 print:text-black">
                   <tr>
@@ -1589,7 +1658,36 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-800 print:bg-white border border-slate-300 dark:border-slate-600 rounded-lg overflow-auto max-h-[calc(100vh-240px)]">
+          <div className="md:hidden space-y-2" data-erp-mobile-shortage-bills="true">
+            {visibleBills.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 rounded-xl border border-pink-200">{t('No Stock Shortage Bills found.')}</div>
+            ) : (
+              visibleBills.map((bill) => (
+                <div key={bill.id} className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-black text-rose-700 dark:text-rose-400">{bill.billNumber}</div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300">{bill.branchName} · {bill.sessionNumber}</div>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold">{bill.totalShortQty} PCS</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-pink-700 dark:text-pink-300">
+                      {canSeeCost ? `QAR ${bill.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBillModal(bill)}
+                      className="px-3 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-bold"
+                    >
+                      {t('View / Print')}
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block bg-white dark:bg-slate-800 print:bg-white border border-slate-300 dark:border-slate-600 rounded-lg overflow-auto max-h-[calc(100vh-240px)]">
             <table className={`w-full border-collapse bg-white dark:bg-slate-800 print:bg-white text-[11px] leading-tight ${isRtl ? 'text-right' : 'text-left'}`}>
               <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-700 print:bg-slate-100 text-slate-800 dark:text-slate-100 print:text-black">
                 <tr>
@@ -1688,7 +1786,24 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
               branchId={selectedBranchId}
               className="p-3"
             />
-            <table className={`w-full border-collapse bg-white dark:bg-slate-800 print:bg-white text-[11px] leading-tight ${isRtl ? 'text-right' : 'text-left'}`}>
+            <div className="md:hidden p-2 space-y-2" data-erp-mobile-excess-report="true">
+              {excessItems.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">{t('No excess stock quantities detected in the active session.')}</div>
+              ) : (
+                excessItems.map((it, idx) => (
+                  <div key={it.itemId} className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 space-y-1 text-xs">
+                    <div className="font-bold text-slate-900 dark:text-white break-words">{idx + 1}. {it.productName}</div>
+                    <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300">{it.barcode}</div>
+                    <div className="grid grid-cols-3 gap-1.5 text-[10.5px] font-mono bg-pink-50/50 dark:bg-slate-950 p-2 rounded-lg">
+                      <div><span className="font-sans text-slate-500 block">Sys</span><strong>{it.systemStock}</strong></div>
+                      <div><span className="font-sans text-slate-500 block">Phy</span><strong>{it.physicalCount}</strong></div>
+                      <div><span className="font-sans text-slate-500 block">Excess</span><strong className="text-indigo-600">{it.excessQty}</strong></div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <table className={`hidden md:table w-full border-collapse bg-white dark:bg-slate-800 print:bg-white text-[11px] leading-tight ${isRtl ? 'text-right' : 'text-left'}`}>
               <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-700 print:bg-slate-100 text-slate-800 dark:text-slate-100 print:text-black">
                 <tr>
                   <th className="border border-slate-300 dark:border-slate-600 px-1.5 py-1.5 w-9 text-center">{t('S.N.')}</th>
@@ -1739,7 +1854,48 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
 
       {/* Session History Tab */}
       {activeTab === 'history' && perms.viewHistory && (
-        <div className="bg-white dark:bg-slate-800 print:bg-white border border-slate-300 dark:border-slate-600 rounded-lg overflow-auto max-h-[calc(100vh-220px)]">
+        <>
+        <div className="md:hidden space-y-2" data-erp-mobile-stock-history-sessions="true">
+          {branchSessions.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 rounded-xl border border-pink-200">{t('No saved Stock Checking sessions yet.')}</div>
+          ) : (
+            branchSessions.map((s) => (
+              <div key={s.id} className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono font-black text-pink-700 dark:text-pink-300">{s.sessionNumber}</div>
+                    <div className="text-[11px] font-semibold">{s.branchName}</div>
+                    <div className="text-[10px] font-mono text-slate-500">{formatQatarDateTime(s.createdAt)}</div>
+                  </div>
+                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-pink-50 dark:bg-pink-950 text-pink-800 dark:text-pink-200 text-[9.5px] font-bold uppercase">
+                    {t(s.status.replace('_', ' '))}
+                  </span>
+                </div>
+                <div className="flex gap-3 font-mono text-[11px]">
+                  <span className="text-rose-600 font-bold">{t('Short')}: {s.totalShortQty}</span>
+                  <span className="text-indigo-600 font-bold">{t('Excess')}: {s.totalExcessQty}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleResumeSession(s)}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-pink-600 text-white text-[11px] font-bold"
+                  >
+                    {s.status === 'draft' ? t('Continue Draft') : t('Open')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintStockCheckDoc(s)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                  >
+                    <Printer className="w-3 h-3" /> {t('Print Report')}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="hidden md:block bg-white dark:bg-slate-800 print:bg-white border border-slate-300 dark:border-slate-600 rounded-lg overflow-auto max-h-[calc(100vh-220px)]">
           <table className={`w-full border-collapse bg-white dark:bg-slate-800 print:bg-white text-[11px] leading-tight ${isRtl ? 'text-right' : 'text-left'}`}>
             <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-700 print:bg-slate-100 text-slate-800 dark:text-slate-100 print:text-black">
               <tr>
@@ -1835,6 +1991,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* Approval History Timeline Modal */}

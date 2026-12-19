@@ -157,7 +157,7 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
                   onClick={() => onSelectFormat(opt.id)}
                   className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap shrink-0 transition ${
                     activeFormatId === opt.id
-                      ? 'bg-cyan-600 text-white'
+                      ? 'bg-pink-600 text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -170,7 +170,7 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
           {extraLeftControls}
 
           {printerKind !== 'barcode' && (
-            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-xl px-2 py-1">
+            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-pink-300 dark:border-pink-700 rounded-xl px-2 py-1">
               <span className="text-slate-600 dark:text-slate-400 font-semibold whitespace-nowrap">
                 {t('Font')}:
               </span>
@@ -197,7 +197,7 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
           )}
 
           {showFontSizeControl && onFontSizeChange && (
-            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-700 rounded-xl px-2.5 py-1">
+            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-pink-300 dark:border-pink-700 rounded-xl px-2.5 py-1">
               <span className="text-slate-600 dark:text-slate-400 font-semibold whitespace-nowrap">
                 {t('Size')}:
               </span>
@@ -210,10 +210,10 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
                 onChange={(e) =>
                   onFontSizeChange(Math.max(11, Math.min(20, Number(e.target.value) || 14)))
                 }
-                className="w-16 accent-cyan-600 cursor-pointer"
+                className="w-16 accent-pink-600 cursor-pointer"
                 aria-label={t('Bill Font Size')}
               />
-              <span className="font-mono font-black text-cyan-700 dark:text-cyan-300 w-9 text-center ltr-keep">
+              <span className="font-mono font-black text-pink-700 dark:text-pink-300 w-9 text-center ltr-keep">
                 {fontSizePx}px
               </span>
               {onToggleBold && (
@@ -222,7 +222,7 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
                   onClick={onToggleBold}
                   className={`px-2 py-0.5 rounded-lg border font-black text-[11px] transition ${
                     isBold
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-cyan-600 dark:border-cyan-600'
+                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-pink-600 dark:border-pink-600'
                       : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
                   }`}
                   title={t('Toggle Bold Thermal Bill Text')}
@@ -238,8 +238,8 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
             onClick={() => setShowPrintFitPanel((v) => !v)}
             className={`px-2.5 py-1 rounded-xl border font-bold text-[11px] flex items-center gap-1 transition whitespace-nowrap ${
               showPrintFitPanel
-                ? 'bg-cyan-600 text-white border-cyan-600'
-                : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-100'
+                ? 'bg-pink-600 text-white border-pink-600'
+                : 'bg-pink-50 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border-pink-300 dark:border-pink-700 hover:bg-pink-100'
             }`}
             title={t('Global Receipt Width, Font, Darkness, Scale & Margin Adjustment (All Branches)')}
           >
@@ -268,7 +268,7 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
               type="button"
               disabled={printDisabled}
               onClick={onPrint}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-xl font-bold whitespace-nowrap shrink-0 shadow-sm transition"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white rounded-xl font-bold whitespace-nowrap shrink-0 shadow-sm transition"
             >
               <Printer className="w-3.5 h-3.5" /> {printLabel || t('Print')}
             </button>
@@ -304,7 +304,7 @@ export const UnifiedPrintModalChrome: React.FC<UnifiedPrintModalChromeProps> = (
         <div className="text-[10.5px] font-mono text-slate-600 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
           <span className="truncate">
             {t('Document')}:{' '}
-            <strong className="text-cyan-700 dark:text-cyan-400 uppercase">{documentTitle}</strong> •{' '}
+            <strong className="text-pink-700 dark:text-pink-400 uppercase">{documentTitle}</strong> •{' '}
             {t('Branch')}: <strong className="text-slate-900 dark:text-white">{branchTitle}</strong>
             {extraMeta ? <> • {extraMeta}</> : null}
           </span>

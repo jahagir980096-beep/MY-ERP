@@ -177,6 +177,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     activeModule === 'sales_billing' ||
     activeModule === 'invoice' ||
     activeModule === 'mobile_sales' ||
+    activeModule === 'mobile_accessories' ||
+    activeModule === 'watch_module' ||
     activeModule === 'watch_sales';
   const isPurchase =
     activeModule === 'purchase_management' ||
@@ -284,7 +286,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     { id: 'stock_checking', label: t('Stock Checking'), icon: Boxes, color: 'bg-indigo-700' },
     { id: 'stock_adjustments', label: t('Stock Adjust'), icon: Boxes, color: 'bg-amber-700' },
     { id: 'stock_history', label: t('Stock History'), icon: BarChart3, color: 'bg-slate-600' },
-    { id: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, color: 'bg-violet-600' },
+    { id: 'barcode_mgmt', label: t('Barcode'), icon: Barcode, color: 'bg-[#7D1747]' },
     { id: 'customers', label: t('Customers'), icon: Users, color: 'bg-sky-600' },
     { id: 'suppliers', label: t('Suppliers'), icon: Wallet, color: 'bg-blue-600' },
     { id: 'customer_dues', label: t('Customer Dues'), icon: Banknote, color: 'bg-amber-600' },
@@ -526,6 +528,14 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                     type="button"
                     onClick={() => {
                       setIsMoreOpen(false);
+                      if (mod.id === 'supervisor_portal' && onOpenSupervisorPortal) {
+                        onOpenSupervisorPortal(null);
+                        return;
+                      }
+                      if (mod.id === 'driver_portal' && onOpenDriverPortal) {
+                        onOpenDriverPortal(null);
+                        return;
+                      }
                       onNavigate(mod.id);
                     }}
                     className={`erp-m-card erp-m-tap p-3 flex flex-col items-center justify-center gap-2 text-center min-h-[88px] ${

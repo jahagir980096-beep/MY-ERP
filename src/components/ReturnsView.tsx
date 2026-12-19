@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { RotateCcw, PackageCheck, ShieldAlert, CheckCircle2, X, ArrowLeft, Printer, Barcode } from 'lucide-react';
+import { RotateCcw, CheckCircle2, X, ArrowLeft, Printer, Barcode, Trash2, Search } from 'lucide-react';
 import {
   EmployeeUser,
-  TransactionType,
   PaymentMethod,
+  LineItem,
+  FastSearchProduct,
   PurchaseReturnStatus,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
@@ -14,6 +15,7 @@ import { InvoiceModal } from './InvoiceModal';
 import { useCancelGuard } from '../hooks/useCancelGuard';
 import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
+import { sortRecordsNewestFirst } from '../utils/sortNewestFirst';
 
 interface ReturnsViewProps {
   currentUser: EmployeeUser;
@@ -22,57 +24,297 @@ interface ReturnsViewProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMode = 'sales', onBack, onDirtyChange }) => {
+const PURCHASE_RETURN_STATUS_OPTIONS: PurchaseReturnStatus[] = [
+  'Received',
+  'Not Received',
+  'Defective',
+  'Pending Supplier Confirmation',
+];
+
+function buildNextSequentialReturnNumber(prefix: 'PRET' | 'SRET', existingNumbers: string[]): string {
+  const year = getQatarYear();
+  const re = new RegExp(`^${prefix}-${year}-(\\d+)$`, 'i');
+  let maxSeq = 0;
+  for (const num of existingNumbers) {
+    const m = String(num || '').trim().match(re);
+    if (m) {
+      const parsed = Number(m[1]);
+      if (Number.isFinite(parsed) && parsed > maxSeq) maxSeq = parsed;
+    }
+  }
+  const fallback = Math.max(maxSeq, existingNumbers.length);
+  return `${prefix}-${year}-${String(fallback + 1).padStart(4, '0')}`;
+}
+
+function buildItemDescription(item: {
+  nameEn?: string;
+  brand?: string;
+  model?: string;
+  ram?: string;
+  storage?: string;
+  color?: string;
+  imei1?: string;
+}): string {
+  const baseName = String(item.nameEn || '').trim().toLowerCase();
+  const parts: string[] = [];
+  const pushUnique = (val?: string) => {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+    if (lower === baseName) return;
+    if (parts.some((p) => p.toLowerCase() === lower)) return;
+    parts.push(trimmed);
+  };
+  pushUnique(item.brand);
+  pushUnique(item.model);
+  const spec = [item.ram, item.storage].filter(Boolean).join('/');
+  pushUnique(spec);
+  pushUnique(item.color);
+  if (item.imei1) pushUnique(`IMEI: ${item.imei1}`);
+  return parts.join(' · ');
+}
+
+function getPurchaseReturnStatusBadgeClass(status: PurchaseReturnStatus): string {
+  switch (status) {
+    case 'Received':
+      return 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300';
+    case 'Defective':
+      return 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300';
+    case 'Not Received':
+      return 'bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300';
+    case 'Pending Supplier Confirmation':
+    default:
+      return 'bg-pink-50 border-pink-300 text-pink-700 dark:bg-pink-950/40 dark:border-pink-800 dark:text-pink-300';
+  }
+}
+
+export const ReturnsView: React.FC<ReturnsViewProps> = ({
+  currentUser,
+  initialMode = 'purchase',
+  onBack,
+  onDirtyChange,
+}) => {
   const { t, dir, isRtl } = useLanguage();
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
   const [, setStoreVer] = useState(0);
   useEffect(() => erpStore.subscribe(() => setStoreVer((v) => v + 1)), []);
 
-  const activeBranchId = erpStore.activeBranchId === 'ALL' ? erpStore.getDefaultBranchId(currentUser.branchId) : erpStore.activeBranchId;
+  const activeBranchId =
+    erpStore.activeBranchId === 'ALL'
+      ? erpStore.getDefaultBranchId(currentUser.branchId)
+      : erpStore.activeBranchId;
 
   const [mode, setMode] = useState<'sales' | 'purchase'>(initialMode);
+  const [purSubMode, setPurSubMode] = useState<'new' | 'history'>('new');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [isSubmittingSalesReturn, setIsSubmittingSalesReturn] = useState(false);
   const [printModalDoc, setPrintModalDoc] = useState<{
     type: 'sales_return' | 'purchase_return';
     invoice: any;
   } | null>(null);
 
-  // Sales Return Form
+  // Sync mode if parent switches initialMode (e.g. mobile menu switching Purchase Return <-> Sales Return)
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  // Suppliers strictly scoped to active branch
+  const branchSuppliers = useMemo(
+    () => erpStore.getBranchSuppliers(activeBranchId),
+    [activeBranchId, erpStore.storeVersion]
+  );
+
+  // Reactive sequential return numbers (never duplicate after save)
+  const returnNumber = useMemo(
+    () => buildNextSequentialReturnNumber('PRET', erpStore.purchaseReturns.map((r) => r.returnNumber)),
+    [erpStore.purchaseReturns.length, erpStore.storeVersion]
+  );
+
+  // Item-wise Purchase Return Form State
+  const [selectedSupplierId, setSelectedSupplierId] = useState(() => branchSuppliers[0]?.id || '');
+  const [supplierNameInput, setSupplierNameInput] = useState(() => branchSuppliers[0]?.name || '');
+  const [returnDate, setReturnDate] = useState(() => getQatarTodayYmd());
+  const [referenceNote, setReferenceNote] = useState('');
+  const [prStatus, setPrStatus] = useState<PurchaseReturnStatus>('Received');
+  const [cashReceivedInput, setCashReceivedInput] = useState('0');
+  const [adjustSupplierBalance, setAdjustSupplierBalance] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  // Added items list & remarks
+  const [addedItems, setAddedItems] = useState<LineItem[]>([]);
+  const [remarks, setRemarks] = useState('');
+
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const prevBranchRef = useRef<string>(activeBranchId);
+
+  // Strict branch isolation: reset supplier & unsaved draft items when branch changes
+  useEffect(() => {
+    const branchChanged = prevBranchRef.current !== activeBranchId;
+    if (branchChanged) {
+      prevBranchRef.current = activeBranchId;
+      const firstSup = branchSuppliers[0];
+      setSelectedSupplierId(firstSup?.id || '');
+      setSupplierNameInput(firstSup?.name || '');
+      setAddedItems([]);
+      setReferenceNote('');
+      setRemarks('');
+      setCashReceivedInput('0');
+      setSearchQuery('');
+      setShowSuggestions(false);
+      setSaleInvId('');
+      setSrLineQtys({});
+      setSrReason('');
+      setSrAmountOverride('');
+      return;
+    }
+    const stillValid = branchSuppliers.some((s) => s.id === selectedSupplierId);
+    if (!stillValid) {
+      const firstSup = branchSuppliers[0];
+      setSelectedSupplierId(firstSup?.id || '');
+      setSupplierNameInput(firstSup?.name || '');
+    }
+  }, [activeBranchId, branchSuppliers, selectedSupplierId]);
+
+  // Close search dropdown on outside click or Escape
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  // Force cash received to 0 when return status is unconfirmed
+  const isPrStatusConfirmed = prStatus === 'Received' || prStatus === 'Defective';
+  useEffect(() => {
+    if (!isPrStatusConfirmed && cashReceivedInput !== '0') {
+      setCashReceivedInput('0');
+    }
+  }, [isPrStatusConfirmed, cashReceivedInput]);
+
+  // Sales Return state
   const [saleInvId, setSaleInvId] = useState('');
   const [saleScanInput, setSaleScanInput] = useState('');
+  const [srLineQtys, setSrLineQtys] = useState<Record<number, number>>({});
   const [srCondition, setSrCondition] = useState<'good_restock' | 'damaged' | 'faulty'>('good_restock');
   const [srRefundMethod, setSrRefundMethod] = useState<PaymentMethod>('cash');
   const [srCreditNote, setSrCreditNote] = useState(false);
   const [srReason, setSrReason] = useState('');
   const [srAmountOverride, setSrAmountOverride] = useState('');
-  const [srLineQtys, setSrLineQtys] = useState<Record<number, number>>({});
+  const [isSubmittingSalesReturn, setIsSubmittingSalesReturn] = useState(false);
 
-  // Purchase Return Form
-  const [purInvId, setPurInvId] = useState('');
-  const [purScanInput, setPurScanInput] = useState('');
-  const [prStatus, setPrStatus] = useState<PurchaseReturnStatus>('Received');
-  const [prAdjustSupplier, setPrAdjustSupplier] = useState(true);
-  const [prReason, setPrReason] = useState('');
-  const [prAmountOverride, setPrAmountOverride] = useState('');
-  const [prCashReceived, setPrCashReceived] = useState('0');
+  const scopedSales = useMemo(
+    () => sortRecordsNewestFirst(erpStore.filterByBranch(erpStore.sales).filter((s) => s.status === 'posted')),
+    [erpStore.sales, activeBranchId, erpStore.storeVersion]
+  );
+  const scopedSalesReturns = useMemo(
+    () => sortRecordsNewestFirst(erpStore.filterByBranch(erpStore.salesReturns)),
+    [erpStore.salesReturns, activeBranchId, erpStore.storeVersion]
+  );
+  const scopedPurchaseReturns = useMemo(
+    () => sortRecordsNewestFirst(erpStore.filterByBranch(erpStore.purchaseReturns)),
+    [erpStore.purchaseReturns, activeBranchId, erpStore.storeVersion]
+  );
 
-  const scopedSales = erpStore.filterByBranch(erpStore.sales).filter((s) => s.status === 'posted');
-  const scopedPurchases = erpStore.filterByBranch(erpStore.purchases).filter((p) => p.status === 'posted');
-  const scopedSalesReturns = erpStore.filterByBranch(erpStore.salesReturns);
-  const scopedPurchaseReturns = erpStore.filterByBranch(erpStore.purchaseReturns);
+  // Selected Sale Invoice + returned summary
+  const selectedSale = useMemo(
+    () => scopedSales.find((s) => s.id === saleInvId) || null,
+    [scopedSales, saleInvId]
+  );
+
+  const selectedSaleSummary = useMemo(() => {
+    if (!selectedSale) return null;
+    return erpStore.getReturnedQtySummaryForSale(selectedSale);
+  }, [selectedSale, erpStore.salesReturns, erpStore.storeVersion]);
+
+  // Initialize per-line return qtys whenever selectedSale changes
+  useEffect(() => {
+    if (!selectedSale || !selectedSaleSummary) {
+      setSrLineQtys({});
+      return;
+    }
+    const defaults: Record<number, number> = {};
+    selectedSale.items.forEach((_, idx) => {
+      defaults[idx] = Math.max(0, selectedSaleSummary.lineRemainingQty[idx] ?? 0);
+    });
+    setSrLineQtys(defaults);
+    setSrAmountOverride('');
+  }, [selectedSale?.id]);
+
+  // Live proportional refund amount for selected sales return lines
+  const computedSaleRefundAmount = useMemo(() => {
+    if (!selectedSale || !selectedSaleSummary) return 0;
+    const saleItemsTotal = selectedSale.items.reduce(
+      (s, it) => s + Math.max(0, Number(it.total ?? (Number(it.unitPrice || 0) * Number(it.quantity || 0)))),
+      0
+    );
+    const selectedTotal = selectedSale.items.reduce((s, it, idx) => {
+      const maxRem = Math.max(0, selectedSaleSummary.lineRemainingQty[idx] ?? 0);
+      const chosen = Math.max(0, Math.min(maxRem, Number(srLineQtys[idx] || 0)));
+      if (chosen <= 0) return s;
+      const lineQty = Math.max(1, Number(it.quantity || 1));
+      const lineTotal = Math.max(0, Number(it.total ?? (Number(it.unitPrice || 0) * lineQty)));
+      return s + (lineTotal / lineQty) * chosen;
+    }, 0);
+    const ratio = saleItemsTotal > 0 ? selectedTotal / saleItemsTotal : 0;
+    const rawProportional =
+      saleItemsTotal > 0 ? Number(selectedSale.grandTotal || 0) * ratio : selectedTotal;
+    const maxRemainingRefund = Math.max(
+      0,
+      Number(selectedSale.grandTotal || 0) - selectedSaleSummary.totalRefunded
+    );
+    return Number(Math.min(maxRemainingRefund > 0 ? maxRemainingRefund : rawProportional, Math.max(0, rawProportional)).toFixed(2));
+  }, [selectedSale, selectedSaleSummary, srLineQtys]);
+
+  const effectiveSaleRefundAmount = useMemo(() => {
+    if (srAmountOverride.trim() !== '') {
+      const parsed = Number(srAmountOverride);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+    return computedSaleRefundAmount;
+  }, [srAmountOverride, computedSaleRefundAmount]);
+
+  // Supplier purchases stats for the selected supplier
+  const supplierPurchases = useMemo(() => {
+    if (!selectedSupplierId) return [];
+    return erpStore
+      .filterByBranch(erpStore.purchases)
+      .filter((p) => p.partyId === selectedSupplierId && !p.isDeleted);
+  }, [selectedSupplierId, erpStore.purchases, activeBranchId, erpStore.storeVersion]);
+
+  const supplierPurchaseStats = useMemo(() => {
+    const qty = supplierPurchases.reduce(
+      (s, p) => s + p.items.reduce((is, it) => is + Number(it.quantity || 0), 0),
+      0
+    );
+    const amount = supplierPurchases.reduce((s, p) => s + Number(p.totalAmount || 0), 0);
+    return { qty, amount };
+  }, [supplierPurchases]);
+
+  // Autocomplete product suggestions (exclude no-stock services that cannot be returned to suppliers)
+  const productSuggestions = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return erpStore
+      .searchProductsFast(searchQuery.trim(), activeBranchId, 'all', { includeZeroStock: true, limit: 12 })
+      .filter((p) => p.itemType !== 'no_stock_service')
+      .slice(0, 10);
+  }, [searchQuery, activeBranchId, erpStore.storeVersion]);
 
   const { confirmCancel } = useCancelGuard();
   const isReturnsDirty =
     mode === 'sales'
       ? Boolean(saleInvId || saleScanInput.trim() || srReason.trim() || srAmountOverride.trim() || srCreditNote)
       : Boolean(
-          purInvId ||
-            purScanInput.trim() ||
-            prReason.trim() ||
-            prAmountOverride.trim() ||
-            Number(prCashReceived || 0) > 0
+          addedItems.length > 0 ||
+            referenceNote.trim() ||
+            remarks.trim() ||
+            (Number(cashReceivedInput) || 0) > 0
         );
 
   useEffect(() => {
@@ -85,23 +327,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
     confirmCancel(isReturnsDirty, onBack);
   };
 
-  const salesReturnsScrollRef = useRef<HTMLDivElement>(null);
   const purchaseReturnsScrollRef = useRef<HTMLDivElement>(null);
-
-  const {
-    selectedKey: selectedSalesReturnId,
-    captureItemPosition: captureSalesReturnPosition,
-    handleContainerScroll: handleSalesReturnsScroll,
-    handleListKeyDown: handleSalesReturnsKeyDown,
-  } = useListFocusScrollRestore({
-    viewKey: buildBranchViewKey(activeBranchId, 'sales_returns_register'),
-    items: scopedSalesReturns,
-    getItemKey: (r) => r.id,
-    containerRef: salesReturnsScrollRef,
-    isOverlayOpen: mode !== 'sales' || Boolean(printModalDoc),
-    onActivateItem: (r) => setPrintModalDoc({ type: 'sales_return', invoice: r }),
-  });
-
   const {
     selectedKey: selectedPurchaseReturnId,
     captureItemPosition: capturePurchaseReturnPosition,
@@ -112,105 +338,99 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
     items: scopedPurchaseReturns,
     getItemKey: (r) => r.id,
     containerRef: purchaseReturnsScrollRef,
-    isOverlayOpen: mode !== 'purchase' || Boolean(printModalDoc),
+    isOverlayOpen: mode !== 'purchase' || purSubMode !== 'history' || Boolean(printModalDoc),
     onActivateItem: (r) => setPrintModalDoc({ type: 'purchase_return', invoice: r }),
   });
 
-  const selectedSale = scopedSales.find((s) => s.id === saleInvId);
-  const selectedPurchase = scopedPurchases.find((p) => p.id === purInvId);
-
-  const selectedSaleSummary = useMemo(
-    () => (selectedSale ? erpStore.getReturnedQtySummaryForSale(selectedSale) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedSale, scopedSalesReturns.length]
-  );
-
-  useEffect(() => {
-    if (!selectedSale || !selectedSaleSummary) {
-      setSrLineQtys({});
+  // Scan Barcode / IMEI / Product Code / Invoice # for Sales Return
+  const handleSalesScanKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setSaleScanInput('');
       return;
     }
-    const next: Record<number, number> = {};
-    selectedSale.items.forEach((_, idx) => {
-      next[idx] = selectedSaleSummary.lineRemainingQty[idx] ?? 0;
+    if (e.key !== 'Enter' || !saleScanInput.trim()) return;
+    e.preventDefault();
+    const q = saleScanInput.trim().toLowerCase();
+    const hit = scopedSales.find((s) => {
+      if (s.invoiceNumber.trim().toLowerCase() === q) return true;
+      return (s.items || []).some((it) => {
+        const bc = String(it.barcode || '').trim().toLowerCase();
+        const code = String(it.productCode || '').trim().toLowerCase();
+        const imei1 = String(it.imei1 || '').trim().toLowerCase();
+        const itemId = String(it.itemId || '').trim().toLowerCase();
+        const batchBc = String((it as any).batchBarcode || '').trim().toLowerCase();
+        return bc === q || code === q || imei1 === q || itemId === q || batchBc === q;
+      });
     });
-    setSrLineQtys(next);
-  }, [selectedSale?.id]);
 
-  const computedSelectedReturnRefund = useMemo(() => {
-    if (!selectedSale || !selectedSaleSummary) return 0;
-    const lineGrossTotal = selectedSale.items.reduce(
-      (sum, it) => sum + Math.max(0, Number(it.total || it.unitPrice * it.quantity || 0)),
-      0
-    );
-    const isReturningAllRemainingOriginal =
-      selectedSaleSummary.totalReturnedQty === 0 &&
-      selectedSale.items.every((it, idx) => Number(srLineQtys[idx] || 0) === Math.max(0, Number(it.quantity) || 0));
-    if (isReturningAllRemainingOriginal) {
-      return Number(selectedSale.grandTotal.toFixed(2));
+    if (hit) {
+      setSaleInvId(hit.id);
+      setErrorMsg(null);
+      setSuccessMsg(`${t('Matched Sale')} ${hit.invoiceNumber}`);
+      setSaleScanInput('');
+    } else {
+      setErrorMsg(`${t('No sales invoice matched')} "${saleScanInput.trim()}".`);
     }
-    const selectedGross = selectedSale.items.reduce((sum, it, idx) => {
-      const q = Math.max(0, Math.min(Number(srLineQtys[idx] || 0), selectedSaleSummary.lineRemainingQty[idx] ?? 0));
-      if (q <= 0) return sum;
-      const lineQty = Math.max(1, Number(it.quantity) || 1);
-      const effectiveUnit = Number(it.total || 0) > 0 ? Number(it.total) / lineQty : Number(it.unitPrice || 0);
-      return sum + effectiveUnit * q;
-    }, 0);
-    if (lineGrossTotal > 0 && selectedSale.grandTotal > 0 && Math.abs(lineGrossTotal - selectedSale.grandTotal) > 0.01) {
-      return Number(((selectedGross / lineGrossTotal) * selectedSale.grandTotal).toFixed(2));
-    }
-    return Number(selectedGross.toFixed(2));
-  }, [selectedSale, selectedSaleSummary, srLineQtys]);
-
-  const totalSelectedReturnQty = useMemo(() => {
-    if (!selectedSale || !selectedSaleSummary) return 0;
-    return selectedSale.items.reduce(
-      (sum, _, idx) => sum + Math.max(0, Math.min(Number(srLineQtys[idx] || 0), selectedSaleSummary.lineRemainingQty[idx] ?? 0)),
-      0
-    );
-  }, [selectedSale, selectedSaleSummary, srLineQtys]);
+  };
 
   const handleSubmitSalesReturn = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmittingSalesReturn) return;
     setErrorMsg(null);
     setSuccessMsg(null);
-    if (isReadOnly) { setErrorMsg('Supervisor is strictly Read-Only.'); return; }
-    if (!selectedSale || !selectedSaleSummary) { setErrorMsg('Please select an original Sales Invoice.'); return; }
-    if (selectedSaleSummary.isFullyReturned) {
-      setErrorMsg(`Invoice ${selectedSale.invoiceNumber} has already been fully returned.`);
+    if (isReadOnly) {
+      setErrorMsg('Supervisor is strictly Read-Only.');
       return;
     }
-    if (!srReason.trim()) { setErrorMsg('Return reason is required.'); return; }
+    if (!selectedSale || !selectedSaleSummary) {
+      setErrorMsg('Please select an original Sales Invoice.');
+      return;
+    }
+    if (selectedSaleSummary.isFullyReturned) {
+      setErrorMsg(`Invoice ${selectedSale.invoiceNumber} is already fully returned.`);
+      return;
+    }
+    if (!srReason.trim()) {
+      setErrorMsg('Return reason is required.');
+      return;
+    }
 
-    const itemsToReturn = selectedSale.items
-      .map((it, idx) => {
-        const rem = selectedSaleSummary.lineRemainingQty[idx] ?? 0;
-        const reqQty = Math.max(0, Math.min(Number(srLineQtys[idx] || 0), rem));
-        if (reqQty <= 0) return null;
-        const resolvedBarcode = erpStore.resolveBarcodeForLineItem(it, selectedSale.branchId || activeBranchId);
-        const origQty = Math.max(1, Number(it.quantity) || 1);
-        const effectiveUnit = Number(it.total || 0) > 0 ? Number(it.total) / origQty : Number(it.unitPrice || 0);
-        return {
-          ...it,
-          barcode: resolvedBarcode || it.barcode || undefined,
-          quantity: reqQty,
-          total: Number((effectiveUnit * reqQty).toFixed(2)),
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    const itemsToReturn: LineItem[] = [];
+    selectedSale.items.forEach((origItem, idx) => {
+      const maxRem = Math.max(0, selectedSaleSummary.lineRemainingQty[idx] ?? 0);
+      const qty = Math.max(0, Math.min(maxRem, Math.floor(Number(srLineQtys[idx] || 0))));
+      if (qty > 0) {
+        const origQty = Math.max(1, Number(origItem.quantity || 1));
+        const origTotal = Number(origItem.total ?? Number(origItem.unitPrice || 0) * origQty);
+        itemsToReturn.push({
+          ...origItem,
+          quantity: qty,
+          total: Number(((origTotal / origQty) * qty).toFixed(2)),
+        });
+      }
+    });
 
     if (itemsToReturn.length === 0) {
-      setErrorMsg('Please enter return quantity (> 0) for at least one item.');
+      setErrorMsg('Please enter Return Qty > 0 for at least one item.');
+      return;
+    }
+
+    const refundAmount = Number(effectiveSaleRefundAmount.toFixed(2));
+    if (!Number.isFinite(refundAmount) || refundAmount < 0) {
+      setErrorMsg('Please enter a valid refund amount.');
       return;
     }
 
     setIsSubmittingSalesReturn(true);
     try {
+      const nextSrNumber = buildNextSequentialReturnNumber(
+        'SRET',
+        erpStore.salesReturns.map((r) => r.returnNumber)
+      );
       const ret = erpStore.recordSalesReturn(
         {
           branchId: selectedSale.branchId || activeBranchId,
-          returnNumber: `SRET-${getQatarYear()}-${String(erpStore.salesReturns.length + 1).padStart(4, '0')}`,
+          returnNumber: nextSrNumber,
           originalInvoiceNumber: selectedSale.invoiceNumber,
           originalInvoiceId: selectedSale.id,
           returnDate: getQatarTodayYmd(),
@@ -219,21 +439,23 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
           customerName: selectedSale.customerName,
           customerPhone: selectedSale.customerPhone,
           items: itemsToReturn,
-          totalRefund: srAmountOverride ? Number(srAmountOverride) : computedSelectedReturnRefund,
+          totalRefund: refundAmount,
           refundMethod: srRefundMethod,
           creditNoteIssued: srCreditNote,
-          reason: srReason,
+          reason: srReason.trim(),
           condition: srCondition,
           processedBy: currentUser.name,
         },
         currentUser.name,
         currentUser.role
       );
-      setSuccessMsg(`Sales Return ${ret.returnNumber} processed (${srCondition === 'good_restock' ? 'Restocked to Branch Inventory' : 'Damaged/Faulty Log'}).`);
+      setSuccessMsg(`Sales Return ${ret.returnNumber} processed.`);
+      setPrintModalDoc({ type: 'sales_return', invoice: ret });
       setSaleInvId('');
       setSrLineQtys({});
       setSrReason('');
       setSrAmountOverride('');
+      setSrCreditNote(false);
     } catch (err: any) {
       setErrorMsg(err.message);
     } finally {
@@ -241,611 +463,1233 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({ currentUser, initialMo
     }
   };
 
-  const handleSubmitPurchaseReturn = (e: React.FormEvent) => {
-    e.preventDefault();
+  // Instant Auto-Add Product on Search/Scan/Click with real itemType & clean description
+  const handleAutoAddProduct = (prod: FastSearchProduct) => {
+    if (prod.itemType === 'no_stock_service') {
+      setErrorMsg(t('No-stock services cannot be added to a supplier purchase return.'));
+      setShowSuggestions(false);
+      return;
+    }
+
+    const mappedItemType: 'mobile' | 'watch' | 'accessory' =
+      prod.itemType === 'mobile'
+        ? 'mobile'
+        : prod.itemType === 'watch'
+          ? 'watch'
+          : 'accessory';
+
+    const isSerializedMobile = mappedItemType === 'mobile' && Boolean(prod.imei1);
+    const cost = Math.max(0, Number(prod.purchasePrice || 0));
+
+    const existingIndex = addedItems.findIndex((it) => {
+      if (isSerializedMobile) {
+        return it.itemId === prod.id || (prod.imei1 && it.imei1 === prod.imei1);
+      }
+      return (
+        it.itemId === prod.id ||
+        (prod.barcode && it.barcode && it.barcode === prod.barcode && it.itemType === mappedItemType)
+      );
+    });
+
+    if (existingIndex >= 0) {
+      if (isSerializedMobile) {
+        setErrorMsg(`Serialized mobile "${prod.nameEn}" (IMEI: ${prod.imei1}) is already added with qty 1.`);
+        setSearchQuery('');
+        setShowSuggestions(false);
+        return;
+      }
+      setAddedItems((prev) =>
+        prev.map((it, idx) => {
+          if (idx !== existingIndex) return it;
+          const nextQty = Number(it.quantity || 1) + 1;
+          const unitCost = Number(it.unitPrice ?? cost);
+          return {
+            ...it,
+            quantity: nextQty,
+            total: Number((unitCost * nextQty).toFixed(2)),
+          };
+        })
+      );
+    } else {
+      const newLine: LineItem = {
+        itemId: prod.id,
+        itemType: mappedItemType,
+        productCode: prod.productCode || undefined,
+        nameEn: prod.nameEn,
+        brand: prod.brand || undefined,
+        model: prod.model || undefined,
+        color: prod.color || undefined,
+        ram: prod.ram || undefined,
+        storage: prod.storage || undefined,
+        unit: prod.unit || 'PCS',
+        imei1: prod.imei1 || undefined,
+        imei2: prod.imei2 || undefined,
+        serialNumber: prod.serialNumber || undefined,
+        barcode: prod.barcode || undefined,
+        unitPrice: cost,
+        quantity: 1,
+        discount: 0,
+        total: Number(cost.toFixed(2)),
+      };
+      setAddedItems((prev) => [...prev, newLine]);
+    }
+
+    setSearchQuery('');
+    setShowSuggestions(false);
+    setErrorMsg(null);
+  };
+
+  const handleScanOrSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      return;
+    }
+    if (e.key === 'Enter' && searchQuery.trim()) {
+      e.preventDefault();
+      const q = searchQuery.trim().toLowerCase();
+      const matches = erpStore
+        .searchProductsFast(q, activeBranchId, 'all', { includeZeroStock: true, limit: 5 })
+        .filter((p) => p.itemType !== 'no_stock_service');
+      const matched = matches[0];
+      if (matched) {
+        handleAutoAddProduct(matched);
+      } else {
+        setErrorMsg(`${t('No product found matching')} "${searchQuery.trim()}".`);
+      }
+    }
+  };
+
+  const handleUpdateLineQty = (index: number, newQtyVal: number) => {
+    setAddedItems((prev) =>
+      prev.map((it, idx) => {
+        if (idx !== index) return it;
+        const isSerialized = it.itemType === 'mobile' && Boolean(it.imei1);
+        const qty = isSerialized ? 1 : Math.max(1, Math.floor(newQtyVal || 1));
+        return {
+          ...it,
+          quantity: qty,
+          total: Number((Number(it.unitPrice || 0) * qty).toFixed(2)),
+        };
+      })
+    );
+  };
+
+  const handleUpdateLineCost = (index: number, newCostVal: number) => {
+    const cost = Number.isFinite(newCostVal) ? Math.max(0, newCostVal) : 0;
+    setAddedItems((prev) =>
+      prev.map((it, idx) => {
+        if (idx !== index) return it;
+        return {
+          ...it,
+          unitPrice: cost,
+          total: Number((cost * Number(it.quantity || 1)).toFixed(2)),
+        };
+      })
+    );
+  };
+
+  const handleDeleteItem = (index: number) => {
+    setAddedItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleClearForm = () => {
+    setAddedItems([]);
+    setReferenceNote('');
+    setRemarks('');
+    setSearchQuery('');
+    setPrStatus('Received');
+    setCashReceivedInput('0');
+    setAdjustSupplierBalance(true);
+    setShowSuggestions(false);
     setErrorMsg(null);
     setSuccessMsg(null);
-    if (isReadOnly) { setErrorMsg('Supervisor is strictly Read-Only.'); return; }
-    if (!selectedPurchase) { setErrorMsg('Please select an original Purchase Invoice.'); return; }
-    if (!prReason.trim()) { setErrorMsg('Return reason is required.'); return; }
+  };
+
+  const totalReturnQty = useMemo(
+    () => addedItems.reduce((s, it) => s + Number(it.quantity || 0), 0),
+    [addedItems]
+  );
+  const totalReturnAmount = useMemo(
+    () =>
+      Number(
+        addedItems
+          .reduce((s, it) => s + Number(it.total ?? Number(it.unitPrice || 0) * Number(it.quantity || 0)), 0)
+          .toFixed(2)
+      ),
+    [addedItems]
+  );
+
+  const parsedCashReceived = useMemo(() => {
+    if (!isPrStatusConfirmed) return 0;
+    const val = Number(cashReceivedInput || 0);
+    return Number.isFinite(val) && val >= 0 ? Number(val.toFixed(2)) : 0;
+  }, [cashReceivedInput, isPrStatusConfirmed]);
+
+  const supplierPayableReductionPreview = useMemo(() => {
+    if (!adjustSupplierBalance) return 0;
+    return Number(Math.max(0, totalReturnAmount - Math.min(totalReturnAmount, parsedCashReceived)).toFixed(2));
+  }, [adjustSupplierBalance, totalReturnAmount, parsedCashReceived]);
+
+  const derivedHeaderType: 'mobile' | 'watch' | 'accessory' = useMemo(() => {
+    const firstType = addedItems[0]?.itemType;
+    if (firstType === 'mobile') return 'mobile';
+    if (firstType === 'watch') return 'watch';
+    return 'accessory';
+  }, [addedItems]);
+
+  const handleSavePurchaseReturn = () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (isReadOnly) {
+      setErrorMsg('Supervisor is strictly Read-Only.');
+      return;
+    }
+    if (!selectedSupplierId) {
+      setErrorMsg('Please select a supplier.');
+      return;
+    }
+    if (addedItems.length === 0) {
+      setErrorMsg('Please add at least one item to return.');
+      return;
+    }
+    if (parsedCashReceived > totalReturnAmount) {
+      setErrorMsg('Cash received cannot exceed total return amount.');
+      return;
+    }
+
+    const supplierObj = branchSuppliers.find((s) => s.id === selectedSupplierId);
+    const savedReturnNumber = returnNumber;
 
     try {
       const ret = erpStore.recordPurchaseReturn(
         {
           branchId: activeBranchId,
-          returnNumber: `PRET-${getQatarYear()}-${String(erpStore.purchaseReturns.length + 1).padStart(4, '0')}`,
-          originalPurchaseNumber: selectedPurchase.invoiceNumber,
-          originalPurchaseId: selectedPurchase.id,
-          returnDate: getQatarTodayYmd(),
-          type: selectedPurchase.type === 'no_stock_service' ? 'service' : selectedPurchase.type,
-          supplierId: selectedPurchase.partyId,
-          supplierName: selectedPurchase.partyName,
-          items: selectedPurchase.items,
-          returnAmount: prAmountOverride ? Number(prAmountOverride) : selectedPurchase.totalAmount,
-          cashReceivedAmount: prStatus === 'Received' || prStatus === 'Defective' ? Number(prCashReceived || 0) : 0,
+          returnNumber: savedReturnNumber,
+          originalPurchaseNumber: referenceNote.trim() || supplierPurchases[0]?.invoiceNumber || 'DIRECT-RETURN',
+          returnDate,
+          type: derivedHeaderType,
+          supplierId: selectedSupplierId,
+          supplierName: supplierObj?.name || supplierNameInput || 'Supplier',
+          items: addedItems,
+          returnAmount: totalReturnAmount,
+          cashReceivedAmount: parsedCashReceived,
           status: prStatus,
-          reason: prReason,
-          supplierBalanceAdjusted: prAdjustSupplier,
+          reason: remarks.trim() || 'Purchase Return (Item-wise)',
+          supplierBalanceAdjusted: adjustSupplierBalance,
           processedBy: currentUser.name,
         },
         currentUser.name,
         currentUser.role
       );
+
+      handleClearForm();
       setSuccessMsg(
-        `Purchase Return ${ret.returnNumber} recorded [${ret.status}]. ${
-          ret.status === 'Not Received' || ret.status === 'Pending Supplier Confirmation'
-            ? 'Stock remained untouched as required by Not Received protection rule.'
-            : 'Stock updated.'
-        }`
+        isPrStatusConfirmed
+          ? `Purchase Return ${ret.returnNumber} saved (${ret.status}). Stock adjusted.`
+          : `Purchase Return ${ret.returnNumber} saved as "${ret.status}". Stock & cash unchanged until confirmed.`
       );
-      setPurInvId('');
-      setPrReason('');
-      setPrAmountOverride('');
-      setPrCashReceived('0');
+      setPrintModalDoc({ type: 'purchase_return', invoice: ret });
+      setPurSubMode('history');
+    } catch (err: any) {
+      setErrorMsg(err.message);
+    }
+  };
+
+  const handleUpdateHistoryStatus = (returnId: string, nextStatus: PurchaseReturnStatus) => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (isReadOnly) {
+      setErrorMsg('Supervisor is strictly Read-Only.');
+      return;
+    }
+    try {
+      erpStore.updatePurchaseReturnStatus(returnId, nextStatus, currentUser.name, currentUser.role);
+      setSuccessMsg(`${t('Purchase return status updated to')} ${t(nextStatus)}.`);
     } catch (err: any) {
       setErrorMsg(err.message);
     }
   };
 
   return (
-    <div className="space-y-5" dir={dir}>
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2">
-            {onBack && (
-              <button
-                type="button"
-                onClick={handleGuardedBack}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-300 dark:border-slate-700 transition"
-              >
-                <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} /> {t('Back')}
-              </button>
-            )}
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <RotateCcw className="w-5 h-5 text-amber-500 dark:text-amber-400" />
-              {mode === 'sales' ? t('Sales Returns & Credit Notes') : t('Purchase Returns (Supplier Return Tracking)')}
-            </h2>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {t('Strict Stock Rules: Sales Return Condition Check • Purchase Return "Not Received" never alters inventory')}
-          </p>
+    <div className="h-full flex flex-col overflow-hidden gap-2 p-2 text-xs" dir={dir}>
+      {/* Top Header Banner — MY ERP SHOP Pink/Magenta Theme */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-pink-600 via-rose-600 to-pink-700 text-white rounded-xl px-3.5 py-2 shadow-md shrink-0">
+        <div className="flex items-center gap-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={handleGuardedBack}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition"
+            >
+              <ArrowLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} /> {t('Back')}
+            </button>
+          )}
+          <h2 className="text-sm font-extrabold flex items-center gap-1.5">
+            <RotateCcw className="w-4 h-4" />
+            {mode === 'sales' ? t('Sales Returns') : t('Purchase Return (Item-wise)')}
+          </h2>
         </div>
 
-        <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+        <div className="flex items-center gap-2">
+          {mode === 'purchase' && (
+            <div className="flex bg-black/20 p-0.5 rounded-lg border border-pink-400/30 text-xs">
+              <button
+                type="button"
+                onClick={() => setPurSubMode('history')}
+                className={`px-2.5 py-1 rounded-md font-bold transition flex items-center gap-1 ${
+                  purSubMode === 'history'
+                    ? 'bg-white text-pink-700 shadow'
+                    : 'text-pink-100 hover:text-white'
+                }`}
+              >
+                <RotateCcw className="w-3 h-3" /> {t('History')} ({scopedPurchaseReturns.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPurSubMode('new')}
+                className={`px-2.5 py-1 rounded-md font-bold transition flex items-center gap-1 ${
+                  purSubMode === 'new'
+                    ? 'bg-white text-pink-700 shadow'
+                    : 'text-pink-100 hover:text-white'
+                }`}
+              >
+                {t('New Return')}
+              </button>
+            </div>
+          )}
           <button
-            onClick={() => setMode('sales')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition ${mode === 'sales' ? 'bg-cyan-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
+            type="button"
+            onClick={() => {
+              setMode(mode === 'sales' ? 'purchase' : 'sales');
+              setErrorMsg(null);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold border border-white/25 transition"
           >
-            {t('Sales Returns')} ({scopedSalesReturns.length})
-          </button>
-          <button
-            onClick={() => setMode('purchase')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition ${mode === 'purchase' ? 'bg-amber-600 text-white shadow' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`}
-          >
-            {t('Purchase Returns')} ({erpStore.filterByBranch(erpStore.purchaseReturns).length})
+            {mode === 'sales' ? t('Purchase Returns') : t('Sales Returns')}
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200 text-xs flex justify-between">
+        <div className="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-xs flex justify-between items-center shrink-0">
           <span>{errorMsg}</span>
-          <button onClick={() => setErrorMsg(null)}><X className="w-4 h-4" /></button>
+          <button type="button" onClick={() => setErrorMsg(null)}>
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
       {successMsg && (
-        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-200 text-xs flex justify-between">
+        <div className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-200 text-xs flex justify-between items-center shrink-0">
           <span>{successMsg}</span>
-          <button onClick={() => setSuccessMsg(null)}><X className="w-4 h-4" /></button>
+          <button type="button" onClick={() => setSuccessMsg(null)}>
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
       {mode === 'sales' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <form onSubmit={handleSubmitSalesReturn} className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t('Record Sales Return')}</h3>
+        /* SALES RETURN — COMPACT ITEM-WISE RETURN + FULL REGISTER */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 flex-1 min-h-0 overflow-hidden">
+          <form
+            onSubmit={handleSubmitSalesReturn}
+            className="lg:col-span-5 bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 rounded-xl p-3 flex flex-col gap-2 overflow-y-auto text-xs"
+          >
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center justify-between">
+              <span>{t('Record Sales Return')}</span>
+              <span className="text-[10px] font-mono text-pink-700 dark:text-pink-300">
+                {buildNextSequentialReturnNumber('SRET', erpStore.salesReturns.map((r) => r.returnNumber))}
+              </span>
+            </h3>
+
             <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Scan Barcode / IMEI / Invoice # + Enter')}</label>
-              <div className="relative">
-                <Barcode className="w-3.5 h-3.5 text-cyan-600 absolute start-2.5 top-2.5" />
-                <input
-                  type="text"
-                  value={saleScanInput}
-                  onChange={(e) => setSaleScanInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && saleScanInput.trim()) {
-                      e.preventDefault();
-                      const q = saleScanInput.trim().toLowerCase();
-                      const resolved = erpStore.resolveBarcodeScan(saleScanInput.trim(), activeBranchId, 'all', { includeZeroStock: true });
-                      const hit = scopedSales.find((s) =>
-                        s.invoiceNumber.toLowerCase() === q ||
-                        s.items.some((it) => {
-                          const bc = erpStore.resolveBarcodeForLineItem(it, s.branchId || activeBranchId).toLowerCase();
-                          return (
-                            bc === q ||
-                            (it.barcode || '').toLowerCase() === q ||
-                            (it.batchBarcode || '').toLowerCase() === q ||
-                            (it.productCode || '').toLowerCase() === q ||
-                            (it.imei1 || '').toLowerCase() === q ||
-                            (resolved && it.itemId === resolved.product.id)
-                          );
-                        })
-                      );
-                      if (hit) {
-                        setSaleInvId(hit.id);
-                        setErrorMsg(null);
-                        setSuccessMsg(`Matched Sale ${hit.invoiceNumber} (${hit.customerName}) for "${saleScanInput.trim()}".`);
-                        setSaleScanInput('');
-                      } else {
-                        setErrorMsg(`No posted sales invoice matched "${saleScanInput.trim()}".`);
-                      }
-                    }
-                  }}
-                  placeholder={t('Scan product barcode, batch barcode, IMEI or invoice #...')}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-cyan-300 dark:border-cyan-700 rounded-xl ps-8 pe-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white"
-                />
-              </div>
+              <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
+                {t('Scan Barcode / IMEI / Invoice # + Enter')}
+              </label>
+              <input
+                type="text"
+                value={saleScanInput}
+                onChange={(e) => setSaleScanInput(e.target.value)}
+                onKeyDown={handleSalesScanKeyDown}
+                placeholder={t('Scan barcode, IMEI or invoice #...')}
+                className="w-full bg-pink-50/40 dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
+              />
             </div>
+
             <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Original Sales Invoice')} *</label>
+              <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
+                {t('Original Sales Invoice')} *
+              </label>
               <select
                 value={saleInvId}
                 onChange={(e) => setSaleInvId(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
               >
-                <option value="">-- {t('Select Sales Invoice')} --</option>
+                <option value="">-- {t('Select Invoice')} --</option>
                 {scopedSales.map((s) => {
                   const sum = erpStore.getReturnedQtySummaryForSale(s);
-                  const suffix = sum.isFullyReturned
-                    ? ` [${t('Fully Returned')}]`
+                  const statusTag = sum.isFullyReturned
+                    ? ' [Fully Returned]'
                     : sum.isPartiallyReturned
-                    ? ` [${t('Partial Return')}: ${sum.totalReturnedQty}/${sum.totalSoldQty}]`
-                    : '';
+                      ? ` [Partial Return: ${sum.totalReturnedQty}/${sum.totalSoldQty}]`
+                      : '';
                   return (
-                    <option key={s.id} value={s.id} disabled={sum.isFullyReturned}>
-                      {s.invoiceNumber} — {s.customerName} (QAR {s.grandTotal}){suffix}
+                    <option key={s.id} value={s.id}>
+                      {s.invoiceNumber} — {s.customerName} (QAR {Number(s.grandTotal || 0).toFixed(2)}){statusTag}
                     </option>
                   );
                 })}
               </select>
             </div>
-            {selectedSale && selectedSale.items.length > 0 && selectedSaleSummary && (
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5 max-h-48 overflow-y-auto">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-500">
-                  <span>{t('Invoice Items & Batches')}</span>
-                  <span>{t('Return Qty')}</span>
-                </div>
-                {selectedSale.items.map((it, idx) => {
-                  const bc = erpStore.resolveBarcodeForLineItem(it, selectedSale.branchId || activeBranchId);
-                  const alreadyRet = selectedSaleSummary.lineReturnedQty[idx] || 0;
-                  const remQty = selectedSaleSummary.lineRemainingQty[idx] ?? 0;
-                  const curReturnQty = srLineQtys[idx] ?? 0;
-                  return (
-                    <div key={idx} className="flex items-start justify-between gap-2 text-[11px] border-t first:border-t-0 border-slate-200/70 dark:border-slate-800/70 pt-1.5 first:pt-0">
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                          {it.nameEn}{it.color ? ` (${it.color})` : ''}{it.batchNumber ? ` · ${it.batchNumber}` : ''}
+
+            {/* Item-wise return quantity table */}
+            {selectedSale && selectedSaleSummary && (
+              <div className="border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-hidden">
+                {/* Mobile Card View */}
+                <div className="md:hidden max-h-52 overflow-y-auto divide-y divide-pink-100 dark:divide-slate-800 bg-white dark:bg-slate-950" data-erp-mobile-sr-items="true">
+                  {selectedSale.items.map((it, idx) => {
+                    const rem = Math.max(0, selectedSaleSummary.lineRemainingQty[idx] ?? 0);
+                    return (
+                      <div key={idx} className="p-2.5 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-slate-900 dark:text-white break-words">{it.nameEn}</div>
+                          <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300">
+                            {it.barcode || it.imei1 || '—'} · {t('Sold')}: {it.quantity} · {t('Rem.')}: {rem}
+                          </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                          {bc && (
-                            <span className="text-cyan-700 dark:text-cyan-300 font-semibold ltr-keep">
-                              BC: {bc}
-                            </span>
-                          )}
-                          {it.imei1 && (
-                            <span className="text-amber-700 dark:text-amber-300 ltr-keep">
-                              IMEI: {it.imei1}
-                            </span>
-                          )}
-                          {it.warranty && (
-                            <span className="text-slate-500 dark:text-slate-400">
-                              {t('Warranty')}: {it.warranty}
-                            </span>
-                          )}
-                          <span className="ltr-keep">
-                            {t('Sold')}: {it.quantity}× {it.unitPrice.toFixed(2)}
-                          </span>
-                          {alreadyRet > 0 && (
-                            <span className="text-rose-600 dark:text-rose-400 font-semibold ltr-keep">
-                              {t('Returned')}: {alreadyRet}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
                         <input
                           type="number"
-                          dir="ltr"
                           min={0}
-                          max={remQty}
-                          disabled={remQty <= 0}
-                          value={curReturnQty}
+                          max={rem}
+                          disabled={rem <= 0}
+                          value={srLineQtys[idx] ?? 0}
                           onChange={(e) => {
-                            const val = Math.max(0, Math.min(remQty, Math.floor(Number(e.target.value) || 0)));
-                            setSrLineQtys((prev) => ({ ...prev, [idx]: val }));
+                            const raw = Math.floor(Number(e.target.value) || 0);
+                            const clamped = Math.max(0, Math.min(rem, raw));
+                            setSrLineQtys((prev) => ({ ...prev, [idx]: clamped }));
                           }}
-                          className="w-14 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1 text-center font-mono text-xs text-slate-900 dark:text-white disabled:opacity-40"
-                          title={`${t('Max returnable')}: ${remQty}`}
+                          className="w-16 shrink-0 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 text-center font-mono font-bold text-xs"
                         />
-                        <span className="text-[10px] font-mono text-slate-400 ltr-keep">/{remQty}</span>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                {/* PC Table View */}
+                <div className="hidden md:block max-h-36 overflow-auto">
+                  <table className="w-full text-start text-[11px]">
+                    <thead className="bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-200 font-bold sticky top-0">
+                      <tr>
+                        <th className="p-1.5">{t('Item')}</th>
+                        <th className="p-1.5 text-center">{t('Sold')}</th>
+                        <th className="p-1.5 text-center">{t('Rem.')}</th>
+                        <th className="p-1.5 text-center w-16">{t('Ret Qty')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-pink-100 dark:divide-slate-800">
+                      {selectedSale.items.map((it, idx) => {
+                        const rem = Math.max(0, selectedSaleSummary.lineRemainingQty[idx] ?? 0);
+                        return (
+                          <tr key={idx}>
+                            <td className="p-1.5">
+                              <div className="font-semibold text-slate-900 dark:text-white truncate max-w-[160px]">
+                                {it.nameEn}
+                              </div>
+                              {(it.barcode || it.imei1) && (
+                                <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300">
+                                  {it.barcode || it.imei1}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-1.5 text-center font-mono">{it.quantity}</td>
+                            <td className="p-1.5 text-center font-mono text-pink-700 dark:text-pink-300 font-bold">
+                              {rem}
+                            </td>
+                            <td className="p-1.5 text-center">
+                              <input
+                                type="number"
+                                min={0}
+                                max={rem}
+                                disabled={rem <= 0}
+                                value={srLineQtys[idx] ?? 0}
+                                onChange={(e) => {
+                                  const raw = Math.floor(Number(e.target.value) || 0);
+                                  const clamped = Math.max(0, Math.min(rem, raw));
+                                  setSrLineQtys((prev) => ({ ...prev, [idx]: clamped }));
+                                }}
+                                className="w-14 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1 py-0.5 text-center font-mono font-bold text-[11px]"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
+
+            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Item Condition')}</label>
+                <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
+                  {t('Item Condition')}
+                </label>
                 <select
                   value={srCondition}
-                  onChange={(e) => setSrCondition(e.target.value as any)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                  onChange={(e) => setSrCondition(e.target.value as 'good_restock' | 'damaged' | 'faulty')}
+                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white"
                 >
-                  <option value="good_restock">{t('Good Condition (Restock)')}</option>
-                  <option value="damaged">{t('Damaged (Do Not Restock)')}</option>
-                  <option value="faulty">{t('Faulty (Do Not Restock)')}</option>
+                  <option value="good_restock">{t('Good (Restock)')}</option>
+                  <option value="damaged">{t('Damaged')}</option>
+                  <option value="faulty">{t('Faulty')}</option>
                 </select>
               </div>
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Refund Method')}</label>
+                <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
+                  {t('Refund Method')}
+                </label>
                 <select
                   value={srRefundMethod}
                   onChange={(e) => setSrRefundMethod(e.target.value as PaymentMethod)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white"
                 >
-                  <option value="cash">{t('Cash Refund')}</option>
-                  <option value="bank_transfer">{t('Bank Refund')}</option>
-                  <option value="card">{t('Card Reversal')}</option>
+                  <option value="cash">{t('Cash')}</option>
+                  <option value="bank_transfer">{t('Bank Transfer')}</option>
+                  <option value="card">{t('Card')}</option>
                 </select>
               </div>
             </div>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Refund Amount (QAR)')}</label>
-              <input
-                type="number"
-                dir="ltr"
-                value={srAmountOverride}
-                onChange={(e) => setSrAmountOverride(e.target.value)}
-                placeholder={selectedSale ? String(computedSelectedReturnRefund.toFixed(2)) : '0.00'}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono"
-              />
+
+            <div className="grid grid-cols-2 gap-2 items-end">
+              <div>
+                <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
+                  {t('Refund Amount (QAR)')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={srAmountOverride}
+                  onChange={(e) => setSrAmountOverride(e.target.value)}
+                  placeholder={computedSaleRefundAmount.toFixed(2)}
+                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 dark:text-white"
+                />
+              </div>
+              <label className="flex items-center gap-2 pb-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={srCreditNote}
+                  onChange={(e) => setSrCreditNote(e.target.checked)}
+                  className="accent-pink-600 rounded"
+                />
+                <span>{t('Issue Credit Note')}</span>
+              </label>
             </div>
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={srCreditNote} onChange={(e) => setSrCreditNote(e.target.checked)} className="rounded accent-cyan-600" />
-              {t('Issue Customer Credit Note instead of cash payout')}
-            </label>
+
             <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Reason')} *</label>
+              <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
+                {t('Reason')} *
+              </label>
               <input
                 type="text"
                 value={srReason}
                 onChange={(e) => setSrReason(e.target.value)}
-                placeholder={t('Customer return reason...')}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                placeholder={t('Reason...')}
+                className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
               />
             </div>
+
             <button
               type="submit"
-              disabled={isReadOnly || isSubmittingSalesReturn || (Boolean(selectedSale) && totalSelectedReturnQty <= 0)}
-              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold disabled:opacity-50"
+              disabled={isReadOnly || isSubmittingSalesReturn || Boolean(selectedSaleSummary?.isFullyReturned)}
+              className="w-full py-2 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 disabled:opacity-50 text-white rounded-lg font-bold shadow mt-auto"
             >
-              {t('Process Sales Return')}
+              {isSubmittingSalesReturn
+                ? t('Processing...')
+                : `${t('Process Sales Return')} (QAR ${effectiveSaleRefundAmount.toFixed(2)})`}
             </button>
           </form>
 
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">{t('Sales Return Register')}</h3>
-            <div
-              ref={salesReturnsScrollRef}
-              onScroll={handleSalesReturnsScroll}
-              onKeyDown={handleSalesReturnsKeyDown}
-              className="overflow-x-auto"
-            >
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 rounded-xl p-3 flex flex-col min-h-0 overflow-hidden">
+            <h3 className="text-xs font-bold mb-2 text-slate-900 dark:text-white shrink-0">
+              {t('Sales Return Register')} ({scopedSalesReturns.length})
+            </h3>
+            {/* Mobile Card View */}
+            <div className="md:hidden overflow-y-auto flex-1 space-y-2" data-erp-mobile-sales-returns="true">
+              {scopedSalesReturns.map((r) => (
+                <div key={r.id} className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-black text-pink-700 dark:text-pink-300">{r.returnNumber}</div>
+                      <div className="font-bold text-slate-900 dark:text-white break-words">{r.customerName}</div>
+                      <div className="text-[10px] font-mono text-slate-500">
+                        {r.returnDate} · Inv: {r.originalInvoiceNumber}
+                      </div>
+                    </div>
+                    <div className="text-end shrink-0">
+                      <div className="font-mono font-black text-rose-600 dark:text-rose-400">
+                        QAR {Number(r.totalRefund || 0).toFixed(2)}
+                      </div>
+                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300">
+                        {r.condition === 'good_restock' ? t('Restock') : r.condition === 'damaged' ? t('Damaged') : t('Faulty')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-slate-700 dark:text-slate-300 space-y-0.5">
+                    {(r.items || []).map((it, i) => (
+                      <div key={i} className="break-words">
+                        <span className="font-semibold">{it.quantity}× {it.nameEn}</span>
+                        {(it.barcode || it.imei1) && <span className="ms-1 font-mono text-[10px] text-slate-500">({it.barcode || it.imei1})</span>}
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPrintModalDoc({ type: 'sales_return', invoice: r })}
+                    className="w-full py-1.5 bg-pink-600 hover:bg-pink-500 text-white rounded-lg font-bold text-[11px]"
+                  >
+                    {t('Print')}
+                  </button>
+                </div>
+              ))}
+              {scopedSalesReturns.length === 0 && (
+                <div className="p-6 text-center text-slate-400">{t('No sales returns recorded yet.')}</div>
+              )}
+            </div>
+            {/* PC Table View */}
+            <div className="hidden md:block overflow-auto flex-1">
               <table className="w-full text-start text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
+                <thead className="bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-200 font-bold border-b border-pink-200 dark:border-pink-800 sticky top-0">
                   <tr>
-                    <th className="p-2.5">{t('Return #')}</th>
-                    <th className="p-2.5">{t('Date')}</th>
-                    <th className="p-2.5">{t('Orig Inv')}</th>
-                    <th className="p-2.5">{t('Customer')}</th>
-                    <th className="p-2.5">{t('Items & Barcode')}</th>
-                    <th className="p-2.5">{t('Condition')}</th>
-                    <th className="p-2.5 text-end">{t('Refund (QAR)')}</th>
-                    <th className="p-2.5 text-end">{t('Print')}</th>
+                    <th className="p-2">{t('Return #')}</th>
+                    <th className="p-2">{t('Date')}</th>
+                    <th className="p-2">{t('Orig Inv')}</th>
+                    <th className="p-2">{t('Customer')}</th>
+                    <th className="p-2">{t('Items & Barcode')}</th>
+                    <th className="p-2">{t('Condition')}</th>
+                    <th className="p-2 text-end">{t('Refund')}</th>
+                    <th className="p-2 text-end">{t('Print')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {scopedSalesReturns.map((r) => {
-                    const isSelectedRow = selectedSalesReturnId === r.id;
-                    return (
-                    <tr
-                      key={r.id}
-                      data-erp-row-key={r.id}
-                      tabIndex={isSelectedRow ? 0 : -1}
-                      onClick={() => captureSalesReturnPosition(r.id)}
-                      className={`outline-none cursor-pointer ${
-                        isSelectedRow
-                          ? 'bg-cyan-50/90 dark:bg-cyan-950/40 ring-1 ring-inset ring-cyan-500/50'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <td className="p-2.5 font-mono text-slate-900 dark:text-white font-bold ltr-keep whitespace-nowrap">{r.returnNumber}</td>
-                      <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap ltr-keep">{r.returnDate || '-'}</td>
-                      <td className="p-2.5 font-mono text-cyan-600 dark:text-cyan-400 ltr-keep whitespace-nowrap">{r.originalInvoiceNumber}</td>
-                      <td className="p-2.5 text-slate-700 dark:text-slate-300">{r.customerName}</td>
-                      <td className="p-2.5">
-                        <div className="space-y-1 max-w-[230px]">
-                          {(r.items || []).map((it, idx) => {
-                            const bc = erpStore.resolveBarcodeForLineItem(it, r.branchId);
-                            return (
-                              <div key={idx} className="leading-tight">
-                                <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                                  {it.nameEn} <span className="font-mono text-rose-600 dark:text-rose-400 ltr-keep">×{it.quantity}</span>
-                                </div>
-                                {(bc || it.imei1) && (
-                                  <div className="flex flex-wrap items-center gap-x-2 text-[10px] font-mono">
-                                    {bc && <span className="text-cyan-700 dark:text-cyan-300 ltr-keep">BC: {bc}</span>}
-                                    {it.imei1 && <span className="text-amber-700 dark:text-amber-300 ltr-keep">IMEI: {it.imei1}</span>}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
+                <tbody className="divide-y divide-pink-100 dark:divide-slate-800">
+                  {scopedSalesReturns.map((r) => (
+                    <tr key={r.id} className="hover:bg-pink-50/50 dark:hover:bg-slate-800/60">
+                      <td className="p-2 font-mono font-bold whitespace-nowrap">{r.returnNumber}</td>
+                      <td className="p-2 font-mono whitespace-nowrap">{r.returnDate}</td>
+                      <td className="p-2 font-mono text-pink-700 dark:text-pink-300 whitespace-nowrap">
+                        {r.originalInvoiceNumber}
                       </td>
-                      <td className="p-2.5 uppercase text-[10px] text-amber-600 dark:text-amber-300 font-semibold whitespace-nowrap">{t(r.condition)}</td>
-                      <td className="p-2.5 text-end font-mono text-rose-600 dark:text-rose-400 font-bold ltr-keep whitespace-nowrap">{r.totalRefund.toFixed(2)}</td>
-                      <td className="p-2.5 text-end whitespace-nowrap">
+                      <td className="p-2">{r.customerName}</td>
+                      <td className="p-2 text-[11px]">
+                        {(r.items || []).map((it, i) => (
+                          <div key={i} className="leading-tight">
+                            <span className="font-semibold">{it.quantity}× {it.nameEn}</span>
+                            {(it.barcode || it.imei1) && (
+                              <span className="ms-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                ({it.barcode || it.imei1})
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="p-2 whitespace-nowrap">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300">
+                          {r.condition === 'good_restock'
+                            ? t('Restock')
+                            : r.condition === 'damaged'
+                              ? t('Damaged')
+                              : t('Faulty')}
+                        </span>
+                      </td>
+                      <td className="p-2 text-end font-mono text-rose-600 dark:text-rose-400 font-bold whitespace-nowrap">
+                        {Number(r.totalRefund || 0).toFixed(2)}
+                      </td>
+                      <td className="p-2 text-end">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            captureSalesReturnPosition(r.id);
-                            setPrintModalDoc({ type: 'sales_return', invoice: r });
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 dark:bg-cyan-600 hover:bg-slate-800 dark:hover:bg-cyan-500 text-white font-bold text-[10px]"
-                          title={t('Print SALES RETURN')}
+                          onClick={() => setPrintModalDoc({ type: 'sales_return', invoice: r })}
+                          className="px-2 py-1 bg-pink-600 hover:bg-pink-500 text-white rounded font-bold text-[10px]"
                         >
-                          <Printer className="w-3 h-3" /> {t('Print')}
+                          {t('Print')}
                         </button>
                       </td>
                     </tr>
-                    );
-                  })}
+                  ))}
                   {scopedSalesReturns.length === 0 && (
-                    <tr><td colSpan={8} className="p-6 text-center text-slate-500">{t('No sales returns recorded yet.')}</td></tr>
+                    <tr>
+                      <td colSpan={8} className="p-6 text-center text-slate-400">
+                        {t('No sales returns recorded yet.')}
+                      </td>
+                    </tr>
                   )}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <form onSubmit={handleSubmitPurchaseReturn} className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t('Record Purchase Return')}</h3>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Scan Barcode / Purchase Bill # + Enter')}</label>
-              <div className="relative">
-                <Barcode className="w-3.5 h-3.5 text-amber-600 absolute start-2.5 top-2.5" />
-                <input
-                  type="text"
-                  value={purScanInput}
-                  onChange={(e) => setPurScanInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && purScanInput.trim()) {
-                      e.preventDefault();
-                      const q = purScanInput.trim().toLowerCase();
-                      const resolved = erpStore.resolveBarcodeScan(purScanInput.trim(), activeBranchId, 'all', { includeZeroStock: true });
-                      const hit = scopedPurchases.find((p) =>
-                        p.invoiceNumber.toLowerCase() === q ||
-                        p.items.some((it) =>
-                          (it.barcode || '').toLowerCase() === q ||
-                          (it.batchBarcode || '').toLowerCase() === q ||
-                          (it.productCode || '').toLowerCase() === q ||
-                          (it.imei1 || '').toLowerCase() === q ||
-                          (resolved && it.itemId === resolved.product.id)
-                        )
-                      );
-                      if (hit) {
-                        setPurInvId(hit.id);
-                        setErrorMsg(null);
-                        setSuccessMsg(`Matched Purchase ${hit.invoiceNumber} (${hit.partyName}) for "${purScanInput.trim()}".`);
-                        setPurScanInput('');
-                      } else {
-                        setErrorMsg(`No posted purchase bill matched "${purScanInput.trim()}".`);
-                      }
-                    }
-                  }}
-                  placeholder={t('Scan product barcode, batch barcode or bill #...')}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-amber-300 dark:border-amber-700 rounded-xl ps-8 pe-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Original Purchase Bill')} *</label>
-              <select
-                value={purInvId}
-                onChange={(e) => setPurInvId(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
-              >
-                <option value="">-- {t('Select Purchase Invoice')} --</option>
-                {scopedPurchases.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.invoiceNumber} — {p.partyName} (QAR {p.totalAmount})
-                  </option>
-                ))}
-              </select>
-            </div>
-            {selectedPurchase && selectedPurchase.items.length > 0 && (
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 max-h-28 overflow-y-auto">
-                <div className="text-[10px] font-bold uppercase text-slate-500">{t('Purchase Items & Batches')}</div>
-                {selectedPurchase.items.map((it, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {it.nameEn}{it.color ? ` (${it.color})` : ''}{it.warranty ? ` · ${it.warranty}` : ''}{it.batchNumber ? ` · ${it.batchNumber}` : ''}
-                    </span>
-                    <span className="font-mono text-amber-700 dark:text-amber-300 shrink-0 ltr-keep">
-                      {it.quantity}× {it.unitPrice.toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Supplier Return Status')} *</label>
-              <select
-                value={prStatus}
-                onChange={(e) => {
-                  const nextStatus = e.target.value as PurchaseReturnStatus;
-                  setPrStatus(nextStatus);
-                  if (nextStatus !== 'Received' && nextStatus !== 'Defective') {
-                    setPrCashReceived('0');
-                  }
-                }}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
-              >
-                <option value="Received">{t('Received (Supplier Accepted / Adjust Stock)')}</option>
-                <option value="Not Received">{t('Not Received (Stock MUST NOT Increase or Alter)')}</option>
-                <option value="Defective">{t('Defective Return')}</option>
-                <option value="Pending Supplier Confirmation">{t('Pending Supplier Confirmation')}</option>
-              </select>
-            </div>
-            {prStatus === 'Not Received' && (
-              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-200 text-[11px] flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span>{t('Protection Active: "Not Received" status will keep physical inventory quantities unchanged.')}</span>
-              </div>
-            )}
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Return Amount (QAR)')}</label>
-              <input
-                type="number"
-                dir="ltr"
-                value={prAmountOverride}
-                onChange={(e) => setPrAmountOverride(e.target.value)}
-                placeholder={selectedPurchase ? String(selectedPurchase.totalAmount) : '0.00'}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Actual Cash Received (QAR)')}</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                dir="ltr"
-                value={prCashReceived}
-                onChange={(e) => setPrCashReceived(e.target.value)}
-                disabled={prStatus !== 'Received' && prStatus !== 'Defective'}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono disabled:opacity-50"
-              />
-              <p className="text-[10px] text-slate-500 mt-1">{t('Enter only cash physically received; remaining amount stays as supplier balance adjustment.')}</p>
-            </div>
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={prAdjustSupplier} onChange={(e) => setPrAdjustSupplier(e.target.checked)} className="rounded accent-amber-600" />
-              {t('Adjust Supplier Payable Ledger Balance')}
-            </label>
-            <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Return Reason')} *</label>
-              <input
-                type="text"
-                value={prReason}
-                onChange={(e) => setPrReason(e.target.value)}
-                placeholder={t('Reason for returning to supplier...')}
-                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
-              />
-            </div>
+      ) : purSubMode === 'history' ? (
+        /* PURCHASE RETURN HISTORY REGISTER */
+        <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 rounded-xl p-3 flex-1 min-h-0 overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between pb-2 shrink-0">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <RotateCcw className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" /> {t('Purchase Return Register')}
+            </h3>
             <button
-              type="submit"
-              disabled={isReadOnly}
-              className="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold disabled:opacity-50"
+              type="button"
+              onClick={() => setPurSubMode('new')}
+              className="px-3 py-1 rounded-lg bg-gradient-to-r from-pink-600 to-rose-600 text-white text-xs font-bold shadow transition"
             >
-              {t('Submit Purchase Return')}
+              + {t('New Return')}
             </button>
-          </form>
-
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">{t('Purchase Return Register')}</h3>
-            <div
-              ref={purchaseReturnsScrollRef}
-              onScroll={handlePurchaseReturnsScroll}
-              onKeyDown={handlePurchaseReturnsKeyDown}
-              className="overflow-x-auto"
-            >
-              <table className="w-full text-start text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th className="p-2.5">{t('Return #')}</th>
-                    <th className="p-2.5">{t('Supplier')}</th>
-                    <th className="p-2.5">{t('Status')}</th>
-                    <th className="p-2.5 text-end">{t('Amount (QAR)')}</th>
-                    <th className="p-2.5 text-end">{t('Update / Print')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {scopedPurchaseReturns.map((r) => {
-                    const isSelectedRow = selectedPurchaseReturnId === r.id;
-                    return (
+          </div>
+          {/* Mobile Card View */}
+          <div className="md:hidden overflow-y-auto flex-1 space-y-2" data-erp-mobile-purchase-returns="true">
+            {scopedPurchaseReturns.map((r) => (
+              <div
+                key={r.id}
+                onClick={() => capturePurchaseReturnPosition(r.id)}
+                className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-pink-200 dark:border-pink-800/60 space-y-2 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono font-black text-pink-700 dark:text-pink-300">{r.returnNumber}</div>
+                    <div className="font-bold text-slate-900 dark:text-white break-words">{r.supplierName}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {r.returnDate} · {(r.items || []).length} {t('items')}
+                    </div>
+                  </div>
+                  <div className="text-end shrink-0 font-mono font-black text-pink-700 dark:text-pink-300">
+                    QAR {Number(r.returnAmount || 0).toFixed(2)}
+                    <div className="text-[10px] font-normal text-slate-500">
+                      {t('Cash Rec.')}: {Number(r.cashReceivedAmount || 0).toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
+                  <select
+                    aria-label={t('Status')}
+                    disabled={isReadOnly}
+                    value={r.status}
+                    onChange={(e) => handleUpdateHistoryStatus(r.id, e.target.value as PurchaseReturnStatus)}
+                    className={`flex-1 px-2 py-1 rounded-lg border text-[11px] font-bold outline-none disabled:opacity-60 ${getPurchaseReturnStatusBadgeClass(r.status)}`}
+                  >
+                    {PURCHASE_RETURN_STATUS_OPTIONS.map((st) => (
+                      <option key={st} value={st}>
+                        {t(st)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPrintModalDoc({ type: 'purchase_return', invoice: r });
+                    }}
+                    className="px-3 py-1 bg-pink-600 hover:bg-pink-500 text-white rounded-lg text-[11px] font-bold shrink-0"
+                  >
+                    {t('Print')}
+                  </button>
+                </div>
+              </div>
+            ))}
+            {scopedPurchaseReturns.length === 0 && (
+              <div className="p-6 text-center text-slate-400">{t('No purchase returns recorded yet.')}</div>
+            )}
+          </div>
+          {/* PC Table View */}
+          <div
+            ref={purchaseReturnsScrollRef}
+            onScroll={handlePurchaseReturnsScroll}
+            onKeyDown={handlePurchaseReturnsKeyDown}
+            className="hidden md:block overflow-auto flex-1"
+          >
+            <table className="w-full text-start text-xs">
+              <thead className="bg-pink-50 dark:bg-pink-950/60 text-pink-800 dark:text-pink-200 uppercase font-bold border-b border-pink-200 dark:border-pink-800 sticky top-0 z-10">
+                <tr>
+                  <th className="p-2">{t('Return #')}</th>
+                  <th className="p-2">{t('Date')}</th>
+                  <th className="p-2">{t('Supplier')}</th>
+                  <th className="p-2">{t('Items')}</th>
+                  <th className="p-2">{t('Status')}</th>
+                  <th className="p-2 text-end">{t('Cash Rec.')}</th>
+                  <th className="p-2 text-end">{t('Amount (QAR)')}</th>
+                  <th className="p-2 text-end">{t('Action')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-pink-100 dark:divide-slate-800">
+                {scopedPurchaseReturns.map((r) => {
+                  const isSelectedRow = selectedPurchaseReturnId === r.id;
+                  return (
                     <tr
                       key={r.id}
                       data-erp-row-key={r.id}
                       tabIndex={isSelectedRow ? 0 : -1}
                       onClick={() => capturePurchaseReturnPosition(r.id)}
-                      className={`outline-none cursor-pointer ${
+                      className={`cursor-pointer ${
                         isSelectedRow
-                          ? 'bg-amber-50/90 dark:bg-amber-950/35 ring-1 ring-inset ring-amber-500/50'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          ? 'bg-pink-50 dark:bg-pink-950/40 ring-1 ring-inset ring-pink-500'
+                          : 'hover:bg-pink-50/40 dark:hover:bg-slate-800/50'
                       }`}
                     >
-                      <td className="p-2.5 font-mono text-slate-900 dark:text-white font-bold ltr-keep">{r.returnNumber}</td>
-                      <td className="p-2.5 text-slate-700 dark:text-slate-300">{r.supplierName}</td>
-                      <td className="p-2.5">
-                        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-slate-800 border border-amber-200 dark:border-slate-700 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
-                          {t(r.status)}
-                        </span>
+                      <td className="p-2 font-mono font-bold whitespace-nowrap">{r.returnNumber}</td>
+                      <td className="p-2 font-mono whitespace-nowrap">{r.returnDate}</td>
+                      <td className="p-2 font-semibold">{r.supplierName}</td>
+                      <td className="p-2 whitespace-nowrap">{(r.items || []).length} {t('items')}</td>
+                      <td className="p-2" onClick={(e) => e.stopPropagation()}>
+                        <select
+                          aria-label={t('Status')}
+                          disabled={isReadOnly}
+                          value={r.status}
+                          onChange={(e) =>
+                            handleUpdateHistoryStatus(r.id, e.target.value as PurchaseReturnStatus)
+                          }
+                          className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold outline-none cursor-pointer disabled:opacity-60 ${getPurchaseReturnStatusBadgeClass(r.status)}`}
+                        >
+                          {PURCHASE_RETURN_STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {t(st)}
+                            </option>
+                          ))}
+                        </select>
                       </td>
-                      <td className="p-2.5 text-end font-mono text-emerald-600 dark:text-emerald-400 font-bold ltr-keep">{r.returnAmount.toFixed(2)}</td>
-                      <td className="p-2.5 text-end">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {!isReadOnly && (
-                            <select
-                              value={r.status}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                erpStore.updatePurchaseReturnStatus(r.id, e.target.value as PurchaseReturnStatus, currentUser.name, currentUser.role)
-                              }
-                              className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded px-2 py-1 text-[10px] text-slate-900 dark:text-white"
-                            >
-                              <option value="Received">{t('Received')}</option>
-                              <option value="Not Received">{t('Not Received')}</option>
-                              <option value="Defective">{t('Defective')}</option>
-                              <option value="Pending Supplier Confirmation">{t('Pending Confirmation')}</option>
-                            </select>
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              capturePurchaseReturnPosition(r.id);
-                              setPrintModalDoc({ type: 'purchase_return', invoice: r });
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 dark:bg-amber-600 hover:bg-slate-800 dark:hover:bg-amber-500 text-white font-bold text-[10px]"
-                            title={t('Print PURCHASE RETURN')}
-                          >
-                            <Printer className="w-3 h-3" /> {t('Print')}
-                          </button>
-                        </div>
+                      <td className="p-2 text-end font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {Number(r.cashReceivedAmount || 0).toFixed(2)}
+                      </td>
+                      <td className="p-2 text-end font-mono text-pink-700 dark:text-pink-300 font-bold whitespace-nowrap">
+                        {Number(r.returnAmount || 0).toFixed(2)}
+                      </td>
+                      <td className="p-2 text-end">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPrintModalDoc({ type: 'purchase_return', invoice: r });
+                          }}
+                          className="px-2 py-1 bg-pink-600 hover:bg-pink-500 text-white rounded text-[10px] font-bold"
+                        >
+                          {t('Print')}
+                        </button>
                       </td>
                     </tr>
-                    );
-                  })}
-                  {scopedPurchaseReturns.length === 0 && (
-                    <tr><td colSpan={5} className="p-6 text-center text-slate-500">{t('No purchase returns recorded yet.')}</td></tr>
-                  )}
-                </tbody>
-              </table>
+                  );
+                })}
+                {scopedPurchaseReturns.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="p-6 text-center text-slate-400">
+                      {t('No purchase returns recorded yet.')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        /* PURCHASE RETURN (ITEM-WISE) — AUTO FIT SINGLE DISPLAY, AUTO-ADD ON SEARCH/SCAN */
+        <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 rounded-xl p-2.5 flex-1 min-h-0 flex flex-col justify-between overflow-hidden shadow-sm gap-2">
+          {/* TOP SECTION: COMPACT RETURN INFO + SUPPLIER PURCHASE SUMMARY + AUTO-ADD SEARCH */}
+          <div className="space-y-1.5 shrink-0">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-lg bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800/60 text-xs">
+              <div>
+                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-0.5 text-[10.5px]">
+                  {t('Return No.')}
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={returnNumber}
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 font-mono font-bold text-slate-900 dark:text-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-0.5 text-[10.5px]">
+                  {t('Supplier')} *
+                </label>
+                <select
+                  value={selectedSupplierId}
+                  onChange={(e) => {
+                    setSelectedSupplierId(e.target.value);
+                    const sup = branchSuppliers.find((s) => s.id === e.target.value);
+                    setSupplierNameInput(sup?.name || '');
+                  }}
+                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 text-slate-900 dark:text-white font-semibold text-xs"
+                >
+                  <option value="">-- {t('Select Supplier')} --</option>
+                  {branchSuppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-0.5 text-[10.5px]">
+                  {t('Return Date')} *
+                </label>
+                <input
+                  type="date"
+                  value={returnDate}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-900 dark:text-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-0.5 text-[10.5px]">
+                  {t('Reference (Optional)')}
+                </label>
+                <input
+                  type="text"
+                  value={referenceNote}
+                  onChange={(e) => setReferenceNote(e.target.value)}
+                  placeholder={t('Invoice No. / Note')}
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-slate-900 dark:text-white text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Instant Search & Auto-Add Bar + Total Purchased (This Supplier) Card */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-stretch">
+              <div ref={searchContainerRef} className="relative sm:col-span-8 flex flex-col justify-center">
+                <div className="relative flex items-center">
+                  <Search className="w-4 h-4 text-pink-600 dark:text-pink-400 absolute start-2.5" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setShowSuggestions(true);
+                    }}
+                    onFocus={() => setShowSuggestions(true)}
+                    onKeyDown={handleScanOrSearchKeyDown}
+                    placeholder={t('Scan Barcode or Search Item Name (Press Enter or Click to Auto-Add)...')}
+                    className="w-full bg-white dark:bg-slate-950 border-2 border-pink-400 dark:border-pink-600 rounded-lg ps-8 pe-8 py-1.5 text-xs font-semibold text-slate-900 dark:text-white shadow-inner"
+                  />
+                  <span className="absolute end-2.5 text-pink-600 dark:text-pink-400 pointer-events-none">
+                    <Barcode className="w-4 h-4" />
+                  </span>
+                </div>
+
+                {/* Solid opaque dropdown (no liquid-glass bleed-through) */}
+                {showSuggestions && productSuggestions.length > 0 && (
+                  <div className="absolute top-full z-50 start-0 end-0 mt-1 bg-white dark:bg-slate-900 border-2 border-pink-400 dark:border-pink-600 rounded-xl shadow-2xl max-h-52 overflow-y-auto divide-y divide-pink-100 dark:divide-slate-800">
+                    {productSuggestions.map((prod) => {
+                      const desc = buildItemDescription(prod);
+                      return (
+                        <div
+                          key={prod.id}
+                          onClick={() => handleAutoAddProduct(prod)}
+                          className="px-3 py-2 bg-white dark:bg-slate-900 hover:bg-pink-50 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-white truncate">
+                              {prod.nameEn}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                              {prod.barcode ? `BC: ${prod.barcode}` : 'BC: -'}
+                              {desc ? ` · ${desc}` : ''}
+                              {` · Cost: QAR ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800 shrink-0">
+                            {prod.itemType === 'mobile'
+                              ? t('Mobile')
+                              : prod.itemType === 'watch'
+                                ? t('Watch')
+                                : t('Accessory')}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Total Purchased (This Supplier) summary card */}
+              <div className="sm:col-span-4 flex items-center justify-between gap-2 px-3 py-1 rounded-lg bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800/70">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-pink-800 dark:text-pink-200 uppercase truncate">
+                    {t('Total Purchased (This Supplier)')}
+                  </div>
+                  <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                    {supplierPurchases.length} {t('invoices')} · {supplierPurchaseStats.qty} {t('pcs')}
+                  </div>
+                </div>
+                <div className="text-end font-mono font-extrabold text-xs text-pink-700 dark:text-pink-300 shrink-0">
+                  QAR {supplierPurchaseStats.amount.toFixed(2)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile Card View */}
+          <div className="md:hidden border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-y-auto flex-1 min-h-[110px] divide-y divide-pink-100 dark:divide-slate-800 bg-white dark:bg-slate-950" data-erp-mobile-pr-added="true">
+            {addedItems.map((item, idx) => {
+              const lineAmount = (Number(item.unitPrice || 0) * Number(item.quantity || 0)).toFixed(2);
+              const descText = buildItemDescription(item);
+              const isSerialized = item.itemType === 'mobile' && Boolean(item.imei1);
+              return (
+                <div key={`${item.itemId}-${idx}`} className="p-2.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-white break-words">
+                        {idx + 1}. {item.nameEn}
+                      </div>
+                      <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300">
+                        {item.barcode || '-'}{descText ? ` · ${descText}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteItem(idx)}
+                      className="p-1.5 rounded-lg bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 shrink-0"
+                      title={t('Delete')}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 items-end text-[10.5px]">
+                    <div>
+                      <span className="text-slate-500 block mb-0.5">{t('Cost (QAR)')}</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={item.unitPrice}
+                        onChange={(e) => handleUpdateLineCost(idx, Number(e.target.value))}
+                        className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 font-mono font-bold text-xs"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block mb-0.5">{t('Return Qty')}</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max={isSerialized ? 1 : undefined}
+                        disabled={isSerialized}
+                        value={item.quantity}
+                        onChange={(e) => handleUpdateLineQty(idx, Number(e.target.value))}
+                        className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 text-center font-mono font-bold text-xs disabled:opacity-60"
+                      />
+                    </div>
+                    <div className="text-end pb-1 font-mono font-black text-pink-700 dark:text-pink-300">
+                      {lineAmount}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {addedItems.length === 0 && (
+              <div className="p-5 text-center text-slate-400 font-medium text-xs">
+                {t('Search or scan a product above — items will auto-add instantly.')}
+              </div>
+            )}
+          </div>
+          {/* ADDED ITEMS TABLE — Compact & Flexible to Auto-Fit Any Desktop Display */}
+          <div className="hidden md:block border border-pink-200 dark:border-pink-800/60 rounded-lg overflow-auto flex-1 min-h-[110px]">
+            <table className="w-full text-start text-xs">
+              <thead className="bg-pink-100 dark:bg-pink-950/70 text-pink-900 dark:text-pink-100 uppercase font-bold border-b border-pink-200 dark:border-pink-800 sticky top-0 z-10">
+                <tr>
+                  <th className="p-1.5 w-8 text-center">#</th>
+                  <th className="p-1.5">{t('Item Name')}</th>
+                  <th className="p-1.5">{t('Barcode')}</th>
+                  <th className="p-1.5">{t('Description')}</th>
+                  <th className="p-1.5 text-end w-24">{t('Cost (QAR)')}</th>
+                  <th className="p-1.5 text-center w-20">{t('Return Qty')}</th>
+                  <th className="p-1.5 text-end w-24">{t('Amount')}</th>
+                  <th className="p-1.5 text-center w-12">{t('Action')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-pink-100 dark:divide-slate-800">
+                {addedItems.map((item, idx) => {
+                  const lineAmount = (Number(item.unitPrice || 0) * Number(item.quantity || 0)).toFixed(2);
+                  const descText = buildItemDescription(item);
+                  const isSerialized = item.itemType === 'mobile' && Boolean(item.imei1);
+                  return (
+                    <tr key={`${item.itemId}-${idx}`} className="hover:bg-pink-50/50 dark:hover:bg-slate-800/60">
+                      <td className="p-1.5 text-center font-mono font-bold text-slate-500">{idx + 1}</td>
+                      <td className="p-1.5 font-bold text-slate-900 dark:text-white">{item.nameEn}</td>
+                      <td className="p-1.5 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        {item.barcode || '-'}
+                      </td>
+                      <td className="p-1.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                        {descText || '-'}
+                      </td>
+                      <td className="p-1.5 text-end font-mono">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={item.unitPrice}
+                          onChange={(e) => handleUpdateLineCost(idx, Number(e.target.value))}
+                          className="w-20 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1.5 py-0.5 text-end font-mono font-bold text-xs text-slate-900 dark:text-white"
+                        />
+                      </td>
+                      <td className="p-1.5 text-center font-mono">
+                        <input
+                          type="number"
+                          min="1"
+                          max={isSerialized ? 1 : undefined}
+                          disabled={isSerialized}
+                          title={isSerialized ? t('Serialized mobile IMEI quantity is fixed to 1') : undefined}
+                          value={item.quantity}
+                          onChange={(e) => handleUpdateLineQty(idx, Number(e.target.value))}
+                          className="w-16 bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded px-1.5 py-0.5 text-center font-mono font-bold text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                        />
+                      </td>
+                      <td className="p-1.5 text-end font-mono font-bold text-pink-700 dark:text-pink-300 whitespace-nowrap">
+                        {lineAmount}
+                      </td>
+                      <td className="p-1.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem(idx)}
+                          className="p-1 rounded bg-rose-100 dark:bg-rose-950 hover:bg-rose-200 dark:hover:bg-rose-900 text-rose-700 dark:text-rose-300"
+                          title={t('Delete')}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {addedItems.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="p-5 text-center text-slate-400 font-medium">
+                      {t('Search or scan a product above — items will auto-add instantly.')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* BOTTOM FOOTER SECTION: STATUS, CASH RECEIVED, PAYABLE ADJUST, REMARKS & ACTIONS */}
+          <div className="shrink-0 space-y-1.5 pt-1 border-t border-pink-100 dark:border-slate-800">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+              <div className="md:col-span-3">
+                <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
+                  {t('Status')}
+                </label>
+                <select
+                  value={prStatus}
+                  onChange={(e) => setPrStatus(e.target.value as PurchaseReturnStatus)}
+                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 text-xs font-bold text-slate-900 dark:text-white"
+                >
+                  {PURCHASE_RETURN_STATUS_OPTIONS.map((st) => (
+                    <option key={st} value={st}>
+                      {t(st)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
+                  {t('Cash Received (QAR)')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={totalReturnAmount || undefined}
+                  step="0.01"
+                  disabled={!isPrStatusConfirmed}
+                  value={isPrStatusConfirmed ? cashReceivedInput : '0'}
+                  onChange={(e) => setCashReceivedInput(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-950 border border-pink-300 dark:border-pink-700 rounded-lg px-2 py-1 font-mono font-bold text-xs text-slate-900 dark:text-white disabled:opacity-50"
+                />
+              </div>
+
+              <div className="md:col-span-3 pb-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={adjustSupplierBalance}
+                    onChange={(e) => setAdjustSupplierBalance(e.target.checked)}
+                    className="accent-pink-600 rounded"
+                  />
+                  <span>{t('Adjust Supplier Balance')}</span>
+                </label>
+                <div className="text-[10px] font-mono text-pink-700 dark:text-pink-300 ps-5">
+                  {t('Payable Adj.')}: QAR {supplierPayableReductionPreview.toFixed(2)}
+                </div>
+              </div>
+
+              <div className="md:col-span-4">
+                <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
+                  {t('Remarks / Reason')}
+                </label>
+                <input
+                  type="text"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder={t('Remarks / Return reason (optional)...')}
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 rounded-lg px-3 py-1 text-xs font-mono">
+                <span>
+                  {t('Items')}: <strong className="text-pink-700 dark:text-pink-300">{addedItems.length}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  {t('Qty')}: <strong className="text-pink-700 dark:text-pink-300">{totalReturnQty}</strong>
+                </span>
+                <span>·</span>
+                <span>
+                  {t('Total')}: <strong className="text-pink-700 dark:text-pink-300 font-extrabold">QAR {totalReturnAmount.toFixed(2)}</strong>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleClearForm}
+                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold text-xs border border-slate-300 dark:border-slate-700"
+                >
+                  {t('Clear')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (addedItems.length === 0) {
+                      setErrorMsg('No items added to print.');
+                      return;
+                    }
+                    const previewRet = {
+                      id: 'preview-' + Date.now(),
+                      branchId: activeBranchId,
+                      returnNumber,
+                      originalPurchaseNumber: referenceNote || 'PREVIEW',
+                      returnDate,
+                      type: derivedHeaderType,
+                      supplierId: selectedSupplierId,
+                      supplierName:
+                        branchSuppliers.find((s) => s.id === selectedSupplierId)?.name || 'Supplier',
+                      items: addedItems,
+                      returnAmount: totalReturnAmount,
+                      cashReceivedAmount: parsedCashReceived,
+                      status: prStatus,
+                      reason: remarks || 'Preview',
+                      supplierBalanceAdjusted: adjustSupplierBalance,
+                      processedBy: currentUser.name,
+                      createdAt: new Date().toISOString(),
+                    };
+                    setPrintModalDoc({ type: 'purchase_return', invoice: previewRet });
+                  }}
+                  className="px-3 py-1.5 rounded-lg border-2 border-pink-600 text-pink-700 dark:text-pink-300 hover:bg-pink-50 dark:hover:bg-pink-950/40 font-bold text-xs transition flex items-center gap-1"
+                >
+                  <Printer className="w-3.5 h-3.5" /> {t('Print')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePurchaseReturn}
+                  disabled={isReadOnly || addedItems.length === 0}
+                  className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white font-extrabold text-xs shadow transition flex items-center gap-1 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {t('Save Return')}
+                </button>
+              </div>
             </div>
           </div>
         </div>

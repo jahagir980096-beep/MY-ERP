@@ -224,8 +224,8 @@ export const PrinterProfileIndicatorBar: React.FC<PrinterProfileIndicatorBarProp
       dir={dir}
       className={`no-print rounded-xl border ${
         isBarcode
-          ? 'bg-cyan-50/75 dark:bg-cyan-950/25 border-cyan-200 dark:border-cyan-800/70'
-          : 'bg-indigo-50/75 dark:bg-indigo-950/25 border-indigo-200 dark:border-indigo-800/70'
+          ? 'bg-pink-50/75 dark:bg-pink-950/25 border-pink-200 dark:border-pink-800/70'
+          : 'bg-rose-50/60 dark:bg-rose-950/25 border-rose-200 dark:border-rose-800/70'
       } ${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} text-xs space-y-2`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -233,8 +233,8 @@ export const PrinterProfileIndicatorBar: React.FC<PrinterProfileIndicatorBarProp
           <span
             className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg font-bold text-[10.5px] ${
               isBarcode
-                ? 'bg-cyan-600 text-white'
-                : 'bg-indigo-600 text-white'
+                ? 'bg-pink-600 text-white'
+                : 'bg-pink-800 text-white'
             }`}
           >
             {isBarcode ? <Barcode className="w-3 h-3" /> : <FileText className="w-3 h-3" />}
@@ -255,9 +255,9 @@ export const PrinterProfileIndicatorBar: React.FC<PrinterProfileIndicatorBarProp
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 text-slate-800 dark:text-slate-100 font-bold text-[11px] shrink-0 transition"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 text-slate-800 dark:text-slate-100 font-bold text-[11px] shrink-0 transition"
         >
-          <Printer className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+          <Printer className="w-3 h-3 text-pink-600 dark:text-pink-400" />
           <span>{t('Change Printer')}</span>
           {open ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
         </button>
@@ -448,7 +448,7 @@ export const PrinterProfileIndicatorBar: React.FC<PrinterProfileIndicatorBarProp
                 type="button"
                 disabled={busy}
                 onClick={() => handleSave('device')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-[11px] transition"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-bold text-[11px] transition"
               >
                 <Save className="w-3 h-3" />
                 {t('Save for This PC')}
@@ -745,7 +745,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div>
           <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <Printer className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            <Printer className="w-4 h-4 text-pink-600 dark:text-pink-400" />
             {t('Printer Settings — Saved Profiles per Computer & Branch')}
           </h4>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -755,7 +755,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1">
-            <Laptop className="w-3.5 h-3.5 text-cyan-600" />
+            <Laptop className="w-3.5 h-3.5 text-pink-600" />
             <input
               type="text"
               value={pcLabelDraft}
@@ -797,7 +797,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
               type="button"
               disabled={loadingPrinters}
               onClick={() => void refreshInstalledPrinters()}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-cyan-500 text-slate-800 dark:text-slate-100 font-bold text-[11px] disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-pink-500 text-slate-800 dark:text-slate-100 font-bold text-[11px] disabled:opacity-50"
             >
               <RefreshCw className={`w-3 h-3 ${loadingPrinters ? 'animate-spin' : ''}`} />
               {t('Windows Printers')} ({installedPrinters.length})
@@ -809,13 +809,13 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
       {/* Two-Column Split: Barcode vs Bill Printer Profiles */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* LEFT: BARCODE / LABEL PRINTER PROFILE */}
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-cyan-200 dark:border-cyan-800/60 space-y-3">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Barcode className="w-4 h-4 text-cyan-600" />
+              <Barcode className="w-4 h-4 text-pink-600" />
               {t('Barcode / Label Printing')}
             </div>
-            <span className="px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-800 dark:text-cyan-200 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-800 dark:text-pink-200 text-[10px] font-bold">
               {barcodeSource === 'device'
                 ? t('This PC')
                 : barcodeSource === 'branch_cloud'
@@ -864,7 +864,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                 <button
                   type="button"
                   onClick={() => void handleAddPrinter('barcode')}
-                  className="px-2.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold flex items-center gap-1 shrink-0"
+                  className="px-2.5 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold flex items-center gap-1 shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" /> {t('Add')}
                 </button>
@@ -923,7 +923,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                   onClick={() => setBcDraft({ ...bcDraft, printMethod: 'DIRECT_THERMAL' as ZebraPrintMethod })}
                   className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-bold transition ${
                     (bcDraft.printMethod || zebraConfigStore.getSnapshot().printMethod) !== 'THERMAL_TRANSFER'
-                      ? 'bg-cyan-600 border-cyan-600 text-white'
+                      ? 'bg-pink-600 border-pink-600 text-white'
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                   }`}
                 >
@@ -934,7 +934,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                   onClick={() => setBcDraft({ ...bcDraft, printMethod: 'THERMAL_TRANSFER' as ZebraPrintMethod })}
                   className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-bold transition ${
                     (bcDraft.printMethod || zebraConfigStore.getSnapshot().printMethod) === 'THERMAL_TRANSFER'
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      ? 'bg-pink-800 border-pink-800 text-white'
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                   }`}
                 >
@@ -945,7 +945,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
           </div>
 
           {(bcDraft.connectionMode === 'lan_tcp' || bcDraft.connectionMode === 'wifi_tcp') && (
-            <div className="p-2.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
+            <div className="p-2.5 rounded-xl bg-pink-50/60 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800 space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">
@@ -992,7 +992,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                   type="button"
                   disabled={bcTestBusy}
                   onClick={() => void handleTestNetworkPrint('barcode')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-white font-bold text-[11px] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-700 hover:bg-pink-600 text-white font-bold text-[11px] disabled:opacity-50"
                 >
                   <Printer className="w-3 h-3" />
                   {t('Test ZPL Print')}
@@ -1034,7 +1034,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                   key={p}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold ${
                     selected
-                      ? 'bg-cyan-600 border-cyan-600 text-white'
+                      ? 'bg-pink-600 border-pink-600 text-white'
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                   }`}
                 >
@@ -1065,7 +1065,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
               type="button"
               disabled={busyKind === 'barcode'}
               onClick={() => void handleSave('barcode', 'device')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-[11px]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-bold text-[11px]"
             >
               <Save className="w-3.5 h-3.5" />
               {t('Save Barcode Printer (This PC)')}
@@ -1085,13 +1085,13 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
         </div>
 
         {/* RIGHT: BILL / RECEIPT PRINTER PROFILE */}
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/60 space-y-3">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-800/60 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-indigo-600" />
+              <FileText className="w-4 h-4 text-pink-700 dark:text-pink-400" />
               {t('Bill / Receipt Printing')}
             </div>
-            <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-800 dark:text-pink-200 text-[10px] font-bold">
               {billSource === 'device'
                 ? t('This PC')
                 : billSource === 'branch_cloud'
@@ -1140,7 +1140,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                 <button
                   type="button"
                   onClick={() => void handleAddPrinter('bill')}
-                  className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold flex items-center gap-1 shrink-0"
+                  className="px-2.5 py-1.5 rounded-xl bg-pink-700 hover:bg-pink-600 text-white font-bold flex items-center gap-1 shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" /> {t('Add')}
                 </button>
@@ -1191,7 +1191,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
           </div>
 
           {(billDraft.connectionMode === 'lan_tcp' || billDraft.connectionMode === 'wifi_tcp') && (
-            <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-2">
+            <div className="p-2.5 rounded-xl bg-pink-50/60 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800 space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">
@@ -1238,7 +1238,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                   type="button"
                   disabled={billTestBusy}
                   onClick={() => void handleTestNetworkPrint('bill')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white font-bold text-[11px] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-700 hover:bg-pink-600 text-white font-bold text-[11px] disabled:opacity-50"
                 >
                   <Printer className="w-3 h-3" />
                   {t('Test ESC/POS Print')}
@@ -1280,7 +1280,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
                   key={p}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold ${
                     selected
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      ? 'bg-pink-700 border-pink-700 text-white'
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                   }`}
                 >
@@ -1311,7 +1311,7 @@ export const PrinterProfilesSettingsCard: React.FC<PrinterProfilesSettingsCardPr
               type="button"
               disabled={busyKind === 'bill'}
               onClick={() => void handleSave('bill', 'device')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-[11px]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-pink-700 hover:bg-pink-600 disabled:opacity-50 text-white font-bold text-[11px]"
             >
               <Save className="w-3.5 h-3.5" />
               {t('Save Bill Printer (This PC)')}
