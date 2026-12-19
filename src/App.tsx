@@ -1651,6 +1651,109 @@ export default function App() {
     pendingSidebarFocusRestoreRef.current = false;
   }, [currentUser, activeModule, sidebarOpen]);
 
+  // Legacy/shortcut module aliases map strictly to their primary permission groups
+  const resolvePermissionKey = (moduleId: ModuleId): ModuleId => {
+    const map: Partial<Record<ModuleId, ModuleId>> = {
+      invoice: 'sales_billing',
+      mobile_sales: 'mobile_accessories',
+      watch_sales: 'watch_module',
+      mobile_phones: 'mobile_accessories',
+      watches: 'watch_module',
+      mobile_purchase: 'purchase_management',
+      watch_purchase: 'purchase_management',
+      repair_service: 'mobile_service',
+      service_management: 'mobile_service',
+      warranty_management: 'mobile_service',
+      no_stock_service: 'mobile_repairing',
+      sales_reports: 'reports',
+      profit_reports: 'audit_logs',
+      stock_adjustments: 'inventory',
+      sales_return: 'sales_returns',
+      item_profiles: 'reports',
+    };
+    return map[moduleId] || moduleId;
+  };
+
+  const canUserAccessModule = (user: EmployeeUser, moduleId: ModuleId): boolean => {
+    const userIsSuper = isSuperAdmin(user.role);
+    const userIsAdmin = isAdminRole(user.role);
+    if (userIsSuper) return true;
+    const key = resolvePermissionKey(moduleId);
+    if (
+      user.role === 'salesman' &&
+      (moduleId === 'warranty_collection' || moduleId === 'warranty_diary' || moduleId === 'mobile_service' || moduleId === 'driver_collection')
+    ) {
+      return true;
+    }
+    if (moduleId === 'profit_reports' && !erpStore.canViewProfit(user.role)) return false;
+    if (moduleId === 'settings' && canUseLocalUpdateCenter(user)) {
+      return true;
+    }
+    if (['branch_management', 'role_management', 'employees', 'audit_logs'].includes(key) && !userIsAdmin) {
+      // Allow only if an explicit Custom Role grants view access to this module
+      if (user.customRoleId) {
+        return erpStore.getEffectiveModuleAccess(user, key, 'view');
+      }
+      return false;
+    }
+    if (moduleId === 'shop_money_access') {
+      return erpStore.getShopMoneyAccessPermissionsForUser(user).view;
+    }
+    if (moduleId === 'warranty_diary') {
+      return erpStore.getWarrantyDiaryPermissionsForUser(user).view;
+    }
+    if (user.customRoleId) {
+      return erpStore.getEffectiveModuleAccess(user, moduleId, 'view') || erpStore.getEffectiveModuleAccess(user, key, 'view');
+    }
+    // Strict Super Admin enforcement: only modules explicitly granted in allowedModules are shown
+    const granted = Array.isArray(user.allowedModules) ? user.allowedModules : [];
+    if (granted.includes(moduleId)) return true;
+    if (key !== moduleId && granted.includes(key)) return true;
+    return false;
+  };
+
+  const currentUserAllowedModulesKey =
+    currentUser && Array.isArray(currentUser.allowedModules) ? currentUser.allowedModules.join(',') : '';
+
+  // Immediate eviction if active module is revoked by Super Admin (kept strictly above all early returns)
+  useEffect(() => {
+    if (!currentUser) return;
+    if (activeModule === 'dashboard') return;
+    if (!canUserAccessModule(currentUser, activeModule)) {
+      navStackRef.current = [createRootNavEntry()];
+      subViewStepBackRef.current = null;
+      setSettingsInitialSection(undefined);
+      setIsWorkspaceDirty(false);
+      setActiveModule('dashboard');
+      setSidebarOpen(false);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(
+          {
+            erpNav: true,
+            depth: 0,
+            module: 'dashboard',
+            branchWorkspace: erpStore.openedBranchId || undefined,
+          },
+          ''
+        );
+      }
+      setAccessBanner(
+        t('Access Restricted: Your current role ({role}) does not have permission for "{module}".', {
+          role: translateRole(currentUser.role),
+          module: activeModule.replace(/_/g, ' '),
+        })
+      );
+      const timer = setTimeout(() => setAccessBanner(null), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    currentUser?.id,
+    currentUser?.role,
+    currentUser?.customRoleId,
+    currentUserAllowedModulesKey,
+    activeModule,
+  ]);
+
   // LOGIN-FIRST SECURITY GATE (wait briefly if hydration still restoring remembered session)
   if (!currentUser) {
     if (pendingSession && !erpStore.offlineHydrated && !erpStore.initialized) {
@@ -2020,64 +2123,7 @@ export default function App() {
     { id: 'about_me', label: tr.nav.about_me, icon: User },
   ];
 
-  // Legacy/shortcut module aliases map strictly to their primary permission groups
-  const resolvePermissionKey = (moduleId: ModuleId): ModuleId => {
-    const map: Partial<Record<ModuleId, ModuleId>> = {
-      invoice: 'sales_billing',
-      mobile_sales: 'mobile_accessories',
-      watch_sales: 'watch_module',
-      mobile_phones: 'mobile_accessories',
-      watches: 'watch_module',
-      mobile_purchase: 'purchase_management',
-      watch_purchase: 'purchase_management',
-      repair_service: 'mobile_service',
-      service_management: 'mobile_service',
-      warranty_management: 'mobile_service',
-      no_stock_service: 'mobile_repairing',
-      sales_reports: 'reports',
-      profit_reports: 'audit_logs',
-      stock_adjustments: 'inventory',
-      sales_return: 'sales_returns',
-      item_profiles: 'reports',
-    };
-    return map[moduleId] || moduleId;
-  };
-
-  const canAccess = (moduleId: ModuleId): boolean => {
-    if (isSuper) return true;
-    const key = resolvePermissionKey(moduleId);
-    if (
-      currentUser.role === 'salesman' &&
-      (moduleId === 'warranty_collection' || moduleId === 'warranty_diary' || moduleId === 'mobile_service' || moduleId === 'driver_collection')
-    ) {
-      return true;
-    }
-    if (moduleId === 'profit_reports' && !erpStore.canViewProfit(currentUser.role)) return false;
-    if (moduleId === 'settings' && canUseLocalUpdateCenter(currentUser)) {
-      return true;
-    }
-    if (['branch_management', 'role_management', 'employees', 'audit_logs'].includes(key) && !isAdmin) {
-      // Allow only if an explicit Custom Role grants view access to this module
-      if (currentUser.customRoleId) {
-        return erpStore.getEffectiveModuleAccess(currentUser, key, 'view');
-      }
-      return false;
-    }
-    if (moduleId === 'shop_money_access') {
-      return erpStore.getShopMoneyAccessPermissionsForUser(currentUser).view;
-    }
-    if (moduleId === 'warranty_diary') {
-      return erpStore.getWarrantyDiaryPermissionsForUser(currentUser).view;
-    }
-    if (currentUser.customRoleId) {
-      return erpStore.getEffectiveModuleAccess(currentUser, moduleId, 'view') || erpStore.getEffectiveModuleAccess(currentUser, key, 'view');
-    }
-    // Strict Super Admin enforcement: only modules explicitly granted in allowedModules are shown
-    const granted = Array.isArray(currentUser.allowedModules) ? currentUser.allowedModules : [];
-    if (granted.includes(moduleId)) return true;
-    if (key !== moduleId && granted.includes(key)) return true;
-    return false;
-  };
+  const canAccess = (moduleId: ModuleId): boolean => canUserAccessModule(currentUser, moduleId);
 
   const ADMIN_OVERVIEW_ALLOWED: ModuleId[] = [
     'dashboard',
@@ -2164,28 +2210,6 @@ export default function App() {
       );
     }
   };
-
-  // Immediate eviction if active module is revoked by Super Admin
-  useEffect(() => {
-    if (!currentUser) return;
-    if (activeModule === 'dashboard') return;
-    if (!canAccess(activeModule)) {
-      resetNavStackToDashboard();
-      setAccessBanner(
-        t('Access Restricted: Your current role ({role}) does not have permission for "{module}".', {
-          role: translateRole(currentUser.role),
-          module: activeModule.replace(/_/g, ' '),
-        })
-      );
-      const timer = setTimeout(() => setAccessBanner(null), 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [
-    currentUser?.role,
-    currentUser?.customRoleId,
-    Array.isArray(currentUser?.allowedModules) ? currentUser.allowedModules.join(',') : '',
-    activeModule,
-  ]);
 
   const confirmBranchExit = () => {
     if (!branchExitConfirm) return;
