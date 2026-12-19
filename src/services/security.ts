@@ -419,6 +419,7 @@ export function canEditBarcodePrintPrice(user: EmployeeUser): boolean {
 export function canSupervisorConfirmDriver(role: UserRole, supervisorCanConfirm = true): boolean {
   if (isAdminRole(role)) return true;
   if (role === 'supervisor') return supervisorCanConfirm !== false;
+  if (role === 'salesman' || role === 'accountant' || role === 'cashier') return true;
   return false;
 }
 

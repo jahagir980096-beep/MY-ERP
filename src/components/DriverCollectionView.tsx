@@ -46,9 +46,10 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const userBranchScope = resolveUserBranchScope(currentUser, erpStore.branches);
   const canViewAllBranches = isAdminRole(currentUser.role) || userBranchScope.canSelectAll;
   const canViewCollections =
-    isAdminRole(currentUser.role) || (isSupervisor && (!supPerms || supPerms.viewBranchCollections !== false));
+    isAdminRole(currentUser.role) || !isSupervisor || !supPerms || supPerms.viewBranchCollections !== false;
   const canConfirmTask =
     isAdminRole(currentUser.role) ||
+    !isSupervisor ||
     (isSupervisor &&
       erpStore.settings.supervisorCanConfirmDriverCollection !== false &&
       (!supPerms ||
@@ -57,6 +58,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
         supPerms.verifyCashCollections));
   const canConfirmHandover =
     isAdminRole(currentUser.role) ||
+    !isSupervisor ||
     (isSupervisor &&
       erpStore.settings.supervisorCanConfirmDriverCollection !== false &&
       (!supPerms || supPerms.receiveDriverCash));

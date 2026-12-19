@@ -407,20 +407,22 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
     expect(stickerSrc).toContain('zebraConfigStore.saveDarkness');
   });
 
-  it('keeps Barcode print menu (barcode_mgmt) openly visible for Salesman, Staff, Custom Roles, and Admin across Desktop Dashboard, Sidebar, and Mobile', async () => {
+  it('strictly enforces Super Admin permissions for Barcode print module (barcode_mgmt) like purchase_management', async () => {
     const appSrc = readProjectFile('src/App.tsx');
     const dashSrc = readProjectFile('src/components/DashboardView.tsx');
     const empSrc = readProjectFile('src/components/EmployeeManagementView.tsx');
     const mobDashSrc = readProjectFile('src/components/mobile/MobileDashboardView.tsx');
     const mobShellSrc = readProjectFile('src/components/mobile/MobileAppShell.tsx');
 
-    // App.tsx canAccess opens barcode_mgmt for every non-driver user regardless of allowedModules/customRole
-    expect(appSrc).toContain("if (moduleId === 'barcode_mgmt' && currentUser.role !== 'driver') {");
+    // No hardcoded non-driver bypasses exist in App.tsx or DashboardView.tsx
+    expect(appSrc).not.toContain("if (moduleId === 'barcode_mgmt' && currentUser.role !== 'driver')");
+    expect(dashSrc).not.toContain("if (modId === 'barcode_mgmt' && currentUser.role !== 'driver') return true;");
+
+    // Barcode module is registered in desktop navigation and guarded by canAccess
     expect(appSrc).toContain("{ id: 'barcode_mgmt', label: tr.nav.barcode_mgmt, icon: Barcode }");
     expect(appSrc).toContain("'barcode_mgmt',");
 
-    // Desktop Dashboard & Quick Functions include Barcode next to Suppliers / Payment Vouchers
-    expect(dashSrc).toContain("if (modId === 'barcode_mgmt' && currentUser.role !== 'driver') return true;");
+    // Desktop Dashboard & Quick Functions include Barcode guarded by canOpenModule
     expect(dashSrc).toContain("{ id: 'barcode_mgmt', label: t('Barcode')");
     expect(dashSrc).toContain("canOpenModule('barcode_mgmt')");
 
@@ -429,23 +431,35 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
     expect(mobDashSrc).toContain("visible: canAccess('barcode_mgmt')");
     expect(mobShellSrc).toContain("{ id: 'barcode_mgmt', label: t('Barcode')");
 
-    // Default employee role presets include barcode_mgmt
+    // Employee presets and module selection list include barcode_mgmt
     expect(empSrc).toContain("'barcode_mgmt'");
 
-    // erpStore.getEffectiveModuleAccess allows barcode_mgmt view & print for salesman/custom-role/admin even when allowedModules omits it
     const { erpStore } = await import('../erpStore');
+
+    // 1. When Super Admin turns Barcode permission ON in allowedModules -> access granted
+    const salesmanWithBarcode: any = {
+      id: 'emp-salesman-withbc',
+      name: 'Salesman With Barcode',
+      role: 'salesman',
+      branchId: 'br-main',
+      allowedModules: ['dashboard', 'sales_billing', 'barcode_mgmt'],
+      status: 'active',
+    };
+    expect(erpStore.getEffectiveModuleAccess(salesmanWithBarcode, 'barcode_mgmt', 'view')).toBe(true);
+
+    // 2. When Super Admin turns Barcode permission OFF (omits from allowedModules) -> access denied
     const salesmanNoBarcode: any = {
       id: 'emp-salesman-nobc',
-      name: 'Salesman Test',
+      name: 'Salesman Without Barcode',
       role: 'salesman',
       branchId: 'br-main',
       allowedModules: ['dashboard', 'sales_billing'],
-      customRoleId: 'custom-role-without-barcode',
       status: 'active',
     };
-    expect(erpStore.getEffectiveModuleAccess(salesmanNoBarcode, 'barcode_mgmt', 'view')).toBe(true);
-    expect(erpStore.getEffectiveModuleAccess(salesmanNoBarcode, 'barcode_mgmt', 'print')).toBe(true);
+    expect(erpStore.getEffectiveModuleAccess(salesmanNoBarcode, 'barcode_mgmt', 'view')).toBe(false);
+    expect(erpStore.getEffectiveModuleAccess(salesmanNoBarcode, 'barcode_mgmt', 'print')).toBe(false);
 
+    // 3. Branch Admin without barcode in allowedModules -> access denied
     const branchAdminNoBarcode: any = {
       id: 'emp-admin-nobc',
       name: 'Branch Admin Test',
@@ -454,9 +468,21 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
       allowedModules: ['dashboard'],
       status: 'active',
     };
-    expect(erpStore.getEffectiveModuleAccess(branchAdminNoBarcode, 'barcode_mgmt', 'view')).toBe(true);
-    expect(erpStore.getEffectiveModuleAccess(branchAdminNoBarcode, 'barcode_mgmt', 'print')).toBe(true);
+    expect(erpStore.getEffectiveModuleAccess(branchAdminNoBarcode, 'barcode_mgmt', 'view')).toBe(false);
 
+    // 4. Super Admin always has full access regardless of allowedModules
+    const superAdminUser: any = {
+      id: 'emp-super',
+      name: 'Super Admin',
+      role: 'super_admin',
+      branchId: 'ALL',
+      allowedModules: [],
+      status: 'active',
+    };
+    expect(erpStore.getEffectiveModuleAccess(superAdminUser, 'barcode_mgmt', 'view')).toBe(true);
+    expect(erpStore.getEffectiveModuleAccess(superAdminUser, 'barcode_mgmt', 'print')).toBe(true);
+
+    // 5. Driver never has barcode access
     const driverUser: any = {
       id: 'emp-driver',
       name: 'Driver Test',

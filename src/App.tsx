@@ -492,6 +492,8 @@ export default function App() {
           if (!prev || prev.id !== found.id) return { ...found };
           const prevAuth = (prev.authorizedBranchIds || []).join(',');
           const nextAuth = (found.authorizedBranchIds || []).join(',');
+          const prevMods = (prev.allowedModules || []).join(',');
+          const nextMods = (found.allowedModules || []).join(',');
           const prevTheme = prev.preferences?.themeMode;
           const nextTheme = found.preferences?.themeMode;
           if (
@@ -499,6 +501,8 @@ export default function App() {
             prev.branchId !== found.branchId ||
             prevAuth !== nextAuth ||
             prev.status !== found.status ||
+            prevMods !== nextMods ||
+            prev.customRoleId !== found.customRoleId ||
             (nextTheme && prevTheme !== nextTheme)
           ) {
             return { ...found, preferences: found.preferences ? { ...found.preferences } : prev.preferences };
@@ -2041,14 +2045,10 @@ export default function App() {
 
   const canAccess = (moduleId: ModuleId): boolean => {
     if (isSuper) return true;
-    // Barcode print & label manager is open to all shop users (salesman, branch staff, admin) with zero role blockage
-    if (moduleId === 'barcode_mgmt' && currentUser.role !== 'driver') {
-      return true;
-    }
     const key = resolvePermissionKey(moduleId);
     if (
       currentUser.role === 'salesman' &&
-      (moduleId === 'warranty_collection' || moduleId === 'warranty_diary' || moduleId === 'mobile_service')
+      (moduleId === 'warranty_collection' || moduleId === 'warranty_diary' || moduleId === 'mobile_service' || moduleId === 'driver_collection')
     ) {
       return true;
     }
@@ -2164,6 +2164,28 @@ export default function App() {
       );
     }
   };
+
+  // Immediate eviction if active module is revoked by Super Admin
+  useEffect(() => {
+    if (!currentUser) return;
+    if (activeModule === 'dashboard') return;
+    if (!canAccess(activeModule)) {
+      resetNavStackToDashboard();
+      setAccessBanner(
+        t('Access Restricted: Your current role ({role}) does not have permission for "{module}".', {
+          role: translateRole(currentUser.role),
+          module: activeModule.replace(/_/g, ' '),
+        })
+      );
+      const timer = setTimeout(() => setAccessBanner(null), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    currentUser?.role,
+    currentUser?.customRoleId,
+    Array.isArray(currentUser?.allowedModules) ? currentUser.allowedModules.join(',') : '',
+    activeModule,
+  ]);
 
   const confirmBranchExit = () => {
     if (!branchExitConfirm) return;

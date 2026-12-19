@@ -1566,6 +1566,31 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       expect(appSrc).toContain('portal:driver:');
       expect(bellSrc).toContain('isNotificationReadByUser');
     });
+
+    it('ensures Driver Collection is open for salesmen and counter staff without false supervisor blockage', async () => {
+      const repoRoot = process.cwd();
+      const driverColSrc = fs.readFileSync(path.join(repoRoot, 'src/components/DriverCollectionView.tsx'), 'utf8');
+      const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+      const { canSupervisorConfirmDriver } = await import('../security');
+
+      // DriverCollectionView allows non-supervisors (salesman, accountant, cashier) to view collections
+      expect(driverColSrc).toContain('const canViewCollections =\n    isAdminRole(currentUser.role) || !isSupervisor || !supPerms || supPerms.viewBranchCollections !== false;');
+      expect(driverColSrc).toContain('canConfirmTask =\n    isAdminRole(currentUser.role) ||\n    !isSupervisor ||');
+      expect(driverColSrc).toContain('canConfirmHandover =\n    isAdminRole(currentUser.role) ||\n    !isSupervisor ||');
+
+      // App.tsx canAccess includes driver_collection for salesman
+      expect(appSrc).toContain("moduleId === 'driver_collection'");
+
+      // canSupervisorConfirmDriver allows salesman, accountant, cashier, and admin
+      expect(canSupervisorConfirmDriver('salesman')).toBe(true);
+      expect(canSupervisorConfirmDriver('accountant')).toBe(true);
+      expect(canSupervisorConfirmDriver('cashier')).toBe(true);
+      expect(canSupervisorConfirmDriver('branch_admin')).toBe(true);
+      expect(canSupervisorConfirmDriver('super_admin')).toBe(true);
+      expect(canSupervisorConfirmDriver('supervisor', true)).toBe(true);
+      expect(canSupervisorConfirmDriver('supervisor', false)).toBe(false);
+      expect(canSupervisorConfirmDriver('driver')).toBe(false);
+    });
   });
 });
 
