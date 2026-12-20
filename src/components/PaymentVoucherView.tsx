@@ -1311,6 +1311,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
       branchShopName: snap.branchShopName,
       branchName: snap.branchName,
       branchAddress: snap.branchAddress,
+      branchAddressAr: snap.branchAddressAr || undefined,
       branchPhone: snap.branchPhone,
       branchTaxInfo: snap.branchTaxInfo,
       branchSnapshot: {
@@ -1320,6 +1321,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
         shopName: snap.branchShopName,
         shopNameAr: snap.branchShopNameAr || undefined,
         address: snap.branchAddress,
+        addressAr: snap.branchAddressAr || undefined,
         phone: snap.branchPhone,
         taxInfo: snap.branchTaxInfo || undefined,
         capturedAt: new Date().toISOString(),

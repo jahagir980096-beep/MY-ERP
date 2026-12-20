@@ -58,7 +58,8 @@ export type ModuleId =
   | 'party_statement'
   | 'stock_checking'
   | 'supervisor_portal'
-  | 'driver_portal';
+  | 'driver_portal'
+  | 'software_updates';
 
 export type UserRole =
   | 'super_admin'
@@ -214,12 +215,14 @@ export interface BranchBarcodePrinterConfig {
 export interface Branch {
   id: string;
   branchCode: string; // Unique Branch ID e.g. BR-001
-  barcodePrefix?: string; // Permanent 2-digit unique branch barcode series (e.g. '11', '12', '13')
+  barcodePrefix?: string; // Permanent unique branch barcode prefix (e.g. '11', '12', '15')
+  barcodeStartNumber?: string; // Optional custom starting barcode serial (e.g. '15000001', '500001')
   shopName?: string; // Branch-specific Shop Name displayed on bills, barcodes & header
   shopNameAr?: string; // Optional Arabic shop name for bilingual receipts
   logoUrl?: string; // Branch-specific Shop Logo (strictly isolated per branch; never replaces Software Logo)
   name: string;
   address: string;
+  addressAr?: string; // Auto-translated / editable Arabic address for bilingual bills
   warehouseLocation?: string;
   taxGstNumber?: string;
   phone: string;
@@ -1111,6 +1114,7 @@ export interface PurchaseInvoice {
   branchShopNameAr?: string;
   branchName?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchTaxInfo?: string;
   employeeId?: string;
@@ -1184,6 +1188,7 @@ export interface SalesInvoice {
   branchShopNameAr?: string;
   branchName?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchTaxInfo?: string;
   employeeId?: string;
@@ -1260,6 +1265,7 @@ export interface ServiceJob {
   branchShopName?: string;
   branchName?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchTaxInfo?: string;
   employeeId?: string;
@@ -1318,6 +1324,7 @@ export interface PaymentVoucherBranchSnapshot {
   shopName: string;
   shopNameAr?: string;
   address: string;
+  addressAr?: string;
   phone: string;
   taxInfo?: string;
   capturedAt: string;
@@ -1394,6 +1401,7 @@ export interface PaymentVoucher {
   branchShopName?: string;
   branchName?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchTaxInfo?: string;
   employeeId?: string;
@@ -1743,6 +1751,7 @@ export interface SalesReturn {
   branchShopNameAr?: string;
   branchName?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchTaxInfo?: string;
   processedBy: string;
@@ -1778,6 +1787,7 @@ export interface PurchaseReturn {
   branchShopNameAr?: string;
   branchName?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchTaxInfo?: string;
   processedBy: string;
@@ -2728,6 +2738,7 @@ export interface DailyCashVoucher {
   branchShopName?: string;
   branchShopNameAr?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchPhone?: string;
   branchCrNumber?: string;
   branchLogoUrl?: string;

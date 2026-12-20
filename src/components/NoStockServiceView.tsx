@@ -589,7 +589,7 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
                           : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      {t('No Stock Item')}
+                      {t('Normal')}
                     </button>
                     <button
                       type="button"
@@ -603,7 +603,7 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
                           : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      {t('Service Work')}
+                      {t('Service')}
                     </button>
                   </div>
                 </div>
@@ -620,11 +620,11 @@ export const NoStockServiceView: React.FC<NoStockServiceViewProps> = ({ currentU
                     }}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 text-slate-900 dark:text-white font-bold text-xs"
                   >
-                    <option value="normal">{t('Normal / None (Any POS · Normal Cash)')}</option>
-                    <option value="mobile">{t('Mobile Category')}</option>
-                    <option value="watch">{t('Watch Category')}</option>
-                    <option value="general_accessories">{t('General Accessories Category')}</option>
-                    <option value="repairing">{t('Service / Mobile Repairing')}</option>
+                    <option value="normal">{t('Normal (Mobile + Watch + General Accessories)')}</option>
+                    <option value="repairing">{t('Service (Mobile Repairing)')}</option>
+                    <option value="mobile">{t('Mobile Category Only')}</option>
+                    <option value="watch">{t('Watch Category Only')}</option>
+                    <option value="general_accessories">{t('General Accessories Only')}</option>
                   </select>
                 </div>
               </div>

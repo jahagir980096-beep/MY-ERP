@@ -199,4 +199,106 @@ describe('MY ERP SHOP — Centralized Common Invoice Header, Shop Access Print, 
     expect(invoiceSrc).toContain('erp-common-print-doc');
     expect(invoiceSrc).toContain('erp-common-print-thermal');
   });
+
+  it('removes Manager Name & Branch Email, adds auto-Arabic Address & per-branch custom starting barcode serials, and unifies print headers with active font', () => {
+    const branchMgmtSrc = fs.readFileSync(path.join(ROOT, 'src/components/BranchManagementView.tsx'), 'utf8');
+    const commonHeaderSrc = fs.readFileSync(path.join(ROOT, 'src/utils/commonPrintHeader.ts'), 'utf8');
+    const unifiedHeaderSrc = fs.readFileSync(path.join(ROOT, 'src/components/UnifiedPrintHeader.tsx'), 'utf8');
+    const invoiceSrc = fs.readFileSync(path.join(ROOT, 'src/components/InvoiceModal.tsx'), 'utf8');
+    const epsonSrc = fs.readFileSync(path.join(ROOT, 'src/services/epsonTmU220Engine.ts'), 'utf8');
+
+    // Manager Name & Branch Email removed from Create & Edit forms
+    expect(branchMgmtSrc).not.toContain("t('Manager Name')");
+    expect(branchMgmtSrc).not.toContain("t('Branch Email')");
+
+    // Auto-Arabic Address + Custom Branch Barcode Starting Number present in Create & Edit forms
+    expect(branchMgmtSrc).toContain('data-testid="create-branch-barcode-start"');
+    expect(branchMgmtSrc).toContain('data-testid="edit-branch-barcode-start"');
+    expect(branchMgmtSrc).toContain('data-testid="create-branch-address-ar"');
+    expect(branchMgmtSrc).toContain('data-testid="edit-branch-address-ar"');
+
+    // Unified Print Header carries addressAr and active global print font everywhere
+    expect(commonHeaderSrc).toContain('addressAr: string;');
+    expect(commonHeaderSrc).toContain('const unifiedFont = getPrintFontStack();');
+    expect(unifiedHeaderSrc).toContain('header.addressAr');
+    expect(unifiedHeaderSrc).toContain('const unifiedFont = getPrintFontStack();');
+    expect(invoiceSrc).toContain('branchAddressAr');
+    expect(epsonSrc).toContain('branchAddressAr?: string;');
+
+    // Dynamic per-branch custom barcode serial generation & clash guard
+    const brA = erpStore.createBranch(
+      {
+        branchCode: 'BR-TEST-A',
+        barcodeStartNumber: '31000500',
+        shopName: 'Al Noor Phones',
+        shopNameAr: 'النور للهواتف',
+        name: 'Al Noor Branch',
+        address: 'Doha Main Street',
+        addressAr: 'شارع الدوحة الرئيسي',
+        phone: '+97455001122',
+        username: 'alnoor_test',
+        passwordPlain: 'Pass1234',
+        permissions: [],
+      },
+      'Super Admin',
+      'super_admin'
+    );
+    expect(brA.barcodeStartNumber).toBe('31000500');
+    expect(brA.barcodePrefix).toBe('31');
+    expect(brA.addressAr).toBe('شارع الدوحة الرئيسي');
+    expect(erpStore.generateUniqueBranchBarcode(brA.id)).toBe('31000500');
+    expect(erpStore.generateUniqueBranchBarcode(brA.id)).toBe('31000501');
+
+    // Conflicting series for a second branch is rejected
+    expect(() =>
+      erpStore.createBranch(
+        {
+          branchCode: 'BR-TEST-B',
+          barcodeStartNumber: '31000500',
+          shopName: 'Clash Branch',
+          name: 'Clash Branch',
+          address: 'Wakrah',
+          phone: '+97455009999',
+          username: 'clash_test',
+          passwordPlain: 'Pass1234',
+          permissions: [],
+        },
+        'Super Admin',
+        'super_admin'
+      )
+    ).toThrow(/conflicts with branch/i);
+
+    // Unified header resolves both English and Arabic address for the new branch
+    const hdrA = resolveCommonPrintHeaderData(brA.id);
+    expect(hdrA.shopNameEn).toBe('Al Noor Phones');
+    expect(hdrA.shopNameAr).toBe('النور للهواتف');
+    expect(hdrA.address).toBe('Doha Main Street');
+    expect(hdrA.addressAr).toBe('شارع الدوحة الرئيسي');
+    const htmlA4 = renderCommonPrintHeaderHtml(hdrA, { layout: 'a4', documentTitle: 'SALES INVOICE' });
+    const htmlThermal = renderCommonPrintHeaderHtml(hdrA, { layout: 'thermal80', documentTitle: 'SALES INVOICE' });
+    expect(htmlA4).toContain('شارع الدوحة الرئيسي');
+    expect(htmlThermal).toContain('شارع الدوحة الرئيسي');
+
+    // Supervisor & Store Portal + Driver Cash Portal moved from left sidebar into Branch Management
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+    expect(appSrc).not.toContain("{ id: 'supervisor_portal', label: t('Supervisor & Store Portal')");
+    expect(appSrc).not.toContain("{ id: 'driver_portal', label: t('Driver Cash Portal')");
+    expect(appSrc).toContain('onOpenSupervisorPortal={handleOpenSupervisorPortal}');
+    expect(appSrc).toContain('onOpenDriverPortal={handleOpenDriverPortal}');
+    expect(branchMgmtSrc).toContain('data-testid="branch-management-portals-panel"');
+    expect(branchMgmtSrc).toContain('data-testid="branch-mgmt-open-supervisor-portal"');
+    expect(branchMgmtSrc).toContain('data-testid="branch-mgmt-open-driver-portal"');
+
+    // Software Updates placed directly above About Me in the left sidebar
+    const updIdx = appSrc.indexOf("{ id: 'software_updates', label: t('Software Updates')");
+    const aboutIdx = appSrc.indexOf("{ id: 'about_me', label: tr.nav.about_me");
+    expect(updIdx).toBeGreaterThan(-1);
+    expect(aboutIdx).toBeGreaterThan(updIdx);
+
+    // Barcode & Statement of Account excluded from Super Admin All-Branches overview sidebar (branch-only)
+    const overviewBlockMatch = appSrc.match(/const ADMIN_OVERVIEW_ALLOWED:[\s\S]*?\];/);
+    expect(overviewBlockMatch).toBeTruthy();
+    expect(overviewBlockMatch![0]).not.toContain("'barcode_mgmt'");
+    expect(overviewBlockMatch![0]).not.toContain("'party_statement'");
+  });
 });

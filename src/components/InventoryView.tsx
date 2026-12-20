@@ -647,9 +647,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const filteredProducts = useMemo(() => {
     const list = allConsolidatedProducts.filter((p) => {
       // Category / tab filter
-      if (activeTab === 'mobiles' && p.kind !== 'mobile') return false;
-      if (activeTab === 'watches' && p.kind !== 'watch') return false;
-      if (activeTab === 'general_accessories' && p.kind !== 'normal_stock') return false;
+      const isNormalNoStock = Boolean(p.noStockServiceWork && p.noStockTargetCategory === 'normal');
+      if (activeTab === 'mobiles' && p.kind !== 'mobile' && !isNormalNoStock) return false;
+      if (activeTab === 'watches' && p.kind !== 'watch' && !isNormalNoStock) return false;
+      if (activeTab === 'general_accessories' && p.kind !== 'normal_stock' && !isNormalNoStock) return false;
       if (activeTab === 'service' && p.kind !== 'service') return false;
       if (activeTab === 'low_stock' && (p.noStockServiceWork || p.statusLabel !== 'Low Stock')) return false;
       if (activeTab === 'zero_stock' && (p.noStockServiceWork || p.availableStockQty > 0)) return false;
@@ -4673,9 +4674,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                                 : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400'
                             }`}
                           >
-                            <div>{t('No Stock Item')}</div>
+                            <div>{t('Normal')}</div>
                             <div className={`text-[9.5px] font-medium ${noStockWorkKind === 'no_stock_item' ? 'text-blue-100' : 'text-slate-500'}`}>
-                              {t('Normal / Any Category')}
+                              {t('Mobile · Watch · General (All 3)')}
                             </div>
                           </button>
                           <button
@@ -4691,7 +4692,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                                 : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-violet-400'
                             }`}
                           >
-                            <div>{t('Service Work')}</div>
+                            <div>{t('Service')}</div>
                             <div className={`text-[9.5px] font-medium ${noStockWorkKind === 'service_work' ? 'text-violet-100' : 'text-slate-500'}`}>
                               {t('Mobile Repairing / Service')}
                             </div>
@@ -4718,25 +4719,25 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           }}
                           className="w-full h-[46px] bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-lg px-3 text-xs font-bold text-slate-900 dark:text-white"
                         >
-                          <option value="normal">{t('Normal / None (Any POS · Normal Cash)')}</option>
-                          <option value="mobile">{t('Mobile Category')}</option>
-                          <option value="watch">{t('Watch Category')}</option>
-                          <option value="general_accessories">{t('General Accessories Category')}</option>
-                          <option value="repairing">{t('Service / Mobile Repairing')}</option>
+                          <option value="normal">{t('Normal (Mobile + Watch + General Accessories)')}</option>
+                          <option value="repairing">{t('Service (Mobile Repairing)')}</option>
+                          <option value="mobile">{t('Mobile Category Only')}</option>
+                          <option value="watch">{t('Watch Category Only')}</option>
+                          <option value="general_accessories">{t('General Accessories Only')}</option>
                         </select>
                       </div>
                     </div>
 
                     <div className="text-[10.5px] font-semibold px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-indigo-200/80 dark:border-indigo-800/60 text-slate-700 dark:text-slate-300">
                       {noStockTargetCategory === 'repairing'
-                        ? t('Shows in Mobile Repairing -> Repairing Items & counts in Repairing / Service Cash.')
+                        ? t('Shows in Mobile Repairing -> Repairing Items & POS Bill (Service / Repairing).')
                         : noStockTargetCategory === 'watch'
                         ? t('Shows in Watch POS & Stock Master (NOT in Mobile Repairing). Counts in Watch Sales & Watch Cash.')
                         : noStockTargetCategory === 'mobile'
                         ? t('Shows in Mobile POS & Stock Master (NOT in Mobile Repairing). Counts in Mobile Sales & Mobile Cash.')
                         : noStockTargetCategory === 'general_accessories'
                         ? t('Shows in General / Unified POS & Stock Master (NOT in Mobile Repairing). Counts in Normal Cash.')
-                        : t('Available in any POS where you bill it (NOT in Mobile Repairing). Counts in Normal Cash / active POS sales.')}
+                        : t('Shows in Mobile, Watch & General Accessories (all 3) and bills in all 3 + POS Bill (NOT in Mobile Repairing).')}
                     </div>
                   </div>
 

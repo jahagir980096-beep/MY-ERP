@@ -1,5 +1,6 @@
 import { erpStore } from '../services/erpStore';
 import { resolveTranslatedName } from '../services/autoTranslate';
+import { getPrintFontStack } from '../services/unifiedPrintStyleService';
 
 export interface CommonPrintHeaderData {
   branchId: string;
@@ -9,6 +10,7 @@ export interface CommonPrintHeaderData {
   branchCode: string;
   showBranchSubtitle: boolean;
   address: string;
+  addressAr: string;
   phone: string;
   crNumber: string;
   logoUrl: string;
@@ -19,6 +21,7 @@ export interface CommonPrintHeaderOverrides {
   shopNameAr?: string;
   branchTitle?: string;
   address?: string;
+  addressAr?: string;
   phone?: string;
   crNumber?: string;
 }
@@ -94,6 +97,13 @@ export function resolveCommonPrintHeaderData(
     (branch?.address || '').trim() ||
     (settings.addressEn || '').trim();
 
+  const rawAddressAr =
+    (overrides?.addressAr || '').trim() ||
+    (branch?.addressAr || '').trim() ||
+    (address ? resolveTranslatedName(address, 'ar') : '');
+  const addressAr =
+    rawAddressAr && rawAddressAr.trim() !== address.trim() ? rawAddressAr.trim() : '';
+
   const phone =
     (overrides?.phone || '').trim() ||
     (branch?.phone || '').trim() ||
@@ -128,6 +138,7 @@ export function resolveCommonPrintHeaderData(
     branchCode,
     showBranchSubtitle,
     address,
+    addressAr,
     phone,
     crNumber,
     logoUrl,
@@ -156,6 +167,8 @@ export function renderCommonPrintHeaderHtml(
   const compact58 = opts.layout === 'thermal58';
   const isA5 = opts.layout === 'a5';
   const showLogo = opts.showLogo !== false;
+  const unifiedFont = getPrintFontStack();
+  const arabicFont = `'Noto Sans Arabic', ${unifiedFont}`;
 
   if (isThermal) {
     const arFont = compact58 ? 12.5 : opts.layout === 'thermal76' ? 14 : 15;
@@ -164,7 +177,7 @@ export function renderCommonPrintHeaderHtml(
     const docFont = compact58 ? 11.5 : 13;
 
     return `
-      <div data-erp-common-invoice-header="true" style="text-align: center; border-bottom: 1.5px solid #000000; padding-bottom: ${compact58 ? 6 : 8}px; margin-bottom: ${compact58 ? 7 : 9}px; word-break: break-word;">
+      <div data-erp-common-invoice-header="true" style="font-family: ${unifiedFont}; text-align: center; border-bottom: 1.5px solid #000000; padding-bottom: ${compact58 ? 6 : 8}px; margin-bottom: ${compact58 ? 7 : 9}px; word-break: break-word;">
         ${
           showLogo && data.logoUrl
             ? `<div style="margin-bottom: 4px;"><img src="${escapeHtml(data.logoUrl)}" alt="${escapeHtml(data.shopNameEn)}" style="max-height: ${compact58 ? 36 : 44}px; max-width: ${compact58 ? 120 : 160}px; object-fit: contain; margin: 0 auto; display: block;" /></div>`
@@ -173,7 +186,7 @@ export function renderCommonPrintHeaderHtml(
         <div style="font-size: ${enFont}px; font-weight: 800; letter-spacing: 0.3px; text-transform: uppercase; color: #000000; line-height: 1.25;">${escapeHtml(data.shopNameEn)}</div>
         ${
           data.shopNameAr
-            ? `<div dir="rtl" style="font-family: Verdana, Tahoma, Arial, sans-serif; font-size: ${arFont}px; font-weight: 700; color: #000000; line-height: 1.35;">${escapeHtml(data.shopNameAr)}</div>`
+            ? `<div dir="rtl" style="font-family: ${arabicFont}; font-size: ${arFont}px; font-weight: 700; color: #000000; line-height: 1.35;">${escapeHtml(data.shopNameAr)}</div>`
             : ''
         }
         ${
@@ -187,13 +200,18 @@ export function renderCommonPrintHeaderHtml(
             : ''
         }
         ${
+          data.addressAr
+            ? `<div dir="rtl" style="font-family: ${arabicFont}; font-size: ${metaFont}px; color: #111827; margin-top: 1px; line-height: 1.3;">${escapeHtml(data.addressAr)}</div>`
+            : ''
+        }
+        ${
           data.phone
-            ? `<div style="font-size: ${metaFont}px; font-family: Verdana, Tahoma, Arial, sans-serif; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">Mob No: ${escapeHtml(data.phone)}</div>`
+            ? `<div style="font-size: ${metaFont}px; font-family: ${unifiedFont}; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">Mob No: ${escapeHtml(data.phone)}</div>`
             : ''
         }
         ${
           data.crNumber
-            ? `<div style="font-size: ${Math.max(8.5, metaFont - 0.5)}px; font-family: Verdana, Tahoma, Arial, sans-serif; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">CR: ${escapeHtml(data.crNumber)}</div>`
+            ? `<div style="font-size: ${Math.max(8.5, metaFont - 0.5)}px; font-family: ${unifiedFont}; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">CR: ${escapeHtml(data.crNumber)}</div>`
             : ''
         }
         ${
@@ -223,7 +241,7 @@ export function renderCommonPrintHeaderHtml(
   const monogram = (data.shopNameEn || 'ER').slice(0, 2).toUpperCase();
 
   return `
-    <header data-erp-common-invoice-header="true" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 2px solid #781239; padding-bottom: ${isA5 ? 8 : 10}px; margin-bottom: ${isA5 ? 10 : 14}px; font-family: Verdana, Tahoma, Arial, sans-serif;">
+    <header data-erp-common-invoice-header="true" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 2px solid #781239; padding-bottom: ${isA5 ? 8 : 10}px; margin-bottom: ${isA5 ? 10 : 14}px; font-family: ${unifiedFont};">
       <div style="display: flex; align-items: center; gap: ${isA5 ? 9 : 12}px; min-width: 0;">
         ${
           showLogo && data.logoUrl
@@ -236,12 +254,17 @@ export function renderCommonPrintHeaderHtml(
           <div style="font-size: ${isA5 ? 15 : 19}px; font-weight: 800; letter-spacing: 0.3px; color: #781239; text-transform: uppercase; line-height: 1.2;">${escapeHtml(data.shopNameEn)}</div>
           ${
             data.shopNameAr
-              ? `<div dir="rtl" style="font-family: Verdana, Tahoma, Arial, sans-serif; font-size: ${isA5 ? 14 : 17}px; font-weight: 700; color: #781239; line-height: 1.3; text-align: left;">${escapeHtml(data.shopNameAr)}</div>`
+              ? `<div dir="rtl" style="font-family: ${arabicFont}; font-size: ${isA5 ? 14 : 17}px; font-weight: 700; color: #781239; line-height: 1.3; text-align: left;">${escapeHtml(data.shopNameAr)}</div>`
               : ''
           }
           ${
             metaParts.length > 0
               ? `<div style="font-size: ${isA5 ? 9.5 : 10.5}px; color: #5c1a36; margin-top: 2px; line-height: 1.35;">${escapeHtml(metaParts.join(' • '))}</div>`
+              : ''
+          }
+          ${
+            data.addressAr
+              ? `<div dir="rtl" style="font-family: ${arabicFont}; font-size: ${isA5 ? 9.5 : 10.5}px; color: #5c1a36; margin-top: 1px; line-height: 1.3; text-align: left;">${escapeHtml(data.addressAr)}</div>`
               : ''
           }
         </div>

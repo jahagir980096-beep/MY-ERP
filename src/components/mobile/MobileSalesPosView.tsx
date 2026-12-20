@@ -22,10 +22,17 @@ import {
   CardTipRecipientType,
   EmployeeUser,
   LineItem,
+  NoStockTargetCategory,
   PaymentMethod,
+  RecordCategory,
   SalesInvoice,
   TransactionType,
 } from '../../types/erp';
+import {
+  formatNoStockTargetLabel,
+  isNoStockServiceCategory,
+  resolveNoStockTargetCategory,
+} from '../../utils/categoryIsolation';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useCostVisibility } from '../../contexts/CostVisibilityContext';
 import { useShopTodayYmd } from '../../hooks/useShopToday';
@@ -51,6 +58,9 @@ interface CatalogProduct {
   purchaseCost: number;
   stock: number;
   categoryLabel: string;
+  isNoStockService?: boolean;
+  noStockTargetCategory?: NoStockTargetCategory;
+  recordCategory?: RecordCategory;
 }
 
 interface BillLine {
@@ -172,19 +182,33 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
 
     erpStore
       .filterByBranch(erpStore.accessories, activeBranchId)
-      .filter((a) => !a.isDeleted && Number(a.stock || 0) > 0)
+      .filter(
+        (a) =>
+          !a.isDeleted &&
+          (Number(a.stock || 0) > 0 || isNoStockServiceCategory(a.category, a.noStockServiceWork))
+      )
       .forEach((a) => {
+        const isNoStock = isNoStockServiceCategory(a.category, a.noStockServiceWork);
+        const nsTarget = isNoStock ? resolveNoStockTargetCategory(a) : undefined;
+        const resolvedRecCat: RecordCategory | undefined = isNoStock
+          ? nsTarget === 'normal'
+            ? 'general_accessories'
+            : nsTarget
+          : a.recordCategory;
         items.push({
           id: a.id,
-          type: 'accessory',
+          type: isNoStock && nsTarget === 'repairing' ? 'service' : 'accessory',
           name: a.nameEn || 'Accessory',
           brand: a.brand || '',
           code: a.barcode || a.sku || a.id,
           extraCodes: [a.sku, a.itemCode, ...(a.historicalBarcodes || [])].filter(Boolean) as string[],
           price: Number(a.sellingPrice || 0),
           purchaseCost: Number(a.purchasePrice || 0),
-          stock: Math.max(0, Number(a.stock || 0)),
-          categoryLabel: a.category || t('Accessories'),
+          stock: isNoStock ? 999999 : Math.max(0, Number(a.stock || 0)),
+          categoryLabel: isNoStock ? formatNoStockTargetLabel(nsTarget, a.noStockWorkKind) : a.category || t('Accessories'),
+          isNoStockService: isNoStock,
+          noStockTargetCategory: nsTarget,
+          recordCategory: resolvedRecCat,
         });
       });
 
@@ -192,16 +216,24 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
       .filterByBranch(erpStore.noStockServices, activeBranchId)
       .filter((s) => s.isActive !== false && !s.isDeleted)
       .forEach((s) => {
+        const nsTarget = resolveNoStockTargetCategory({
+          noStockTargetCategory: s.noStockTargetCategory,
+          noStockWorkKind: s.noStockWorkKind,
+          recordCategory: s.category,
+        });
         items.push({
           id: s.id,
-          type: 'service',
+          type: nsTarget === 'repairing' ? 'service' : 'accessory',
           name: s.serviceName || 'Service',
-          brand: s.category || 'Service',
+          brand: nsTarget === 'repairing' ? 'Service' : 'Normal',
           code: s.serviceCode || s.id,
           price: Number(s.sellingPrice || 0),
           purchaseCost: 0,
-          stock: 999,
-          categoryLabel: t('Services'),
+          stock: 999999,
+          categoryLabel: formatNoStockTargetLabel(nsTarget, s.noStockWorkKind),
+          isNoStockService: true,
+          noStockTargetCategory: nsTarget,
+          recordCategory: nsTarget === 'normal' ? 'general_accessories' : nsTarget,
         });
       });
 
@@ -257,7 +289,7 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
         nameEn: product.name,
         barcode: product.code,
         imei1: product.imei,
-        isNoStockService: product.type === 'service',
+        isNoStockService: Boolean(product.isNoStockService || product.type === 'service'),
       },
       activeBranchId
     );
@@ -332,13 +364,17 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
         addProductToBill(match);
         return true;
       }
+      const isScannedNoStock = Boolean(p.isNoStockService || p.itemType === 'no_stock_service');
+      const scannedNoStockTarget = isScannedNoStock ? p.noStockTargetCategory : undefined;
       const mappedType: TransactionType =
         p.itemType === 'mobile'
           ? 'mobile'
           : p.itemType === 'watch'
           ? 'watch'
-          : p.itemType === 'no_stock_service'
-          ? 'service'
+          : isScannedNoStock
+          ? scannedNoStockTarget === 'repairing'
+            ? 'service'
+            : 'accessory'
           : 'accessory';
       addProductToBill({
         id: p.id,
@@ -349,8 +385,15 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
         imei: resolved.exactImeiUnit?.imei1 || p.imei1,
         price: Number(p.sellingPrice || p.barcodePrintPrice || p.mrp || 0),
         purchaseCost: Number(p.purchasePrice || 0),
-        stock: mappedType === 'service' ? 999999 : Math.max(0, Number(p.availableStock || 0)),
-        categoryLabel: mappedType,
+        stock: isScannedNoStock || mappedType === 'service' ? 999999 : Math.max(0, Number(p.availableStock || 0)),
+        categoryLabel: isScannedNoStock ? formatNoStockTargetLabel(scannedNoStockTarget, p.noStockWorkKind) : mappedType,
+        isNoStockService: isScannedNoStock,
+        noStockTargetCategory: scannedNoStockTarget,
+        recordCategory: isScannedNoStock
+          ? scannedNoStockTarget === 'normal'
+            ? 'general_accessories'
+            : scannedNoStockTarget || 'repairing'
+          : p.recordCategory,
       });
       return true;
     }
@@ -468,19 +511,26 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
     try {
       const chosenCustomer = customers.find((c) => c.id === selectedCustomerId);
       const primaryType: TransactionType = billLines[0].product.type;
-      const lineItems: LineItem[] = billLines.map((l) => ({
-        itemId: l.product.id,
-        itemType: l.product.type,
-        isNoStockService: l.product.type === 'service',
-        nameEn: l.product.name,
-        barcode: l.product.code,
-        imei1: l.product.imei,
-        quantity: l.qty,
-        unitPrice: l.unitPrice,
-        purchaseCost: l.product.purchaseCost,
-        discount: 0,
-        total: roundMoney(l.qty * l.unitPrice),
-      }));
+      const lineItems: LineItem[] = billLines.map((l) => {
+        const isNs = Boolean(l.product.isNoStockService || l.product.type === 'service');
+        const nsTarget = isNs ? l.product.noStockTargetCategory : undefined;
+        return {
+          itemId: l.product.id,
+          itemType: isNs ? (nsTarget === 'repairing' ? 'service' : 'no_stock_service') : l.product.type,
+          isNoStockService: isNs,
+          noStockTargetCategory: nsTarget,
+          recordCategory: l.product.recordCategory,
+          category: isNs ? (nsTarget === 'repairing' ? 'No Stock Service' : 'No Stock Item') : l.product.categoryLabel,
+          nameEn: l.product.name,
+          barcode: l.product.code,
+          imei1: l.product.imei,
+          quantity: l.qty,
+          unitPrice: l.unitPrice,
+          purchaseCost: l.product.purchaseCost,
+          discount: 0,
+          total: roundMoney(l.qty * l.unitPrice),
+        };
+      });
 
       // Same shared stock validator as PC SalesBillingView & erpStore.postSalesInvoice
       const stockErr = erpStore.validateSaleLinesStock(lineItems, primaryType, activeBranchId);

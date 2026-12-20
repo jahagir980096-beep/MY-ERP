@@ -191,7 +191,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
 
   const [tab, setTab] = useState<'pos' | 'held' | 'history'>('pos');
   const [department, setDepartment] = useState<TransactionType>(resolvedInitialDept);
-  const [deptFilter, setDeptFilter] = useState<'all' | 'mobile' | 'watch' | 'service' | 'no_stock_service'>(
+  const [deptFilter, setDeptFilter] = useState<'all' | 'mobile' | 'watch' | 'general_accessories' | 'service' | 'no_stock_service'>(
     isLockedScope ? categoryScope : 'all'
   );
   const [historyCategoryFilter, setHistoryCategoryFilter] = useState<'all' | 'mobile' | 'watch' | 'service' | 'general_accessories'>(
@@ -199,8 +199,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   );
   const effectiveCategoryScope: 'all' | 'mobile' | 'watch' | 'service' = isLockedScope
     ? categoryScope
-    : deptFilter === 'no_stock_service'
-    ? 'service'
+    : deptFilter === 'no_stock_service' || deptFilter === 'general_accessories'
+    ? 'all'
     : deptFilter;
 
   const itemMatchesScope = (
@@ -1904,6 +1904,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
 
   const activeNoStockServices = useMemo(() => {
     const matchesCurrentPosScope = (target: 'normal' | 'mobile' | 'watch' | 'general_accessories' | 'repairing') => {
+      if (!isLockedScope && deptFilter === 'general_accessories') {
+        return target === 'general_accessories' || target === 'normal';
+      }
       if (effectiveCategoryScope === 'all') return true;
       if (effectiveCategoryScope === 'service') return target === 'repairing';
       if (effectiveCategoryScope === 'watch') return target === 'watch' || target === 'normal';
@@ -1958,7 +1961,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
       })
       .filter((a) => matchesCurrentPosScope(a.noStockTargetCategory));
     return [...catalogNoStock, ...dedicated];
-  }, [erpStore.noStockServices, erpStore.accessories, activeBranchId, effectiveCategoryScope, storeTick, storeVer, fastSearchVer]);
+  }, [erpStore.noStockServices, erpStore.accessories, activeBranchId, effectiveCategoryScope, isLockedScope, deptFilter, storeTick, storeVer, fastSearchVer]);
 
   const activeSearchFilter = isLockedScope ? categoryScope : deptFilter;
 
@@ -5839,6 +5842,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   <option value="all">{t('All Stock + Services')}</option>
                   <option value="mobile">{t('Mobiles')}</option>
                   <option value="watch">{t('Watches')}</option>
+                  <option value="general_accessories">{t('General Accessories')}</option>
                   <option value="service">{t('Mobile Repairing')}</option>
                   <option value="no_stock_service">{t('No Stock Service')}</option>
                 </select>

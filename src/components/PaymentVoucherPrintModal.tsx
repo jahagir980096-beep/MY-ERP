@@ -38,6 +38,7 @@ export interface ResolvedVoucherBranchHeader {
   shopName: string;
   shopNameAr: string;
   address: string;
+  addressAr: string;
   phone: string;
   taxInfo: string;
 }
@@ -55,6 +56,8 @@ export function resolveVoucherBranchHeader(pv: PaymentVoucher): ResolvedVoucherB
     (snap?.shopNameAr || fallback.branchShopNameAr || '').trim();
   const address =
     (snap?.address || pv.branchAddress || fallback.branchAddress || '').trim();
+  const addressAr =
+    (snap?.addressAr || pv.branchAddressAr || fallback.branchAddressAr || '').trim();
   const phone =
     (snap?.phone || pv.branchPhone || fallback.branchPhone || '').trim();
   const taxInfo =
@@ -67,6 +70,7 @@ export function resolveVoucherBranchHeader(pv: PaymentVoucher): ResolvedVoucherB
     shopName,
     shopNameAr,
     address,
+    addressAr,
     phone,
     taxInfo,
   };
@@ -167,6 +171,7 @@ function buildEpson76mmHtmlAndCss(
     shopNameAr: header.shopNameAr,
     branchTitle: header.branchName,
     address: header.address,
+    addressAr: header.addressAr,
     phone: header.phone,
     crNumber: header.taxInfo,
   });
@@ -321,6 +326,7 @@ function buildSheetHtmlAndCss(
     shopNameAr: header.shopNameAr,
     branchTitle: header.branchName,
     address: header.address,
+    addressAr: header.addressAr,
     phone: header.phone,
     crNumber: header.taxInfo,
   });

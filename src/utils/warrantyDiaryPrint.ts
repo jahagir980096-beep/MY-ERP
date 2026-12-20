@@ -58,6 +58,7 @@ export interface WarrantyDiaryPrintPayload {
   shopLogoUrl?: string;
   branchPhone?: string;
   branchAddress?: string;
+  branchAddressAr?: string;
   branchCrNumber?: string;
   branchVatNumber?: string;
   footerTermsEn?: string;
@@ -524,6 +525,7 @@ function resolveBranding(payload: WarrantyDiaryPrintPayload, labels: WarrantyDia
     Boolean(branchTitle) && branchTitle.toLowerCase() !== shopNameEn.toLowerCase();
   const logoUrl = (payload.shopLogoUrl || '').trim();
   const address = (payload.branchAddress || '').trim();
+  const addressAr = (payload.branchAddressAr || '').trim();
   const phone = (payload.branchPhone || '').trim();
   const crNumber = (payload.branchCrNumber || '').trim();
   const vatNumber = (payload.branchVatNumber || '').trim();
@@ -538,6 +540,7 @@ function resolveBranding(payload: WarrantyDiaryPrintPayload, labels: WarrantyDia
     logoUrl,
     monogram: getShopMonogram(shopNameEn),
     address,
+    addressAr,
     phone,
     crNumber,
     vatNumber,
@@ -655,10 +658,11 @@ function buildThermalReceiptHtml(
   const headerHtml = settings.showHeader
     ? `<header class="wd-t-header">
         ${logoHtml}
-        ${branding.shopNameAr ? `<div class="wd-t-brand-ar" dir="rtl">${escapeHtml(branding.shopNameAr)}</div>` : ''}
         <div class="wd-t-brand">${escapeHtml(branding.shopNameEn.toUpperCase())}</div>
+        ${branding.shopNameAr ? `<div class="wd-t-brand-ar" dir="rtl">${escapeHtml(branding.shopNameAr)}</div>` : ''}
         ${branding.showBranchLine ? `<div class="wd-t-branch">${escapeHtml(branding.branchTitle)}</div>` : ''}
         ${branding.address ? `<div class="wd-t-meta">${escapeHtml(branding.address)}</div>` : ''}
+        ${branding.addressAr ? `<div class="wd-t-meta" dir="rtl">${escapeHtml(branding.addressAr)}</div>` : ''}
         ${branding.phone ? `<div class="wd-t-meta">Mob No: ${escapeHtml(branding.phone)}</div>` : ''}
         ${branding.crNumber ? `<div class="wd-t-meta">CR: ${escapeHtml(branding.crNumber)}${branding.vatNumber ? ` | VAT: ${escapeHtml(branding.vatNumber)}` : ''}</div>` : ''}
         <div class="wd-t-sep-strong"></div>
@@ -782,9 +786,10 @@ function buildSalesInvoiceMastheadHtml(
       <div class="wd-inv-mast-row">
         <div class="wd-inv-logo-box">${logoBlock}</div>
         <div class="wd-inv-shop-block">
-          ${branding.shopNameAr ? `<div class="wd-inv-shop-ar" dir="rtl">${escapeHtml(branding.shopNameAr)}</div>` : ''}
           <div class="wd-inv-shop-en">${escapeHtml(branding.shopNameEn.toUpperCase())}</div>
+          ${branding.shopNameAr ? `<div class="wd-inv-shop-ar" dir="rtl">${escapeHtml(branding.shopNameAr)}</div>` : ''}
           ${metaParts.length > 0 ? `<div class="wd-inv-shop-meta">${escapeHtml(metaParts.join('  •  '))}</div>` : ''}
+          ${branding.addressAr ? `<div class="wd-inv-shop-meta" dir="rtl" style="text-align: left;">${escapeHtml(branding.addressAr)}</div>` : ''}
         </div>
         <div class="wd-inv-doc-badge">
           <div class="wd-inv-doc-title">${escapeHtml(payload.reportTitle || labels.diaryTitle)}</div>
