@@ -2772,18 +2772,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <ToggleRow label={t('Require Supplier Bill Number')} desc={t('Enforce supplier reference invoice number (e.g. SAM-...) on purchase entry')} value={settings.requireSupplierBillNumber} onChange={(v) => setSettings({ ...settings, requireSupplierBillNumber: v })} disabled={!canEditCurrentSection} />
               <ToggleRow label={t('Allow Inline Add New Supplier')} desc={t('Enable creating new suppliers directly inside Purchase Entry screen')} value={settings.allowInlineNewSupplier} onChange={(v) => setSettings({ ...settings, allowInlineNewSupplier: v })} disabled={!canEditCurrentSection} />
               <ToggleRow label={t('Auto-Update Product Selling Price on New Purchase')} desc={t('Sync latest MRP / selling price from purchase entry to inventory master')} value={settings.autoUpdateSellingPriceOnPurchase} onChange={(v) => setSettings({ ...settings, autoUpdateSellingPriceOnPurchase: v })} disabled={!canEditCurrentSection} />
-              <div className="max-w-xs">
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Purchase Table Visible Rows (4–12 rows, inner scroll)')}</label>
-                <NumericInput
-                  mode="integer"
-                  min={4}
-                  max={12}
-                  defaultOnBlur={5}
-                  disabled={!canEditCurrentSection}
-                  value={settings.purchaseTableVisibleRows ?? 5}
-                  onChangeValue={(v) => setSettings({ ...settings, purchaseTableVisibleRows: Math.max(4, Math.min(12, v || 5)) })}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono"
-                />
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2.5 max-w-lg">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-slate-800 dark:text-slate-200 font-bold">
+                    {t('Purchase Table Visible Rows (0 = Unlimited / Auto-Fit)')}
+                  </label>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase">
+                    {(settings.purchaseTableVisibleRows ?? 0) === 0 ? t('Unlimited Active') : `${settings.purchaseTableVisibleRows} ${t('Visible · Unlimited Scroll')}`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('You can always add unlimited items in every purchase bill. Choose 0 for Unlimited auto-fit display or set visible rows with smooth inner scroll.')}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { val: 0, label: t('Unlimited') },
+                    { val: 8, label: '8' },
+                    { val: 12, label: '12' },
+                    { val: 20, label: '20' },
+                    { val: 50, label: '50' },
+                  ].map((opt) => {
+                    const active = (settings.purchaseTableVisibleRows ?? 0) === opt.val;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        disabled={!canEditCurrentSection}
+                        onClick={() => setSettings({ ...settings, purchaseTableVisibleRows: opt.val })}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          active
+                            ? 'bg-pink-600 border-pink-600 text-white shadow-2xs'
+                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-pink-400'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                  <div className="w-24">
+                    <NumericInput
+                      mode="integer"
+                      min={0}
+                      max={200}
+                      defaultOnBlur={0}
+                      disabled={!canEditCurrentSection}
+                      value={settings.purchaseTableVisibleRows ?? 0}
+                      onChangeValue={(v) => setSettings({ ...settings, purchaseTableVisibleRows: Math.max(0, Math.min(200, v || 0)) })}
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white font-mono text-center"
+                    />
+                  </div>
+                </div>
               </div>
               <SaveButton disabled={!canEditCurrentSection} onClick={() => handleSaveSection('purchase')} />
             </div>
