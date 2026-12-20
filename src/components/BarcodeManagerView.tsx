@@ -136,6 +136,12 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
   const { t, dir, isRtl } = useLanguage();
   const isAdmin = currentUser ? isAdminRole(currentUser.role) : true;
   const isReadOnly = currentUser ? isReadOnlySupervisor(currentUser.role) : false;
+  const canEditBarcodeSettings =
+    isAdmin ||
+    (!isReadOnly &&
+      Boolean(
+        currentUser && erpStore.getEffectiveModuleAccess(currentUser, 'barcode_mgmt', 'edit')
+      ));
   const { isCostRevealed, showCost } = useCostVisibility();
   const canViewCost = isCostRevealed;
   const canViewPricePoints = currentUser ? erpStore.canViewPricePoints(currentUser) : true;
@@ -666,8 +672,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
   );
 
   const patchDraftConfig = (patch: Partial<ZebraGC420tConfig>) => {
-    if (!isAdmin) return;
-    setDraftConfig((prev) => ({ ...(prev || syncedConfig), ...patch }));
+    if (!canEditBarcodeSettings) return;
+    setDraftConfig((prev) => ({ ...(prev || mergedSyncedConfig), ...patch }));
   };
 
   const copyToClipboard = (text: string) => {
@@ -1010,31 +1016,51 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
 
   // Step C: Save to Firestore (system_settings/zebra_gc420t_config) + Save to Printer NVRAM (^JUS)
   const handleSaveToFirestoreAndPrinter = async () => {
-    if (!isAdmin) {
+    if (!canEditBarcodeSettings) {
       setFeedback({ type: 'err', text: t('Only Admin can modify global Zebra GC420t settings.') });
       return;
     }
     setIsSavingConfig(true);
     setFeedback(null);
     try {
-      const saveResult = await saveConfig(
-        {
-          ...activeConfig,
-          fontPresetVersion: 3,
-          fontSizeLockedByUser: true,
-        },
-        currentUser
-      );
+      const saveResult = isAdmin
+        ? await saveConfig(
+            {
+              ...activeConfig,
+              fontPresetVersion: 3,
+              fontSizeLockedByUser: true,
+            },
+            currentUser
+          )
+        : await zebraConfigStore.saveBarcodeLayoutSettings(
+            {
+              ...activeConfig,
+              fontPresetVersion: 3,
+              fontSizeLockedByUser: true,
+            },
+            currentUser
+          );
+      const mappedConnectionMode =
+        saveResult.config.connectionType === 'network_bridge'
+          ? 'local_bridge'
+          : saveResult.config.connectionType === 'browser_direct'
+          ? 'browser_driver'
+          : saveResult.config.connectionType;
       await printerProfileStore.savePrinterProfile(
         'barcode',
         {
+          connectionMode: mappedConnectionMode,
+          bridgeUrl: saveResult.config.bridgeUrl,
+          ipAddress: saveResult.config.ipAddress,
+          port: saveResult.config.port,
+          silentPrint: saveResult.config.silentPrint,
           printMethod: saveResult.config.printMethod,
           mediaType: saveResult.config.mediaType,
           tearDivisionMode: saveResult.config.tearDivisionMode,
           gapMarkHeight: saveResult.config.gapMarkHeight,
           cutterMode: saveResult.config.cutterMode,
         },
-        { branchId: resolvedPrinterBranch, scope: 'both', currentUser }
+        { branchId: resolvedPrinterBranch, scope: isAdmin ? 'both' : 'device', currentUser }
       );
       setDraftConfig(null);
 
@@ -1042,16 +1068,24 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
       setLastGeneratedZpl(hwRes.zpl);
 
       setFeedback({
-        type: saveResult.savedToCloud ? 'ok' : 'warn',
-        text: saveResult.savedToCloud
-          ? hwRes.sent
-            ? t('Saved to Firestore ({mode}, all branches synced) & written to Zebra GC420t NVRAM (^JUS).', {
-                mode: hwRes.methodLabel,
-              })
-            : t('Saved to Firestore ({mode}, all branches synced live via onSnapshot). Connect Zebra Browser Print or download .ZPL to write ^JUS to printer.', {
-                mode: hwRes.methodLabel,
-              })
-          : saveResult.warning || t('Saved locally.'),
+        type: isAdmin ? (saveResult.savedToCloud ? 'ok' : 'warn') : 'ok',
+        text: isAdmin
+          ? saveResult.savedToCloud
+            ? hwRes.sent
+              ? t('Saved to Firestore ({mode}, all branches synced) & written to Zebra GC420t NVRAM (^JUS).', {
+                  mode: hwRes.methodLabel,
+                })
+              : t('Saved to Firestore ({mode}, all branches synced live via onSnapshot). Connect Zebra Browser Print or download .ZPL to write ^JUS to printer.', {
+                  mode: hwRes.methodLabel,
+                })
+            : ('warning' in saveResult && typeof saveResult.warning === 'string' ? saveResult.warning : undefined) || t('Saved locally.')
+          : hwRes.sent
+          ? t('Saved permanently on this PC ({mode}) & written to Zebra GC420t NVRAM (^JUS).', {
+              mode: hwRes.methodLabel,
+            })
+          : t('Saved permanently on this PC ({mode}). Connect Zebra Browser Print to write ^JUS to printer.', {
+              mode: hwRes.methodLabel,
+            }),
       });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err?.message || t('Failed to save Zebra GC420t settings.') });
@@ -1657,9 +1691,9 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
 
       {/* TAB 1: MASTER CATALOG & UNIFIED 52x25MM LABEL PRINTING (Fits 100% in Single Screen Viewport) */}
       {activeTab === 'labels' && (
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden no-print">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-y-auto lg:overflow-hidden no-print">
           {/* Deduplicated Master Catalog Table */}
-          <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+          <div className="shrink-0 lg:shrink lg:flex-1 min-w-0 lg:min-h-0 flex flex-col gap-1.5 lg:overflow-hidden">
             <div className="shrink-0 flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
               <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <input
@@ -1755,7 +1789,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               ref={barcodeTableScrollRef}
               onScroll={handleBarcodeTableScroll}
               onKeyDown={handleBarcodeTableKeyDown}
-              className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto"
+              className="h-[260px] lg:h-auto lg:flex-1 lg:min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto"
             >
               <table className={`w-full border-collapse ${isRtl ? 'text-right' : 'text-left'} text-[10.5px]`}>
                 <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[9.5px] font-semibold text-slate-600 dark:text-slate-300 uppercase">
@@ -1782,7 +1816,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-end whitespace-nowrap">{t('Purchase Price')}</th>
                     {canViewSelling && <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-end whitespace-nowrap">{t('Selling Price')}</th>}
                     <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap">{t('Print Qty')}</th>
-                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 text-center whitespace-nowrap sticky right-0 z-20 bg-slate-100 dark:bg-slate-950">{t('Actions')}</th>
+                    <th className="px-1.5 py-1 border border-slate-200 dark:border-slate-700/80 border-l-slate-300 dark:border-l-slate-600 text-center whitespace-nowrap sticky right-0 z-20 bg-slate-100 dark:bg-slate-950 shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.18)]">{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1913,7 +1947,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           />
                         </td>
                         <td
-                          className={`px-1.5 py-1 border border-slate-200 dark:border-slate-800 text-center sticky right-0 z-[5] ${
+                          className={`px-1.5 py-1 border border-slate-200 dark:border-slate-800 border-l-slate-300 dark:border-l-slate-700 text-center sticky right-0 z-[5] shadow-[-6px_0_8px_-6px_rgba(15,23,42,0.18)] ${
                             isSelected ? 'bg-pink-50 dark:bg-slate-900' : 'bg-white dark:bg-slate-900'
                           }`}
                           onClick={(e) => e.stopPropagation()}
@@ -1969,7 +2003,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           </div>
 
           {/* RIGHT SIDEBAR: LIVE 52x25MM PREVIEW, QUICK PRINT & ADMIN DECODER */}
-          <div className="w-full lg:w-[276px] xl:w-[298px] shrink-0 min-h-0 flex flex-col gap-1.5 overflow-y-auto">
+          <div className="w-full lg:w-[276px] xl:w-[298px] shrink-0 min-h-0 flex flex-col gap-1.5 lg:overflow-y-auto">
             <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11.5px] font-bold text-slate-900 dark:text-white">
@@ -2032,19 +2066,26 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin || isSavingConfig}
+                    disabled={!canEditBarcodeSettings || isSavingConfig}
                     checked={activeConfig.showSellingPrice}
                     onChange={async (e) => {
-                      if (!isAdmin) return;
+                      if (!canEditBarcodeSettings) return;
                       const nextVal = e.target.checked;
-                      await saveConfig({ ...activeConfig, showSellingPrice: nextVal }, currentUser);
+                      if (isAdmin) {
+                        await saveConfig({ ...activeConfig, showSellingPrice: nextVal }, currentUser);
+                      } else {
+                        await zebraConfigStore.saveBarcodeLayoutSettings(
+                          { ...activeConfig, showSellingPrice: nextVal },
+                          currentUser
+                        );
+                      }
                       setDraftConfig(null);
                     }}
                     className="accent-pink-600"
                   />
                   <span>{t('Show Selling Price Globally')}</span>
                 </label>
-                {!isAdmin && <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                {!canEditBarcodeSettings && <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
               </div>
 
               {/* Copies & Print Actions */}
@@ -2163,7 +2204,9 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             <div className="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Lock className="w-4 h-4 text-slate-500 shrink-0" />
               <span>
-                {t('Read-only settings view: Only Admin can modify global Zebra GC420t settings. You can still check printer status (~HQES), run calibration (~JC), and test/print labels.')}
+                {canEditBarcodeSettings
+                  ? t('Device settings mode: You have Barcode permission, so changes you save stay locked permanently on this PC (and Zebra printer NVRAM if connected). Global Firestore defaults remain Admin-only.')
+                  : t('Read-only settings view: Only Admin can modify global Zebra GC420t settings. You can still check printer status (~HQES), run calibration (~JC), and test/print labels.')}
               </span>
             </div>
           )}
@@ -2268,7 +2311,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       <input
                         type="text"
                         dir="ltr"
-                        disabled={!isAdmin}
+                        disabled={!canEditBarcodeSettings}
                         value={activeConfig.ipAddress || ''}
                         onChange={(e) => patchDraftConfig({ ipAddress: e.target.value })}
                         placeholder="192.168.1.100"
@@ -2282,7 +2325,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       <input
                         type="number"
                         dir="ltr"
-                        disabled={!isAdmin}
+                        disabled={!canEditBarcodeSettings}
                         min={515}
                         max={9199}
                         value={activeConfig.port || DEFAULT_NETWORK_PRINTER_PORT}
@@ -2322,7 +2365,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <input
                   type="text"
                   dir="ltr"
-                  disabled={!isAdmin}
+                  disabled={!canEditBarcodeSettings}
                   value={activeConfig.bridgeUrl}
                   onChange={(e) => patchDraftConfig({ bridgeUrl: e.target.value })}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 font-mono text-xs text-slate-900 dark:text-white disabled:opacity-60"
@@ -2381,7 +2424,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     <button
                       key={m.id}
                       type="button"
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       onClick={() => patchDraftConfig({ mediaType: m.id })}
                       className={`p-2.5 rounded-lg border text-left transition disabled:opacity-60 ${
                         activeConfig.mediaType === m.id
@@ -2436,7 +2479,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     {t('Tear / Division Mode')}
                   </label>
                   <select
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     value={activeConfig.tearDivisionMode || 'NONE'}
                     onChange={(e) =>
                       patchDraftConfig({ tearDivisionMode: e.target.value as ZebraTearDivisionMode })
@@ -2458,7 +2501,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     min={0.01}
                     max={1}
                     step={0.01}
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     value={activeConfig.gapMarkHeight ?? 0.12}
                     onChange={(e) =>
                       patchDraftConfig({
@@ -2473,7 +2516,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     {t('Cutter')}
                   </label>
                   <select
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     value={activeConfig.cutterMode || 'NEVER'}
                     onChange={(e) =>
                       patchDraftConfig({ cutterMode: e.target.value as ZebraCutterMode })
@@ -2499,7 +2542,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     <button
                       key={p.id}
                       type="button"
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       onClick={() =>
                         patchDraftConfig({ preset: p.id, widthMm: p.widthMm, heightMm: p.heightMm })
                       }
@@ -2525,7 +2568,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       type="number"
                       min={20}
                       max={120}
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       value={activeConfig.widthMm}
                       onChange={(e) =>
                         patchDraftConfig({
@@ -2544,7 +2587,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       type="number"
                       min={15}
                       max={100}
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       value={activeConfig.heightMm}
                       onChange={(e) =>
                         patchDraftConfig({
@@ -2564,7 +2607,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       min={0}
                       max={20}
                       step={0.5}
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       value={activeConfig.gapMm}
                       onChange={(e) =>
                         patchDraftConfig({ gapMm: Math.max(0, Math.min(20, Number(e.target.value) || 0)) })
@@ -2580,7 +2623,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       type="number"
                       min={-120}
                       max={120}
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       value={activeConfig.labelTopDots}
                       onChange={(e) =>
                         patchDraftConfig({ labelTopDots: Math.max(-120, Math.min(120, Number(e.target.value) || 0)) })
@@ -2596,7 +2639,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       type="number"
                       min={-120}
                       max={120}
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       value={activeConfig.labelShiftDots}
                       onChange={(e) =>
                         patchDraftConfig({
@@ -2619,13 +2662,14 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     <div className="flex items-center gap-1.5 min-w-0">
                       <button
                         type="button"
+                        disabled={!canEditBarcodeSettings}
                         onClick={() => {
                           const nextVal = Math.max(0, activeConfig.darkness - 1);
                           patchDraftConfig({ darkness: nextVal });
                           void zebraConfigStore.saveDarkness(nextVal, currentUser);
                         }}
                         title={t('Decrease Darkness')}
-                        className="w-7 h-7 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
+                        className="w-7 h-7 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-50"
                       >
                         −
                       </button>
@@ -2634,6 +2678,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         min={0}
                         max={30}
                         step={1}
+                        disabled={!canEditBarcodeSettings}
                         aria-label={t('Darkness')}
                         value={activeConfig.darkness}
                         onChange={(e) => {
@@ -2646,13 +2691,14 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       />
                       <button
                         type="button"
+                        disabled={!canEditBarcodeSettings}
                         onClick={() => {
                           const nextVal = Math.min(30, activeConfig.darkness + 1);
                           patchDraftConfig({ darkness: nextVal });
                           void zebraConfigStore.saveDarkness(nextVal, currentUser);
                         }}
                         title={t('Increase Darkness')}
-                        className="w-7 h-7 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center"
+                        className="w-7 h-7 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-50"
                       >
                         +
                       </button>
@@ -2675,7 +2721,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                       {t('Speed')} (^PR 2–4 ips)
                     </label>
                     <select
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       value={activeConfig.printSpeed}
                       onChange={(e) => patchDraftConfig({ printSpeed: Number(e.target.value) || 3 })}
                       className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
@@ -2695,7 +2741,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         min={5}
                         max={14}
                         step={0.5}
-                        disabled={!isAdmin}
+                        disabled={!canEditBarcodeSettings}
                         value={activeConfig.fontSizePx}
                         onChange={(e) => {
                           const sz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
@@ -2716,7 +2762,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         type="number"
                         min={14}
                         max={42}
-                        disabled={!isAdmin}
+                        disabled={!canEditBarcodeSettings}
                         value={activeConfig.barcodeHeightPx}
                         onChange={(e) =>
                           patchDraftConfig({
@@ -2741,7 +2787,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                     <button
                       key={sz}
                       type="button"
-                      disabled={!isAdmin}
+                      disabled={!canEditBarcodeSettings}
                       onClick={() =>
                         patchDraftConfig({
                           fontSizePx: sz,
@@ -2765,6 +2811,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 </div>
                 <button
                   type="button"
+                  disabled={!canEditBarcodeSettings}
                   onClick={() => {
                     void zebraConfigStore
                       .saveFontSettings(
@@ -2781,6 +2828,23 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         currentUser
                       )
                       .then((res) => {
+                        setDraftConfig((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                fontSizePx: res.config.fontSizePx,
+                                englishFontFamily: res.config.englishFontFamily,
+                                englishFontSizePx: res.config.englishFontSizePx,
+                                arabicFontFamily: res.config.arabicFontFamily,
+                                arabicFontSizePx: res.config.arabicFontSizePx,
+                                productNameFontWeight: res.config.productNameFontWeight,
+                                priceFontSizePx: res.config.priceFontSizePx,
+                                distributorFontSizePx: res.config.distributorFontSizePx,
+                                fontPresetVersion: 3,
+                                fontSizeLockedByUser: true,
+                              }
+                            : null
+                        );
                         setFeedback({
                           type: 'ok',
                           text: res.savedToCloud
@@ -2804,7 +2868,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     checked={activeConfig.showSellingPrice}
                     onChange={(e) => patchDraftConfig({ showSellingPrice: e.target.checked })}
                     className="accent-pink-600"
@@ -2814,7 +2878,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     checked={activeConfig.showPriceCode}
                     onChange={(e) => patchDraftConfig({ showPriceCode: e.target.checked })}
                     className="accent-pink-600"
@@ -2824,7 +2888,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     checked={activeConfig.showSecondaryName}
                     onChange={(e) => patchDraftConfig({ showSecondaryName: e.target.checked })}
                     className="accent-pink-600"
@@ -2834,7 +2898,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin}
+                    disabled={!canEditBarcodeSettings}
                     checked={activeConfig.showItemCode}
                     onChange={(e) => patchDraftConfig({ showItemCode: e.target.checked })}
                     className="accent-pink-600"
@@ -3033,7 +3097,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {isAdmin && (
+              {canEditBarcodeSettings && (
                 <button
                   type="button"
                   disabled={isSavingConfig}
@@ -3041,7 +3105,11 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                   className="px-4 py-2 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5"
                 >
                   <Save className="w-4 h-4" />
-                  {isSavingConfig ? t('Saving...') : t('Save to Firestore & Printer (^JUS)')}
+                  {isSavingConfig
+                    ? t('Saving...')
+                    : isAdmin
+                    ? t('Save to Firestore & Printer (^JUS)')
+                    : t('Save Settings on This PC (^JUS)')}
                 </button>
               )}
 
@@ -3275,6 +3343,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               </div>
             </div>
 
+            {editTarget.itemType === 'mobile' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">
@@ -3335,6 +3404,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 />
               </div>
             </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               {!isReadOnly && (

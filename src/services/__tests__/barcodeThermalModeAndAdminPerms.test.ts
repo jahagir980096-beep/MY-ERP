@@ -505,8 +505,8 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
 
     // BarcodeManagerView locks root to h-full min-h-0 flex-col overflow-hidden and table container to flex-1 min-h-0
     expect(barcodeMgrSrc).toContain('className="h-full min-h-0 flex flex-col gap-1.5 overflow-hidden"');
-    expect(barcodeMgrSrc).toContain('className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden no-print"');
-    expect(barcodeMgrSrc).toContain('className="flex-1 min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto"');
+    expect(barcodeMgrSrc).toContain('className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-y-auto lg:overflow-hidden no-print"');
+    expect(barcodeMgrSrc).toContain('className="h-[260px] lg:h-auto lg:flex-1 lg:min-h-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-auto"');
     expect(barcodeMgrSrc).toContain('sticky right-0 z-20');
 
     // Barcode Setup separates Dimensions (5 cols) from Print Quality (12 cols with col-span-6 min-w-0 for Darkness slider)

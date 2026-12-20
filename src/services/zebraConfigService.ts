@@ -372,6 +372,15 @@ type MediaSettings = Pick<
   | 'priceFontSizePx'
   | 'fontPresetVersion'
   | 'fontSizeLockedByUser'
+  | 'gapMm'
+  | 'labelTopDots'
+  | 'labelShiftDots'
+  | 'printSpeed'
+  | 'connectionType'
+  | 'bridgeUrl'
+  | 'ipAddress'
+  | 'port'
+  | 'silentPrint'
 >;
 
 /** Media & darkness settings saved on this PC; they win over stale cloud snapshots until synced. */
@@ -664,6 +673,15 @@ class ZebraGC420tConfigStore {
       priceFontSizePx: nextCfg.priceFontSizePx,
       fontPresetVersion: 3,
       fontSizeLockedByUser: true,
+      gapMm: nextCfg.gapMm,
+      labelTopDots: nextCfg.labelTopDots,
+      labelShiftDots: nextCfg.labelShiftDots,
+      printSpeed: nextCfg.printSpeed,
+      connectionType: nextCfg.connectionType,
+      bridgeUrl: nextCfg.bridgeUrl,
+      ipAddress: nextCfg.ipAddress,
+      port: nextCfg.port,
+      silentPrint: nextCfg.silentPrint,
     };
     writeMediaOverride(overrideData);
     this.setLocalPreview(overrideData);
@@ -726,6 +744,15 @@ class ZebraGC420tConfigStore {
       'priceFontSizePx',
       'fontPresetVersion',
       'fontSizeLockedByUser',
+      'gapMm',
+      'labelTopDots',
+      'labelShiftDots',
+      'printSpeed',
+      'connectionType',
+      'bridgeUrl',
+      'ipAddress',
+      'port',
+      'silentPrint',
     ];
     for (const k of overrideKeys) {
       if (nextRaw[k] !== undefined) {
@@ -763,11 +790,8 @@ class ZebraGC420tConfigStore {
     try {
       const ref = doc(db, ZEBRA_CONFIG_COLLECTION, ZEBRA_CONFIG_DOC_ID);
       await setDoc(ref, sanitized, { merge: true });
-      // Only clear local override keys once Firestore actually persisted the exact saved values
-      const syncedKeys = Object.keys(overridePatch) as (keyof MediaSettings)[];
-      if (syncedKeys.length > 0) {
-        clearMediaOverrideKeys(syncedKeys);
-      }
+      // Keep explicitly saved local overrides persisted so stale onSnapshot events
+      // or reloads NEVER reset the user's saved settings back to older defaults.
       this.syncedFromCloud = true;
       this.syncError = null;
       this.emit();

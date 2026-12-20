@@ -167,12 +167,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const storeVer = erpStore.storeVersion;
   const { isCostRevealed, isTotalSaleProfitVisible } = useCostVisibility();
-  const canViewProfit = canViewProfitAndCost(currentUser, erpStore.settings.hideProfitFromStaff, erpStore.customRoles);
-  const canViewTotalSaleProfit = canViewProfit && isTotalSaleProfitVisible;
-  const canViewCost = isCostRevealed;
   const isDriver = currentUser.role === 'driver';
   const isSuper = isSuperAdmin(currentUser.role);
   const isAdmin = isAdminRole(currentUser.role);
+  const canViewProfit = canViewProfitAndCost(currentUser, erpStore.settings.hideProfitFromStaff, erpStore.customRoles);
+  const canViewTotalSaleProfit = isAdmin || (canViewProfit && isTotalSaleProfitVisible);
+  const canViewCost = isCostRevealed;
   const isSupervisor = isReadOnlySupervisor(currentUser.role);
   const supPerms = currentUser.supervisorPermissions;
 
@@ -368,6 +368,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const todayYmd = liveTodayYmd;
   const yesterdayYmd = shiftYmdDate(liveTodayYmd, -1);
 
+  const getMonthBounds = (ym: string) => {
+    const [y, m] = ym.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return {
+      from: `${ym}-01`,
+      to: `${ym}-${String(lastDay).padStart(2, '0')}`,
+    };
+  };
+  const currentMonthKey = getQatarMonthKey();
+  const previousMonthKey = shiftMonthKey(currentMonthKey, -1);
+  const currentMonthBounds = getMonthBounds(currentMonthKey);
+  const previousMonthBounds = getMonthBounds(previousMonthKey);
+
+  const handleQuickCurrentMonth = () => {
+    setDateMode('range');
+    setDateFrom(currentMonthBounds.from);
+    setDateTo(currentMonthBounds.to);
+  };
+
+  const handleQuickPreviousMonth = () => {
+    setDateMode('range');
+    setDateFrom(previousMonthBounds.from);
+    setDateTo(previousMonthBounds.to);
+  };
+
   const handleSelectSingleDate = (val: string) => {
     setDateMode('single');
     setDateFrom(val);
@@ -529,6 +554,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     () => erpStore.getTwoMonthComparison(selectedBranchId),
     [storeVer, erpStore.sales, selectedBranchId]
   );
+
+  const twoMonthProfits = useMemo(() => {
+    const scopedSales = erpStore.sales.filter(
+      (s) =>
+        !s.isDeleted &&
+        s.status === 'posted' &&
+        (selectedBranchId === 'ALL' || erpStore.isSameBranch(s.branchId, selectedBranchId))
+    );
+    const currProfit = scopedSales
+      .filter((s) => (s.saleDate || '').startsWith(twoMonth.currentMonth))
+      .reduce((sum, s) => sum + erpStore.getSaleNetProfit(s), 0);
+    const prevProfit = scopedSales
+      .filter((s) => (s.saleDate || '').startsWith(twoMonth.previousMonth))
+      .reduce((sum, s) => sum + erpStore.getSaleNetProfit(s), 0);
+    return {
+      currentProfit: Number(currProfit.toFixed(2)),
+      previousProfit: Number(prevProfit.toFixed(2)),
+    };
+  }, [storeVer, erpStore.sales, selectedBranchId, twoMonth.currentMonth, twoMonth.previousMonth]);
 
   // Line-level sold items for Item-Wise Sale (strictly category-isolated per line item, accurate Cost/Sale/Profit-Loss)
   interface SoldLineRecord {
@@ -847,7 +891,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               rev.toFixed(2),
               exp.toFixed(2),
               canViewProfit
-                ? isTotalSaleProfitVisible
+                ? canViewTotalSaleProfit
                   ? branchNetProfit.toFixed(2)
                   : t('Hidden (OFF)')
                 : b.isActive
@@ -1001,9 +1045,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             ['Total Service Lab Income', srvRev.toFixed(2), `${serviceJobs.length} job sheets`],
             ['Recharge Profit (Finalized — Original Dates)', rechargeNetProfit.toFixed(2), `${rechargeClosings.length} date posting(s) · Recharge Sales: QAR ${rechargeSalesVol.toFixed(2)} (kept separate from Mobile/Watch/Service)`],
             ['Cost of Goods Sold & Parts (COGS)', isCostRevealed ? totalCogs.toFixed(2) : MASKED_COST_TEXT, 'Direct item & spare parts cost (net of good restocked returns)'],
-            ['Gross Profit', isTotalSaleProfitVisible ? gross.toFixed(2) : t('Hidden (OFF)'), isTotalSaleProfitVisible ? `${totalRev > 0 ? ((gross / totalRev) * 100).toFixed(1) : 0}% margin` : t('Total Sale Profit is OFF')],
+            ['Gross Profit', canViewTotalSaleProfit ? gross.toFixed(2) : t('Hidden (OFF)'), canViewTotalSaleProfit ? `${totalRev > 0 ? ((gross / totalRev) * 100).toFixed(1) : 0}% margin` : t('Total Sale Profit is OFF')],
             ['Operating Expenses & Salaries', expenses.toFixed(2), 'Rent, utilities, tea, salaries, general outflows (excludes supplier payments, purchases, advances & refunds)'],
-            ['Net Profit', isTotalSaleProfitVisible ? net.toFixed(2) : t('Hidden (OFF)'), isTotalSaleProfitVisible ? `${totalRev > 0 ? ((net / totalRev) * 100).toFixed(1) : 0}% net margin` : t('Total Sale Profit is OFF')],
+            ['Net Profit', canViewTotalSaleProfit ? net.toFixed(2) : t('Hidden (OFF)'), canViewTotalSaleProfit ? `${totalRev > 0 ? ((net / totalRev) * 100).toFixed(1) : 0}% net margin` : t('Total Sale Profit is OFF')],
           ],
         };
       }
@@ -1670,6 +1714,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const isTodayActive = dateMode === 'single' && dateFrom === todayYmd && dateTo === todayYmd;
   const isYesterdayActive = dateMode === 'single' && dateFrom === yesterdayYmd && dateTo === yesterdayYmd;
+  const isCurrentMonthActive =
+    dateMode === 'range' && dateFrom === currentMonthBounds.from && dateTo === currentMonthBounds.to;
+  const isPreviousMonthActive =
+    dateMode === 'range' && dateFrom === previousMonthBounds.from && dateTo === previousMonthBounds.to;
   const isAllDatesActive = !effectiveDateFrom && !effectiveDateTo;
 
   const catalogFlat = useMemo(() => REPORT_CATALOG.flatMap((g) => g.items), []);
@@ -2078,6 +2126,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={handleQuickCurrentMonth}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                  isCurrentMonthActive
+                    ? 'bg-cyan-600 text-white border-cyan-600'
+                    : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {t('Current Month')}
+              </button>
+              <button
+                type="button"
+                onClick={handleQuickPreviousMonth}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
+                  isPreviousMonthActive
+                    ? 'bg-cyan-600 text-white border-cyan-600'
+                    : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {t('Previous Month')}
+              </button>
+              <button
+                type="button"
                 onClick={handleClearDates}
                 className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition ${
                   isAllDatesActive
@@ -2283,36 +2353,101 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                     {canViewTotalSaleProfit && (
                       <div
-                        className={`px-2 py-1 rounded-lg border flex items-center gap-1.5 shrink-0 ${
+                        className={`flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
                           summaryStrip.netProfitLoss < 0
                             ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800'
                             : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800'
                         }`}
                       >
                         <span
-                          className={`text-[9px] font-bold uppercase tracking-wide ${
+                          className={`text-[10px] font-bold uppercase tracking-wide ${
                             summaryStrip.netProfitLoss < 0
                               ? 'text-rose-700 dark:text-rose-300'
                               : 'text-emerald-700 dark:text-emerald-300'
                           }`}
                         >
-                          {summaryStrip.netProfitLoss < 0 ? t('Loss') : t('Total Profit')}
+                          {summaryStrip.netProfitLoss < 0 ? t('Total Loss') : t('Total Profit')}
                         </span>
                         <span
-                          className={`text-[11px] font-black font-mono tabular-nums ltr-keep ${
+                          className={`text-xs sm:text-sm font-black font-mono tabular-nums ltr-keep ${
                             summaryStrip.netProfitLoss < 0
                               ? 'text-rose-700 dark:text-rose-400'
                               : 'text-emerald-700 dark:text-emerald-400'
                           }`}
                         >
                           {summaryStrip.netProfitLoss > 0
-                            ? `+${summaryStrip.netProfitLoss.toFixed(2)}`
+                            ? `QAR +${summaryStrip.netProfitLoss.toFixed(2)}`
                             : summaryStrip.netProfitLoss < 0
-                            ? `-${Math.abs(summaryStrip.netProfitLoss).toFixed(2)}`
-                            : '0.00'}
+                            ? `QAR -${Math.abs(summaryStrip.netProfitLoss).toFixed(2)}`
+                            : 'QAR 0.00'}
                         </span>
                       </div>
                     )}
+                  </div>
+
+                  {/* Two-Month Side-by-Side Quick Comparison (Current Month vs Previous Month) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={handleQuickCurrentMonth}
+                      className={`px-2.5 py-1.5 rounded-lg border text-left flex flex-wrap items-center justify-between gap-2 transition ${
+                        isCurrentMonthActive
+                          ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-500 ring-1 ring-cyan-400'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-cyan-400'
+                      }`}
+                    >
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                        {t('Current Month')} ({twoMonth.currentMonth})
+                      </span>
+                      <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums ltr-keep">
+                        <span className="font-bold text-cyan-700 dark:text-cyan-300">
+                          {t('Sale')}: QAR {twoMonth.currentTotal.toFixed(2)}
+                        </span>
+                        {canViewTotalSaleProfit && (
+                          <span
+                            className={`font-black ${
+                              twoMonthProfits.currentProfit < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {t('Profit')}: {twoMonthProfits.currentProfit >= 0 ? '+' : '-'}
+                            {Math.abs(twoMonthProfits.currentProfit).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleQuickPreviousMonth}
+                      className={`px-2.5 py-1.5 rounded-lg border text-left flex flex-wrap items-center justify-between gap-2 transition ${
+                        isPreviousMonthActive
+                          ? 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-500 ring-1 ring-cyan-400'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-cyan-400'
+                      }`}
+                    >
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                        {t('Previous Month')} ({twoMonth.previousMonth})
+                      </span>
+                      <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums ltr-keep">
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                          {t('Sale')}: QAR {twoMonth.previousTotal.toFixed(2)}
+                        </span>
+                        {canViewTotalSaleProfit && (
+                          <span
+                            className={`font-black ${
+                              twoMonthProfits.previousProfit < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {t('Profit')}: {twoMonthProfits.previousProfit >= 0 ? '+' : '-'}
+                            {Math.abs(twoMonthProfits.previousProfit).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
                   </div>
                 </div>
               )}
