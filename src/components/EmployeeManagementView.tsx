@@ -1983,14 +1983,15 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
       )}
 
       {/* Add / Edit Employee Modal */}
-      {isAddOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <form onSubmit={handleSaveEmployee} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+      {isAddOpen && createPortal(
+        <div dir={dir} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
+          <form onSubmit={handleSaveEmployee} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 shrink-0">
               <h3 className="font-bold text-slate-900 dark:text-white text-base">{editingEmp ? t('Edit Staff Profile & Permissions') : t('Add New Staff Member')}</h3>
               <button type="button" onClick={requestCloseEmpModal} className="text-slate-400 hover:text-slate-900 dark:hover:text-white"><X className="w-5 h-5" /></button>
             </div>
 
+            <div className="p-5 overflow-y-auto flex-1 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Full Name')} *</label>
@@ -2541,21 +2542,23 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
                 })}
               </div>
             </div>
+            </div>
 
-            <div className="flex items-center gap-2">
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={requestCloseEmpModal}
-                className="px-4 py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl transition"
+                className="px-4 py-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl transition"
               >
                 {t('Cancel')}
               </button>
-              <button type="submit" className="flex-1 py-3 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white font-bold text-xs rounded-xl shadow-lg transition">
+              <button type="submit" className="flex-1 py-2.5 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white font-bold text-xs rounded-xl shadow-lg transition">
                 {t('Save Employee Profile & Update Permissions')}
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Non-Destructive Branch Reassignment Modal */}
@@ -2605,9 +2608,9 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
       )}
 
       {/* Custom Role Builder Modal (Super Admin Only) */}
-      {customRoleModalOpen && isSuper && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-          <form onSubmit={handleSaveCustomRoleForm} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden my-auto text-xs">
+      {customRoleModalOpen && isSuper && createPortal(
+        <div dir={dir} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3 sm:p-4">
+          <form onSubmit={handleSaveCustomRoleForm} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-xs">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2 font-black text-base text-slate-900 dark:text-white">
                 <Shield className="w-5 h-5 text-indigo-600" />
@@ -2714,15 +2717,16 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* RESET STAFF PASSWORD MODAL (Session-Safe via Secondary Firebase App) */}
-      {resetPwdTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto">
+      {resetPwdTarget && createPortal(
+        <div dir={dir} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
           <form
             onSubmit={handleConfirmResetPassword}
-            className="bg-white dark:bg-slate-900 border border-amber-400 dark:border-amber-700 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs my-auto shadow-2xl"
+            className="bg-white dark:bg-slate-900 border border-amber-400 dark:border-amber-700 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 text-xs shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-black text-amber-700 dark:text-amber-300 flex items-center gap-2">
@@ -2789,7 +2793,8 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ADMIN PASSWORD CONFIRMATION MODAL FOR SAFE STAFF SOFT-DELETE */}
@@ -2819,11 +2824,11 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
         />
       )}
       {/* ADMIN REJECT PENDING EMPLOYEE / SUPERVISOR / DRIVER ACCOUNT MODAL */}
-      {rejectEmpTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto">
+      {rejectEmpTarget && createPortal(
+        <div dir={dir} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
           <form
             onSubmit={handleRejectEmployeeSubmit}
-            className="bg-white dark:bg-slate-900 border border-rose-400 dark:border-rose-700 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs my-auto shadow-2xl"
+            className="bg-white dark:bg-slate-900 border border-rose-400 dark:border-rose-700 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 text-xs shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-black text-rose-700 dark:text-rose-300">
@@ -2868,7 +2873,8 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
