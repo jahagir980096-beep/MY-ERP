@@ -2083,7 +2083,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   <button
                     type="submit"
                     disabled={!canCollectCash}
-                    className={getErpKeyBtnClass('savePost', canCollectCash)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap ${getErpKeyBtnClass('savePost', canCollectCash)}`}
                   >
                     {t('Save Cash Entry')}
                   </button>
