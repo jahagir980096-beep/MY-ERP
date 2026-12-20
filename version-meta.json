@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261213.116",
-  "releaseDate": "2026-12-13",
-  "releaseNotes": "Reports auto Full Screen on PC + Back button; Item-Wise Sale & card totals show net amount after card fee; Watch purchase keeps Watch department (no duplicate barcode/mobile entries); more PC modules open full display; silent crash-safe PC auto-backup with offline recovery (no startup popup).",
+  "buildNumber": "20261220.117",
+  "releaseDate": "2026-12-20",
+  "releaseNotes": "Zebra GC420t Barcode & Label Manager layout and permanent local/cloud save persistence fixes; dynamic barcode_mgmt edit permissions; hide RAM/Storage fields for non-mobile items; Reports Total Profit card beside Total Sale, Current/Previous Month comparison, and always-open Admin profit visibility.",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.0.16",
+      "buildNumber": "20261213.116",
+      "releaseDate": "2026-12-13",
+      "notes": "Reports auto Full Screen on PC + Back button; Item-Wise Sale & card totals show net amount after card fee; Watch purchase keeps Watch department (no duplicate barcode/mobile entries); more PC modules open full display; silent crash-safe PC auto-backup with offline recovery (no startup popup)."
+    },
     {
       "version": "1.0.13",
       "buildNumber": "20261207.113",
