@@ -36,7 +36,7 @@ interface AboutMeViewProps {
 }
 
 export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack }) => {
-  const { t, dir, isRtl } = useLanguage();
+  const { t, language, dir, isRtl } = useLanguage();
   const updater = useDesktopUpdater();
   const isOwner = isSuperAdmin(currentUser.role);
 
@@ -329,68 +329,272 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
 
       {/* COMPLETE APP FEATURES & INTERACTIVE HELP / TRAINING GUIDE */}
       {(() => {
-        const helpTopics: Array<{
+        type HelpTopic = {
           id: string;
           title: string;
           summary: string;
           steps: string[];
-        }> = [
-          {
-            id: 'post_sale',
-            title: '1. POST SALE (Billing, Barcode & WhatsApp Bill)',
-            summary: 'Fast billing for Mobiles, Watches, Accessories & Repairing with Cash, Card (ATM), Split & Credit payments.',
-            steps: [
-              'POST SALE खोलें → Barcode / IMEI scan करें या item का नाम लिखकर जोड़ें।',
-              'Payment चुनें: CASH, CARD (ATM), SPLIT या CREDIT। Card payment में ATM deduction अपने आप Net Sale में adjust होता है।',
-              'Save / Print दबाएं → Invoice खुलते ही हरा "WhatsApp Bill" बटन दबाकर customer के नंबर पर सीधे bill भेज सकते हैं।',
-              'नया bill हमेशा Bill History और Reports में सबसे ऊपर दिखता है।',
+        };
+        type LocalizedHelpGuide = {
+          heading: string;
+          subtitle: string;
+          searchPlaceholder: string;
+          topics: HelpTopic[];
+        };
+
+        const HELP_BY_LANG: Record<'en' | 'ar' | 'hi' | 'ne', LocalizedHelpGuide> = {
+          en: {
+            heading: 'HELP & Learning Center — MY ERP SHOP Guide',
+            subtitle: 'Select a topic below or search to understand any module or feature.',
+            searchPlaceholder: 'Search help topic (e.g. ATM, Watch, Print, Return)...',
+            topics: [
+              {
+                id: 'post_sale',
+                title: '1. POST SALE (Billing, Barcode & WhatsApp Bill)',
+                summary: 'Fast billing for Mobiles, Watches, Accessories & Repairing with Cash, Card (ATM), Split & Credit payments.',
+                steps: [
+                  'Open POST SALE → scan Barcode / IMEI or search by item name to add products.',
+                  'Choose Payment: CASH, CARD (ATM), SPLIT, or CREDIT. For card payments, ATM fee deduction is automatically adjusted in Net Sale.',
+                  'Click Save / Print → when the invoice opens, tap the green "WhatsApp Bill" button to send the bill directly to the customer.',
+                  'New bills always appear at the top of Bill History and Reports.',
+                ],
+              },
+              {
+                id: 'purchase_expense',
+                title: '2. Purchase Entry, Purchase Return & EXPENSE PRODUCT',
+                summary: 'Buy stock from suppliers, maintain Watch/Mobile/Accessory inventory separately, and keep shop consumables (bags, price rolls) isolated.',
+                steps: [
+                  'Select a Supplier in Purchase → add items → click Save & Post. Watches are automatically added to Watch Stock with a single barcode.',
+                  'For shop consumables (plastic bags, price rolls, packaging), click "EXPENSE" to add them under EXPENSE PRODUCT — kept separate from normal sales stock.',
+                  'When used, click "EXPENSE OUT" to deduct stock and record the expense. If entered by mistake, "Cancel & Restore" restores the stock.',
+                  'Recording a Purchase Return immediately reduces stock and deducts the exact amount from the supplier payable balance.',
+                ],
+              },
+              {
+                id: 'cash_closing_atm',
+                title: '3. Daily Cash Closing, ATM Card Close & ATM Cash Receive',
+                summary: 'Complete shift/daily cash closing per branch, ATM Card Cash Close, and inter-branch ATM Cash Receive accounting.',
+                steps: [
+                  'Daily Cash Closing displays Cash Sale, Card (Net), Cash Return, Expenses, and Expected Cash for the day.',
+                  'ATM CARD CASH CLOSE: When ATM funds arrive at the shop, deduct the amount from ATM Balance and add it to that branch Cash Drawer (never double-counted in Cash Closing or Profit).',
+                  'ATM CARD CASH RECEIVE: When Branch A hands ATM cash to Branch B, enter the Bill Number and Amount — Sending Branch Cash decreases / ATM increases, and Receiving Branch ATM decreases / Cash increases.',
+                  'Both Supervisor and Super Admin can approve Daily Cash Closings for their branches.',
+                ],
+              },
+              {
+                id: 'staff_branch',
+                title: '4. Staff Creation, Roles & Multi-Branch Isolation',
+                summary: 'Strict multi-branch isolation for Super Admin, Branch Admin, Supervisor, Salesman, and Driver roles.',
+                steps: [
+                  'When creating staff in Staff Management, enter Name, Username, Password, Role, and Permissions.',
+                  'After creating staff, go to Branch Management → "Staff Branch Assignment" to assign branches.',
+                  'Salesmen are assigned to 1 branch; Supervisors and Drivers can be granted "ALL BRANCH" or specific branches.',
+                  'Salesmen have direct access to Warranty Collection, Warranty Diary, and Warranty Paper Creator.',
+                ],
+              },
+              {
+                id: 'reports_print',
+                title: '5. Reports, Arial Thermal Print, Darkness & Backup',
+                summary: '35+ Financial & Stock Reports, unified Arial print font, Print Darkness (1–5), offline-first Auto Backup & restore.',
+                steps: [
+                  'Opening Reports launches the full-screen "Sales & Profit Report". Item-Wise view displays Payment (CASH/CARD), ATM Gross, and Net Sale.',
+                  'All prints (Invoice, Cash Close, Shop Money Excess, Warranty, Job Sheet, ATM Slip, Barcode) use the unified Arial font. Adjust Print Darkness (1–5) for lighter or darker output.',
+                  'Printer settings auto-save immediately on change (Epson TM-U220, Zebra GC420t, 58/76/80mm).',
+                  'Shortcuts: F2 (POS Sale), F3 (Purchase), F5 (Refresh), F7 (Stock), F8 (Reports), F9 (Cash Closing), F11 (Cost Hide/Show), Alt+B (Back).',
+                ],
+              },
             ],
           },
-          {
-            id: 'purchase_expense',
-            title: '2. Purchase Entry, Purchase Return & EXPENSE PRODUCT',
-            summary: 'Supplier से stock खरीदें, Watch/Mobile/Accessory अलग-अलग maintain करें और Shop Consumables (Bags, Price Rolls) अलग रखें।',
-            steps: [
-              'Purchase में Supplier चुनें → Items add करें → Save & Post करें। Watch हमेशा Watch Stock में single barcode के साथ जाती है।',
-              'Shop के इस्तेमाल वाले सामान (Plastic Bags, Price Rolls, Packaging) के लिए "EXPENSE" बटन दबाकर EXPENSE PRODUCT में add करें — यह normal sale stock से अलग रहता है।',
-              'इस्तेमाल होने पर "EXPENSE OUT" दबाएं (stock घटेगा और expense record बनेगा)। गलती होने पर "Cancel & Restore" से stock वापस आ जाएगा।',
-              'Purchase Return करने पर stock तुरंत कम होता है और Supplier का payable balance ठीक उतने ही पैसे से घट जाता है।',
+          hi: {
+            heading: 'हेल्प और लर्निंग सेंटर — MY ERP SHOP गाइड',
+            subtitle: 'किसी भी मॉड्यूल या फीचर को समझने के लिए नीचे विषय चुनें या खोजें।',
+            searchPlaceholder: 'सहायता विषय खोजें (जैसे ATM, घड़ी, प्रिंट, रिटर्न)...',
+            topics: [
+              {
+                id: 'post_sale',
+                title: '1. पोस्ट सेल (बिलिंग, बारकोड और व्हाट्सएप बिल)',
+                summary: 'मोबाइल, घड़ी, एक्सेसरीज़ और रिपेयरिंग के लिए कैश, कार्ड (ATM), स्प्लिट और उधार भुगतान के साथ तेज़ बिलिंग।',
+                steps: [
+                  'पोस्ट सेल खोलें → बारकोड / IMEI स्कैन करें या आइटम का नाम लिखकर जोड़ें।',
+                  'भुगतान चुनें: कैश, कार्ड (ATM), स्प्लिट या क्रेडिट। कार्ड भुगतान में ATM शुल्क अपने आप नेट सेल में समायोजित हो जाता है।',
+                  'सेव / प्रिंट दबाएँ → बिल खुलते ही हरा "WhatsApp Bill" बटन दबाकर ग्राहक के नंबर पर सीधे बिल भेज सकते हैं।',
+                  'नया बिल हमेशा बिल हिस्ट्री और रिपोर्ट्स में सबसे ऊपर दिखता है।',
+                ],
+              },
+              {
+                id: 'purchase_expense',
+                title: '2. परचेज़ एंट्री, परचेज़ रिटर्न और एक्सपेंस प्रोडक्ट',
+                summary: 'सप्लायर से स्टॉक खरीदें, घड़ी/मोबाइल/एक्सेसरीज़ अलग-अलग रखें और दुकान के खर्च का सामान (बैग, प्राइस रोल) अलग रखें।',
+                steps: [
+                  'परचेज़ में सप्लायर चुनें → आइटम जोड़ें → सेव और पोस्ट करें। घड़ी हमेशा वॉच स्टॉक में सिंगल बारकोड के साथ जाती है।',
+                  'दुकान के इस्तेमाल वाले सामान (प्लास्टिक बैग, प्राइस रोल, पैकेजिंग) के लिए "EXPENSE" बटन दबाकर एक्सपेंस प्रोडक्ट में जोड़ें — यह सामान्य सेल स्टॉक से अलग रहता है।',
+                  'इस्तेमाल होने पर "EXPENSE OUT" दबाएँ (स्टॉक घटेगा और खर्च रिकॉर्ड बनेगा)। गलती होने पर "Cancel & Restore" से स्टॉक वापस आ जाएगा।',
+                  'परचेज़ रिटर्न करने पर स्टॉक तुरंत कम होता है और सप्लायर का बकाया ठीक उतने ही पैसे से घट जाता है।',
+                ],
+              },
+              {
+                id: 'cash_closing_atm',
+                title: '3. डेली कैश क्लोज़िंग, ATM कार्ड क्लोज़ और ATM कैश रिसीव',
+                summary: 'हर ब्रांच की शिफ्ट/डेली कैश क्लोज़िंग, ATM कार्ड कैश क्लोज़ और दूसरी ब्रांच से ATM कैश रिसीव का पूरा हिसाब।',
+                steps: [
+                  'डेली कैश क्लोज़िंग में पूरे दिन की कैश सेल, कार्ड (नेट), कैश रिटर्न, खर्च और अपेक्षित कैश दिखता है।',
+                  'ATM कार्ड कैश क्लोज़: जब ATM का पैसा दुकान में आ जाए, तब ATM बैलेंस से राशि घटाकर उसी ब्रांच के कैश ड्रॉअर में जोड़ें (यह कैश क्लोज़िंग या प्रॉफिट में दो बार नहीं गिना जाता)।',
+                  'ATM कार्ड कैश रिसीव: जब ब्रांच A से ब्रांच B को ATM का पैसा मिले, तो बिल नंबर और राशि डालें — भेजने वाली ब्रांच का कैश कम / ATM बढ़ेगा और प्राप्त करने वाली ब्रांच का ATM कम / कैश बढ़ेगा।',
+                  'सुपरवाइजर और सुपर एडमिन दोनों अपनी ब्रांच की कैश क्लोज़िंग अप्रूव कर सकते हैं।',
+                ],
+              },
+              {
+                id: 'staff_branch',
+                title: '4. स्टाफ क्रिएशन, रोल्स और मल्टी-ब्रांच आइसोलेशन',
+                summary: 'सुपर एडमिन, ब्रांच एडमिन, सुपरवाइजर, सेल्समैन और ड्राइवर के लिए सुरक्षित ब्रांच अलगाव।',
+                steps: [
+                  'स्टाफ मैनेजमेंट में नया स्टाफ बनाते समय नाम, यूज़रनेम, पासवर्ड, रोल और अनुमतियाँ भरें।',
+                  'स्टाफ बनने के बाद ब्रांच मैनेजमेंट → "स्टाफ ब्रांच असाइनमेंट" में जाकर ब्रांच सौंपें।',
+                  'सेल्समैन को केवल 1 ब्रांच मिलती है; सुपरवाइजर और ड्राइवर को "सभी ब्रांच" या चुनिंदा ब्रांच दी जा सकती है।',
+                  'सेल्समैन को वारंटी कलेक्शन, वारंटी डायरी और वारंटी पेपर क्रिएटर सीधे खोलने की अनुमति मिलती है।',
+                ],
+              },
+              {
+                id: 'reports_print',
+                title: '5. रिपोर्ट्स, एरियल थर्मल प्रिंट, डार्कनेस और बैकअप',
+                summary: '35+ वित्तीय और स्टॉक रिपोर्ट्स, एकसमान एरियल फ़ॉन्ट, प्रिंट डार्कनेस (1–5), ऑफ़लाइन ऑटो बैकअप और रिस्टोर।',
+                steps: [
+                  'रिपोर्ट्स खोलते ही फुल-स्क्रीन में "सेल्स और प्रॉफिट रिपोर्ट" खुलती है। आइटम-वाइज़ में भुगतान (कैश/कार्ड), ATM ग्रॉस और नेट सेल दिखता है।',
+                  'सभी प्रिंट्स (बिल, कैश क्लोज़, शॉप मनी एक्सेस, वारंटी, जॉब शीट, ATM स्लिप, बारकोड) में एक ही एरियल फ़ॉन्ट है। प्रिंट डार्कनेस स्लाइडर (1–5) से प्रिंट हल्का या गहरा कर सकते हैं।',
+                  'प्रिंटर सेटिंग्स बदलते ही अपने आप सेव हो जाती हैं (Epson TM-U220, Zebra GC420t, 58/76/80mm)।',
+                  'शॉर्टकट्स: F2 (पीओएस सेल), F3 (परचेज़), F5 (रिफ्रेश), F7 (स्टॉक), F8 (रिपोर्ट्स), F9 (कैश क्लोज़िंग), F11 (कॉस्ट दिखाएँ/छुपाएँ), Alt+B (वापस)।',
+                ],
+              },
             ],
           },
-          {
-            id: 'cash_closing_atm',
-            title: '3. Daily Cash Closing, ATM Card Close & ATM Cash Receive',
-            summary: 'हर branch की shift/daily cash closing, ATM Card Cash Close और दूसरे branch से ATM Cash Receive का पूरा हिसाब।',
-            steps: [
-              'Daily Cash Closing में पूरे दिन की Cash Sale, Card (Net), Cash Return, Expenses और Expected Cash दिखता है।',
-              'ATM CARD CASH CLOSE: जब ATM का पैसा दुकान में आ जाए, तब ATM Balance से राशि घटाकर उसी branch के Cash Drawer में जोड़ें (यह Cash Closing या Profit में दो बार count नहीं होता)।',
-              'ATM CARD CASH RECEIVE: जब Branch A से Branch B को ATM का पैसा मिले, तो Bill Number और Amount डालें — Sending Branch का Cash कम / ATM बढ़ेगा और Receiving Branch का ATM कम / Cash बढ़ेगा।',
-              'Supervisor और Super Admin सभी branches की Cash Closing Approve कर सकते हैं।',
+          ar: {
+            heading: 'مركز المساعدة والتعلم — دليل MY ERP SHOP',
+            subtitle: 'اختر موضوعاً أدناه أو ابحث لفهم أي وحدة أو ميزة في النظام.',
+            searchPlaceholder: 'ابحث في مواضيع المساعدة (مثل ATM، ساعة، طباعة، مرتجع)...',
+            topics: [
+              {
+                id: 'post_sale',
+                title: '1. نقطة البيع (الفواتير، الباركود وفاتورة واتساب)',
+                summary: 'فوترة سريعة للهواتف والساعات والإكسسوارات والصيانة مع الدفع النقدي والبطاقة (ATM) والدفع المقسم والآجل.',
+                steps: [
+                  'افتح نقطة البيع → امسح الباركود أو IMEI أو ابحث باسم الصنف لإضافته.',
+                  'اختر طريقة الدفع: نقدي أو بطاقة (ATM) أو مقسم أو آجل. في الدفع بالبطاقة يتم خصم رسوم ATM تلقائياً في صافي المبيعات.',
+                  'اضغط حفظ / طباعة → عند فتح الفاتورة اضغط الزر الأخضر "واتساب" لإرسال الفاتورة مباشرة إلى رقم العميل.',
+                  'تظهر الفواتير الجديدة دائماً في أعلى سجل الفواتير والتقارير.',
+                ],
+              },
+              {
+                id: 'purchase_expense',
+                title: '2. إدخال المشتريات، مرتجع المشتريات ومستلزمات المصروفات',
+                summary: 'شراء المخزون من الموردين وفصل مخزون الساعات والهواتف والإكسسوارات وعزل مستلزمات المتجر (الأكياس، لفات الأسعار).',
+                steps: [
+                  'اختر المورد في المشتريات → أضف الأصناف → اضغط حفظ وترحيل. تُضاف الساعات تلقائياً إلى مخزون الساعات بباركود موحد.',
+                  'لمستلزمات المتجر (الأكياس، لفات التسعير، التغليف) اضغط "EXPENSE" لإضافتها في منتجات المصروفات — منفصلة عن مخزون البيع.',
+                  'عند الاستخدام اضغط "EXPENSE OUT" لخصم المخزون وتسجيل المصروف، وعند الخطأ استخدم "إلغاء واستعادة" لإرجاع المخزون.',
+                  'عند تسجيل مرتجع مشتريات ينخفض المخزون فوراً ويُخصم المبلغ نفسه من رصيد المورد.',
+                ],
+              },
+              {
+                id: 'cash_closing_atm',
+                title: '3. إغلاق النقد اليومي، إغلاق بطاقة ATM واستلام نقد ATM',
+                summary: 'حساب كامل لإغلاق النقد اليومي لكل فرع وإغلاق نقد بطاقة ATM واستلام نقد ATM بين الفروع.',
+                steps: [
+                  'يعرض إغلاق النقد اليومي المبيعات النقدية وصافي البطاقة ومرتجعات النقد والمصروفات والنقد المتوقع لليوم.',
+                  'إغلاق نقد ATM: عند وصول مبلغ ATM إلى المتجر يتم خصمه من رصيد ATM وإضافته إلى درج النقد بالفرع (دون احتسابه مرتين في الإغلاق أو الربح).',
+                  'استلام نقد ATM: عند تحويل نقد ATM من الفرع A إلى الفرع B أدخل رقم الفاتورة والمبلغ — ينخفض نقد الفرع المرسل ويزيد ATM، والعكس في الفرع المستلم.',
+                  'يمكن لكل من المشرف والمدير العام اعتماد إغلاق النقد اليومي للفروع.',
+                ],
+              },
+              {
+                id: 'staff_branch',
+                title: '4. إنشاء الموظفين، الصلاحيات وعزل الفروع',
+                summary: 'عزل صارم للفروع للمدير العام ومدير الفرع والمشرف والبائع والسائق.',
+                steps: [
+                  'عند إنشاء موظف في إدارة الموظفين أدخل الاسم واسم المستخدم وكلمة المرور والدور والصلاحيات.',
+                  'بعد إنشاء الموظف انتقل إلى إدارة الفروع → "تعيين فرع الموظف" لتحديد الفروع.',
+                  'يُعيَّن البائع لفرع واحد فقط؛ ويمكن منح المشرف والسائق "جميع الفروع" أو فروعاً محددة.',
+                  'يمتلك البائع صلاحية الوصول المباشر لتحصيل الضمان ودفتر الضمان ومنشئ ورقة الضمان.',
+                ],
+              },
+              {
+                id: 'reports_print',
+                title: '5. التقارير، الطباعة الحرارية Arial، درجة التعتيم والنسخ الاحتياطي',
+                summary: 'أكثر من 35 تقريراً مالياً ومخزنياً، خط Arial موحد للطباعة، درجة التعتيم (1–5)، ونسخ احتياطي تلقائي بدون إنترنت.',
+                steps: [
+                  'عند فتح التقارير يظهر "تقرير المبيعات والأرباح" بملء الشاشة مع عرض طريقة الدفع وإجمالي ATM وصافي البيع.',
+                  'تستخدم جميع المطبوعات خط Arial الموحد، ويمكنك ضبط درجة التعتيم (1–5) لجعل الطباعة أخف أو أغمق.',
+                  'تُحفظ إعدادات الطابعة تلقائياً فور تغييرها (Epson TM-U220 و Zebra GC420t و 58/76/80mm).',
+                  'الاختصارات: F2 (المبيعات)، F3 (المشتريات)، F5 (تحديث)، F7 (المخزون)، F8 (التقارير)، F9 (إغلاق النقد)، F11 (إظهار/إخفاء التكلفة)، Alt+B (رجوع).',
+                ],
+              },
             ],
           },
-          {
-            id: 'staff_branch',
-            title: '4. Staff Creation, Roles & Multi-Branch Isolation',
-            summary: 'Super Admin, Branch Admin, Supervisor, Salesman और Driver के लिए strict branch isolation।',
-            steps: [
-              'Staff Management में नया Staff बनाते समय सिर्फ नाम, Username, Password, Role और Permissions भरें।',
-              'Staff बनने के बाद Branch Management → "Staff Branch Assignment" में जाकर Branch assign करें।',
-              'Salesman को सिर्फ 1 Branch मिलती है; Supervisor और Driver को "ALL BRANCH" या specific branch दी जा सकती है।',
-              'Salesman को Warranty Collection, Warranty Diary और Warranty Paper Creator सीधे खोलने का access मिलता है।',
+          ne: {
+            heading: 'हेल्प र लर्निङ सेन्टर — MY ERP SHOP गाइड',
+            subtitle: 'कुनै पनि मोड्युल वा सुविधा बुझ्न तलको विषय छान्नुहोस् वा खोज्नुहोस्।',
+            searchPlaceholder: 'सहायता विषय खोज्नुहोस् (जस्तै ATM, घडी, प्रिन्ट, रिटर्न)...',
+            topics: [
+              {
+                id: 'post_sale',
+                title: '1. पोस्ट सेल (बिलिङ, बारकोड र व्हाट्सएप बिल)',
+                summary: 'मोबाइल, घडी, एक्सेसरीज र मर्मतका लागि नगद, कार्ड (ATM), स्प्लिट र उधारो भुक्तानीसहित छिटो बिलिङ।',
+                steps: [
+                  'पोस्ट सेल खोल्नुहोस् → बारकोड / IMEI स्क्यान गर्नुहोस् वा सामानको नाम लेखेर थप्नुहोस्।',
+                  'भुक्तानी छान्नुहोस्: नगद, कार्ड (ATM), स्प्लिट वा क्रेडिट। कार्ड भुक्तानीमा ATM शुल्क स्वतः नेट सेलमा समायोजन हुन्छ।',
+                  'सेभ / प्रिन्ट थिच्नुहोस् → बिल खुल्नेबित्तिकै हरियो "WhatsApp Bill" बटन थिचेर ग्राहकको नम्बरमा सिधै बिल पठाउन सकिन्छ।',
+                  'नयाँ बिल सधैं बिल हिस्ट्री र रिपोर्ट्सको सबैभन्दा माथि देखिन्छ।',
+                ],
+              },
+              {
+                id: 'purchase_expense',
+                title: '2. परचेज एन्ट्री, परचेज रिटर्न र एक्सपेन्स प्रोडक्ट',
+                summary: 'सप्लायरबाट स्टक किन्नुहोस्, घडी/मोबाइल/एक्सेसरीज अलग राख्नुहोस् र पसलको खर्चका सामान (झोला, प्राइस रोल) अलग राख्नुहोस्।',
+                steps: [
+                  'परचेजमा सप्लायर छान्नुहोस् → सामान थप्नुहोस् → सेभ र पोस्ट गर्नुहोस्। घडी सधैं वाच स्टकमा सिंगल बारकोडसहित जान्छ।',
+                  'पसलमा प्रयोग हुने सामान (प्लास्टिक झोला, प्राइस रोल, प्याकेजिङ) का लागि "EXPENSE" बटन थिचेर एक्सपेन्स प्रोडक्टमा थप्नुहोस् — यो सामान्य बिक्री स्टकबाट अलग रहन्छ।',
+                  'प्रयोग भएपछि "EXPENSE OUT" थिच्नुहोस् (स्टक घट्छ र खर्च रेकर्ड बन्छ)। गल्ती भएमा "Cancel & Restore" बाट स्टक फिर्ता आउँछ।',
+                  'परचेज रिटर्न गर्दा स्टक तुरुन्त घट्छ र सप्लायरको बाँकी रकम त्यति नै पैसाले घट्छ।',
+                ],
+              },
+              {
+                id: 'cash_closing_atm',
+                title: '3. दैनिक नगद क्लोजिङ, ATM कार्ड क्लोज र ATM नगद प्राप्त',
+                summary: 'प्रत्येक शाखाको शिफ्ट/दैनिक नगद क्लोजिङ, ATM कार्ड नगद क्लोज र अर्को शाखाबाट ATM नगद प्राप्तको पूरा हिसाब।',
+                steps: [
+                  'दैनिक नगद क्लोजिङमा दिनभरिको नगद बिक्री, कार्ड (नेट), नगद फिर्ता, खर्च र अपेक्षित नगद देखिन्छ।',
+                  'ATM कार्ड नगद क्लोज: ATM को पैसा पसलमा आएपछि ATM ब्यालेन्सबाट घटाएर सोही शाखाको नगद ड्रअरमा थप्नुहोस् (यो क्लोजिङ वा नाफामा दोहोरिँदैन)।',
+                  'ATM कार्ड नगद प्राप्त: शाखा A बाट शाखा B मा ATM पैसा आउँदा बिल नम्बर र रकम राख्नुहोस् — पठाउने शाखाको नगद घट्छ / ATM बढ्छ र पाउने शाखाको ATM घट्छ / नगद बढ्छ।',
+                  'सुपरभाइजर र सुपर एडमिन दुवैले आफ्नो शाखाको नगद क्लोजिङ स्वीकृत गर्न सक्छन्।',
+                ],
+              },
+              {
+                id: 'staff_branch',
+                title: '4. स्टाफ निर्माण, भूमिका र मल्टी-शाखा आइसोलेसन',
+                summary: 'सुपर एडमिन, शाखा एडमिन, सुपरभाइजर, सेल्सम्यान र ड्राइभरका लागि कडा शाखा पृथकीकरण।',
+                steps: [
+                  'स्टाफ म्यानेजमेन्टमा नयाँ स्टाफ बनाउँदा नाम, युजरनेम, पासवर्ड, भूमिका र अनुमतिहरू भर्नुहोस्।',
+                  'स्टाफ बनेपछि शाखा म्यानेजमेन्ट → "स्टाफ शाखा असाइनमेन्ट" मा गएर शाखा तोक्नुहोस्।',
+                  'सेल्सम्यानलाई केवल १ शाखा दिइन्छ; सुपरभाइजर र ड्राइभरलाई "सबै शाखा" वा तोकिएको शाखा दिन सकिन्छ।',
+                  'सेल्सम्यानले वारन्टी कलेक्सन, वारन्टी डायरी र वारन्टी पेपर क्रिएटर सिधै खोल्न पाउँछन्।',
+                ],
+              },
+              {
+                id: 'reports_print',
+                title: '5. रिपोर्ट्स, एरियल थर्मल प्रिन्ट, डार्कनेस र ब्याकअप',
+                summary: '३५+ वित्तीय र स्टक रिपोर्ट्स, एकसमान एरियल फन्ट, प्रिन्ट डार्कनेस (1–5), अफलाइन अटो ब्याकअप र रिस्टोर।',
+                steps: [
+                  'रिपोर्ट्स खोल्नेबित्तिकै फुल-स्क्रिनमा "सेल्स र प्रफिट रिपोर्ट" खुल्छ। आइटम-वाइजमा भुक्तानी (नगद/कार्ड), ATM ग्रस र नेट सेल देखिन्छ।',
+                  'सबै प्रिन्ट (बिल, क्यास क्लोज, शप मनी एक्सेस, वारन्टी, जब शीट, ATM स्लिप, बारकोड) मा एउटै एरियल फन्ट छ। डार्कनेस स्लाइडर (1–5) बाट प्रिन्ट हल्का वा गाढा बनाउन सकिन्छ।',
+                  'प्रिन्टर सेटिङ्स परिवर्तन गर्नेबित्तिकै स्वतः सेभ हुन्छन् (Epson TM-U220, Zebra GC420t, 58/76/80mm)।',
+                  'सर्टकटहरू: F2 (पीओएस सेल), F3 (परचेज), F5 (रिफ्रेस), F7 (स्टक), F8 (रिपोर्ट्स), F9 (नगद क्लोजिङ), F11 (कस्ट देखाउने/लुकाउने), Alt+B (पछाडि)।',
+                ],
+              },
             ],
           },
-          {
-            id: 'reports_print',
-            title: '5. Reports, Arial Thermal Print, Darkness & Backup',
-            summary: '35+ Financial & Stock Reports, Unified Arial Font, Print Darkness (1–5), Offline-First Auto Backup & MDB Restore।',
-            steps: [
-              'Reports खोलते ही Full-Screen में "Sales & Profit Report" खुलती है। Item-Wise में Payment (CASH/CARD), ATM Gross और Net Sale दिखता है।',
-              'सभी prints (Invoice, Cash Close, Shop Money Excess, Warranty, Job Sheet, ATM Slip, Barcode) में एक ही Arial font है। Print Darkness slider (1–5) से print हल्का या गहरा कर सकते हैं।',
-              'Printer Settings बदलते ही अपने आप Auto-Save हो जाती हैं (Epson TM-U220, Zebra GC420t, 58/76/80mm)।',
-              'Shortcuts: F2 (POS Sale), F3 (Purchase), F5 (Refresh), F7 (Stock), F8 (Reports), F9 (Cash Closing), F11 (Cost Hide/Show), Alt+B (Back)।',
-            ],
-          },
-        ];
+        };
+
+        const activeGuide = HELP_BY_LANG[language] || HELP_BY_LANG.en;
+        const helpTopics = activeGuide.topics;
 
         const q = helpSearch.trim().toLowerCase();
         const filteredTopics = q
@@ -413,17 +617,17 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
               <div>
                 <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                   <HelpCircle className="w-5 h-5 text-[#7D1747] dark:text-[#E9B7C8]" />
-                  <span>{t('HELP & Learning Center — MY ERP SHOP Guide')}</span>
+                  <span>{activeGuide.heading}</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {t('किसी भी module या feature को समझने के लिए नीचे topic चुनें या search करें।')}
+                  {activeGuide.subtitle}
                 </p>
               </div>
               <input
                 type="search"
                 value={helpSearch}
                 onChange={(e) => setHelpSearch(e.target.value)}
-                placeholder={t('Search help topic (e.g. ATM, Watch, Print, Return)...')}
+                placeholder={activeGuide.searchPlaceholder}
                 className="w-full sm:w-72 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
@@ -435,7 +639,7 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
                     key={topic.id}
                     type="button"
                     onClick={() => setActiveHelpTopic(topic.id)}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs font-bold transition flex items-center gap-2 ${
+                    className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-3 py-2.5 rounded-xl border text-xs font-bold transition flex items-center gap-2 ${
                       selectedTopic.id === topic.id
                         ? 'bg-[#7D1747] text-white border-[#7D1747] shadow-sm'
                         : 'bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-[#7D1747]/50'
