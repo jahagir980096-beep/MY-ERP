@@ -191,21 +191,38 @@ export function filterRecordsBySelectedBranches<T extends { branchId?: string }>
   selectedBranchFilter: 'ALL' | string | string[],
   allowedBranchIds: string[],
   isAllMode: boolean,
+  resolveBranchId?: (bId?: string) => string,
 ): T[] {
-  const allowedSet = new Set(allowedBranchIds);
+  const norm = (bId?: string): string => {
+    if (!bId) return resolveBranchId ? resolveBranchId(undefined) : '';
+    if (bId === 'ALL') return 'ALL';
+    return resolveBranchId ? resolveBranchId(bId) : bId;
+  };
+  const allowedSet = new Set(allowedBranchIds.map((id) => norm(id)).filter(Boolean));
   const baseScoped = isAllMode
     ? records
-    : records.filter((r) => !r.branchId || r.branchId === 'ALL' || allowedSet.has(r.branchId));
+    : records.filter((r) => {
+        if (!r.branchId && !resolveBranchId) return true;
+        const nb = norm(r.branchId);
+        return !nb || nb === 'ALL' || allowedSet.has(nb);
+      });
 
   if (selectedBranchFilter === 'ALL') {
     return baseScoped;
   }
   if (Array.isArray(selectedBranchFilter)) {
     if (selectedBranchFilter.length === 0) return baseScoped;
-    const picked = new Set(selectedBranchFilter);
-    return baseScoped.filter((r) => r.branchId === 'ALL' || (r.branchId ? picked.has(r.branchId) : false));
+    const picked = new Set(selectedBranchFilter.map((id) => norm(id)).filter(Boolean));
+    return baseScoped.filter((r) => {
+      const nb = norm(r.branchId);
+      return nb === 'ALL' || (nb ? picked.has(nb) : false);
+    });
   }
-  return baseScoped.filter((r) => r.branchId === selectedBranchFilter || r.branchId === 'ALL');
+  const target = norm(selectedBranchFilter);
+  return baseScoped.filter((r) => {
+    const nb = norm(r.branchId);
+    return nb === target || nb === 'ALL';
+  });
 }
 
 export function roundMoney(val: number): number {
@@ -789,6 +806,7 @@ export function buildBranchStockCheckRows(params: {
   accessories: AccessoryItem[];
   sales: SalesInvoice[];
   stockCheckSessions: StockCheckSession[];
+  resolveBranchId?: (bId?: string) => string;
 }): BranchStockCheckRow[] {
   const {
     branches,
@@ -800,20 +818,31 @@ export function buildBranchStockCheckRows(params: {
     accessories,
     sales,
     stockCheckSessions,
+    resolveBranchId,
   } = params;
+
+  const norm = (bId?: string): string => {
+    if (!bId) return resolveBranchId ? resolveBranchId(undefined) : '';
+    if (bId === 'ALL') return 'ALL';
+    return resolveBranchId ? resolveBranchId(bId) : bId;
+  };
 
   const activeBranches = branches.filter((b) => !b.isDeleted && b.isActive !== false);
   const effectiveBranches = activeBranches.length > 0 ? activeBranches : branches;
-  const activeBranchIdSet = new Set(effectiveBranches.map((b) => b.id));
-  const branchNameMap = new Map(effectiveBranches.map((b) => [b.id, b.shopName || b.name]));
+  const activeBranchIdSet = new Set(effectiveBranches.map((b) => norm(b.id)));
+  const branchNameMap = new Map<string, string>();
+  for (const b of effectiveBranches) {
+    branchNameMap.set(b.id, b.shopName || b.name);
+    branchNameMap.set(norm(b.id), b.shopName || b.name);
+  }
 
   // Prevent deleted or orphan branch IDs (e.g. legacy br-main / removed dummy branches) from leaking into stock checks
   const effectiveAllowedIds =
     effectiveBranches.length > 0
       ? isAllMode
         ? Array.from(activeBranchIdSet)
-        : allowedBranchIds.filter((id) => activeBranchIdSet.has(id))
-      : allowedBranchIds;
+        : allowedBranchIds.map((id) => norm(id)).filter((id) => activeBranchIdSet.has(id))
+      : allowedBranchIds.map((id) => norm(id));
   const effectiveIsAllMode = effectiveBranches.length > 0 ? false : isAllMode;
 
   const scopedSales = filterRecordsBySelectedBranches(
@@ -821,11 +850,12 @@ export function buildBranchStockCheckRows(params: {
     selectedBranchFilter,
     effectiveAllowedIds,
     effectiveIsAllMode,
+    resolveBranchId,
   );
 
   const soldByBranchAndKey = new Map<string, number>();
   for (const sale of scopedSales) {
-    const bId = sale.branchId || '';
+    const bId = norm(sale.branchId);
     for (const line of sale.items || []) {
       const qty = Number(line.quantity || 0);
       if (line.itemId) {
@@ -844,8 +874,9 @@ export function buildBranchStockCheckRows(params: {
   const sortedSessions = [...stockCheckSessions].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
   for (const sess of sortedSessions) {
     if (sess.status === 'cancelled') continue;
+    const sbId = norm(sess.branchId);
     for (const item of sess.items || []) {
-      const k = `${sess.branchId}::${item.itemId}`;
+      const k = `${sbId}::${item.itemId}`;
       if (!latestCountMap.has(k)) {
         const diff = item.physicalCount !== null ? item.physicalCount - item.systemStock : 0;
         latestCountMap.set(k, {
@@ -860,10 +891,16 @@ export function buildBranchStockCheckRows(params: {
   const rows: BranchStockCheckRow[] = [];
 
   // Accessories
-  const scopedAcc = filterRecordsBySelectedBranches(accessories, selectedBranchFilter, effectiveAllowedIds, effectiveIsAllMode);
+  const scopedAcc = filterRecordsBySelectedBranches(
+    accessories.filter((a) => !a.isDeleted),
+    selectedBranchFilter,
+    effectiveAllowedIds,
+    effectiveIsAllMode,
+    resolveBranchId,
+  );
   for (const acc of scopedAcc) {
     if (acc.noStockServiceWork) continue;
-    const bId = acc.branchId || '';
+    const bId = norm(acc.branchId);
     const sold =
       soldByBranchAndKey.get(`${bId}::${acc.id}`) ||
       (acc.barcode ? soldByBranchAndKey.get(`${bId}::bc::${acc.barcode}`) || 0 : 0);
@@ -890,9 +927,15 @@ export function buildBranchStockCheckRows(params: {
   }
 
   // Watches
-  const scopedWatches = filterRecordsBySelectedBranches(watches, selectedBranchFilter, effectiveAllowedIds, effectiveIsAllMode);
+  const scopedWatches = filterRecordsBySelectedBranches(
+    watches.filter((w) => !w.isDeleted),
+    selectedBranchFilter,
+    effectiveAllowedIds,
+    effectiveIsAllMode,
+    resolveBranchId,
+  );
   for (const w of scopedWatches) {
-    const bId = w.branchId || '';
+    const bId = norm(w.branchId);
     const sold =
       soldByBranchAndKey.get(`${bId}::${w.id}`) ||
       (w.barcode ? soldByBranchAndKey.get(`${bId}::bc::${w.barcode}`) || 0 : 0);
@@ -919,13 +962,19 @@ export function buildBranchStockCheckRows(params: {
   }
 
   // Mobiles (grouped by branch + brand + model + storage so table is crisp)
-  const scopedMobiles = filterRecordsBySelectedBranches(mobiles, selectedBranchFilter, effectiveAllowedIds, effectiveIsAllMode);
+  const scopedMobiles = filterRecordsBySelectedBranches(
+    mobiles.filter((m) => !m.isDeleted),
+    selectedBranchFilter,
+    effectiveAllowedIds,
+    effectiveIsAllMode,
+    resolveBranchId,
+  );
   const mobileGroups = new Map<
     string,
     { branchId: string; brand: string; model: string; storage: string; barcode: string; available: number; sold: number; updatedAt: string; itemId: string }
   >();
   for (const m of scopedMobiles) {
-    const bId = m.branchId || '';
+    const bId = norm(m.branchId);
     const key = `${bId}::${m.brand}::${m.model}::${m.storage || ''}`;
     const existing = mobileGroups.get(key) || {
       branchId: bId,
@@ -1433,18 +1482,26 @@ export function buildBranchWiseCashReceiveLedgers(
   authorizedBranches: Branch[],
   scopedCollections: BranchCashCollection[],
   scopedVouchers: DailyCashVoucher[],
+  resolveBranchId?: (bId?: string) => string,
 ): BranchCashVoucherLedgerSummary[] {
+  const norm = (bId?: string): string => {
+    if (!bId) return resolveBranchId ? resolveBranchId(undefined) : '';
+    if (bId === 'ALL') return 'ALL';
+    return resolveBranchId ? resolveBranchId(bId) : bId;
+  };
   const branchMap = new Map<string, { branchId: string; branchName: string; branchCode: string }>();
   for (const br of authorizedBranches) {
-    branchMap.set(br.id, {
+    const nb = norm(br.id);
+    branchMap.set(nb, {
       branchId: br.id,
-      branchName: br.name,
+      branchName: br.shopName || br.name,
       branchCode: br.branchCode || br.id,
     });
   }
   for (const c of scopedCollections) {
-    if (c.status !== 'cancelled' && !branchMap.has(c.branchId)) {
-      branchMap.set(c.branchId, {
+    const nb = norm(c.branchId);
+    if (c.status !== 'cancelled' && nb && !branchMap.has(nb)) {
+      branchMap.set(nb, {
         branchId: c.branchId,
         branchName: c.branchName,
         branchCode: c.branchId,
@@ -1454,15 +1511,19 @@ export function buildBranchWiseCashReceiveLedgers(
 
   const summaries: BranchCashVoucherLedgerSummary[] = [];
 
-  for (const br of branchMap.values()) {
-    const brCols = scopedCollections.filter((c) => c.branchId === br.branchId && c.status !== 'cancelled');
+  for (const [canonKey, br] of branchMap.entries()) {
+    const brCols = scopedCollections.filter((c) => norm(c.branchId) === canonKey && c.status !== 'cancelled');
     const openEntries: SupervisorCashReceiveEntry[] = [];
     let pendingHandoverCount = 0;
     let pendingHandoverAmount = 0;
 
     for (const c of brCols) {
       openEntries.push(...getOpenReceiveEntriesForCollection(c));
-      if (c.status === 'handover_pending' || c.status === 'driver_received') {
+      if (
+        c.status === 'handover_pending' ||
+        c.status === 'driver_received' ||
+        (c.status === 'partial_collected' && c.driverReceivedAmount - c.supervisorReceivedAmount > 0.009)
+      ) {
         const unconfirmed = roundMoney(Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount));
         if (unconfirmed > 0.009) {
           pendingHandoverCount += 1;
@@ -1499,7 +1560,7 @@ export function buildBranchWiseCashReceiveLedgers(
     const personBreakdown = Array.from(personMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
 
     const activeVouchers = scopedVouchers
-      .filter((v) => v.branchId === br.branchId && v.approvalStatus !== 'cancelled')
+      .filter((v) => norm(v.branchId) === canonKey && v.approvalStatus !== 'cancelled')
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     const voucheredTotal = roundMoney(
       activeVouchers.reduce((sum, v) => sum + roundMoney(v.supervisorReceivedAmount), 0),
