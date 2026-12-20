@@ -26,7 +26,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
-import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+import { ReportPrintPreviewModal } from './ReportPrintPreviewModal';
 import { useDirtyCloseGuard } from '../hooks/useCancelGuard';
 import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
@@ -55,6 +55,7 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
 
   // New Transaction Form State
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [entryType, setEntryType] = useState<CashbookType>(mode === 'expenses' ? 'cash_out' : 'cash_out');
   const [category, setCategory] = useState<ExpenseCategory>('rent');
   const [customCategoryName, setCustomCategoryName] = useState('');
@@ -341,13 +342,7 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
             pdfFormat="a4-landscape"
             whatsappMessage={`${erpStore.settings.shopNameEn} — ${title}`}
             printLabel={t('Print Ledger')}
-            onPrint={() =>
-              printElementInHiddenIframe(ledgerPrintRef.current, {
-                title: `Financial-Ledger-${mode}`,
-                pageCss: 'size: A4 landscape; margin: 8mm;',
-                dir,
-              })
-            }
+            onPrint={() => setPrintPreviewOpen(true)}
           />
           <button
             type="button"
@@ -381,16 +376,6 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
           <button type="button" onClick={() => setSuccessMsg(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
-
-      <div className="no-print">
-        <PrinterProfileIndicatorBar
-          kind="bill"
-          branchId={activeBranchId}
-          currentUser={currentUser}
-          activePaperLabel="A4 Landscape"
-          compact
-        />
-      </div>
 
       <div ref={ledgerPrintRef} data-erp-print-surface="true" className="space-y-6">
         <UnifiedPrintHeader
@@ -751,6 +736,18 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
           </form>
         </div>
       )}
+
+      <ReportPrintPreviewModal
+        isOpen={printPreviewOpen}
+        documentTitle={title}
+        branchTitle={erpStore.getBranchName(activeBranchId)}
+        branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
+        currentUser={currentUser}
+        sourceRef={ledgerPrintRef}
+        defaultOrientation="landscape"
+        dir={dir}
+        onClose={() => setPrintPreviewOpen(false)}
+      />
     </div>
   );
 };

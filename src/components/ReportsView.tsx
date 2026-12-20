@@ -33,7 +33,7 @@ import { DocumentActionBar } from './DocumentActionBar';
 import { InvoiceModal } from './InvoiceModal';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
-import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
+import { ReportPrintPreviewModal } from './ReportPrintPreviewModal';
 import { formatProductDisplayName } from '../utils/productSpecFormat';
 import { MASKED_COST_TEXT, useCostVisibility } from '../contexts/CostVisibilityContext';
 import { CostVisibilityToggleButton, TotalSaleProfitToggleButton } from './CostVisibilityControls';
@@ -201,6 +201,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [search, setSearch] = useState('');
   const [isFullScreen, setIsFullScreen] = useState<boolean>(true);
   const [printInvoiceId, setPrintInvoiceId] = useState<string | null>(null);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState<boolean>(false);
 
   // Auto-roll over live Today report view when a new shop calendar day starts
   useEffect(() => {
@@ -1807,15 +1808,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   `;
 
-  // Zero file downloads on print: all 35 reports open strictly for direct printing via DocumentActionBar (F8 or Ctrl+Alt+P); Ctrl+Shift+E exports CSV
+  // Open unified print preview & printer toolbar modal before printing (never print directly without layout preview)
   reportPrintActionRef.current = () => {
     if (report.restricted || !reportPrintRef.current) return;
-    printElementInHiddenIframe(reportPrintRef.current, {
-      title: report.title,
-      pageCss: reportPageCss,
-      extraCss: reportPrintExtraCss,
-      dir,
-    });
+    setPrintPreviewOpen(true);
   };
 
   useErpShortcutListener({
@@ -1945,26 +1941,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             branchName={reportBranchName}
             documentTitle={report.title}
             pdfFormat={isPortraitA4Report ? 'a4' : 'a4-landscape'}
-            onPrint={() =>
-              printElementInHiddenIframe(reportPrintRef.current, {
-                title: report.title,
-                pageCss: reportPageCss,
-                extraCss: reportPrintExtraCss,
-                dir,
-              })
-            }
+            onPrint={() => setPrintPreviewOpen(true)}
           />
         </div>
-      </div>
-
-      <div className="no-print">
-        <PrinterProfileIndicatorBar
-          kind="bill"
-          branchId={erpStore.activeBranchId === 'ALL' ? undefined : erpStore.activeBranchId}
-          currentUser={currentUser}
-          activePaperLabel={isPortraitA4Report ? 'A4' : 'A4 Landscape'}
-          compact
-        />
       </div>
 
       {/* Report Selector + Filters + Table */}
@@ -2614,6 +2593,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           onClose={() => setPrintInvoiceId(null)}
         />
       )}
+
+      <ReportPrintPreviewModal
+        isOpen={printPreviewOpen}
+        documentTitle={report.title}
+        branchTitle={reportBranchName}
+        branchId={erpStore.activeBranchId === 'ALL' ? undefined : erpStore.activeBranchId}
+        currentUser={currentUser}
+        sourceRef={reportPrintRef}
+        defaultOrientation={isPortraitA4Report ? 'portrait' : 'landscape'}
+        dir={dir}
+        onClose={() => setPrintPreviewOpen(false)}
+      />
     </div>
   );
 };
