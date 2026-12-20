@@ -10,7 +10,7 @@ export interface CommonPrintHeaderData {
   branchCode: string;
   showBranchSubtitle: boolean;
   address: string;
-  addressAr: string;
+  addressAr?: string;
   phone: string;
   crNumber: string;
   logoUrl: string;

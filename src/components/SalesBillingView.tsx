@@ -1400,7 +1400,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     }
 
     const qLower = trimmed.toLowerCase();
-    const scanScope = isLockedScope ? categoryScope : deptFilter;
+    const rawScanScope = isLockedScope ? categoryScope : deptFilter;
+    const scanScope = rawScanScope === 'general_accessories' ? 'accessory' : rawScanScope;
     const resolved = erpStore.resolveBarcodeScan(trimmed, activeBranchId, scanScope, { includeZeroStock: false });
     if (
       resolved &&
