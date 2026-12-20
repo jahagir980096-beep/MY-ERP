@@ -3148,8 +3148,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         {isCustomerCardCopy && cardBreakdown ? (
                           <>
                             <div className="border-t border-dashed border-black my-1" />
-                            <div className="flex justify-between gap-1.5 font-semibold text-[0.9em] pt-0.5">
-                              <span className="whitespace-nowrap">Card / ATM Paid:</span>
+                            <div className="flex justify-between gap-2 font-semibold text-[0.86em] pt-0.5">
+                              <span className="whitespace-nowrap">Card/ATM Paid:</span>
                               <span className="whitespace-nowrap shrink-0 tabular-nums">
                                 {currency} {conv(cardBreakdown.gross).toFixed(2)}
                               </span>

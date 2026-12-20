@@ -141,19 +141,19 @@ export function getSafePrintableWidthForRoll(
   customWidthMm: number
 ): number {
   const safeRoll = Math.max(54, Math.min(82, Number(rollWidthMm) || 76));
-  // True physical printable widths:
-  // - 57.5/58mm roll -> 48mm head
-  // - 69.5mm roll    -> 57.5mm head
-  // - 76mm TM-U220   -> 63.5mm head (2.5 in, 400 dots)
-  // - 80mm thermal   -> 72mm head
+  // True physical printable widths (with 3mm safety margin inside print head so right edge NEVER clips):
+  // - 57.5/58mm roll (48mm head)   -> 45mm safe content
+  // - 69.5mm roll    (57.5mm head) -> 54mm safe content
+  // - 76mm TM-U220   (63.5mm head) -> 59.5mm safe content
+  // - 80mm thermal   (72mm head)   -> 68mm safe content
   const hardwareSafe =
     safeRoll <= 59
-      ? 48
+      ? 45
       : safeRoll <= 71
-      ? 57.5
+      ? 54
       : safeRoll <= 77
-      ? 63.5
-      : 72;
+      ? 59.5
+      : 68;
 
   if (mode === 'custom_mm') {
     return Math.max(40, Math.min(safeRoll - 2, customWidthMm || hardwareSafe));
@@ -177,12 +177,14 @@ export function computeReceiptPrintMetrics(
   const rollWidthMm = Math.max(54, Math.min(82, Number(rawRollWidthMm) || 76));
 
   const basePrintable = getSafePrintableWidthForRoll(rollWidthMm, adj.widthFitMode, adj.customWidthMm);
-  // Respect horizontal page margins so contentWidth never exceeds (rollWidth - marginLeft - marginRight)
-  const availableAfterMargins = Math.max(40, rollWidthMm - adj.marginLeftMm - adj.marginRightMm);
-  // Margins come out of the printable head width (not only the paper width), so
-  // left margin + content + right margin always fits on the print head.
+  // In 'auto_safe' mode, horizontal margins are handled cleanly inside the physical print head
+  // (printer drivers already center the print head on the paper roll — adding extra @page left
+  // margin + CSS margin-left:auto pushes the right edge past the print head and clips characters).
+  const effPageMarginLeftMm = adj.widthFitMode === 'auto_safe' ? 0 : adj.marginLeftMm;
+  const effPageMarginRightMm = adj.widthFitMode === 'auto_safe' ? 0 : adj.marginRightMm;
+  const availableAfterMargins = Math.max(40, rollWidthMm - effPageMarginLeftMm - effPageMarginRightMm);
   const fitted =
-    adj.widthFitMode === 'custom_mm'
+    adj.widthFitMode === 'custom_mm' || adj.widthFitMode === 'auto_safe'
       ? basePrintable
       : basePrintable - adj.marginLeftMm - adj.marginRightMm;
   const contentWidthMm = Math.round(Math.max(40, Math.min(fitted, availableAfterMargins)) * 10) / 10;
@@ -190,13 +192,13 @@ export function computeReceiptPrintMetrics(
   // Automatic typography scale matched to roll printable width so 58mm & 76mm auto-fit cleanly
   // without awkward wrapping, orphan colons, or column collisions.
   const autoFontScale =
-    contentWidthMm <= 49
-      ? 0.76
-      : contentWidthMm <= 57
-      ? 0.84
-      : contentWidthMm <= 64
-      ? 0.9
-      : 1;
+    contentWidthMm <= 47
+      ? 0.74
+      : contentWidthMm <= 56
+      ? 0.82
+      : contentWidthMm <= 62
+      ? 0.86
+      : 0.96;
 
   const scaleFactor = adj.scalePercent / 100;
   // If scale > 1, shrink pre-scale width by 1/scale so final visual width remains <= contentWidthMm (zero right clip).
@@ -218,13 +220,11 @@ export function computeReceiptPrintMetrics(
   }
   const transformCss = hasTransform ? transformParts.join(' ') : undefined;
 
-  const padRightMm =
-    rollWidthMm <= 59 && adj.widthFitMode === 'auto_safe'
-      ? Math.max(1.0, Math.min(adj.rightSafetyPadMm, 1.5))
-      : Math.max(1.2, adj.rightSafetyPadMm);
-  const padLeftMm = padRightMm;
+  // Extra right-edge safety buffer (2.5mm) prevents the final digit/letter from clipping on thermal heads
+  const padRightMm = Math.max(2.5, adj.rightSafetyPadMm);
+  const padLeftMm = Math.max(1.2, Math.min(adj.rightSafetyPadMm, 1.5));
 
-  const pageCss = `size: ${rollWidthMm}mm ${pageHeightCss}; margin: ${adj.marginTopMm}mm ${adj.marginRightMm}mm ${adj.marginBottomMm}mm ${adj.marginLeftMm}mm;`;
+  const pageCss = `size: ${rollWidthMm}mm ${pageHeightCss}; margin: ${adj.marginTopMm}mm ${effPageMarginRightMm}mm ${adj.marginBottomMm}mm ${effPageMarginLeftMm}mm;`;
 
   const receiptRuleBlock = `
     html, body {
@@ -233,7 +233,7 @@ export function computeReceiptPrintMetrics(
       min-width: 0 !important;
       overflow: visible !important;
       box-sizing: border-box !important;
-      margin: 0 auto !important;
+      margin: 0 !important;
       padding: 0 !important;
       background: #ffffff !important;
     }
@@ -246,7 +246,7 @@ export function computeReceiptPrintMetrics(
       max-width: ${unscaledWidthMm}mm !important;
       margin-top: 0 !important;
       margin-bottom: 0 !important;
-      margin-left: auto !important;
+      margin-left: 0 !important;
       margin-right: auto !important;
       padding-left: ${padLeftMm}mm !important;
       padding-right: ${padRightMm}mm !important;
@@ -259,8 +259,8 @@ export function computeReceiptPrintMetrics(
       background: #ffffff !important;
       ${
         transformCss
-          ? `transform: ${transformCss} !important; transform-origin: top center !important;`
-          : 'transform: none !important; transform-origin: top center !important;'
+          ? `transform: ${transformCss} !important; transform-origin: top left !important;`
+          : 'transform: none !important; transform-origin: top left !important;'
       }
     }
     .print-receipt-58mm *, .print-receipt-76mm *, .print-receipt-80mm * {
