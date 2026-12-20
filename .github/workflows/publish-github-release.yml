@@ -26,16 +26,17 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install native NSIS (makensis) for Wine-free Windows EXE build
+      - name: Install native NSIS (makensis) & ImageMagick for Windows EXE build
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y nsis
+          sudo apt-get install -y nsis imagemagick
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Run TypeScript check, icons verify & production build
+      - name: Generate & verify icons, TypeScript check & production build
         run: |
+          npm run icons:generate
           npm run icons:verify
           npm run lint
           npm run build
