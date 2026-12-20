@@ -1767,7 +1767,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             </button>
           </div>
 
-
+          {isFullscreen && <CostVisibilityToggleButton compact />}
 
           {onNavigateModule && (
             <button

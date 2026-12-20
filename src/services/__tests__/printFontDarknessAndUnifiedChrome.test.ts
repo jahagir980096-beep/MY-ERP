@@ -212,10 +212,16 @@ describe('MY ERP SHOP — Bill Font, Print Darkness, Barcode Darkness & Unified 
 
     for (const file of reportAndAdminFiles) {
       const src = readSrc(file);
-      expect(src, `${file} should render PrinterProfileIndicatorBar`).toContain(
-        'PrinterProfileIndicatorBar'
-      );
+      const hasPrinterBar =
+        src.includes('PrinterProfileIndicatorBar') || src.includes('ReportPrintPreviewModal');
+      expect(
+        hasPrinterBar,
+        `${file} should render PrinterProfileIndicatorBar or ReportPrintPreviewModal`
+      ).toBe(true);
     }
+
+    const reportPreviewSrc = readSrc('src/components/ReportPrintPreviewModal.tsx');
+    expect(reportPreviewSrc).toContain('UnifiedPrintModalChrome');
 
     // UnifiedPrintModalChrome itself must render InvoiceModal's PrinterProfileIndicatorBar & GlobalReceiptPrintAdjustmentControl
     const chromeSrc = readSrc('src/components/UnifiedPrintModalChrome.tsx');
