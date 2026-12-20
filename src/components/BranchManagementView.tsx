@@ -643,8 +643,10 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                           onClick={() => {
                             setShopNameSecLang(opt.id);
                             setShopNameArManual(false);
+                            setAddressArManual(false);
                             const src = shopName.trim() || name.trim();
                             if (src) setShopNameAr(autoTranslateText(src, opt.id));
+                            if (address.trim()) setAddressAr(autoTranslateText(address.trim(), opt.id));
                           }}
                           className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
                             shopNameSecLang === opt.id
@@ -766,7 +768,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                       const val = e.target.value;
                       setAddress(val);
                       if (!addressArManual) {
-                        setAddressAr(val.trim() ? autoTranslateText(val, 'ar') : '');
+                        setAddressAr(val.trim() ? autoTranslateText(val, shopNameSecLang) : '');
                       }
                     }}
                     placeholder={t('Full Address')}
@@ -774,18 +776,55 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">
-                    {t('Branch Address (Arabic — Auto for Bilingual Bills)')}
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                    <label className="text-slate-600 dark:text-slate-400 font-semibold">
+                      {t('Branch Address (Arabic / Other Language — Auto for Bilingual Bills)')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { id: 'ar', label: 'العربية' },
+                          { id: 'hi', label: 'हिन्दी' },
+                          { id: 'ne', label: 'नेपाली' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setShopNameSecLang(opt.id);
+                            setShopNameArManual(false);
+                            setAddressArManual(false);
+                            const src = shopName.trim() || name.trim();
+                            if (src) setShopNameAr(autoTranslateText(src, opt.id));
+                            if (address.trim()) setAddressAr(autoTranslateText(address.trim(), opt.id));
+                          }}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
+                            shopNameSecLang === opt.id
+                              ? 'bg-cyan-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <input
                     data-testid="create-branch-address-ar"
-                    dir="rtl"
+                    dir={shopNameSecLang === 'ar' ? 'rtl' : 'ltr'}
                     value={addressAr}
                     onChange={(e) => {
                       setAddressAr(e.target.value);
                       setAddressArManual(e.target.value.trim().length > 0);
                     }}
-                    placeholder={t('Auto-filled Arabic Address (Editable)')}
+                    placeholder={
+                      shopNameSecLang === 'ar'
+                        ? t('Auto-filled Arabic Address (Editable)')
+                        : shopNameSecLang === 'hi'
+                        ? t('Auto-filled Hindi Address (Editable)')
+                        : t('Auto-filled Nepali Address (Editable)')
+                    }
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
                   />
                 </div>
@@ -1302,13 +1341,14 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                         type="button"
                         onClick={() => {
                           setEditShopNameSecLang(opt.id);
+                          setEditAddressArManual(false);
                           const src = editBranchTarget.shopName.trim() || editBranchTarget.name.trim();
-                          if (src) {
-                            setEditBranchTarget({
-                              ...editBranchTarget,
-                              shopNameAr: autoTranslateText(src, opt.id),
-                            });
-                          }
+                          const addrSrc = editBranchTarget.address.trim();
+                          setEditBranchTarget({
+                            ...editBranchTarget,
+                            ...(src ? { shopNameAr: autoTranslateText(src, opt.id) } : {}),
+                            ...(addrSrc ? { addressAr: autoTranslateText(addrSrc, opt.id) } : {}),
+                          });
                         }}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
                           editShopNameSecLang === opt.id
@@ -1440,7 +1480,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                             ...prev,
                             address: val,
                             ...(!editAddressArManual
-                              ? { addressAr: val.trim() ? autoTranslateText(val, 'ar') : '' }
+                              ? { addressAr: val.trim() ? autoTranslateText(val, editShopNameSecLang) : '' }
                               : {}),
                           }
                         : prev
@@ -1450,19 +1490,59 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                 />
               </div>
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">
-                  {t('Branch Address (Arabic — Auto for Bilingual Bills)')}
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                  <label className="text-slate-600 dark:text-slate-400 font-semibold">
+                    {t('Branch Address (Arabic / Other Language — Auto for Bilingual Bills)')}
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'ar', label: 'العربية' },
+                        { id: 'hi', label: 'हिन्दी' },
+                        { id: 'ne', label: 'नेपाली' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setEditShopNameSecLang(opt.id);
+                          setEditAddressArManual(false);
+                          const src = editBranchTarget.shopName.trim() || editBranchTarget.name.trim();
+                          const addrSrc = editBranchTarget.address.trim();
+                          setEditBranchTarget({
+                            ...editBranchTarget,
+                            ...(src ? { shopNameAr: autoTranslateText(src, opt.id) } : {}),
+                            ...(addrSrc ? { addressAr: autoTranslateText(addrSrc, opt.id) } : {}),
+                          });
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold transition ${
+                          editShopNameSecLang === opt.id
+                            ? 'bg-cyan-600 text-white'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <input
                   data-testid="edit-branch-address-ar"
-                  dir="rtl"
+                  dir={editShopNameSecLang === 'ar' ? 'rtl' : 'ltr'}
                   value={editBranchTarget.addressAr}
                   onChange={(e) => {
                     const val = e.target.value;
                     setEditAddressArManual(val.trim().length > 0);
                     setEditBranchTarget((prev) => (prev ? { ...prev, addressAr: val } : prev));
                   }}
-                  placeholder={t('Auto-filled Arabic Address (Editable)')}
+                  placeholder={
+                    editShopNameSecLang === 'ar'
+                      ? t('Auto-filled Arabic Address (Editable)')
+                      : editShopNameSecLang === 'hi'
+                      ? t('Auto-filled Hindi Address (Editable)')
+                      : t('Auto-filled Nepali Address (Editable)')
+                  }
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
                 />
               </div>
