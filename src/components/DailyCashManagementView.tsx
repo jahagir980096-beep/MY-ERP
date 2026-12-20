@@ -620,7 +620,7 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
 
   const handleRejectClosingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner || isReadOnly || !rejectingClosingId) return;
+    if (!canApproveClosing || !rejectingClosingId) return;
     setActionError(null);
     try {
       erpStore.rejectDailyCash(rejectingClosingId, rejectClosingReason, currentUser.name, currentUser.role);

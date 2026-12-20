@@ -2690,7 +2690,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               >
                                 <FileText className="w-3 h-3" /> {t('Closing Slip')}
                               </button>
-                              {r.status !== 'pending' && r.ownerApprovalStatus === 'pending_approval' && (
+                              {r.status !== 'pending' &&
+                                r.ownerApprovalStatus !== 'approved' &&
+                                r.ownerApprovalStatus !== 'rejected' && (
                                 <button
                                   type="button"
                                   onClick={() => {
