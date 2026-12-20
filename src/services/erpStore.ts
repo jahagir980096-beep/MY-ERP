@@ -20568,9 +20568,18 @@ class ErpDataStore {
       collectedByUserId: verified.id,
       handoverConfirmedAt: nowIso,
       totalCashCollected: counted,
-      ownerApprovalStatus: params.collectorRole === 'admin' ? 'approved' : 'pending_approval',
-      approvedBy: params.collectorRole === 'admin' ? verified.name : undefined,
-      approvedAt: params.collectorRole === 'admin' ? nowIso : undefined,
+      ownerApprovalStatus:
+        params.collectorRole === 'admin' || params.collectorRole === 'supervisor'
+          ? 'approved'
+          : 'pending_approval',
+      approvedBy:
+        params.collectorRole === 'admin' || params.collectorRole === 'supervisor'
+          ? verified.name
+          : undefined,
+      approvedAt:
+        params.collectorRole === 'admin' || params.collectorRole === 'supervisor'
+          ? nowIso
+          : undefined,
       shiftSalesBreakdown: summary.shiftBreakdown,
       itemSummarySnapshot: summary.unifiedSoldItems.slice(0, 200),
       notes: params.notes?.trim() || record.notes,
@@ -20988,6 +20997,12 @@ class ErpDataStore {
     record.rejectedBy = undefined;
     record.rejectedAt = undefined;
     record.rejectionReason = undefined;
+    const syncedCol = this.ensureBranchCashCollectionForClosing(record.id);
+    if (syncedCol) {
+      record.closingRefNumber = record.closingRefNumber || syncedCol.closingRefNumber;
+      record.driverCollectionId = record.driverCollectionId || syncedCol.id;
+      record.driverCollectionStatus = record.driverCollectionStatus || syncedCol.status;
+    }
     this.persistDoc('daily_cash', record.id, record);
     void this.resolveNotificationsForRecord(record.id, 'accepted', ownerName, 'Closing Approved', ['daily_cash_closing']).catch(() => {});
     const brName = record.branchName || this.getBranchName(record.branchId);
@@ -21030,16 +21045,15 @@ class ErpDataStore {
       actorName: ownerName,
       actorRole: operatorRole,
     } as any);
-    this.pushServerSyncState(['daily_cash', 'notifications']).catch(() => {});
+    this.pushServerSyncState(['daily_cash', 'branch_cash_collections', 'notifications']).catch(() => {});
     this.addAuditLog('APPROVE_DAILY_CASH', 'daily_cash', record.id, `Approved daily cash for ${record.date}`, ownerName, operatorRole, record.branchId);
     this.notify();
     return record;
   }
 
   rejectDailyCash(recordId: string, reason: string, ownerName: string, operatorRole?: UserRole) {
-    this.assertNotSupervisor(operatorRole, 'reject daily cash');
-    if (operatorRole && !isSuperAdmin(operatorRole)) {
-      throw new Error('Only Super Admin can reject Daily Cash Closings.');
+    if (operatorRole && !isSuperAdmin(operatorRole) && !isAdminRole(operatorRole) && operatorRole !== 'supervisor') {
+      throw new Error('Only Admin or Supervisor can reject Daily Cash Closings.');
     }
     const cleanReason = (reason || '').trim();
     if (!cleanReason) throw new Error('Mandatory rejection reason is required.');
@@ -30596,11 +30610,14 @@ class ErpDataStore {
 
     // Super-Admin-only approvals
     if (
-      n.type === 'daily_cash_closing' ||
       n.type === 'staff_creation' ||
       n.type === 'branch_creation'
     ) {
       return false;
+    }
+
+    if (n.type === 'daily_cash_closing') {
+      return isAdminRole(user.role) || user.role === 'supervisor';
     }
 
     if (isReadOnlySupervisor(user.role)) {
@@ -35234,6 +35251,12 @@ class ErpDataStore {
       linkedClosing.driverCollectionStatus = col.status;
       linkedClosing.handoverConfirmedAt = nowIso;
       linkedClosing.totalCashCollected = newCumulativeSupervisorReceived;
+      if (linkedClosing.ownerApprovalStatus !== 'approved') {
+        linkedClosing.ownerApprovalStatus = 'approved';
+        linkedClosing.approvedBy = params.supervisorUser.name;
+        linkedClosing.approvedAt = nowIso;
+        void this.resolveNotificationsForRecord(linkedClosing.id, 'accepted', params.supervisorUser.name, 'Closing Approved', ['daily_cash_closing']).catch(() => {});
+      }
       this.persistDoc('daily_cash', linkedClosing.id, linkedClosing);
     }
 
@@ -35444,6 +35467,12 @@ class ErpDataStore {
       linkedClosing.driverCollectionStatus = col.status;
       linkedClosing.handoverConfirmedAt = nowIso;
       linkedClosing.totalCashCollected = newCumulativeSupervisorReceived;
+      if (linkedClosing.ownerApprovalStatus !== 'approved') {
+        linkedClosing.ownerApprovalStatus = 'approved';
+        linkedClosing.approvedBy = params.supervisorUser.name;
+        linkedClosing.approvedAt = nowIso;
+        void this.resolveNotificationsForRecord(linkedClosing.id, 'accepted', params.supervisorUser.name, 'Closing Approved', ['daily_cash_closing']).catch(() => {});
+      }
       this.persistDoc('daily_cash', linkedClosing.id, linkedClosing);
     }
 
