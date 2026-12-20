@@ -897,7 +897,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             c.status === 'completed' ||
             c.driverReceivedAmount > 0.009 ||
             c.supervisorReceivedAmount > 0.009 ||
-            Boolean(c.handoverSubmittedAt))
+            Boolean(c.handoverRequestedAt))
       ),
     [scopedCollections],
   );
@@ -2859,7 +2859,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               {c.voucherId && (
                                 <button
                                   type="button"
-                                  onClick={() => openVoucherById(c.voucherId)}
+                                  onClick={() => {
+                                    const v = erpStore.dailyCashVouchers.find((x) => x.id === c.voucherId);
+                                    if (v) setPreviewVoucher(v);
+                                  }}
                                   className="px-2 py-1 rounded bg-[#7D1747] hover:bg-[#5E1438] text-white text-[11px] font-bold inline-flex items-center gap-1"
                                 >
                                   <Receipt className="w-3 h-3" /> {t('Voucher')}
@@ -4091,18 +4094,18 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           </tr>
                         ) : (
                           scopedBranchPurchases.slice(0, 150).map((p) => {
-                            const totalAmt = roundMoney(Number(p.grandTotal ?? p.totalAmount ?? 0));
+                            const totalAmt = roundMoney(Number(p.totalAmount ?? p.subtotal ?? 0));
                             const paidAmt = roundMoney(Number(p.paidAmount ?? 0));
                             const balAmt = roundMoney(Math.max(0, totalAmt - paidAmt));
                             const qtyCount = (p.items || []).reduce((sum, it) => sum + Number(it.quantity || 1), 0);
                             return (
                               <tr key={p.id}>
                                 <td className="px-3 py-2 whitespace-nowrap">
-                                  <div className="font-mono font-bold text-indigo-700 dark:text-indigo-300">{p.invoiceNumber || p.purchaseNumber || p.id.slice(-8)}</div>
+                                  <div className="font-mono font-bold text-indigo-700 dark:text-indigo-300">{p.invoiceNumber || p.supplierBillNumber || p.id.slice(-8)}</div>
                                   <div className="text-[10px] text-slate-400">{(p.purchaseDate || p.createdAt || '').slice(0, 10)}</div>
                                 </td>
                                 <td className="px-3 py-2 font-semibold whitespace-nowrap">{erpStore.getBranchName(p.branchId)}</td>
-                                <td className="px-3 py-2 font-bold">{p.supplierName || '—'}</td>
+                                <td className="px-3 py-2 font-bold">{p.partyName || '—'}</td>
                                 <td className="px-3 py-2 text-right tabular-nums">{qtyCount}</td>
                                 <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {totalAmt.toFixed(2)}</td>
                                 <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">QAR {paidAmt.toFixed(2)}</td>

@@ -11132,6 +11132,7 @@ class ErpDataStore {
     branchShopNameAr: string;
     branchName: string;
     branchAddress: string;
+    branchAddressAr: string;
     branchPhone: string;
     branchTaxInfo: string;
   } {
@@ -20569,15 +20570,15 @@ class ErpDataStore {
       handoverConfirmedAt: nowIso,
       totalCashCollected: counted,
       ownerApprovalStatus:
-        params.collectorRole === 'admin' || params.collectorRole === 'supervisor'
+        params.collectorRole === 'admin' || verified.role === 'supervisor'
           ? 'approved'
           : 'pending_approval',
       approvedBy:
-        params.collectorRole === 'admin' || params.collectorRole === 'supervisor'
+        params.collectorRole === 'admin' || verified.role === 'supervisor'
           ? verified.name
           : undefined,
       approvedAt:
-        params.collectorRole === 'admin' || params.collectorRole === 'supervisor'
+        params.collectorRole === 'admin' || verified.role === 'supervisor'
           ? nowIso
           : undefined,
       shiftSalesBreakdown: summary.shiftBreakdown,
