@@ -378,7 +378,7 @@ async function verifyFirebaseIdToken(req: express.Request): Promise<VerifiedFire
   }
 }
 
-const BOOTSTRAP_ADMIN_EMAIL = 'jahagir8525@gmail.com';
+const BOOTSTRAP_ADMIN_EMAILS = new Set(['jahagir8525@gmail.com', 'jahagir980096@gmail.com']);
 
 function isVerifiedAdminFirebaseToken(verified: VerifiedFirebaseToken | null): boolean {
   if (!verified) return false;
@@ -386,7 +386,7 @@ function isVerifiedAdminFirebaseToken(verified: VerifiedFirebaseToken | null): b
   if (!provider || provider === 'anonymous') return false;
   const tokenEmail = String(verified.email || '').trim().toLowerCase();
   if (!tokenEmail || !verified.email_verified) return false;
-  if (tokenEmail === BOOTSTRAP_ADMIN_EMAIL) return true;
+  if (BOOTSTRAP_ADMIN_EMAILS.has(tokenEmail)) return true;
   const cloudRec = readCloudRecord();
   if (cloudRec.connected && !cloudRec.revoked && cloudRec.email) {
     if (cloudRec.email.trim().toLowerCase() === tokenEmail) return true;

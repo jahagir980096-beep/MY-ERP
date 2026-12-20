@@ -75,7 +75,7 @@ export const LEGACY_DUMMY_EMPLOYEE_LABELS: Record<string, string> = {
   'emp-7': 'Nadia Karim (Supervisor)',
 };
 
-const PROTECTED_SUPER_ADMIN_EMAIL = 'jahagir8525@gmail.com';
+const PROTECTED_SUPER_ADMIN_EMAILS = new Set(['jahagir8525@gmail.com', 'jahagir980096@gmail.com']);
 
 const memoryTombstonedBranchIds = new Set<string>();
 const memoryTombstonedEmployeeIds = new Set<string>();
@@ -222,8 +222,8 @@ export function isLegacyDummyEmployee(emp?: Partial<EmployeeUser> | null): boole
   if (
     id === 'emp-1' ||
     role === 'super_admin' ||
-    email === PROTECTED_SUPER_ADMIN_EMAIL ||
-    archivedEmail === PROTECTED_SUPER_ADMIN_EMAIL
+    PROTECTED_SUPER_ADMIN_EMAILS.has(email) ||
+    PROTECTED_SUPER_ADMIN_EMAILS.has(archivedEmail)
   ) {
     return false;
   }

@@ -1667,7 +1667,7 @@ class ErpDataStore {
       if (
         isAdmin &&
         auth.currentUser?.emailVerified &&
-        auth.currentUser?.email?.toLowerCase() === 'jahagir8525@gmail.com'
+        ['jahagir8525@gmail.com', 'jahagir980096@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '')
       ) {
         try {
           const userRef = doc(db, 'users', user.id);
@@ -8988,7 +8988,7 @@ class ErpDataStore {
     if (this.sessionScope.role) return isAdminRole(this.sessionScope.role);
     return Boolean(
       auth.currentUser?.emailVerified &&
-        auth.currentUser?.email?.toLowerCase() === 'jahagir8525@gmail.com'
+        ['jahagir8525@gmail.com', 'jahagir980096@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '')
     );
   }
 
@@ -12131,6 +12131,7 @@ class ErpDataStore {
       }
       const allowedEmails = [
         'jahagir8525@gmail.com',
+        'jahagir980096@gmail.com',
         this.settings.recoveryEmail,
         this.settings.adminBackupEmail,
       ]
