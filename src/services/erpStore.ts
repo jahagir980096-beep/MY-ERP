@@ -17890,8 +17890,19 @@ class ErpDataStore {
       ) {
         throw new Error('Access Denied: Inactive driver accounts cannot perform warranty pickup actions.');
       }
-      if (task.assignedDriverId !== driverUser.id) {
+      if (task.assignedDriverId && task.assignedDriverId !== driverUser.id) {
         throw new Error('Access Denied: You can only update warranty pickups assigned to you.');
+      }
+      if (!task.assignedDriverId) {
+        const scope = resolveUserBranchScope(driverUser, this.branches);
+        const taskCanon = this.resolveCanonicalBranchId(task.branchId);
+        const allowedCanon = new Set(scope.allowedBranchIds.map((b) => this.resolveCanonicalBranchId(b)));
+        if (!scope.isAdmin && scope.mode !== 'all' && !allowedCanon.has(taskCanon)) {
+          throw new Error('Access Denied: Driver is not authorized for this branch warranty pickup.');
+        }
+        task.assignedDriverId = driverUser.id;
+        task.assignedDriverName = driverUser.name;
+        task.assignedAt = new Date().toISOString();
       }
     }
     const nowIso = new Date().toISOString();
@@ -34838,7 +34849,9 @@ class ErpDataStore {
       throw new Error(`Cannot collect cash for a ${col.status} record.`);
     }
     const scope = resolveUserBranchScope(params.driverUser, this.branches);
-    if (!scope.isAdmin && scope.mode !== 'all' && !scope.allowedBranchIds.includes(col.branchId)) {
+    const colCanon = this.resolveCanonicalBranchId(col.branchId);
+    const allowedCanon = new Set(scope.allowedBranchIds.map((b) => this.resolveCanonicalBranchId(b)));
+    if (!scope.isAdmin && scope.mode !== 'all' && !allowedCanon.has(colCanon)) {
       throw new Error('Access Denied: Driver is not authorized for this branch.');
     }
     const amt = roundMoney(params.receivedAmount);

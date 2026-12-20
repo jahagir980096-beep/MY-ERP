@@ -50,6 +50,7 @@ import {
   buildFallbackDailyCashRecordFromCollection,
   computeDriverCashMetrics,
   filterRecordsBySelectedBranches,
+  getOpenReceiveEntriesForCollection,
   getQatarDateTimeParts,
   resolveClosingPaymentBreakdown,
   resolveUserBranchScope,
@@ -225,6 +226,11 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   const [collectionRemarks, setCollectionRemarks] = useState<string>('Cash received from branch');
   const [selectedSupervisorId, setSelectedSupervisorId] = useState<string>('');
   const [handoverNotes, setHandoverNotes] = useState<string>('');
+  // Drill-down state: expanded collection row (lists) & selected branch (Branch-wise view)
+  const [expandedCollectionId, setExpandedCollectionId] = useState<string>('');
+  const [branchDetailId, setBranchDetailId] = useState<string>('');
+  const [reportFromDate, setReportFromDate] = useState<string>('');
+  const [reportToDate, setReportToDate] = useState<string>('');
 
   // Manual New Cash Collection form (F5)
   const [manualBranchId, setManualBranchId] = useState<string>(branchScope.allowedBranchIds[0] || '');
@@ -391,17 +397,43 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   );
   const unreadNotifCount = myNotifications.filter((n) => !isNotifRead(n)).length;
 
-  // Scoped Warranty Pickup Tasks (preserved)
-  const myWarrantyTasks = useMemo(
-    () =>
-      erpStore.warrantyCollectionTasks.filter(
-        (w) =>
+  // Scoped Warranty Pickup Tasks (canonical branch match + selected branch filter + actionable first)
+  const myWarrantyTasks = useMemo(() => {
+    const canon = (id?: string) => (id ? erpStore.resolveCanonicalBranchId(id) : '');
+    const allowedCanon = new Set(branchScope.allowedBranchIds.map(canon));
+    const filterVal =
+      selectedBranchId === 'ALL' && branchScope.canSelectAll
+        ? 'ALL'
+        : selectedBranchId || branchScope.defaultBranchId;
+    const filterCanon = filterVal && filterVal !== 'ALL' ? canon(filterVal) : '';
+    const statusOrder: Record<string, number> = {
+      assigned_to_driver: 0,
+      created_by_branch: 1,
+      collected_by_driver: 2,
+      submitted_to_supervisor: 3,
+      physically_verified: 4,
+      sent_to_company: 5,
+      completed: 6,
+    };
+    return erpStore.warrantyCollectionTasks
+      .filter((w) => {
+        const wCanon = canon(w.branchId);
+        const inScope =
           w.assignedDriverId === scopeUser.id ||
-          (branchScope.mode === 'all' || branchScope.allowedBranchIds.includes(w.branchId)),
-      ),
+          branchScope.mode === 'all' ||
+          allowedCanon.has(wCanon);
+        if (!inScope) return false;
+        if (filterCanon && wCanon !== filterCanon) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const oa = statusOrder[a.status] ?? 9;
+        const ob = statusOrder[b.status] ?? 9;
+        if (oa !== ob) return oa - ob;
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.warrantyCollectionTasks, erpStore.storeVersion, scopeUser.id, branchScope],
-  );
+  }, [erpStore.warrantyCollectionTasks, erpStore.storeVersion, scopeUser.id, branchScope, selectedBranchId]);
 
   // Metrics
   const metrics = useMemo(
@@ -409,8 +441,17 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     [scopedCollections, scopedCodTasks, selectedDate],
   );
 
+  // Pending = any branch cash still not picked up (matches dashboard KPI math in computeDriverCashMetrics)
   const pendingCollections = useMemo(
-    () => scopedCollections.filter((c) => c.status === 'pending_collection' || c.status === 'partial_collected'),
+    () =>
+      scopedCollections.filter(
+        (c) =>
+          c.status === 'pending_collection' ||
+          c.status === 'partial_collected' ||
+          (c.status !== 'cancelled' &&
+            c.status !== 'completed' &&
+            roundMoney(c.remainingPendingAmount) > 0.009),
+      ),
     [scopedCollections],
   );
   const collectedTodayList = useMemo(
@@ -424,12 +465,23 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       ),
     [scopedCollections, selectedDate],
   );
-  const cashInHandList = useMemo(
+  // Cash physically with driver that is NOT yet sent to a supervisor (can be handed over now)
+  const readyForHandoverList = useMemo(
     () =>
       scopedCollections.filter(
         (c) =>
           (c.status === 'partial_collected' || c.status === 'driver_received') &&
-          c.driverReceivedAmount > c.supervisorReceivedAmount,
+          roundMoney(c.driverReceivedAmount - c.supervisorReceivedAmount) > 0.009,
+      ),
+    [scopedCollections],
+  );
+  // Cash in Hand = all cash still with driver (not yet confirmed by supervisor), incl. handover waiting confirmation
+  const cashInHandList = useMemo(
+    () =>
+      scopedCollections.filter(
+        (c) =>
+          (c.status === 'partial_collected' || c.status === 'driver_received' || c.status === 'handover_pending') &&
+          roundMoney(c.driverReceivedAmount - c.supervisorReceivedAmount) > 0.009,
       ),
     [scopedCollections],
   );
@@ -437,8 +489,16 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     () => scopedCollections.filter((c) => c.status === 'handover_pending'),
     [scopedCollections],
   );
+  // Completed = supervisor has confirmed (fully or partially) some of this collection's cash
   const completedList = useMemo(
-    () => scopedCollections.filter((c) => c.status === 'completed' || c.status === 'supervisor_received' || c.status === 'disputed'),
+    () =>
+      scopedCollections.filter(
+        (c) =>
+          c.status === 'completed' ||
+          c.status === 'supervisor_received' ||
+          c.status === 'disputed' ||
+          (c.status !== 'cancelled' && roundMoney(c.supervisorReceivedAmount) > 0.009),
+      ),
     [scopedCollections],
   );
 
@@ -573,10 +633,53 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         notes: handoverNotes || `Handover by ${currentUser.name}`,
         driverUser: currentUser,
       });
-      showFeedback('ok', `Handover QAR ${updated.driverReceivedAmount.toFixed(2)} sent to ${updated.handoverTargetSupervisorName}!`);
+      showFeedback(
+        'ok',
+        `Handover QAR ${roundMoney(updated.pendingHandoverAmount || updated.driverReceivedAmount - updated.supervisorReceivedAmount).toFixed(2)} sent to ${updated.handoverTargetSupervisorName}! Supervisor notified.`,
+      );
       setHandoverNotes('');
     } catch (err) {
       showFeedback('err', err instanceof Error ? err.message : 'Handover failed');
+    }
+  };
+
+  // Submit ALL ready (un-sent) driver cash to the selected supervisor in one go
+  const handleSubmitHandoverAll = (list: BranchCashCollection[]) => {
+    if (!canSubmitHandover) {
+      showFeedback('err', t('You do not have permission to submit handover.'));
+      return;
+    }
+    if (list.length === 0) {
+      showFeedback('err', t('No cash in hand ready for handover.'));
+      return;
+    }
+    const sup = supervisors.find((s) => s.id === selectedSupervisorId);
+    let okCount = 0;
+    let total = 0;
+    const errors: string[] = [];
+    for (const col of list) {
+      try {
+        const updated = erpStore.driverSubmitBranchCashHandover({
+          collectionId: col.id,
+          supervisorId: sup?.id,
+          supervisorName: sup?.name,
+          notes: handoverNotes || `Handover by ${currentUser.name}`,
+          driverUser: currentUser,
+        });
+        okCount += 1;
+        total += roundMoney(updated.pendingHandoverAmount || 0);
+      } catch (err) {
+        errors.push(`${col.branchName}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    if (okCount > 0) {
+      showFeedback(
+        errors.length ? 'err' : 'ok',
+        `${okCount} handover(s) • QAR ${roundMoney(total).toFixed(2)} sent to ${sup?.name || 'Supervisor'}${errors.length ? ` • Failed: ${errors.join('; ')}` : ''}`,
+      );
+      setHandoverNotes('');
+    } else {
+      showFeedback('err', errors.join('; ') || 'Handover failed');
     }
   };
 
@@ -604,6 +707,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       setManualSalesman('');
       setManualRemarks('');
       setNewEntryMode(false);
+      newEntryModeRef.current = false;
       setActiveCollectionId(created.id);
       setActiveNav('dashboard');
       showFeedback('ok', `Cash Entry ${created.closingRefNumber} created! Ready for collection.`);
@@ -641,7 +745,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   };
 
   const handleExportReportExcel = () => {
-    const rows = scopedCollections.map((c) => ({
+    const rows = reportRows.map((c) => ({
       'Closing Ref': c.closingRefNumber,
       'Collection Ref': c.collectionRefNumber || '—',
       Date: c.closingDate,
@@ -658,19 +762,197 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Driver Collections');
-    XLSX.writeFile(wb, `Driver_Cash_Report_${selectedDate}.xlsx`);
+    XLSX.writeFile(wb, `Driver_Cash_Report_${reportFromDate || selectedDate}.xlsx`);
   };
 
   const branchSummaryRows = useMemo(() => {
+    const canon = (id?: string) => (id ? erpStore.resolveCanonicalBranchId(id) : '');
     return authorizedBranches.map((br) => {
-      const list = scopedCollections.filter((c) => c.branchId === br.id && c.status !== 'cancelled');
+      const brCanon = canon(br.id);
+      const list = scopedCollections.filter(
+        (c) => c.status !== 'cancelled' && (c.branchId === br.id || canon(c.branchId) === brCanon),
+      );
       const totalClosing = roundMoney(list.reduce((s, c) => s + c.closingAmount, 0));
       const totalCollected = roundMoney(list.reduce((s, c) => s + c.driverReceivedAmount, 0));
       const totalPending = roundMoney(list.reduce((s, c) => s + c.remainingPendingAmount, 0));
       const totalHandedOver = roundMoney(list.reduce((s, c) => s + c.supervisorReceivedAmount, 0));
-      return { branch: br, count: list.length, totalClosing, totalCollected, totalPending, totalHandedOver };
+      const withDriver = roundMoney(
+        list.reduce((s, c) => s + Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount), 0),
+      );
+      const waitingVoucher = roundMoney(
+        list.reduce(
+          (s, c) => s + getOpenReceiveEntriesForCollection(c).reduce((a, r) => a + roundMoney(r.receivedAmount), 0),
+          0,
+        ),
+      );
+      return {
+        branch: br,
+        list,
+        count: list.length,
+        totalClosing,
+        totalCollected,
+        totalPending,
+        totalHandedOver,
+        withDriver,
+        waitingVoucher,
+      };
     });
-  }, [authorizedBranches, scopedCollections]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authorizedBranches, scopedCollections, erpStore.storeVersion]);
+
+  const fmtDt = (iso?: string) => {
+    if (!iso) return '—';
+    const p = getQatarDateTimeParts(iso);
+    return `${p.date} ${p.displayTime || p.time}`;
+  };
+
+  // Drill-down: every pickup (partial), handover request and supervisor receipt / voucher for a collection
+  const renderCollectionDetail = (col: BranchCashCollection) => {
+    const partials = col.partialCollections || [];
+    const receipts = col.supervisorReceipts || [];
+    const openReceipts = getOpenReceiveEntriesForCollection(col);
+    const openTotal = roundMoney(openReceipts.reduce((s, r) => s + roundMoney(r.receivedAmount), 0));
+    const withDriver = roundMoney(Math.max(0, col.driverReceivedAmount - col.supervisorReceivedAmount));
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-[11px]">
+        <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20 p-2.5">
+          <div className="font-extrabold text-emerald-800 dark:text-emerald-200 mb-1.5">
+            1. {t('Cash Picked Up from Branch')} ({partials.length})
+          </div>
+          {partials.length === 0 ? (
+            <div className="text-slate-400">{t('No pickup yet.')}</div>
+          ) : (
+            <table className="w-full">
+              <tbody>
+                {partials.map((p) => (
+                  <tr key={p.id} className="border-t border-emerald-100 dark:border-emerald-900">
+                    <td className="py-1 pr-1 font-mono">{p.receiptRef}</td>
+                    <td className="py-1 pr-1 text-slate-500">{fmtDt(p.collectedAt)}</td>
+                    <td className="py-1 pr-1 text-slate-500">{p.driverName}</td>
+                    <td className="py-1 text-right font-bold tabular-nums">QAR {roundMoney(p.amount).toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className="mt-1.5 flex justify-between font-bold">
+            <span>{t('Remaining at Branch')}</span>
+            <span className="text-rose-600 tabular-nums">QAR {roundMoney(col.remainingPendingAmount).toFixed(2)}</span>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/20 p-2.5">
+          <div className="font-extrabold text-indigo-800 dark:text-indigo-200 mb-1.5">2. {t('Handover to Supervisor')}</div>
+          <div className="flex justify-between">
+            <span>{t('Cash with Driver (not confirmed)')}</span>
+            <span className="font-bold tabular-nums">QAR {withDriver.toFixed(2)}</span>
+          </div>
+          {col.handoverRequestedAt ? (
+            <>
+              <div className="flex justify-between">
+                <span>{t('Last Sent To')}</span>
+                <span className="font-bold">{col.handoverTargetSupervisorName || t('Supervisor')}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>{t('Sent At')}</span>
+                <span>{fmtDt(col.handoverRequestedAt)}</span>
+              </div>
+              <div className="mt-1">
+                {col.status === 'handover_pending' ? (
+                  <span className="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold">
+                    ⏳ {t('Supervisor notified — waiting confirmation')} (QAR {roundMoney(col.pendingHandoverAmount || withDriver).toFixed(2)})
+                  </span>
+                ) : (
+                  <span className="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                    ✓ {t('Supervisor notified & confirmed')}
+                  </span>
+                )}
+              </div>
+              {col.handoverNotes && <div className="text-slate-500 mt-1">{col.handoverNotes}</div>}
+            </>
+          ) : (
+            <div className="text-slate-400 mt-1">{t('Not sent to supervisor yet.')}</div>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/20 p-2.5">
+          <div className="font-extrabold text-blue-800 dark:text-blue-200 mb-1.5">
+            3. {t('Supervisor Confirmed & Voucher')} ({receipts.length})
+          </div>
+          {receipts.length === 0 && roundMoney(col.supervisorReceivedAmount) <= 0.009 ? (
+            <div className="text-slate-400">{t('Not confirmed by supervisor yet.')}</div>
+          ) : receipts.length === 0 ? (
+            <div className="flex justify-between">
+              <span>
+                {col.supervisorName || t('Supervisor')} • {fmtDt(col.supervisorConfirmedAt)}
+              </span>
+              <span className="font-bold tabular-nums">QAR {roundMoney(col.supervisorReceivedAmount).toFixed(2)}</span>
+            </div>
+          ) : (
+            <table className="w-full">
+              <tbody>
+                {receipts.map((r) => (
+                  <tr key={r.id} className="border-t border-blue-100 dark:border-blue-900">
+                    <td className="py-1 pr-1 font-mono">{r.receiveRefNumber}</td>
+                    <td className="py-1 pr-1 text-slate-500">
+                      {r.supervisorName} • {r.receivedDate} {r.receivedTime}
+                    </td>
+                    <td className="py-1 pr-1 text-right font-bold tabular-nums">QAR {roundMoney(r.receivedAmount).toFixed(2)}</td>
+                    <td className="py-1 text-right">
+                      {r.voucherId ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openVoucherById(r.voucherId);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold"
+                        >
+                          {r.voucherNumber || t('Voucher')}
+                        </button>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold whitespace-nowrap">
+                          {t('Voucher pending')}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {openTotal > 0.009 && (
+            <div className="mt-1.5 flex justify-between font-bold text-amber-700 dark:text-amber-300">
+              <span>{t('Received, voucher not created yet')}</span>
+              <span className="tabular-nums">QAR {openTotal.toFixed(2)}</span>
+            </div>
+          )}
+          {receipts.length === 0 && col.voucherId && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openVoucherById(col.voucherId);
+              }}
+              className="mt-1.5 px-2 py-0.5 rounded bg-emerald-600 text-white font-bold"
+            >
+              {col.voucherNumber || t('Voucher')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // Reports: filtered list (date range + current branch filter)
+  const reportRows = useMemo(() => {
+    return scopedCollections.filter((c) => {
+      if (c.status === 'cancelled') return false;
+      if (reportFromDate && (c.closingDate || '') < reportFromDate) return false;
+      if (reportToDate && (c.closingDate || '') > reportToDate) return false;
+      return true;
+    });
+  }, [scopedCollections, reportFromDate, reportToDate]);
 
   const statusBadge = (status: BranchCashCollection['status']) => {
     const styles: Record<string, string> = {
@@ -709,12 +991,19 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     { id: 'pending_collection', label: pt('drv_mod_pending_collection'), icon: <Clock className="w-4 h-4" />, badge: pendingCollections.length },
     { id: 'cash_received', label: pt('drv_mod_cash_received'), icon: <HandCoins className="w-4 h-4" /> },
     { id: 'cash_in_hand', label: pt('drv_mod_cash_in_hand'), icon: <Wallet className="w-4 h-4" />, badge: cashInHandList.length },
-    { id: 'handover_to_supervisor', label: pt('drv_mod_handover_to_supervisor'), icon: <Send className="w-4 h-4" /> },
+    { id: 'handover_to_supervisor', label: pt('drv_mod_handover_to_supervisor'), icon: <Send className="w-4 h-4" />, badge: readyForHandoverList.length },
     { id: 'pending_confirmation', label: pt('drv_mod_pending_confirmation'), icon: <Hourglass className="w-4 h-4" />, badge: handoverPendingList.length },
     { id: 'completed_handover', label: pt('drv_mod_completed_handover'), icon: <CheckCircle2 className="w-4 h-4" /> },
     { id: 'daily_history', label: pt('drv_mod_daily_history'), icon: <History className="w-4 h-4" /> },
     { id: 'branch_wise', label: pt('drv_mod_branch_wise'), icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'warranty_pickups', label: pt('drv_mod_warranty_pickups'), icon: <Package className="w-4 h-4" />, badge: myWarrantyTasks.filter((w) => w.status === 'assigned_to_driver').length },
+    {
+      id: 'warranty_pickups',
+      label: pt('drv_mod_warranty_pickups'),
+      icon: <Package className="w-4 h-4" />,
+      badge: myWarrantyTasks.filter(
+        (w) => w.status === 'assigned_to_driver' || w.status === 'created_by_branch' || w.status === 'collected_by_driver',
+      ).length,
+    },
     { id: 'notifications', label: pt('drv_mod_notifications'), icon: <Bell className="w-4 h-4" />, badge: unreadNotifCount },
     { id: 'reports', label: pt('drv_mod_reports'), icon: <FileSpreadsheet className="w-4 h-4" /> },
     { id: 'profile_settings', label: pt('drv_mod_profile_settings'), icon: <Settings className="w-4 h-4" /> },
@@ -1543,7 +1832,9 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         );
                       })()}
 
-                      {(activeCollection.status === 'pending_collection' || activeCollection.status === 'partial_collected') && (
+                      {(activeCollection.status === 'pending_collection' ||
+                        activeCollection.status === 'partial_collected' ||
+                        (activeCollection.status === 'disputed' && roundMoney(activeCollection.remainingPendingAmount) > 0.009)) && (
                         <div className="space-y-2.5">
                           <div>
                             <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1613,10 +1904,21 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         )}
 
                       {activeCollection.status === 'handover_pending' && (
-                        <div className="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 p-3 text-indigo-800 dark:text-indigo-200 font-semibold flex items-center gap-2">
-                          <Hourglass className="w-4 h-4 shrink-0" />
-                          <span>
-                            {t('Pending Supervisor Confirmation')}: {activeCollection.handoverTargetSupervisorName || t('Supervisor:')}
+                        <div className="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 p-3 text-indigo-800 dark:text-indigo-200 font-semibold flex items-start gap-2">
+                          <Hourglass className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span className="space-y-0.5">
+                            <span className="block">
+                              {t('Pending Supervisor Confirmation')}: {activeCollection.handoverTargetSupervisorName || t('Supervisor')}
+                            </span>
+                            <span className="block text-[11px] font-bold tabular-nums">
+                              QAR {roundMoney(activeCollection.pendingHandoverAmount || Math.max(0, activeCollection.driverReceivedAmount - activeCollection.supervisorReceivedAmount)).toFixed(2)}
+                              {activeCollection.handoverRequestedAt
+                                ? ` • ${t('Sent')}: ${getQatarDateTimeParts(activeCollection.handoverRequestedAt).date} ${getQatarDateTimeParts(activeCollection.handoverRequestedAt).time}`
+                                : ''}
+                            </span>
+                            <span className="block text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                              {t('Supervisor notified. Waiting for supervisor to count & confirm.')}
+                            </span>
                           </span>
                         </div>
                       )}
@@ -1701,8 +2003,13 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             <div className="max-w-xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-base font-extrabold">{t('New Cash Collection Entry')}</h2>
-                  <p className="text-xs text-slate-500">{t('Default mode is VIEW ONLY. Press F5 to unlock entry form.')}</p>
+                  <h2 className="text-base font-extrabold">{t('Manual Cash Entry')}</h2>
+                  <p className="text-xs text-slate-500">
+                    {t('Use this ONLY when a branch gave you cash but its Daily Cash Closing did not appear in Pending Collection. Normally branch closings appear automatically — you do not need this screen.')}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    (जब ब्रांच ने कैश दिया हो लेकिन उसकी क्लोज़िंग Pending Collection में ना दिखे — तभी यहाँ मैन्युअल एंट्री करें। सेव करने के बाद यह Pending Collection में आ जाएगी, फिर वहीं से Collect करें।)
+                  </p>
                 </div>
                 <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg">
                   {t('Ready for Entry')}
@@ -1806,24 +2113,104 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             };
             const listMap: Record<string, BranchCashCollection[]> = {
               pending_collection: pendingCollections,
-              cash_received: scopedCollections.filter((c) => c.driverReceivedAmount > 0),
+              cash_received: scopedCollections.filter((c) => c.status !== 'cancelled' && c.driverReceivedAmount > 0),
               cash_in_hand: cashInHandList,
-              handover_to_supervisor: cashInHandList,
+              handover_to_supervisor: readyForHandoverList,
               pending_confirmation: handoverPendingList,
               completed_handover: completedList,
               daily_history: scopedCollections,
             };
             const rows = listMap[activeNav] || [];
+            const readyHandoverTotal = roundMoney(
+              readyForHandoverList.reduce((s, c) => s + Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount), 0),
+            );
+            const waitingSupTotal = roundMoney(
+              handoverPendingList.reduce((s, c) => s + Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount), 0),
+            );
+            const totalCashInHand = roundMoney(
+              cashInHandList.reduce((s, c) => s + Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount), 0),
+            );
 
             return (
               <div className="space-y-4">
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                    <h2 className="text-sm font-extrabold">{t(titleMap[activeNav])}</h2>
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-extrabold">{t(titleMap[activeNav])}</h2>
+                      <p className="text-[11px] text-slate-500">
+                        {t('Double-click any row (or tap Details) to see pickup receipts, supervisor notification & voucher status.')}
+                      </p>
+                    </div>
                     <span className="text-xs font-bold text-slate-500">{rows.length} {t('Records')}</span>
                   </div>
+
+                  {/* Cash in Hand summary bar */}
+                  {activeNav === 'cash_in_hand' && (
+                    <div className="px-4 py-2.5 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-200 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-4 tabular-nums">
+                        <span>
+                          {t('Total Cash in Hand')}: <strong className="text-sky-800 dark:text-sky-200">QAR {totalCashInHand.toFixed(2)}</strong>
+                        </span>
+                        <span>
+                          {t('Ready to Handover')}: <strong className="text-emerald-700 dark:text-emerald-300">QAR {readyHandoverTotal.toFixed(2)}</strong> ({readyForHandoverList.length})
+                        </span>
+                        <span>
+                          {t('Waiting Supervisor Confirm')}: <strong className="text-indigo-700 dark:text-indigo-300">QAR {waitingSupTotal.toFixed(2)}</strong> ({handoverPendingList.length})
+                        </span>
+                      </div>
+                      {readyForHandoverList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveNav('handover_to_supervisor')}
+                          className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold"
+                        >
+                          {t('Go to Cash Handover')} →
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Handover to Supervisor controls bar */}
+                  {activeNav === 'handover_to_supervisor' && (
+                    <div className="px-4 py-3 bg-[#FDF2F6] dark:bg-rose-950/25 border-b border-[#E6B8C8] dark:border-rose-800 flex flex-wrap items-center gap-2 text-xs">
+                      <div className="font-bold text-[#7D1747] dark:text-rose-200">
+                        {t('Select Supervisor')}:
+                      </div>
+                      <select
+                        value={selectedSupervisorId}
+                        onChange={(e) => setSelectedSupervisorId(e.target.value)}
+                        className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold min-w-[180px]"
+                      >
+                        {supervisors.length === 0 ? (
+                          <option value="">{t('Supervisor')}</option>
+                        ) : (
+                          supervisors.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} ({s.employeeCode || s.role})
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <input
+                        type="text"
+                        value={handoverNotes}
+                        onChange={(e) => setHandoverNotes(e.target.value)}
+                        placeholder={t('Handover notes (optional)...')}
+                        className="flex-1 min-w-[160px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={!canSubmitHandover || readyForHandoverList.length === 0}
+                        onClick={() => handleSubmitHandoverAll(readyForHandoverList)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-extrabold tabular-nums"
+                      >
+                        <Send className="w-3.5 h-3.5" /> {t('Handover All')} (QAR {readyHandoverTotal.toFixed(2)})
+                      </button>
+                    </div>
+                  )}
+
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[820px] text-xs">
+                    <table className="w-full min-w-[900px] text-xs">
                       <thead className="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                         <tr>
                           <th className="px-3 py-2 text-left whitespace-nowrap">{t('Ref / Date')}</th>
@@ -1832,8 +2219,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                           <th className="px-3 py-2 text-right whitespace-nowrap">{t('Closing')}</th>
                           <th className="px-3 py-2 text-right whitespace-nowrap">{t('Collected')}</th>
                           <th className="px-3 py-2 text-right whitespace-nowrap">{t('Remaining')}</th>
-                          <th className="px-3 py-2 text-right whitespace-nowrap">{t('Sup. Recv')}</th>
-                          <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
+                          <th className="px-3 py-2 text-right whitespace-nowrap">
+                            {activeNav === 'cash_in_hand' || activeNav === 'handover_to_supervisor'
+                              ? t('With Driver')
+                              : t('Sup. Recv')}
+                          </th>
+                          <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status / Supervisor')}</th>
                           <th className="px-3 py-2 text-right whitespace-nowrap">{t('Action')}</th>
                         </tr>
                       </thead>
@@ -1847,72 +2238,139 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                         ) : (
                           rows.map((col) => {
                             const bd = resolveClosingPaymentBreakdown(col, erpStore.dailyCashRecords);
+                            const withDriverAmt = roundMoney(Math.max(0, col.driverReceivedAmount - col.supervisorReceivedAmount));
+                            const openReceipts = getOpenReceiveEntriesForCollection(col);
+                            const openUnvoucheredAmt = roundMoney(openReceipts.reduce((s, r) => s + roundMoney(r.receivedAmount), 0));
+                            const isExpanded = expandedCollectionId === col.id;
+                            const pickupCount = (col.partialCollections || []).length;
                             return (
-                              <tr key={col.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                                <td className="px-3 py-2.5">
-                                  <div className="font-mono font-bold">{col.closingRefNumber}</div>
-                                  <div className="text-[10px] text-slate-400">{col.closingDate} • {col.closingTime}</div>
-                                </td>
-                                <td className="px-3 py-2.5 font-bold">{col.branchName}</td>
-                                <td className="px-3 py-2.5">{col.salesmanName}</td>
-                                <td className="px-3 py-2.5 text-right tabular-nums">
-                                  <div className="font-bold">QAR {col.closingAmount.toFixed(2)}</div>
-                                  <div className="text-[10px] text-cyan-700 dark:text-cyan-300">
-                                    {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
-                                  </div>
-                                  <div className="text-[10px] text-slate-500">
-                                    {t('Total Sales')}: {bd.totalSales.toFixed(2)}
-                                  </div>
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-bold text-emerald-600 tabular-nums">QAR {col.driverReceivedAmount.toFixed(2)}</td>
-                                <td className="px-3 py-2.5 text-right font-bold text-rose-600 tabular-nums">QAR {col.remainingPendingAmount.toFixed(2)}</td>
-                                <td className="px-3 py-2.5 text-right font-bold text-blue-600 tabular-nums">QAR {col.supervisorReceivedAmount.toFixed(2)}</td>
-                                <td className="px-3 py-2.5 text-center">{statusBadge(col.status)}</td>
-                                <td className="px-3 py-2.5 text-right">
-                                  <div className="inline-flex flex-wrap items-center justify-end gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => openClosingSlipForCollection(col)}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold"
-                                      title={t('View Closing Slip')}
-                                    >
-                                      <FileText className="w-3 h-3" /> {t('Closing Slip')}
-                                    </button>
-                                    {(col.status === 'pending_collection' || col.status === 'partial_collected') && (
+                              <React.Fragment key={col.id}>
+                                <tr
+                                  onDoubleClick={() => setExpandedCollectionId(isExpanded ? '' : col.id)}
+                                  className={`cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 ${isExpanded ? 'bg-[#FFF9FB] dark:bg-rose-950/20' : ''}`}
+                                >
+                                  <td className="px-3 py-2.5">
+                                    <div className="font-mono font-bold">{col.closingRefNumber}</div>
+                                    <div className="text-[10px] text-slate-400">{col.closingDate} • {col.closingTime}</div>
+                                    {col.collectionRefNumber && (
+                                      <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+                                        {col.collectionRefNumber}{pickupCount > 1 ? ` (${pickupCount} pickups)` : ''}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 font-bold">{col.branchName}</td>
+                                  <td className="px-3 py-2.5">{col.salesmanName}</td>
+                                  <td className="px-3 py-2.5 text-right tabular-nums">
+                                    <div className="font-bold">QAR {col.closingAmount.toFixed(2)}</div>
+                                    <div className="text-[10px] text-cyan-700 dark:text-cyan-300">
+                                      {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500">
+                                      {t('Total Sales')}: {bd.totalSales.toFixed(2)}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right font-bold text-emerald-600 tabular-nums">
+                                    QAR {col.driverReceivedAmount.toFixed(2)}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right font-bold text-rose-600 tabular-nums">
+                                    QAR {col.remainingPendingAmount.toFixed(2)}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">
+                                    {activeNav === 'cash_in_hand' || activeNav === 'handover_to_supervisor' ? (
+                                      <span className="text-sky-700 dark:text-sky-300">QAR {withDriverAmt.toFixed(2)}</span>
+                                    ) : (
+                                      <span className="text-blue-600">QAR {col.supervisorReceivedAmount.toFixed(2)}</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-center space-y-1">
+                                    <div>{statusBadge(col.status)}</div>
+                                    {/* Supervisor notification / confirmation / voucher indicator */}
+                                    {col.status === 'handover_pending' ? (
+                                      <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                        ⏳ {t('Notified')}: {col.handoverTargetSupervisorName || t('Supervisor')}
+                                        {col.handoverRequestedAt ? ` (${fmtDt(col.handoverRequestedAt)})` : ''}
+                                      </div>
+                                    ) : roundMoney(col.supervisorReceivedAmount) > 0.009 ? (
+                                      <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                        ✓ {t('Confirmed by')} {col.supervisorName || t('Supervisor')}
+                                        {openUnvoucheredAmt > 0.009 ? (
+                                          <span className="block text-amber-700 dark:text-amber-300">
+                                            {t('Voucher pending')}: QAR {openUnvoucheredAmt.toFixed(2)}
+                                          </span>
+                                        ) : col.voucherNumber ? (
+                                          <span className="block font-mono text-emerald-700 dark:text-emerald-300">
+                                            {col.voucherNumber}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    ) : col.driverReceivedAmount > 0 ? (
+                                      <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                        {t('Supervisor not notified yet')}
+                                      </div>
+                                    ) : null}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right">
+                                    <div className="inline-flex flex-wrap items-center justify-end gap-1">
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setActiveCollectionId(col.id);
-                                          setReceivedInput(String(col.remainingPendingAmount));
-                                          setActiveNav('dashboard');
-                                        }}
-                                        className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
+                                        onClick={() => setExpandedCollectionId(isExpanded ? '' : col.id)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold"
                                       >
-                                        {t('Collect')}
+                                        <Eye className="w-3 h-3" /> {isExpanded ? t('Hide') : t('Details')}
                                       </button>
-                                    )}
-                                    {(col.status === 'driver_received' || col.status === 'partial_collected') &&
-                                      roundMoney(col.driverReceivedAmount - col.supervisorReceivedAmount) > 0.009 && (
                                       <button
                                         type="button"
-                                        onClick={() => handleSubmitHandover(col)}
-                                        className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold"
+                                        onClick={() => openClosingSlipForCollection(col)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold"
+                                        title={t('View Closing Slip')}
                                       >
-                                        {t('Submit Handover')}
+                                        <FileText className="w-3 h-3" /> {t('Closing Slip')}
                                       </button>
-                                    )}
-                                    {col.voucherId && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openVoucherById(col.voucherId)}
-                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
-                                      >
-                                        {t('Voucher')}
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
+                                      {(col.status === 'pending_collection' ||
+                                        col.status === 'partial_collected' ||
+                                        (col.status === 'disputed' && roundMoney(col.remainingPendingAmount) > 0.009)) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveCollectionId(col.id);
+                                            setReceivedInput(String(col.remainingPendingAmount));
+                                            setActiveNav('dashboard');
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
+                                        >
+                                          {t('Collect')}
+                                        </button>
+                                      )}
+                                      {(col.status === 'driver_received' || col.status === 'partial_collected') &&
+                                        withDriverAmt > 0.009 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSubmitHandover(col)}
+                                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold"
+                                        >
+                                          {t('Submit Handover')}
+                                        </button>
+                                      )}
+                                      {col.voucherId && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openVoucherById(col.voucherId)}
+                                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                                        >
+                                          {t('Voucher')}
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                                {isExpanded && (
+                                  <tr className="bg-slate-50/80 dark:bg-slate-900/80">
+                                    <td colSpan={9} className="px-4 py-3">
+                                      {renderCollectionDetail(col)}
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
                             );
                           })
                         )}
@@ -1981,39 +2439,150 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {/* ============================================================== */}
           {/* MODULE 12: BRANCH-WISE COLLECTION */}
           {/* ============================================================== */}
-          {activeNav === 'branch_wise' && (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 font-extrabold text-sm">
-                {t('Branch-wise Collection Summary')}
+          {activeNav === 'branch_wise' && (() => {
+            const activeBranchRow = branchSummaryRows.find((r) => r.branch.id === branchDetailId);
+            return (
+              <div className="space-y-4">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-extrabold text-sm">{t('Branch-wise Collection Summary')}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {t('Double-click any branch (or click View Pickups) to see every cash pickup & receipt until voucher is created.')}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[820px] text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800">
+                        <tr>
+                          <th className="px-3 py-2 text-left">{t('Branch')}</th>
+                          <th className="px-3 py-2 text-right">{t('Entries')}</th>
+                          <th className="px-3 py-2 text-right">{t('Total Closing')}</th>
+                          <th className="px-3 py-2 text-right">{t('Driver Collected')}</th>
+                          <th className="px-3 py-2 text-right">{t('Remaining Pending')}</th>
+                          <th className="px-3 py-2 text-right">{t('With Driver')}</th>
+                          <th className="px-3 py-2 text-right">{t('Supervisor Confirmed')}</th>
+                          <th className="px-3 py-2 text-right">{t('Waiting Voucher')}</th>
+                          <th className="px-3 py-2 text-right">{t('Action')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {branchSummaryRows.map((r) => {
+                          const isSelected = branchDetailId === r.branch.id;
+                          return (
+                            <tr
+                              key={r.branch.id}
+                              onDoubleClick={() => setBranchDetailId(isSelected ? '' : r.branch.id)}
+                              className={`cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 ${isSelected ? 'bg-[#FFF9FB] dark:bg-rose-950/25' : ''}`}
+                            >
+                              <td className="px-3 py-2.5 font-bold">
+                                {r.branch.shopName || r.branch.name}
+                                <span className="ml-1.5 text-[10px] font-mono text-slate-400">{r.branch.branchCode}</span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right tabular-nums">{r.count}</td>
+                              <td className="px-3 py-2.5 text-right font-bold tabular-nums">QAR {r.totalClosing.toFixed(2)}</td>
+                              <td className="px-3 py-2.5 text-right font-bold text-emerald-600 tabular-nums">QAR {r.totalCollected.toFixed(2)}</td>
+                              <td className="px-3 py-2.5 text-right font-bold text-rose-600 tabular-nums">QAR {r.totalPending.toFixed(2)}</td>
+                              <td className="px-3 py-2.5 text-right font-bold text-sky-600 tabular-nums">QAR {r.withDriver.toFixed(2)}</td>
+                              <td className="px-3 py-2.5 text-right font-bold text-blue-600 tabular-nums">QAR {r.totalHandedOver.toFixed(2)}</td>
+                              <td className="px-3 py-2.5 text-right font-bold text-amber-600 tabular-nums">QAR {r.waitingVoucher.toFixed(2)}</td>
+                              <td className="px-3 py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setBranchDetailId(isSelected ? '' : r.branch.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
+                                >
+                                  <Eye className="w-3 h-3" /> {isSelected ? t('Close') : t('View Pickups')}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {activeBranchRow && (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-[#C06C92] dark:border-rose-700 shadow-sm overflow-hidden">
+                    <div className="px-4 py-3 bg-[#FDF2F6] dark:bg-rose-950/30 border-b border-[#E6B8C8] dark:border-rose-800 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-extrabold text-[#7D1747] dark:text-rose-200">
+                          {activeBranchRow.branch.shopName || activeBranchRow.branch.name} — {t('Cash Pickup & Voucher Ledger')} ({activeBranchRow.list.length})
+                        </h3>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {t('Shows every cash pickup from this branch and its handover/voucher status until voucher is created.')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBranchDetailId('')}
+                        className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:text-rose-600"
+                        title={t('Close')}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="p-4 space-y-3">
+                      {activeBranchRow.list.length === 0 ? (
+                        <p className="text-xs text-slate-400 text-center py-6">{t('No collections for this branch yet.')}</p>
+                      ) : (
+                        activeBranchRow.list.map((col) => {
+                          const hasVoucher = Boolean(col.voucherId || (col.voucherIds && col.voucherIds.length > 0));
+                          const openAmt = roundMoney(
+                            getOpenReceiveEntriesForCollection(col).reduce((s, r) => s + roundMoney(r.receivedAmount), 0),
+                          );
+                          return (
+                            <div
+                              key={col.id}
+                              className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 bg-white dark:bg-slate-900"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono font-extrabold">{col.closingRefNumber}</span>
+                                  <span className="text-slate-500">{col.closingDate} • {col.closingTime}</span>
+                                  <span className="text-slate-500">• {col.salesmanName}</span>
+                                  {statusBadge(col.status)}
+                                  {!hasVoucher && col.driverReceivedAmount > 0 && (
+                                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                                      {openAmt > 0.009
+                                        ? `${t('Voucher Not Created Yet')} (QAR ${openAmt.toFixed(2)})`
+                                        : t('Voucher Not Created Yet')}
+                                    </span>
+                                  )}
+                                  {col.voucherNumber && (
+                                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-mono font-bold">
+                                      {col.voucherNumber}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 font-bold tabular-nums">
+                                  <span>{t('Closing')}: QAR {col.closingAmount.toFixed(2)}</span>
+                                  <span className="text-emerald-600">{t('Picked Up')}: QAR {col.driverReceivedAmount.toFixed(2)}</span>
+                                  <span className="text-blue-600">{t('Confirmed')}: QAR {col.supervisorReceivedAmount.toFixed(2)}</span>
+                                  {col.voucherId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openVoucherById(col.voucherId)}
+                                      className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-bold"
+                                    >
+                                      {t('Voucher')}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              {renderCollectionDetail(col)}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-800">
-                    <tr>
-                      <th className="px-3 py-2 text-left">{t('Branch')}</th>
-                      <th className="px-3 py-2 text-right">{t('Entries')}</th>
-                      <th className="px-3 py-2 text-right">{t('Total Closing')}</th>
-                      <th className="px-3 py-2 text-right">{t('Driver Collected')}</th>
-                      <th className="px-3 py-2 text-right">{t('Remaining Pending')}</th>
-                      <th className="px-3 py-2 text-right">{t('Supervisor Confirmed')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {branchSummaryRows.map((r) => (
-                      <tr key={r.branch.id}>
-                        <td className="px-3 py-2.5 font-bold">{r.branch.shopName || r.branch.name}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{r.count}</td>
-                        <td className="px-3 py-2.5 text-right font-bold tabular-nums">QAR {r.totalClosing.toFixed(2)}</td>
-                        <td className="px-3 py-2.5 text-right font-bold text-emerald-600 tabular-nums">QAR {r.totalCollected.toFixed(2)}</td>
-                        <td className="px-3 py-2.5 text-right font-bold text-rose-600 tabular-nums">QAR {r.totalPending.toFixed(2)}</td>
-                        <td className="px-3 py-2.5 text-right font-bold text-blue-600 tabular-nums">QAR {r.totalHandedOver.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ============================================================== */}
           {/* MODULE 13: NOTIFICATIONS (CLEAR STEP BADGES & 1-TAP ACTIONS) */}
@@ -2172,9 +2741,37 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold">{t('Driver Collection Reports')}</h2>
-                  <p className="text-xs text-slate-500">{t('Export full daily/branch collection & voucher history to Excel or print.')}</p>
+                  <p className="text-xs text-slate-500">{t('Filter by date/branch, review full collection & voucher report, or export to Excel.')}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="font-bold text-slate-500">{t('From')}:</span>
+                    <input
+                      type="date"
+                      value={reportFromDate}
+                      onChange={(e) => setReportFromDate(e.target.value)}
+                      className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-semibold"
+                    />
+                    <span className="font-bold text-slate-500">{t('To')}:</span>
+                    <input
+                      type="date"
+                      value={reportToDate}
+                      onChange={(e) => setReportToDate(e.target.value)}
+                      className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-semibold"
+                    />
+                    {(reportFromDate || reportToDate) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportFromDate('');
+                          setReportToDate('');
+                        }}
+                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold"
+                      >
+                        {t('All')}
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={handleExportReportExcel}
@@ -2196,24 +2793,82 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
                   <div className="text-slate-500">{t('Total Records')}</div>
-                  <div className="text-lg font-black tabular-nums">{scopedCollections.length}</div>
+                  <div className="text-lg font-black tabular-nums">{reportRows.length}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
                   <div className="text-slate-500">{t('Total Collected')}</div>
                   <div className="text-lg font-black text-emerald-600 tabular-nums">
-                    QAR {roundMoney(scopedCollections.reduce((s, c) => s + c.driverReceivedAmount, 0)).toFixed(2)}
+                    QAR {roundMoney(reportRows.reduce((s, c) => s + c.driverReceivedAmount, 0)).toFixed(2)}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
                   <div className="text-slate-500">{t('Total Confirmed')}</div>
                   <div className="text-lg font-black text-blue-600 tabular-nums">
-                    QAR {roundMoney(scopedCollections.reduce((s, c) => s + c.supervisorReceivedAmount, 0)).toFixed(2)}
+                    QAR {roundMoney(reportRows.reduce((s, c) => s + c.supervisorReceivedAmount, 0)).toFixed(2)}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
-                  <div className="text-slate-500">{t('Vouchers Issued')}</div>
-                  <div className="text-lg font-black text-[#8E335C] dark:text-rose-300 tabular-nums">{scopedVouchers.length}</div>
+                  <div className="text-slate-500">{t('Remaining Pending')}</div>
+                  <div className="text-lg font-black text-rose-600 tabular-nums">
+                    QAR {roundMoney(reportRows.reduce((s, c) => s + c.remainingPendingAmount, 0)).toFixed(2)}
+                  </div>
                 </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[780px] text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    <tr>
+                      <th className="px-3 py-2 text-left">{t('Date / Ref')}</th>
+                      <th className="px-3 py-2 text-left">{t('Branch')}</th>
+                      <th className="px-3 py-2 text-left">{t('Salesman')}</th>
+                      <th className="px-3 py-2 text-right">{t('Closing')}</th>
+                      <th className="px-3 py-2 text-right">{t('Collected')}</th>
+                      <th className="px-3 py-2 text-right">{t('Remaining')}</th>
+                      <th className="px-3 py-2 text-right">{t('Sup. Recv')}</th>
+                      <th className="px-3 py-2 text-center">{t('Voucher')}</th>
+                      <th className="px-3 py-2 text-center">{t('Status')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {reportRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-4 py-6 text-center text-slate-400">
+                          {t('No records found for selected range.')}
+                        </td>
+                      </tr>
+                    ) : (
+                      reportRows.map((c) => (
+                        <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="px-3 py-2">
+                            <div className="font-mono font-bold">{c.closingRefNumber}</div>
+                            <div className="text-[10px] text-slate-400">{c.closingDate} • {c.closingTime}</div>
+                          </td>
+                          <td className="px-3 py-2 font-bold">{c.branchName}</td>
+                          <td className="px-3 py-2">{c.salesmanName}</td>
+                          <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {c.closingAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-emerald-600 tabular-nums">QAR {c.driverReceivedAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-rose-600 tabular-nums">QAR {c.remainingPendingAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-blue-600 tabular-nums">QAR {c.supervisorReceivedAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-center">
+                            {c.voucherId ? (
+                              <button
+                                type="button"
+                                onClick={() => openVoucherById(c.voucherId)}
+                                className="px-2 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10px] font-bold"
+                              >
+                                {c.voucherNumber || t('Voucher')}
+                              </button>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-center">{statusBadge(c.status)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -2223,54 +2878,93 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {/* ============================================================== */}
           {activeNav === 'warranty_pickups' && (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-              <h2 className="text-sm font-extrabold flex items-center gap-2">
-                <Package className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Assigned Warranty Pickups')} ({myWarrantyTasks.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold flex items-center gap-2">
+                    <Package className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Assigned Warranty Pickups')} ({myWarrantyTasks.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    {t('Step 1: Mark Collected at branch → Step 2: Submit to Supervisor.')}
+                  </p>
+                </div>
+              </div>
               {myWarrantyTasks.length === 0 ? (
                 <p className="text-xs text-slate-400 py-6 text-center">{t('No Warranty Pickups assigned.')}</p>
               ) : (
-                <div className="space-y-2">
-                  {myWarrantyTasks.map((w) => (
-                    <div key={w.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <div className="font-bold">{w.warrantyRefNumber} • {w.productName} ({w.brandName})</div>
-                        <div className="text-slate-500">{w.branchName} • {t('Customer')}: {w.customerName} ({w.customerPhone})</div>
+                <div className="space-y-2.5">
+                  {myWarrantyTasks.map((w) => {
+                    const canDriverAct =
+                      currentUser.role !== 'driver' ||
+                      !w.assignedDriverId ||
+                      w.assignedDriverId === currentUser.id;
+                    const canCollect =
+                      canDriverAct &&
+                      (w.status === 'assigned_to_driver' || w.status === 'created_by_branch');
+                    const canSubmit = canDriverAct && w.status === 'collected_by_driver';
+                    const wBadgeCls =
+                      w.status === 'completed' || w.status === 'physically_verified'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : w.status === 'submitted_to_supervisor' || w.status === 'sent_to_company'
+                        ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                        : w.status === 'collected_by_driver'
+                        ? 'bg-sky-100 text-sky-800 border-sky-300'
+                        : 'bg-amber-100 text-amber-800 border-amber-300';
+                    return (
+                      <div key={w.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="space-y-0.5">
+                          <div className="font-bold">
+                            <span className="font-mono">{w.warrantyRefNumber}</span> • {w.productName} ({w.brandName})
+                            {w.imeiOrSerial ? <span className="ml-1.5 font-mono text-[10px] text-slate-500">IMEI/SN: {w.imeiOrSerial}</span> : null}
+                          </div>
+                          <div className="text-slate-600 dark:text-slate-300">
+                            <strong>{w.branchName}</strong> • {t('Customer')}: {w.customerName} ({w.customerPhone})
+                          </div>
+                          {w.problemDescription && (
+                            <div className="text-[11px] text-slate-500">{t('Issue')}: {w.problemDescription}</div>
+                          )}
+                          <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-3">
+                            <span>{t('Driver')}: {w.assignedDriverName || t('Unassigned (Branch Pool)')}</span>
+                            {w.driverReceiptRef && <span className="font-mono text-emerald-700 dark:text-emerald-300">Ref: {w.driverReceiptRef}</span>}
+                            {w.collectedAt && <span>{t('Collected')}: {fmtDt(w.collectedAt)}</span>}
+                            {w.submittedToSupervisorAt && <span>{t('Submitted')}: {fmtDt(w.submittedToSupervisorAt)}</span>}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded border font-bold uppercase text-[10px] ${wBadgeCls}`}>
+                            {w.status.replace(/_/g, ' ')}
+                          </span>
+                          {canCollect && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                erpStore
+                                  .driverUpdateWarrantyTask(w.id, 'collect', { notes: 'Collected via Driver Portal' }, currentUser)
+                                  .then(() => showFeedback('ok', `Warranty ${w.warrantyRefNumber} marked collected.`))
+                                  .catch((err) => showFeedback('err', err instanceof Error ? err.message : 'Warranty collect failed'));
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white font-bold"
+                            >
+                              {t('Mark Collected')}
+                            </button>
+                          )}
+                          {canSubmit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                erpStore
+                                  .driverUpdateWarrantyTask(w.id, 'submit', { notes: 'Submitted via Driver Portal' }, currentUser)
+                                  .then(() => showFeedback('ok', `Warranty ${w.warrantyRefNumber} submitted to Supervisor.`))
+                                  .catch((err) => showFeedback('err', err instanceof Error ? err.message : 'Warranty submit failed'));
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                            >
+                              {t('Submit to Supervisor')}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold uppercase text-[10px]">
-                          {w.status.replace(/_/g, ' ')}
-                        </span>
-                        {w.status === 'assigned_to_driver' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              erpStore
-                                .driverUpdateWarrantyTask(w.id, 'collect', { notes: 'Collected via Driver Portal' }, currentUser)
-                                .then(() => showFeedback('ok', `Warranty ${w.warrantyRefNumber} marked collected.`))
-                                .catch((err) => showFeedback('err', err instanceof Error ? err.message : 'Warranty collect failed'));
-                            }}
-                            className="px-2.5 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white font-bold"
-                          >
-                            {t('Mark Collected')}
-                          </button>
-                        )}
-                        {w.status === 'collected_by_driver' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              erpStore
-                                .driverUpdateWarrantyTask(w.id, 'submit', { notes: 'Submitted via Driver Portal' }, currentUser)
-                                .then(() => showFeedback('ok', `Warranty ${w.warrantyRefNumber} submitted to Supervisor.`))
-                                .catch((err) => showFeedback('err', err instanceof Error ? err.message : 'Warranty submit failed'));
-                            }}
-                            className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold"
-                          >
-                            {t('Submit to Supervisor')}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

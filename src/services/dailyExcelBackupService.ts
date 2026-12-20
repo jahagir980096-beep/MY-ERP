@@ -1066,7 +1066,19 @@ export function getLocalExcelBackupHistory(): DailyExcelBackupHistoryEntry[] {
     const raw = localStorage.getItem(DAILY_EXCEL_HISTORY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // Legacy rows from automatic browser runs with no linked folder were logged as FAILED.
+    // They are not real backup failures (just "folder not selected"), so hide them.
+    return parsed.filter(
+      (e: DailyExcelBackupHistoryEntry) =>
+        !(
+          e &&
+          e.status === 'failed' &&
+          e.trigger !== 'manual' &&
+          typeof e.errorMessage === 'string' &&
+          e.errorMessage.startsWith('No file was saved')
+        )
+    );
   } catch {
     return [];
   }
@@ -1290,7 +1302,11 @@ export async function runAutomaticDailyExcelBackup(
         mode: 'memory-verified',
         errorMessage: 'No file was saved. Choose a backup folder, or press Backup Now.',
       };
-      appendLocalExcelBackupHistory(unsaved);
+      // Automatic (startup/periodic/close) browser runs without a linked folder are NOT
+      // real failures — just "folder not selected". Do not spam history with FAILED rows.
+      if (trigger === 'manual') {
+        appendLocalExcelBackupHistory(unsaved);
+      }
       return { ok: false, entry: unsaved, artifact };
     }
 
