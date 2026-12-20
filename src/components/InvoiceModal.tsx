@@ -1207,18 +1207,23 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       }mm ${printerCfg.marginLeftMm || 5}mm;`;
   const dynamicPageRule = `@page { ${dynamicPageCss} }`;
 
-  // Receipt lines carry fixed Tailwind sizes; scale them with the Font control (14px = 100%).
+  const effectiveThermalFontSizePx = isThermalPrintFormat
+    ? Number((billFontSizePx * thermalMetrics.autoFontScale).toFixed(2))
+    : billFontSizePx;
+
+  // Receipt lines carry fixed Tailwind sizes; scale them with the Font control (14px = 100%)
+  // and the active roll width's Auto-Fit scale (58mm ~0.76x, 76mm ~0.90x, 80mm 1.00x).
   const scaledReceiptTextCss = Array.from(
     new Set([7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 13, 14, 15, 16, 18])
   )
     .map((px) => {
       const escaped = String(px).replace('.', '\\.');
-      return `[class*="print-receipt-"] .text-\\[${escaped}px\\] { font-size: ${((px * billFontSizePx) / 14).toFixed(2)}px !important; }`;
+      return `[class*="print-receipt-"] .text-\\[${escaped}px\\] { font-size: ${((px * effectiveThermalFontSizePx) / 14).toFixed(2)}px !important; }`;
     })
     .concat(
       ([['xs', 12], ['sm', 14], ['base', 16]] as const).map(
         ([name, px]) =>
-          `[class*="print-receipt-"] .text-${name} { font-size: ${((px * billFontSizePx) / 14).toFixed(2)}px !important; }`
+          `[class*="print-receipt-"] .text-${name} { font-size: ${((px * effectiveThermalFontSizePx) / 14).toFixed(2)}px !important; }`
       )
     )
     .join('\n');
@@ -1226,7 +1231,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const thermalPrintFontCss = isThermalPrintFormat
     ? `
       .print-receipt-58mm, .print-receipt-76mm, .print-receipt-80mm {
-        font-size: ${billFontSizePx}px !important;
+        font-size: ${effectiveThermalFontSizePx}px !important;
         ${billBold ? 'font-weight: 700 !important;' : ''}
         padding-top: ${printerCfg.headerSpacingMm ?? epsonCfg.headerSpacingMm ?? 1.5}mm !important;
       }
@@ -2841,12 +2846,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       )}
                       <div className="font-bold text-[1.02em] tracking-wider uppercase">{getHeaderTitle()}</div>
                       {isCustomerCardCopy && (
-                        <div className="font-bold text-[0.92em] tracking-widest uppercase">
+                        <div className="font-bold text-[0.88em] tracking-wide uppercase whitespace-nowrap">
                           *** CUSTOMER COPY ***
                         </div>
                       )}
                       {isShopCardCopy && (
-                        <div className="font-bold text-[0.92em] tracking-widest uppercase">
+                        <div className="font-bold text-[0.88em] tracking-wide uppercase whitespace-nowrap">
                           *** SHOP COPY ***
                         </div>
                       )}
@@ -2917,8 +2922,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         DEVICE HANDOVER DETAILS (NOT A BILL)
                       </div>
                     ) : (
-                      <div className="flex justify-between items-end font-medium text-[0.92em]">
-                        <div>
+                      <div className="flex justify-between items-end gap-2 font-medium text-[0.9em]">
+                        <div className="min-w-0">
                           {secondaryLang !== 'none' && (
                             <div className="text-[0.88em] font-normal" dir="rtl">
                               المواصفات
@@ -2926,7 +2931,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           )}
                           <div>Item Description</div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           {secondaryLang !== 'none' && (
                             <div className="text-[0.88em] font-normal" dir="rtl">
                               المبلغ
@@ -3114,27 +3119,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-0.5 font-mono font-normal tabular-nums text-[0.92em]">
-                        <div className="flex justify-between gap-2">
-                          <span>
+                        <div className="flex justify-between gap-1.5">
+                          <span className="whitespace-nowrap">
                             Total Qty {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>الكمية الاجمالية</span>}
                           </span>
                           <span className="font-medium shrink-0 tabular-nums">{totalQtySum}</span>
                         </div>
-                        <div className="flex justify-between gap-2">
-                          <span>
-                            Sub Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المبلغ</span>} :
+                        <div className="flex justify-between gap-1.5">
+                          <span className="whitespace-nowrap">
+                            Sub Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المبلغ</span>}:
                           </span>
                           <span className="shrink-0 tabular-nums">{subtotalDisplay.toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between gap-2">
-                          <span>
-                            Discount {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>خصم</span>} :
+                        <div className="flex justify-between gap-1.5">
+                          <span className="whitespace-nowrap">
+                            Discount {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>خصم</span>}:
                           </span>
                           <span className="shrink-0 tabular-nums">{discountDisplay.toFixed(2)}</span>
                         </div>
-                        <div className="flex justify-between items-baseline gap-2 text-[1.12em] font-bold pt-0.5">
-                          <span>
-                            Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المجموع</span>} :
+                        <div className="flex justify-between items-baseline gap-1.5 text-[1.08em] font-bold pt-0.5">
+                          <span className="whitespace-nowrap">
+                            Total {secondaryLang !== 'none' && <span dir="rtl" style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}>المجموع</span>}:
                           </span>
                           <span className="shrink-0 tabular-nums">{grandTotalDisplay.toFixed(2)}</span>
                         </div>
@@ -3143,8 +3148,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         {isCustomerCardCopy && cardBreakdown ? (
                           <>
                             <div className="border-t border-dashed border-black my-1" />
-                            <div className="flex justify-between font-semibold text-[0.92em] pt-0.5">
-                              <span>Card / ATM Paid:</span>
+                            <div className="flex justify-between gap-1.5 font-semibold text-[0.9em] pt-0.5">
+                              <span className="whitespace-nowrap">Card / ATM Paid:</span>
                               <span className="whitespace-nowrap shrink-0 tabular-nums">
                                 {currency} {conv(cardBreakdown.gross).toFixed(2)}
                               </span>
@@ -3313,7 +3318,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     width: `${thermalMetrics.unscaledWidthMm}mm`,
                     maxWidth: `${thermalMetrics.unscaledWidthMm}mm`,
                     boxSizing: 'border-box',
-                    fontSize: `${billFontSizePx}px`,
+                    fontSize: `${effectiveThermalFontSizePx}px`,
                     lineHeight:
                       printFormat === 'thermal76'
                         ? Math.max(1.2, Math.min(1.85, (epsonCfg.lineSpacingMm || 4.23) / 3.25))
