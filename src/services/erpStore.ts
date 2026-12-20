@@ -29794,6 +29794,38 @@ class ErpDataStore {
     return session;
   }
 
+  async deleteStockCheckSession(sessionId: string, operatorUser: EmployeeUser): Promise<void> {
+    this.assertNotSupervisor(operatorUser.role, 'delete stock check session');
+    const idx = this.stockCheckSessions.findIndex((s) => s.id === sessionId);
+    if (idx === -1) throw new Error('Stock check session not found.');
+    const existing = this.stockCheckSessions[idx];
+    if (existing.adjustmentApproved && !isAdminRole(operatorUser.role)) {
+      throw new Error('Approved stock adjustment sessions can only be deleted by Admin.');
+    }
+    const nowIso = getQatarNowIso();
+    const updated: StockCheckSession = {
+      ...existing,
+      isDeleted: true,
+      deletedAt: nowIso,
+      deletedBy: operatorUser.name,
+      updatedAt: nowIso,
+    };
+    this.stockCheckSessions[idx] = updated;
+    deleteDraftRecord(`stock_check:${sessionId}`).catch(() => {});
+    await this.persistDoc('stock_check_sessions', sessionId, updated);
+    this.addAuditLog(
+      'DELETE_STOCK_CHECK',
+      'stock_checking',
+      sessionId,
+      `Deleted Stock Check ${existing.sessionNumber} (${existing.branchName}, status: ${existing.status})`,
+      operatorUser.name,
+      operatorUser.role,
+      existing.branchId
+    );
+    triggerSavedToast(`Stock Check ${existing.sessionNumber} Deleted`);
+    this.notify();
+  }
+
   async rejectStockCheckSession(sessionId: string, reason: string, operatorUser: EmployeeUser): Promise<StockCheckSession> {
     this.assertNotSupervisor(operatorUser.role, 'reject stock check');
     this.assertStockCheckActionAllowed(operatorUser, 'reject');
