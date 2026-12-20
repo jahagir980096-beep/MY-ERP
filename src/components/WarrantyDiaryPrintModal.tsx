@@ -220,6 +220,7 @@ export const WarrantyDiaryPrintModal: React.FC<WarrantyDiaryPrintModalProps> = (
         shopLogoUrl: hdr.logoUrl || branch.logoUrl || '',
         branchPhone: hdr.phone,
         branchAddress: hdr.address,
+        branchAddressAr: hdr.addressAr,
         branchCrNumber: hdr.crNumber || shopSettings?.crNumber || '',
         branchVatNumber: shopSettings?.vatNumber || '',
         footerTermsEn: shopSettings?.termsEn || '',

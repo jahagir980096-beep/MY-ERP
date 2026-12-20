@@ -3,6 +3,7 @@ import {
   Branch,
   LineItem,
   MobileDevice,
+  NoStockTargetCategory,
   PurchaseInvoice,
   PurchaseReturn,
   SalesInvoice,
@@ -147,6 +148,7 @@ export interface ConsolidatedStockProduct {
   piecesPerBox?: number;
   minStockAlert: number;
   noStockServiceWork: boolean;
+  noStockTargetCategory?: NoStockTargetCategory;
   hasDamagedUnits: boolean;
   damagedCount: number;
   statusLabel: 'Available' | 'Low Stock' | 'Out of Stock' | 'Damaged' | 'Service Work';
@@ -254,6 +256,7 @@ interface SourceItemEntry {
   piecesPerBox?: number;
   minStockAlert: number;
   noStockServiceWork: boolean;
+  noStockTargetCategory?: NoStockTargetCategory;
   liveStockQty: number;
   isDamaged: boolean;
   historicalBarcodes: string[];
@@ -599,6 +602,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       piecesPerBox: a.piecesPerBox,
       minStockAlert: isNoStock ? 0 : Number(a.minStockAlert) || 0,
       noStockServiceWork: isNoStock,
+      noStockTargetCategory: nsTarget,
       liveStockQty: isNoStock ? 0 : Math.max(0, Number(a.stock) || 0),
       isDamaged: false,
       historicalBarcodes: a.historicalBarcodes || [],
@@ -1278,6 +1282,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       piecesPerBox: primary.piecesPerBox || sortedEntries.find((e) => e.piecesPerBox && e.piecesPerBox > 1)?.piecesPerBox,
       minStockAlert,
       noStockServiceWork: primary.noStockServiceWork,
+      noStockTargetCategory: primary.noStockTargetCategory,
       hasDamagedUnits: damagedCount > 0,
       damagedCount,
       statusLabel,

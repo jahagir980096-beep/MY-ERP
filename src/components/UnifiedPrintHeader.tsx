@@ -1,7 +1,7 @@
 import React from 'react';
 import { getQatarTodayYmd } from '../utils/qatarDate';
 import { resolveCommonPrintHeaderData } from '../utils/commonPrintHeader';
-import { UNIFIED_PRINT_THEME } from '../services/unifiedPrintStyleService';
+import { getPrintFontStack, UNIFIED_PRINT_THEME } from '../services/unifiedPrintStyleService';
 
 export interface UnifiedPrintHeaderProps {
   /** Module-specific document title (e.g., "Advanced Stock Master", "Cash Book & Expenses", "Sales Report") */
@@ -25,11 +25,11 @@ export interface UnifiedPrintHeaderProps {
 /**
  * MY ERP SHOP — Unified Common Invoice & Document Print Header (Single Source of Truth)
  *
- * Uses resolveCommonPrintHeaderData() + UNIFIED_PRINT_THEME so every printable module
+ * Uses resolveCommonPrintHeaderData() + UNIFIED_PRINT_THEME + active global print font so every printable module
  * (Sales, Purchase, Returns, Cash Closing, ATM Closing, Shop Access, Payment Vouchers,
  * Repair Handover/Job Sheet, Recharge, Driver Collection, Reports, Stock Master,
  * Cash Book, Party Statements & Dues) displays the exact same bilingual branding,
- * font (Arial), spacing, and borders.
+ * font, spacing, and borders.
  */
 export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
   documentTitle,
@@ -43,6 +43,8 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
 }) => {
   const header = resolveCommonPrintHeaderData(branchId);
   const printedDate = getQatarTodayYmd();
+  const unifiedFont = getPrintFontStack();
+  const arabicFont = `'Noto Sans Arabic', ${unifiedFont}`;
   const metaParts = [
     header.showBranchSubtitle
       ? `${header.branchTitle}${header.branchCode ? ` (${header.branchCode})` : ''}`
@@ -59,6 +61,7 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
       <div
         data-erp-unified-print-header="true"
         data-erp-common-invoice-header="true"
+        style={{ fontFamily: unifiedFont }}
         className={`${printOnly ? 'hidden print:block' : 'block'} text-center border-b-[1.5px] border-black pb-2 mb-2 text-black break-words ${className}`}
       >
         {header.logoUrl && (
@@ -74,7 +77,7 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
         {header.shopNameAr && (
           <div
             className="text-[12.5px] font-bold leading-snug text-black"
-            style={{ fontFamily: UNIFIED_PRINT_THEME.arabicFontFamily }}
+            style={{ fontFamily: arabicFont }}
             dir="rtl"
           >
             {header.shopNameAr}
@@ -87,6 +90,15 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
           </div>
         )}
         {header.address && <div className="text-[9.5px] text-black mt-0.5">{header.address}</div>}
+        {header.addressAr && (
+          <div
+            className="text-[9.5px] text-black leading-snug"
+            style={{ fontFamily: arabicFont }}
+            dir="rtl"
+          >
+            {header.addressAr}
+          </div>
+        )}
         {header.phone && (
           <div className="text-[9.5px] text-black tabular-nums" dir="ltr">
             Mob No: {header.phone}
@@ -117,6 +129,7 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
       data-erp-common-invoice-header="true"
       style={{
         borderBottomColor: UNIFIED_PRINT_THEME.accentColor,
+        fontFamily: unifiedFont,
       }}
       className={`${printOnly ? 'hidden print:flex' : 'flex'} items-center justify-between gap-4 border-b-2 pb-2.5 mb-3 text-slate-900 ${className}`}
     >
@@ -149,7 +162,7 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
             <div
               className="text-sm sm:text-base font-semibold leading-snug break-words whitespace-normal"
               style={{
-                fontFamily: UNIFIED_PRINT_THEME.arabicFontFamily,
+                fontFamily: arabicFont,
                 color: UNIFIED_PRINT_THEME.accentColor,
               }}
               dir="rtl"
@@ -163,6 +176,18 @@ export const UnifiedPrintHeader: React.FC<UnifiedPrintHeaderProps> = ({
               style={{ color: UNIFIED_PRINT_THEME.accentSubtext }}
             >
               <span>{metaParts.join(' • ')}</span>
+            </div>
+          )}
+          {header.addressAr && (
+            <div
+              className="text-[10px] mt-0.5 leading-snug text-left"
+              style={{
+                fontFamily: arabicFont,
+                color: UNIFIED_PRINT_THEME.accentSubtext,
+              }}
+              dir="rtl"
+            >
+              {header.addressAr}
             </div>
           )}
         </div>

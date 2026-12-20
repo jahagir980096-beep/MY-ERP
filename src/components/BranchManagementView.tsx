@@ -24,6 +24,8 @@ import {
   Upload,
   Coins,
   Barcode,
+  ShieldCheck,
+  Truck,
 } from 'lucide-react';
 import { Branch, BranchBarcodePrinterConfig, BranchPrinterConfig, EmployeeUser } from '../types/erp';
 import { erpStore } from '../services/erpStore';
@@ -54,6 +56,8 @@ interface BranchManagementViewProps {
   onOpenBranchReports?: (branchId: string) => void;
   onOpenBranchBarcode?: (branchId: string) => void;
   onOpenShopMoneyExcess?: (branchId: string) => void;
+  onOpenSupervisorPortal?: (supervisorId?: string | null) => void;
+  onOpenDriverPortal?: (driverId?: string | null) => void;
 }
 
 export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
@@ -63,6 +67,8 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
   onOpenBranchReports,
   onOpenBranchBarcode,
   onOpenShopMoneyExcess,
+  onOpenSupervisorPortal,
+  onOpenDriverPortal,
 }) => {
   const { t, tr, dir, isRtl } = useLanguage();
   const canManage = isAdminRole(currentUser.role);
@@ -86,9 +92,13 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
   const [taxGstNumber, setTaxGstNumber] = useState('');
   const [newBranchStatus, setNewBranchStatus] = useState<'active' | 'inactive'>('active');
   const [address, setAddress] = useState('');
+  const [addressAr, setAddressAr] = useState('');
+  const [addressArManual, setAddressArManual] = useState(false);
+  const [editAddressArManual, setEditAddressArManual] = useState(false);
+  const [barcodeStartNumber, setBarcodeStartNumber] = useState(() =>
+    erpStore.getNextSuggestedBranchBarcodeStart()
+  );
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [managerName, setManagerName] = useState('');
   const [username, setUsername] = useState('');
   const [passwordPlain, setPasswordPlain] = useState('');
   const [showCreatePwd, setShowCreatePwd] = useState(false);
@@ -107,6 +117,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
   const [editBranchTarget, setEditBranchTarget] = useState<{
     id: string;
     branchCode: string;
+    barcodeStartNumber: string;
     shopName: string;
     shopNameAr: string;
     logoUrl: string;
@@ -114,11 +125,10 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
     warehouseLocation: string;
     taxGstNumber: string;
     status: 'active' | 'inactive';
-    managerName: string;
     username: string;
     phone: string;
-    email: string;
     address: string;
+    addressAr: string;
   } | null>(null);
   const [savingBranchEdit, setSavingBranchEdit] = useState(false);
 
@@ -162,6 +172,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
         editBranchTarget.id,
         {
           branchCode: editBranchTarget.branchCode.trim(),
+          barcodeStartNumber: editBranchTarget.barcodeStartNumber.trim(),
           shopName: editBranchTarget.shopName.trim() || editBranchTarget.name.trim(),
           shopNameAr: editBranchTarget.shopNameAr.trim(),
           logoUrl: editBranchTarget.logoUrl.trim(),
@@ -170,11 +181,10 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
           taxGstNumber: editBranchTarget.taxGstNumber.trim(),
           status: editBranchTarget.status,
           isActive: editBranchTarget.status === 'active',
-          managerName: editBranchTarget.managerName.trim() || 'Branch Manager',
           username: editBranchTarget.username.trim(),
           phone: editBranchTarget.phone.trim(),
-          email: editBranchTarget.email.trim(),
           address: editBranchTarget.address.trim(),
+          addressAr: editBranchTarget.addressAr.trim(),
         },
         currentUser.name,
         currentUser.role
@@ -330,6 +340,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
       const br = erpStore.createBranch(
         {
           branchCode,
+          barcodeStartNumber: barcodeStartNumber.trim(),
           shopName: shopName.trim() || name.trim(),
           shopNameAr: shopNameAr.trim(),
           logoUrl: branchLogoUrl.trim(),
@@ -338,9 +349,8 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
           taxGstNumber,
           status: newBranchStatus,
           address,
+          addressAr: addressAr.trim(),
           phone,
-          email,
-          managerName: managerName || 'Branch Manager',
           username,
           passwordPlain,
           permissions: erpStore.branches[0]?.permissions || [],
@@ -351,22 +361,24 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
       setSuccessMsg(
         br.approvalStatus === 'pending_approval'
           ? `Branch ${br.branchCode} (${br.shopName || br.name}) submitted for Super Admin approval. Real-time notification sent.`
-          : `Branch ${br.branchCode} (${br.shopName || br.name}) created with encrypted credentials. Bills & barcodes auto-filled.`
+          : `Branch ${br.branchCode} (${br.shopName || br.name}) created with Barcode Series ${br.barcodeStartNumber || `${br.barcodePrefix}000001`}. Bills & barcodes auto-filled.`
       );
       setShopName('');
       setShopNameAr('');
+      setShopNameArManual(false);
       setBranchLogoUrl('');
       setName('');
       setWarehouseLocation('');
       setTaxGstNumber('');
       setNewBranchStatus('active');
       setAddress('');
+      setAddressAr('');
+      setAddressArManual(false);
       setPhone('');
-      setEmail('');
-      setManagerName('');
       setUsername('');
       setPasswordPlain('');
       setBranchCode(`BR-${String(erpStore.branches.length + 1).padStart(3, '0')}`);
+      setBarcodeStartNumber(erpStore.getNextSuggestedBranchBarcodeStart());
     } catch (err: any) {
       setErrorMsg(err.message);
     }
@@ -442,11 +454,131 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenSupervisorPortal && (
+            <button
+              type="button"
+              data-testid="branch-mgmt-open-supervisor-portal"
+              onClick={() => onOpenSupervisorPortal(null)}
+              className="px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold shadow flex items-center gap-1.5 transition"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {t('Supervisor & Store Portal')}
+            </button>
+          )}
+          {onOpenDriverPortal && (
+            <button
+              type="button"
+              data-testid="branch-mgmt-open-driver-portal"
+              onClick={() => onOpenDriverPortal(null)}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow flex items-center gap-1.5 transition"
+            >
+              <Truck className="w-3.5 h-3.5" />
+              {t('Driver Cash Portal')}
+            </button>
+          )}
           <div className="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-bold shadow">
             {t('Branches')} (<span className="ltr-keep">{operationalBranches.length}</span>)
           </div>
         </div>
       </div>
+
+      {/* Supervisor & Store Portal + Driver Cash Portal (Housed Inside Branch Management) */}
+      {(onOpenSupervisorPortal || onOpenDriverPortal) && (() => {
+        const activeSupervisors = erpStore.employees.filter(
+          (e) => !e.isDeleted && e.status === 'active' && e.role === 'supervisor'
+        );
+        const activeDrivers = erpStore.employees.filter(
+          (e) => !e.isDeleted && e.status === 'active' && e.role === 'driver'
+        );
+        return (
+          <div
+            data-testid="branch-management-portals-panel"
+            className="grid grid-cols-1 md:grid-cols-2 gap-3"
+          >
+            {onOpenSupervisorPortal && (
+              <div className="bg-white dark:bg-slate-900 border border-pink-200 dark:border-pink-900/60 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 flex items-center justify-center text-pink-700 dark:text-pink-300 shrink-0">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white">
+                        {t('Supervisor & Store Portal')}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {t('Monitor branch oversight, supervisor store collections & read-only audits')}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSupervisorPortal(null)}
+                    className="px-3 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold whitespace-nowrap transition shrink-0"
+                  >
+                    {t('Open Portal')}
+                  </button>
+                </div>
+                {activeSupervisors.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    {activeSupervisors.map((sup) => (
+                      <button
+                        key={sup.id}
+                        type="button"
+                        onClick={() => onOpenSupervisorPortal(sup.id)}
+                        className="px-2.5 py-1 rounded-lg bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 dark:hover:bg-pink-900/50 border border-pink-200 dark:border-pink-800 text-pink-800 dark:text-pink-200 text-[11px] font-semibold transition"
+                      >
+                        {sup.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {onOpenDriverPortal && (
+              <div className="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/60 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                      <Truck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white">
+                        {t('Driver Cash Portal')}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {t('Track driver cash pickups, branch cash handovers & submissions')}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDriverPortal(null)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap transition shrink-0"
+                  >
+                    {t('Open Portal')}
+                  </button>
+                </div>
+                {activeDrivers.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    {activeDrivers.map((drv) => (
+                      <button
+                        key={drv.id}
+                        type="button"
+                        onClick={() => onOpenDriverPortal(drv.id)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-[11px] font-semibold transition"
+                      >
+                        {drv.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {errorMsg && (
         <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200 text-xs flex justify-between">
@@ -549,10 +681,6 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                   <input value={taxGstNumber} onChange={(e) => setTaxGstNumber(e.target.value)} placeholder={t('Optional Tax / CR No.')} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" />
                 </div>
                 <div>
-                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Manager Name')}</label>
-                  <input value={managerName} onChange={(e) => setManagerName(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white" />
-                </div>
-                <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Phone / Branch Number')}</label>
                   <PhoneNumberInput
                     value={phone}
@@ -563,18 +691,103 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                     className="rounded-lg"
                   />
                 </div>
-                <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Branch Email')} className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white" />
-                <select
-                  value={newBranchStatus}
-                  onChange={(e) => setNewBranchStatus(e.target.value as 'active' | 'inactive')}
-                  className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-semibold"
-                >
-                  <option value="active">{t('Status: ACTIVE')}</option>
-                  <option value="inactive">{t('Status: INACTIVE')}</option>
-                </select>
+                <div>
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Status')}</label>
+                  <select
+                    value={newBranchStatus}
+                    onChange={(e) => setNewBranchStatus(e.target.value as 'active' | 'inactive')}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-semibold"
+                  >
+                    <option value="active">{t('Status: ACTIVE')}</option>
+                    <option value="inactive">{t('Status: INACTIVE')}</option>
+                  </select>
+                </div>
+                <div className="col-span-2 p-2.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/70 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <label className="text-slate-700 dark:text-slate-200 font-bold">
+                      {t('Branch Barcode Starting Number *')}
+                    </label>
+                    <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                      {t('Unique Serial per Branch')}
+                    </span>
+                  </div>
+                  <input
+                    data-testid="create-branch-barcode-start"
+                    type="text"
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={barcodeStartNumber}
+                    onChange={(e) => setBarcodeStartNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    placeholder={t('e.g. 15000001 or 25000001')}
+                    className="w-full bg-white dark:bg-slate-950 border border-cyan-300 dark:border-cyan-700 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono font-bold ltr-keep"
+                  />
+                  {(() => {
+                    const cleanDigits = barcodeStartNumber.replace(/\D/g, '').trim();
+                    const conflict = cleanDigits ? erpStore.findConflictingBranchForBarcodeSeries(cleanDigits) : null;
+                    if (conflict) {
+                      return (
+                        <div className="text-[10.5px] font-bold text-rose-600 dark:text-rose-400">
+                          {t('Already used by branch')}: {conflict.shopName || conflict.name} ({conflict.barcodeStartNumber || `${conflict.barcodePrefix}xxxxxx`})
+                        </div>
+                      );
+                    }
+                    let previewStart = '';
+                    try {
+                      const norm = erpStore.normalizeBranchBarcodeStart(cleanDigits);
+                      previewStart = norm?.barcodeStartNumber || '';
+                    } catch {
+                      previewStart = '';
+                    }
+                    if (!previewStart) {
+                      return (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {t('Enter 2-digit prefix (e.g. 15) or 4–12 digit starting barcode (e.g. 15000001). All items in this branch will auto-run from this serial.')}
+                        </div>
+                      );
+                    }
+                    const pad = previewStart.length;
+                    const n0 = parseInt(previewStart, 10);
+                    const s1 = String(n0).padStart(pad, '0');
+                    const s2 = String(n0 + 1).padStart(pad, '0');
+                    const s3 = String(n0 + 2).padStart(pad, '0');
+                    return (
+                      <div className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-300 font-semibold ltr-keep">
+                        {t('Auto Running Serial')}: {s1} → {s2} → {s3} ...
+                      </div>
+                    );
+                  })()}
+                </div>
                 <div className="col-span-2">
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Branch Address (Auto-filled on Bills)')}</label>
-                  <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t('Full Address')} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white" />
+                  <input
+                    data-testid="create-branch-address-en"
+                    value={address}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAddress(val);
+                      if (!addressArManual) {
+                        setAddressAr(val.trim() ? autoTranslateText(val, 'ar') : '');
+                      }
+                    }}
+                    placeholder={t('Full Address')}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">
+                    {t('Branch Address (Arabic — Auto for Bilingual Bills)')}
+                  </label>
+                  <input
+                    data-testid="create-branch-address-ar"
+                    dir="rtl"
+                    value={addressAr}
+                    onChange={(e) => {
+                      setAddressAr(e.target.value);
+                      setAddressArManual(e.target.value.trim().length > 0);
+                    }}
+                    placeholder={t('Auto-filled Arabic Address (Editable)')}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                  />
                 </div>
                 <div className="col-span-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -802,7 +1015,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                             <Receipt className="w-3 h-3 text-indigo-500" /> Tax/GST: {br.taxGstNumber}
                           </span>
                         )}
-                        <span>· {t('Manager')}: {br.managerName}</span>
+                        <span>· {t('Barcode Series')}: <span className="font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">{erpStore.getBranchBarcodeSeriesLabel(br.id)}</span></span>
                         <span>· {t('User')}: <span className="font-mono text-slate-700 dark:text-slate-300">{br.username}</span></span>
                         <span>· {t('Staff')}: <strong className="text-slate-800 dark:text-slate-200">{presence.assignedEmployeeCount}</strong></span>
                       </div>
@@ -894,9 +1107,13 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                             type="button"
                             onClick={() => {
                               setErrorMsg(null);
+                              setEditAddressArManual(Boolean((br.addressAr || '').trim()));
                               setEditBranchTarget({
                                 id: br.id,
                                 branchCode: br.branchCode,
+                                barcodeStartNumber:
+                                  br.barcodeStartNumber ||
+                                  (br.barcodePrefix ? `${br.barcodePrefix}000001` : ''),
                                 shopName: br.shopName || br.name,
                                 shopNameAr: br.shopNameAr || '',
                                 logoUrl: br.logoUrl || '',
@@ -904,11 +1121,12 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                                 warehouseLocation: br.warehouseLocation || '',
                                 taxGstNumber: br.taxGstNumber || '',
                                 status: isBranchActive ? 'active' : 'inactive',
-                                managerName: br.managerName || '',
                                 username: br.username,
                                 phone: br.phone || '',
-                                email: br.email || '',
                                 address: br.address || '',
+                                addressAr:
+                                  (br.addressAr || '').trim() ||
+                                  (br.address?.trim() ? autoTranslateText(br.address.trim(), 'ar') : ''),
                               });
                             }}
                             className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 font-bold flex items-center gap-1"
@@ -1130,14 +1348,6 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                 />
               </div>
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Manager Name')}</label>
-                <input
-                  value={editBranchTarget.managerName}
-                  onChange={(e) => setEditBranchTarget({ ...editBranchTarget, managerName: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
                 <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Branch Username *')}</label>
                 <input
                   required
@@ -1154,15 +1364,6 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                   defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
                   placeholder="9800961009"
                   ariaLabel={t('Phone / Branch Number')}
-                />
-              </div>
-              <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Email')}</label>
-                <input
-                  type="email"
-                  value={editBranchTarget.email}
-                  onChange={(e) => setEditBranchTarget({ ...editBranchTarget, email: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
                 />
               </div>
               <div>
@@ -1195,10 +1396,73 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                 </select>
               </div>
               <div>
+                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Branch Barcode Starting Number')}</label>
+                <input
+                  data-testid="edit-branch-barcode-start"
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={editBranchTarget.barcodeStartNumber}
+                  onChange={(e) =>
+                    setEditBranchTarget({
+                      ...editBranchTarget,
+                      barcodeStartNumber: e.target.value.replace(/\D/g, '').slice(0, 12),
+                    })
+                  }
+                  placeholder={t('e.g. 15000001')}
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-cyan-300 dark:border-cyan-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono font-bold ltr-keep"
+                />
+                {(() => {
+                  const cleanDigits = editBranchTarget.barcodeStartNumber.replace(/\D/g, '').trim();
+                  const conflict = cleanDigits
+                    ? erpStore.findConflictingBranchForBarcodeSeries(cleanDigits, editBranchTarget.id)
+                    : null;
+                  if (conflict) {
+                    return (
+                      <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1">
+                        {t('Already used by branch')}: {conflict.shopName || conflict.name}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
+              <div>
                 <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Branch Address (Auto-filled on Bills)')}</label>
                 <input
+                  data-testid="edit-branch-address-en"
                   value={editBranchTarget.address}
-                  onChange={(e) => setEditBranchTarget({ ...editBranchTarget, address: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditBranchTarget((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            address: val,
+                            ...(!editAddressArManual
+                              ? { addressAr: val.trim() ? autoTranslateText(val, 'ar') : '' }
+                              : {}),
+                          }
+                        : prev
+                    );
+                  }}
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">
+                  {t('Branch Address (Arabic — Auto for Bilingual Bills)')}
+                </label>
+                <input
+                  data-testid="edit-branch-address-ar"
+                  dir="rtl"
+                  value={editBranchTarget.addressAr}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditAddressArManual(val.trim().length > 0);
+                    setEditBranchTarget((prev) => (prev ? { ...prev, addressAr: val } : prev));
+                  }}
+                  placeholder={t('Auto-filled Arabic Address (Editable)')}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
                 />
               </div>

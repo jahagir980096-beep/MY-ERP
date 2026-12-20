@@ -342,6 +342,7 @@ export interface EscPosReceiptPayload {
   shopNameEn: string;
   shopNameAr?: string;
   branchAddress: string;
+  branchAddressAr?: string;
   branchPhone: string;
   crNumber?: string;
   documentTitleEn: string;
@@ -500,11 +501,14 @@ export function buildEpsonTmU220EscPosDocument(
   pushBytes(0x1b, 0x61, 1);
   trace.push('ESC a 1 (0x1B 0x61 0x01) — Center Alignment (Masthead)');
 
+  pushLine(payload.shopNameEn);
   if (cfg.bilingualArabicEnglish && payload.shopNameAr && cfg.arabicCodePage !== 'GRAPHICS_FALLBACK') {
     pushLine(payload.shopNameAr);
   }
-  pushLine(payload.shopNameEn);
   if (payload.branchAddress) pushLine(payload.branchAddress);
+  if (cfg.bilingualArabicEnglish && payload.branchAddressAr && cfg.arabicCodePage !== 'GRAPHICS_FALLBACK') {
+    pushLine(payload.branchAddressAr);
+  }
   if (payload.branchPhone) pushLine(`Mob No: ${payload.branchPhone}`);
   if (payload.crNumber) pushLine(`CR: ${payload.crNumber}`);
 

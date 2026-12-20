@@ -513,6 +513,12 @@ describe('All Admin Permissions + Live Zebra Direct Thermal (^MTD) / Thermal Tra
     expect(barcodeMgrSrc).not.toContain('lg:grid-cols-8');
     expect(barcodeMgrSrc).toContain('grid-cols-1 sm:grid-cols-12 gap-2.5 items-end');
     expect(barcodeMgrSrc).toContain('sm:col-span-6 min-w-0');
+
+    // Barcode Setup tab uses a two-column split with an always-visible Live Barcode Preview sidebar
+    expect(barcodeMgrSrc).toContain('data-testid="barcode-setup-split-layout"');
+    expect(barcodeMgrSrc).toContain('data-testid="barcode-setup-live-preview"');
+    expect(barcodeMgrSrc).toContain('setupPreviewStickerItem');
+    expect(barcodeMgrSrc).toContain("t('Live Barcode Preview')");
   });
 });
 

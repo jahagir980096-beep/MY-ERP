@@ -179,4 +179,31 @@ describe('No Stock Item / Service category routing (Option 2)', () => {
     expect(formatNoStockTargetLabel('general_accessories')).toContain('General');
     expect(formatNoStockTargetLabel('repairing')).toContain('Service');
   });
+
+  it('wires Service (Mobile Repairing) and Normal (Mobile + Watch + General Accessories) across Add Item, Stock Master, and POS Billing', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const readFile = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+
+    const unifiedModalSrc = readFile('src/components/UnifiedAddProductModal.tsx');
+    expect(unifiedModalSrc).toContain('data-testid="no-stock-category-selector"');
+    expect(unifiedModalSrc).toContain('data-testid="no-stock-cat-normal"');
+    expect(unifiedModalSrc).toContain('data-testid="no-stock-cat-service"');
+    expect(unifiedModalSrc).toContain('noStockWorkKind: resolvedNoStockKind');
+    expect(unifiedModalSrc).toContain('noStockTargetCategory: resolvedNoStockTarget');
+
+    const ledgerSrc = readFile('src/utils/stockMasterLedger.ts');
+    expect(ledgerSrc).toContain('noStockTargetCategory?: NoStockTargetCategory;');
+    expect(ledgerSrc).toContain('noStockTargetCategory: primary.noStockTargetCategory,');
+
+    const inventorySrc = readFile('src/components/InventoryView.tsx');
+    expect(inventorySrc).toContain("const isNormalNoStock = Boolean(p.noStockServiceWork && p.noStockTargetCategory === 'normal');");
+    expect(inventorySrc).toContain("if (activeTab === 'mobiles' && p.kind !== 'mobile' && !isNormalNoStock) return false;");
+    expect(inventorySrc).toContain("if (activeTab === 'watches' && p.kind !== 'watch' && !isNormalNoStock) return false;");
+    expect(inventorySrc).toContain("if (activeTab === 'general_accessories' && p.kind !== 'normal_stock' && !isNormalNoStock) return false;");
+
+    const salesPosSrc = readFile('src/components/SalesBillingView.tsx');
+    expect(salesPosSrc).toContain(": deptFilter === 'no_stock_service' || deptFilter === 'general_accessories'");
+    expect(salesPosSrc).toContain('<option value="general_accessories">{t(\'General Accessories\')}</option>');
+  });
 });

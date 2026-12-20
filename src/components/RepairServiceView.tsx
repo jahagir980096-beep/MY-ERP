@@ -1094,6 +1094,13 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto p-5 bg-slate-100">
                   <div ref={rmaPrintRef} data-erp-print-surface="true" className="erp-common-print-doc space-y-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm max-w-lg mx-auto">
                     <div className="text-center border-b border-slate-300 pb-3">
+                      {rmaHeader.logoUrl && (
+                        <img
+                          src={rmaHeader.logoUrl}
+                          alt={rmaHeader.shopNameEn}
+                          className="max-h-10 max-w-[40mm] object-contain mx-auto mb-1 bg-white"
+                        />
+                      )}
                       <h3 className="text-base font-black uppercase">{rmaHeader.shopNameEn}</h3>
                       {rmaHeader.shopNameAr && (
                         <p className="text-xs font-bold text-slate-800 mt-0.5" dir="rtl">{rmaHeader.shopNameAr}</p>
@@ -1101,8 +1108,17 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
                       {rmaHeader.showBranchSubtitle && (
                         <p className="text-[11px] font-semibold text-slate-600">{rmaHeader.branchTitle}</p>
                       )}
+                      {rmaHeader.address && (
+                        <p className="text-[10px] text-slate-700 mt-0.5">{rmaHeader.address}</p>
+                      )}
+                      {rmaHeader.addressAr && (
+                        <p className="text-[10px] text-slate-700 leading-snug" dir="rtl">{rmaHeader.addressAr}</p>
+                      )}
                       {rmaHeader.phone && (
-                        <p className="text-[10px] font-mono text-slate-600">Tel: {rmaHeader.phone}</p>
+                        <p className="text-[10px] font-mono text-slate-600">Mob No: {rmaHeader.phone}</p>
+                      )}
+                      {rmaHeader.crNumber && (
+                        <p className="text-[9.5px] font-mono text-slate-600">CR: {rmaHeader.crNumber}</p>
                       )}
                       <p className="text-slate-700 font-bold mt-1">OFFICIAL WARRANTY / RMA RECEIPT</p>
                       <p className="font-mono font-bold text-slate-900 mt-0.5">{printingRma.rmaNumber}</p>

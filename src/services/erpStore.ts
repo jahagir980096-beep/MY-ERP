@@ -4708,8 +4708,95 @@ class ErpDataStore {
   }
 
   /**
-   * Checks whether a barcode conforms strictly to the given branch's dynamic 8-digit series
-   * ({2-digit branchPrefix}{6-digit sequence}) and is NOT an IMEI.
+   * Normalizes a user-entered branch barcode starting number or 2-digit prefix.
+   * - 2-digit prefix (e.g. '15') -> { barcodePrefix: '15', barcodeStartNumber: '15000001' }
+   * - 4 to 12 digit serial (e.g. '15000001', '25000500', '500001') -> exact starting serial + 2-digit prefix
+   */
+  normalizeBranchBarcodeStart(
+    rawInput?: string | null
+  ): { barcodePrefix: string; barcodeStartNumber: string } | null {
+    const digits = String(rawInput || '').replace(/\D/g, '').trim();
+    if (!digits) return null;
+    if (digits.length === 2) {
+      if (!/^[1-9]\d$/.test(digits)) {
+        throw new Error('2-digit barcode prefix must be between 10 and 99 (e.g. 15, 25).');
+      }
+      return { barcodePrefix: digits, barcodeStartNumber: `${digits}000001` };
+    }
+    if (digits.length < 4 || digits.length > 12) {
+      throw new Error('Branch barcode starting number must be a 2-digit prefix (e.g. 15) or a 4 to 12 digit serial (e.g. 15000001).');
+    }
+    return {
+      barcodePrefix: digits.slice(0, 2),
+      barcodeStartNumber: digits,
+    };
+  }
+
+  /**
+   * Checks whether a branch barcode series conflicts with another existing branch.
+   */
+  findConflictingBranchForBarcodeSeries(
+    rawInput: string,
+    excludeBranchId?: string
+  ): Branch | null {
+    let normalized: { barcodePrefix: string; barcodeStartNumber: string } | null = null;
+    try {
+      normalized = this.normalizeBranchBarcodeStart(rawInput);
+    } catch {
+      return null;
+    }
+    if (!normalized) return null;
+    for (const b of this.branches) {
+      if (excludeBranchId && this.isSameBranch(b.id, excludeBranchId)) continue;
+      const otherStart = (b.barcodeStartNumber || '').replace(/\D/g, '').trim();
+      const otherPrefix = (b.barcodePrefix || (otherStart ? otherStart.slice(0, 2) : '')).trim();
+      if (otherStart && otherStart === normalized.barcodeStartNumber) return b;
+      const otherLen = otherStart ? otherStart.length : 8;
+      if (otherPrefix && otherPrefix === normalized.barcodePrefix && otherLen === normalized.barcodeStartNumber.length) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Suggests the next unused 8-digit starting barcode serial for a new branch (e.g. '15000001').
+   */
+  getNextSuggestedBranchBarcodeStart(): string {
+    const usedPrefixes = new Set<string>();
+    for (const b of this.branches) {
+      const p = (b.barcodePrefix || '').trim();
+      if (/^\d{2}$/.test(p)) usedPrefixes.add(p);
+      const s = (b.barcodeStartNumber || '').replace(/\D/g, '').trim();
+      if (s.length >= 2) usedPrefixes.add(s.slice(0, 2));
+    }
+    for (let num = 11; num <= 99; num++) {
+      const cand = String(num);
+      if (!usedPrefixes.has(cand)) return `${cand}000001`;
+    }
+    return '99000001';
+  }
+
+  /**
+   * Human-readable barcode series badge for a branch (e.g. '15000001+' or '14xxxxxx').
+   */
+  getBranchBarcodeSeriesLabel(branchId?: string): string {
+    const targetBranch = this.resolveCanonicalBranchId(
+      branchId && branchId !== 'ALL' ? branchId : this.getDefaultBranchId()
+    );
+    const branch = this.branches.find((b) => b.id === targetBranch);
+    const customStart = (branch?.barcodeStartNumber || '').replace(/\D/g, '').trim();
+    if (customStart.length >= 4 && customStart.length <= 12) {
+      return `${customStart}+`;
+    }
+    const prefix = this.getOrAssignBranchBarcodePrefix(targetBranch, false);
+    return `${prefix}xxxxxx`;
+  }
+
+  /**
+   * Checks whether a barcode conforms strictly to the given branch's dynamic series
+   * (either its custom barcodeStartNumber series or default {2-digit branchPrefix}{6-digit sequence})
+   * and is NOT an IMEI.
    */
   isValidBranchBarcode(
     barcode?: string | null,
@@ -4721,6 +4808,18 @@ class ErpDataStore {
     const clean = (barcode || '').trim();
     if (!clean) return false;
     if (this.isLikelyImei(clean, imei1, imei2, isMobile)) return false;
+    const targetBranch = this.resolveCanonicalBranchId(
+      branchId && branchId !== 'ALL' ? branchId : this.getDefaultBranchId()
+    );
+    const branch = this.branches.find((b) => b.id === targetBranch);
+    const customStart = (branch?.barcodeStartNumber || '').replace(/\D/g, '').trim();
+    if (customStart.length >= 4 && customStart.length <= 12) {
+      const customPrefix = customStart.slice(0, 2);
+      const tailLen = Math.max(2, customStart.length - 2);
+      if (new RegExp(`^${customPrefix}\\d{${tailLen},${tailLen + 1}}$`).test(clean)) {
+        return true;
+      }
+    }
     const prefix = this.getOrAssignBranchBarcodePrefix(branchId, false);
     return new RegExp(`^${prefix}\\d{6,7}$`).test(clean);
   }
@@ -6759,7 +6858,12 @@ class ErpDataStore {
     const targetBranch = this.resolveCanonicalBranchId(
       branchId && branchId !== 'ALL' ? branchId : this.getDefaultBranchId()
     );
-    const prefix = this.getOrAssignBranchBarcodePrefix(targetBranch, true);
+    const branchObj = this.branches.find((b) => b.id === targetBranch);
+    const customStartRaw = (branchObj?.barcodeStartNumber || '').replace(/\D/g, '').trim();
+    const hasCustomStart = customStartRaw.length >= 4 && customStartRaw.length <= 12;
+    const prefix = hasCustomStart
+      ? customStartRaw.slice(0, 2)
+      : this.getOrAssignBranchBarcodePrefix(targetBranch, true);
 
     const existingCodes = new Set<string>();
     const addCode = (c?: string | null) => {
@@ -6791,6 +6895,31 @@ class ErpDataStore {
     if (extraUsedCodes) {
       for (const code of extraUsedCodes) {
         addCode(code);
+      }
+    }
+
+    if (hasCustomStart) {
+      const padLen = customStartRaw.length;
+      const startNum = parseInt(customStartRaw, 10);
+      const tailLen = Math.max(2, padLen - 2);
+      const customSeriesRe = new RegExp(`^${prefix}\\d{${tailLen},${tailLen + 1}}$`);
+      const counterKey = `custom:${targetBranch}:${customStartRaw}`;
+      const blockCeiling = parseInt(`${prefix}${'9'.repeat(tailLen)}`, 10);
+      let maxVal = Math.max(startNum - 1, this.branchBarcodeCounters.get(counterKey) || 0);
+      existingCodes.forEach((code) => {
+        if (customSeriesRe.test(code)) {
+          const val = parseInt(code, 10);
+          if (Number.isFinite(val) && val >= startNum && val <= blockCeiling - 5 && val > maxVal) {
+            maxVal = val;
+          }
+        }
+      });
+      for (let next = maxVal + 1; next <= blockCeiling + 999999; next++) {
+        const candidate = String(next).padStart(padLen, '0');
+        if (!existingCodes.has(candidate)) {
+          this.branchBarcodeCounters.set(counterKey, next);
+          return candidate;
+        }
       }
     }
 
@@ -11019,12 +11148,17 @@ class ErpDataStore {
     );
     const branchName = (br?.name || '').trim() || resolvedId || 'Branch';
     const branchShopName = (br?.shopName || '').trim() || branchName;
+    const branchAddress = (br?.address || '').trim() || this.settings.addressEn || '';
+    const branchAddressAr =
+      (br?.addressAr || '').trim() ||
+      (branchAddress ? autoTranslateText(branchAddress, 'ar') : '');
     return {
       branchCode: (br?.branchCode || '').trim(),
       branchShopName,
       branchShopNameAr: (br?.shopNameAr || '').trim(),
       branchName,
-      branchAddress: (br?.address || '').trim() || this.settings.addressEn || '',
+      branchAddress,
+      branchAddressAr,
       branchPhone: (br?.phone || '').trim() || this.settings.phone || '',
       branchTaxInfo: (br?.taxGstNumber || '').trim() || this.settings.vatNumber || this.settings.crNumber || '',
     };
@@ -11052,16 +11186,19 @@ class ErpDataStore {
   createBranch(
     payload: {
       branchCode: string;
+      barcodePrefix?: string;
+      barcodeStartNumber?: string;
       shopName?: string;
       shopNameAr?: string;
       logoUrl?: string;
       name: string;
       address: string;
+      addressAr?: string;
       warehouseLocation?: string;
       taxGstNumber?: string;
       phone: string;
-      email: string;
-      managerName: string;
+      email?: string;
+      managerName?: string;
       username: string;
       passwordPlain: string;
       pinPlain?: string;
@@ -11082,6 +11219,10 @@ class ErpDataStore {
     const cleanBranchName = payload.name.trim();
     const cleanShopName = (payload.shopName || '').trim() || cleanBranchName;
     const cleanShopNameAr = (payload.shopNameAr || '').trim();
+    const cleanAddress = (payload.address || '').trim();
+    const cleanAddressAr =
+      (payload.addressAr || '').trim() ||
+      (cleanAddress ? autoTranslateText(cleanAddress, 'ar') : '');
     if (!cleanCode) throw new Error('Branch Code is mandatory.');
     if (!cleanBranchName) throw new Error('Branch Name is mandatory.');
     if (this.branches.some((b) => b.branchCode.toUpperCase() === cleanCode)) {
@@ -11094,28 +11235,48 @@ class ErpDataStore {
     const id = `br-${Date.now()}-${uniqueSuffix}`;
     const nowIso = new Date().toISOString();
     const initialStatus: 'active' | 'inactive' = payload.status === 'inactive' ? 'inactive' : 'active';
-    // Dynamically assign a permanent collision-free 2-digit barcode series prefix for this new branch
-    const usedBranchPrefixes = new Set(
-      this.branches.map((b) => (b.barcodePrefix || '').trim()).filter((p) => /^[1-9]\d$/.test(p))
-    );
-    let prefixSeed = 11;
-    const codeDigits = cleanCode.replace(/\D/g, '');
-    if (codeDigits) {
-      const parsed = parseInt(codeDigits, 10);
-      if (Number.isFinite(parsed) && parsed > 0) prefixSeed = 11 + ((parsed - 1) % 89);
-    } else {
-      let hash = 0;
-      const basis = `${id}|${cleanCode}`;
-      for (let i = 0; i < basis.length; i++) hash = (hash * 31 + basis.charCodeAt(i)) >>> 0;
-      prefixSeed = 11 + (hash % 89);
-    }
-    let assignedBarcodePrefix = String(prefixSeed);
-    for (let offset = 0; offset < 89; offset++) {
-      const cand = String(11 + ((prefixSeed - 11 + offset) % 89));
-      if (!usedBranchPrefixes.has(cand)) {
-        assignedBarcodePrefix = cand;
-        break;
+
+    // Custom branch barcode starting serial / prefix (unique per branch) or auto-assign next unused series
+    const rawBarcodeInput = (payload.barcodeStartNumber || payload.barcodePrefix || '').trim();
+    let assignedBarcodePrefix = '';
+    let assignedBarcodeStartNumber = '';
+    if (rawBarcodeInput) {
+      const normalizedBc = this.normalizeBranchBarcodeStart(rawBarcodeInput);
+      if (normalizedBc) {
+        const conflict = this.findConflictingBranchForBarcodeSeries(normalizedBc.barcodeStartNumber);
+        if (conflict) {
+          throw new Error(
+            `Barcode series "${normalizedBc.barcodeStartNumber}" conflicts with branch "${conflict.shopName || conflict.name}" (${conflict.barcodeStartNumber || `${conflict.barcodePrefix}xxxxxx`}). Choose a unique barcode number for each branch.`
+          );
+        }
+        assignedBarcodePrefix = normalizedBc.barcodePrefix;
+        assignedBarcodeStartNumber = normalizedBc.barcodeStartNumber;
       }
+    }
+    if (!assignedBarcodePrefix) {
+      const usedBranchPrefixes = new Set(
+        this.branches.map((b) => (b.barcodePrefix || '').trim()).filter((p) => /^[1-9]\d$/.test(p))
+      );
+      let prefixSeed = 11;
+      const codeDigits = cleanCode.replace(/\D/g, '');
+      if (codeDigits) {
+        const parsed = parseInt(codeDigits, 10);
+        if (Number.isFinite(parsed) && parsed > 0) prefixSeed = 11 + ((parsed - 1) % 89);
+      } else {
+        let hash = 0;
+        const basis = `${id}|${cleanCode}`;
+        for (let i = 0; i < basis.length; i++) hash = (hash * 31 + basis.charCodeAt(i)) >>> 0;
+        prefixSeed = 11 + (hash % 89);
+      }
+      assignedBarcodePrefix = String(prefixSeed);
+      for (let offset = 0; offset < 89; offset++) {
+        const cand = String(11 + ((prefixSeed - 11 + offset) % 89));
+        if (!usedBranchPrefixes.has(cand)) {
+          assignedBarcodePrefix = cand;
+          break;
+        }
+      }
+      assignedBarcodeStartNumber = `${assignedBarcodePrefix}000001`;
     }
     const requiresSuperApproval = !isSuperAdmin(operatorRole);
     const effectiveStatus: 'active' | 'inactive' = requiresSuperApproval ? 'inactive' : initialStatus;
@@ -11124,16 +11285,18 @@ class ErpDataStore {
       id,
       branchCode: cleanCode,
       barcodePrefix: assignedBarcodePrefix,
+      barcodeStartNumber: assignedBarcodeStartNumber,
       shopName: cleanShopName,
       ...(cleanShopNameAr ? { shopNameAr: cleanShopNameAr } : {}),
       ...(cleanLogoUrl ? { logoUrl: cleanLogoUrl } : {}),
       name: cleanBranchName,
-      address: payload.address.trim(),
+      address: cleanAddress,
+      ...(cleanAddressAr ? { addressAr: cleanAddressAr } : {}),
       warehouseLocation: (payload.warehouseLocation || '').trim(),
       taxGstNumber: (payload.taxGstNumber || '').trim(),
-      phone: payload.phone.trim(),
-      email: payload.email.trim(),
-      managerName: payload.managerName.trim(),
+      phone: (payload.phone || '').trim(),
+      email: (payload.email || '').trim(),
+      managerName: (payload.managerName || '').trim(),
       username: cleanUsername || id,
       passwordHash: hashSecretSync(payload.passwordPlain),
       ...(payload.pinPlain?.trim() ? { pinHash: hashSecretSync(payload.pinPlain.trim()) } : {}),
@@ -11347,15 +11510,53 @@ class ErpDataStore {
       updates.shopNameAr !== undefined
         ? updates.shopNameAr.trim()
         : (existingBranch.shopNameAr || '').trim();
+    const nextAddress =
+      updates.address !== undefined ? updates.address.trim() : existingBranch.address;
+    const nextAddressAr =
+      updates.addressAr !== undefined
+        ? updates.addressAr.trim()
+        : existingBranch.addressAr !== undefined
+        ? existingBranch.addressAr.trim()
+        : nextAddress
+        ? autoTranslateText(nextAddress, 'ar')
+        : '';
+
+    let nextBarcodePrefix = existingBranch.barcodePrefix;
+    let nextBarcodeStartNumber = existingBranch.barcodeStartNumber;
+    const rawBarcodeUpdate =
+      updates.barcodeStartNumber !== undefined
+        ? updates.barcodeStartNumber.trim()
+        : updates.barcodePrefix !== undefined
+        ? updates.barcodePrefix.trim()
+        : undefined;
+    if (rawBarcodeUpdate !== undefined && rawBarcodeUpdate !== '') {
+      const normalizedBc = this.normalizeBranchBarcodeStart(rawBarcodeUpdate);
+      if (normalizedBc) {
+        const conflict = this.findConflictingBranchForBarcodeSeries(
+          normalizedBc.barcodeStartNumber,
+          existingBranch.id
+        );
+        if (conflict) {
+          throw new Error(
+            `Barcode series "${normalizedBc.barcodeStartNumber}" conflicts with branch "${conflict.shopName || conflict.name}". Choose a unique barcode number for each branch.`
+          );
+        }
+        nextBarcodePrefix = normalizedBc.barcodePrefix;
+        nextBarcodeStartNumber = normalizedBc.barcodeStartNumber;
+      }
+    }
 
     const prevSnapshot = {
       shopName: existingBranch.shopName || existingBranch.name,
       shopNameAr: existingBranch.shopNameAr || '',
       name: existingBranch.name,
       branchCode: existingBranch.branchCode,
+      barcodePrefix: existingBranch.barcodePrefix || '',
+      barcodeStartNumber: existingBranch.barcodeStartNumber || '',
       warehouseLocation: existingBranch.warehouseLocation || '',
       taxGstNumber: existingBranch.taxGstNumber || '',
       address: existingBranch.address,
+      addressAr: existingBranch.addressAr || '',
       phone: existingBranch.phone,
       email: existingBranch.email,
       managerName: existingBranch.managerName,
@@ -11373,8 +11574,11 @@ class ErpDataStore {
       logoUrl: updates.logoUrl !== undefined ? updates.logoUrl.trim() : existingBranch.logoUrl || '',
       name: nextName,
       branchCode: nextCode,
+      barcodePrefix: nextBarcodePrefix,
+      ...(nextBarcodeStartNumber ? { barcodeStartNumber: nextBarcodeStartNumber } : {}),
       username: nextUsername,
-      address: updates.address !== undefined ? updates.address.trim() : existingBranch.address,
+      address: nextAddress,
+      addressAr: nextAddressAr,
       phone: updates.phone !== undefined ? updates.phone.trim() : existingBranch.phone,
       warehouseLocation:
         updates.warehouseLocation !== undefined

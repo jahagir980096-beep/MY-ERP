@@ -7,7 +7,13 @@ import {
   Sparkles,
   Wrench,
 } from 'lucide-react';
-import { EmployeeUser, RecordCategory, TransactionType } from '../types/erp';
+import {
+  EmployeeUser,
+  NoStockTargetCategory,
+  NoStockWorkKind,
+  RecordCategory,
+  TransactionType,
+} from '../types/erp';
 import { erpStore } from '../services/erpStore';
 import {
   DEFAULT_PRICE_CODE_MAPPING,
@@ -203,6 +209,8 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
   const [sellingPrice, setSellingPrice] = useState('');
   const [mrp, setMrp] = useState('');
   const [noStockServiceWork, setNoStockServiceWork] = useState(false);
+  const [noStockWorkKind, setNoStockWorkKind] = useState<NoStockWorkKind>('no_stock_item');
+  const [noStockTargetCategory, setNoStockTargetCategory] = useState<NoStockTargetCategory>('normal');
   const [minStockAlert, setMinStockAlert] = useState('2');
   const [piecesPerBox, setPiecesPerBox] = useState('');
   const [supplierName, setSupplierName] = useState('');
@@ -279,7 +287,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
         : defaultCat === 'normal_stock'
         ? (isPerfumeHint && perfumeSub) || currentManagedSubs[0] || 'Mobile Cover'
         : defaultCat === 'no_stock_service'
-        ? 'No Stock Service'
+        ? 'No Stock Item'
         : 'Spare Parts';
     const initMinStock =
       defaultCat === 'no_stock_service'
@@ -313,6 +321,8 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
     setPiecesPerBox('');
     setMrp('');
     setNoStockServiceWork(defaultCat === 'no_stock_service');
+    setNoStockWorkKind(defaultCat === 'service' ? 'service_work' : 'no_stock_item');
+    setNoStockTargetCategory(defaultCat === 'service' ? 'repairing' : 'normal');
     setMinStockAlert(initMinStock);
     setSupplierName('');
     setWarrantyPeriod(initWarranty);
@@ -685,10 +695,28 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
           (prodLocalName.trim()
             ? syncNetworkTagInLocalName(prodLocalName.trim(), savedTitle)
             : buildAutoLocalProductName(savedTitle, model.trim(), effectiveLocalLang)) || undefined;
+        const resolvedNoStockTarget: NoStockTargetCategory | undefined = isGeneralAcc
+          ? undefined
+          : isNoStockCat
+          ? noStockTargetCategory
+          : isServiceNoStock
+          ? 'repairing'
+          : undefined;
+        const resolvedNoStockKind: NoStockWorkKind | undefined = isGeneralAcc
+          ? undefined
+          : isNoStockCat
+          ? noStockTargetCategory === 'repairing'
+            ? 'service_work'
+            : noStockWorkKind
+          : isServiceNoStock
+          ? 'service_work'
+          : undefined;
         const resolvedSubCat = isGeneralAcc
           ? subCategory || managedAccessorySubCategories[0] || 'Other Accessories'
           : isNoStockCat
-          ? 'No Stock Service'
+          ? resolvedNoStockTarget === 'repairing'
+            ? 'No Stock Service'
+            : 'No Stock Item'
           : mappedCategoryType === 'service'
           ? subCategory || (isServiceNoStock ? 'No Stock Service' : 'LCD / Display')
           : undefined;
@@ -723,6 +751,8 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
             barcodePrintPrice: mrpVal,
             mrp: mrpVal,
             noStockServiceWork: isGeneralAcc ? false : isServiceNoStock ? true : undefined,
+            noStockWorkKind: resolvedNoStockKind,
+            noStockTargetCategory: resolvedNoStockTarget,
             stock: 0,
             piecesPerBox: normalizePiecesPerBox(Number(piecesPerBox)) > 1 ? normalizePiecesPerBox(Number(piecesPerBox)) : undefined,
             minStockAlert: resolvedMinAlert,
@@ -759,6 +789,10 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
             ? 'watch'
             : mappedCategoryType === 'general_accessories'
             ? 'general_accessories'
+            : isNoStockCat
+            ? resolvedNoStockTarget === 'normal'
+              ? 'general_accessories'
+              : resolvedNoStockTarget || 'repairing'
             : 'repairing';
 
         const createdPayload: UnifiedCreatedProduct = {
@@ -787,7 +821,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
           barcodePrintPrice: mrpVal,
           priceCode: res.priceCode,
           minStockAlert: resolvedMinAlert,
-          unit: 'PCS',
+          unit: isNoStockCat && resolvedNoStockTarget === 'repairing' ? 'SRV' : 'PCS',
           stock: 0,
         };
 
@@ -824,6 +858,8 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
       catType,
       subCategory,
       noStockServiceWork,
+      noStockWorkKind,
+      noStockTargetCategory,
       brand,
       customBrand,
       ram,
@@ -1092,7 +1128,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                       setImei1('');
                       setWarrantyPeriod('No Warranty');
                     } else if (nextCat === 'no_stock_service') {
-                      setSubCategory('No Stock Service');
+                      setNoStockWorkKind('no_stock_item');
+                      setNoStockTargetCategory('normal');
+                      setSubCategory('No Stock Item');
                       setNoStockServiceWork(true);
                       setMinStockAlert('0');
                       setDeviceType('');
@@ -1105,6 +1143,8 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     } else if (nextCat === 'service') {
                       setSubCategory('LCD / Display');
                       setNoStockServiceWork(false);
+                      setNoStockWorkKind('service_work');
+                      setNoStockTargetCategory('repairing');
                       setWarrantyPeriod('30 Days');
                       if (!brand || WATCH_BRAND_PRESETS.includes(brand)) {
                         setBrand(managedBrands[0] || 'Samsung');
@@ -2060,17 +2100,97 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
             </div>
           ) : catType === 'no_stock_service' ? (
             <div className="space-y-4">
-              {/* Dedicated No Stock Service Form — Billable Freely at 0 Stock */}
-              <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 flex items-center gap-2.5">
-                <Wrench className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <div>
-                  <div className="text-xs font-black text-indigo-900 dark:text-indigo-200">
-                    {t('No Stock Service (Always Billable Without Inventory)')}
+              {/* Dedicated No Stock Service Form — Category Selection: Normal vs Service */}
+              <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <Wrench className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <div>
+                    <div className="text-xs font-black text-indigo-900 dark:text-indigo-200">
+                      {t('No Stock Service (Always Billable Without Inventory)')}
+                    </div>
+                    <div className="text-[10.5px] text-indigo-700 dark:text-indigo-300">
+                      {t(
+                        'Items saved under "No Stock Service" can be billed freely even when stock is 0. Choose Normal or Service category below.'
+                      )}
+                    </div>
                   </div>
-                  <div className="text-[10.5px] text-indigo-700 dark:text-indigo-300">
-                    {t(
-                      'Items saved under "No Stock Service" can be billed freely even when stock is 0. All other stock categories strictly require available stock > 0.'
-                    )}
+                </div>
+
+                {/* 2. No Stock Sub-Category Selector: Normal vs Service */}
+                <div data-testid="no-stock-category-selector" className="space-y-1.5">
+                  <label className="text-[10.5px] font-black uppercase text-slate-700 dark:text-slate-200 block">
+                    {t('2. Select No Stock Category *')}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="no-stock-cat-normal"
+                      onClick={() => {
+                        setNoStockWorkKind('no_stock_item');
+                        setNoStockTargetCategory('normal');
+                        setSubCategory('No Stock Item');
+                      }}
+                      className={`p-3 rounded-xl border text-left transition ${
+                        noStockTargetCategory !== 'repairing'
+                          ? 'bg-cyan-600 border-cyan-600 text-white shadow-sm'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-cyan-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black">{t('Normal')}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
+                            noStockTargetCategory !== 'repairing'
+                              ? 'bg-white/20 text-white'
+                              : 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300'
+                          }`}
+                        >
+                          {t('Mobile · Watch · General')}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[10px] mt-1 font-medium ${
+                          noStockTargetCategory !== 'repairing' ? 'text-cyan-50' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {t('Shows in Mobile, Watch & General Accessories (all 3) and bills in all 3 + POS Bill.')}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="no-stock-cat-service"
+                      onClick={() => {
+                        setNoStockWorkKind('service_work');
+                        setNoStockTargetCategory('repairing');
+                        setSubCategory('No Stock Service');
+                      }}
+                      className={`p-3 rounded-xl border text-left transition ${
+                        noStockTargetCategory === 'repairing'
+                          ? 'bg-violet-600 border-violet-600 text-white shadow-sm'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-violet-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black">{t('Service')}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
+                            noStockTargetCategory === 'repairing'
+                              ? 'bg-white/20 text-white'
+                              : 'bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300'
+                          }`}
+                        >
+                          {t('Mobile Repairing')}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[10px] mt-1 font-medium ${
+                          noStockTargetCategory === 'repairing' ? 'text-violet-50' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {t('Goes strictly to Mobile Repairing (Service) and shows in Service + POS Bill.')}
+                      </div>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2078,7 +2198,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-slate-700 dark:text-slate-300 block mb-1 font-bold">
-                    {t('Service Name (English) *')}
+                    {noStockTargetCategory === 'repairing'
+                      ? t('Service Name (English) *')
+                      : t('No Stock Item Name (English) *')}
                   </label>
                   <input
                     ref={nameInputRef}
@@ -2096,7 +2218,11 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                         );
                       }
                     }}
-                    placeholder={t('e.g. Software Flash / Screen Installation / Water Damage Cleaning')}
+                    placeholder={
+                      noStockTargetCategory === 'repairing'
+                        ? t('e.g. Software Flash / Screen Installation / Water Damage Cleaning')
+                        : t('e.g. Glass Apply / Setup Charge / Gift Wrap / Sim Cut')
+                    }
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-semibold"
                   />
                 </div>
@@ -2128,7 +2254,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
                 <div>
                   <label className="text-amber-700 dark:text-amber-300 block mb-1 font-bold">
-                    {t('Service Cost (Optional, QAR)')}
+                    {noStockTargetCategory === 'repairing'
+                      ? t('Service Cost (Optional, QAR)')
+                      : t('Item Cost (Optional, QAR)')}
                   </label>
                   <NumericInput
                     mode="decimal"
@@ -2149,7 +2277,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                 </div>
                 <div>
                   <label className="text-emerald-700 dark:text-emerald-300 block mb-1 font-bold">
-                    {t('Service Charge / Selling Price (QAR)')}
+                    {noStockTargetCategory === 'repairing'
+                      ? t('Service Charge / Selling Price (QAR)')
+                      : t('Selling Price (QAR)')}
                   </label>
                   <NumericInput
                     mode="decimal"
@@ -2159,7 +2289,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     disabled={!allowEditSelling}
                     value={Number(sellingPrice) || 0}
                     onChangeValue={(v) => setSellingPrice(v === 0 ? '' : String(v))}
-                    placeholder={t('Service charge (QAR)')}
+                    placeholder={
+                      noStockTargetCategory === 'repairing' ? t('Service charge (QAR)') : t('Selling price (QAR)')
+                    }
                     className="w-full bg-white dark:bg-slate-950 border border-emerald-400 dark:border-emerald-500/40 rounded-xl px-3 py-2 text-base md:text-xs text-emerald-700 dark:text-emerald-300 font-mono font-bold disabled:opacity-60"
                   />
                 </div>
@@ -2168,7 +2300,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                     {t('Stock Status')}
                   </label>
                   <div className="w-full bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-2 text-[11px] text-indigo-700 dark:text-indigo-300 font-bold">
-                    {t('No Stock Required · Always Available')}
+                    {noStockTargetCategory === 'repairing'
+                      ? t('Service · Mobile Repairing + POS')
+                      : t('Normal · Mobile, Watch & General + POS')}
                   </div>
                 </div>
               </div>

@@ -213,6 +213,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
   const initialPrintLang: PrintingLanguage = erpStore.getSavedSecondaryPrintLang();
   const [printLang, setPrintLang] = useState<PrintingLanguage>(initialPrintLang);
   const [labelCopies, setLabelCopies] = useState<number>(1);
+  const [setupPreviewZoom, setSetupPreviewZoom] = useState<1 | 1.3>(1.3);
+  const [setupPreviewSource, setSetupPreviewSource] = useState<'selected' | 'sample'>('selected');
   const [selectedRowKeys, setSelectedRowKeys] = useState<Record<string, boolean>>({});
   const [rowPrintQty, setRowPrintQty] = useState<Record<string, number>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -656,6 +658,31 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
     if (!selectedItem) return null;
     return buildStickerForRow(selectedItem);
   }, [selectedItem, priceMap, currency, branchFilter, erpStore.activeBranchId, erpStore.openedBranchId, erpStore.branches.length]);
+
+  const setupSampleStickerItem = useMemo(() => {
+    const sample = buildTestBarcodeItem();
+    return buildUnifiedStickerItem(
+      {
+        branchId: resolvedPrinterBranch,
+        nameEn: sample.nameEn,
+        localName: sample.arabicName,
+        ram: sample.ram,
+        storage: sample.storage,
+        priceCode: sample.priceCode,
+        sellingPrice: 3650,
+        barcode: sample.barcode,
+        itemCode: sample.itemCode,
+        currency,
+      },
+      priceMap,
+      currency
+    );
+  }, [resolvedPrinterBranch, priceMap, currency]);
+
+  const setupPreviewStickerItem = useMemo(() => {
+    if (setupPreviewSource === 'sample') return setupSampleStickerItem;
+    return selectedStickerItem || setupSampleStickerItem;
+  }, [setupPreviewSource, selectedStickerItem, setupSampleStickerItem]);
 
   const selectedBatchRows = useMemo(
     () => filtered.filter((row) => selectedRowKeys[row.key]),
@@ -1489,7 +1516,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums ltr-keep text-pink-700 dark:text-pink-300 font-semibold">
-                  {t('Branch Series')}: {erpStore.getOrAssignBranchBarcodePrefix(effectiveBranchScope, false)}xxxxxx
+                  {t('Branch Series')}: {erpStore.getBranchBarcodeSeriesLabel(effectiveBranchScope)}
                 </span>
               </>
             )}
@@ -1568,8 +1595,8 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
       </div>
 
       {/* COMPACT UNIFIED PRINTER PROFILE + ZEBRA PRINT MODE BAR */}
-      <div className="shrink-0 flex flex-col xl:flex-row xl:items-start gap-1.5 no-print">
-        <div className="flex-1 min-w-0">
+      <div className="shrink-0 flex flex-wrap items-start gap-1.5 no-print">
+        <div className="flex-1 min-w-[280px]">
           <PrinterProfileIndicatorBar
             kind="barcode"
             branchId={resolvedPrinterBranch}
@@ -1578,7 +1605,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             compact
             onProfileApplied={(prof) => {
               const bp = prof as BarcodePrinterProfile;
-              if (isAdmin) {
+              if (canEditBarcodeSettings) {
                 patchDraftConfig({
                   connectionType:
                     bp.connectionMode === 'local_bridge'
@@ -1598,7 +1625,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         </div>
 
         {/* Live Quick Switch Bar for Zebra Print Method (Direct Thermal ^MTD vs Thermal Transfer ^MTT) */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+        <div className="min-w-0 max-w-full flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
               {t('Zebra Print Mode')}:
@@ -2197,22 +2224,26 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         </div>
       )}
 
-      {/* TAB 2: FULL DEVICE CHECK -> SETTINGS SELECTION -> RED SIGNAL FIX -> SAVE & PRINT */}
+      {/* TAB 2: FULL DEVICE CHECK -> SETTINGS SELECTION -> RED SIGNAL FIX -> SAVE & PRINT + LIVE PREVIEW */}
       {activeTab === 'setup' && (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5 no-print">
-          {!isAdmin && (
-            <div className="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>
-                {canEditBarcodeSettings
-                  ? t('Device settings mode: You have Barcode permission, so changes you save stay locked permanently on this PC (and Zebra printer NVRAM if connected). Global Firestore defaults remain Admin-only.')
-                  : t('Read-only settings view: Only Admin can modify global Zebra GC420t settings. You can still check printer status (~HQES), run calibration (~JC), and test/print labels.')}
-              </span>
-            </div>
-          )}
+        <div
+          data-testid="barcode-setup-split-layout"
+          className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 overflow-y-auto lg:overflow-hidden no-print"
+        >
+          <div className="flex-1 min-w-0 lg:min-h-0 lg:overflow-y-auto space-y-3 pr-0.5">
+            {!isAdmin && (
+              <div className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>
+                  {canEditBarcodeSettings
+                    ? t('Device settings mode: You have Barcode permission, so changes you save stay locked permanently on this PC (and Zebra printer NVRAM if connected). Global Firestore defaults remain Admin-only.')
+                    : t('Read-only settings view: Only Admin can modify global Zebra GC420t settings. You can still check printer status (~HQES), run calibration (~JC), and test/print labels.')}
+                </span>
+              </div>
+            )}
 
-          {/* STEP A: DEVICE & SETTINGS SELECTION */}
-          <section className="p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 text-xs">
+            {/* STEP A: DEVICE & SETTINGS SELECTION */}
+            <section className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -2706,13 +2737,14 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         type="number"
                         min={0}
                         max={30}
+                        disabled={!canEditBarcodeSettings}
                         value={activeConfig.darkness}
                         onChange={(e) => {
                           const nextVal = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
                           patchDraftConfig({ darkness: nextVal });
                           void zebraConfigStore.saveDarkness(nextVal, currentUser);
                         }}
-                        className="w-14 shrink-0 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white ltr-keep"
+                        className="w-14 shrink-0 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-1.5 py-1.5 text-center font-mono tabular-nums font-semibold text-slate-900 dark:text-white disabled:opacity-60 ltr-keep"
                       />
                     </div>
                   </div>
@@ -3000,7 +3032,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
             )}
 
             {/* Guided Red LED Fix Matrix */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3">
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
                 <div className="font-bold text-slate-900 dark:text-white">
                   1. {t('Red LED After 1 Label (Gap Sensor)')}
@@ -3182,6 +3214,247 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               </div>
             )}
           </section>
+          </div>
+
+          {/* RIGHT SIDEBAR: ALWAYS-VISIBLE LIVE BARCODE PREVIEW WHILE EDITING SETUP */}
+          {(() => {
+            const effectiveZoom = activeConfig.widthMm > 65 ? 1 : setupPreviewZoom;
+            const offsetXmm = Number(((activeConfig.labelShiftDots || 0) / 8).toFixed(2));
+            const offsetYmm = Number(((activeConfig.labelTopDots || 0) / 8).toFixed(2));
+            const hasOffset = offsetXmm !== 0 || offsetYmm !== 0;
+            const mediaBadge =
+              activeConfig.mediaType === 'BLACK_MARK'
+                ? '^MNM Black Mark'
+                : activeConfig.mediaType === 'CONTINUOUS'
+                ? '^MNN Continuous'
+                : '^MNY Gap/Notch';
+            return (
+              <aside
+                data-testid="barcode-setup-live-preview"
+                className="order-first lg:order-none w-full lg:w-[312px] xl:w-[344px] shrink-0 lg:min-h-0 lg:overflow-y-auto flex flex-col gap-2"
+              >
+                <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs shadow-xs">
+                  {/* Preview Header + Unsaved Indicator + Zoom Toggle */}
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <Barcode className="w-3.5 h-3.5 text-pink-600 shrink-0" />
+                        <span className="truncate">{t('Live Barcode Preview')}</span>
+                      </h3>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span className="text-[10px] font-mono tabular-nums text-pink-700 dark:text-pink-400 ltr-keep">
+                          {activeConfig.widthMm}×{activeConfig.heightMm}mm · ^PW{widthDots} ^LL{heightDots}
+                        </span>
+                        {draftConfig ? (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[9.5px] font-bold">
+                            {t('Live Draft')}
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[9.5px] font-bold">
+                            {t('Saved')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setSetupPreviewZoom(1)}
+                        className={`px-2 py-0.5 text-[10px] font-bold font-mono transition ${
+                          effectiveZoom === 1
+                            ? 'bg-pink-600 text-white'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                        title={t('Actual 100% Scale')}
+                      >
+                        1×
+                      </button>
+                      <button
+                        type="button"
+                        disabled={activeConfig.widthMm > 65}
+                        onClick={() => setSetupPreviewZoom(1.3)}
+                        className={`px-2 py-0.5 text-[10px] font-bold font-mono transition disabled:opacity-40 ${
+                          effectiveZoom === 1.3
+                            ? 'bg-pink-600 text-white'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                        title={t('Zoom 130% for easy inspection')}
+                      >
+                        1.3×
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Preview Item Picker (Selected Catalog Product or Sample Test Label) */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">
+                      {t('Preview Product')}
+                    </label>
+                    <select
+                      aria-label={t('Preview Product')}
+                      value={setupPreviewSource === 'sample' ? '__sample__' : selectedItem?.key || '__sample__'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__sample__') {
+                          setSetupPreviewSource('sample');
+                        } else {
+                          setSetupPreviewSource('selected');
+                          setSelectedItemKey(val);
+                        }
+                      }}
+                      className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-800 dark:text-slate-200 truncate"
+                    >
+                      <option value="__sample__">{t('Sample 52×25mm Test Label')}</option>
+                      {selectedItem && !filtered.slice(0, 40).some((r) => r.key === selectedItem.key) && (
+                        <option value={selectedItem.key}>
+                          {selectedItem.barcode} — {selectedItem.nameEn}
+                        </option>
+                      )}
+                      {filtered.slice(0, 40).map((row) => (
+                        <option key={row.key} value={row.key}>
+                          {row.barcode} — {row.nameEn}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Live Scaled Sticker Stage with Physical Label Boundary & ^LT / ^LS Shift */}
+                  <div
+                    className="flex flex-col items-center justify-center py-3 px-2 bg-slate-100 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto"
+                    dir="ltr"
+                  >
+                    <div
+                      className="relative overflow-hidden rounded-sm border border-dashed border-pink-400/80 dark:border-pink-500/70 bg-white shadow-sm shrink-0"
+                      style={{
+                        width: `${Number((activeConfig.widthMm * effectiveZoom).toFixed(2))}mm`,
+                        height: `${Number((activeConfig.heightMm * effectiveZoom).toFixed(2))}mm`,
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${activeConfig.widthMm}mm`,
+                          height: `${activeConfig.heightMm}mm`,
+                          transform: `scale(${effectiveZoom})`,
+                          transformOrigin: 'top left',
+                        }}
+                      >
+                        <div
+                          style={{
+                            transform: hasOffset ? `translate(${offsetXmm}mm, ${offsetYmm}mm)` : undefined,
+                          }}
+                        >
+                          <UnifiedBarcodeStickerCard
+                            item={setupPreviewStickerItem}
+                            cfg={activeStickerCfg}
+                            canViewPricePoints={canViewPricePoints}
+                            showBorder={false}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 ltr-keep">
+                      <span>{setupPreviewStickerItem.barcode}</span>
+                      {hasOffset && (
+                        <span className="text-pink-600 dark:text-pink-400 font-semibold">
+                          ^LT{activeConfig.labelTopDots} · ^LS{activeConfig.labelShiftDots}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Live Spec Summary Chips */}
+                  <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                    <div className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1">
+                      <span className="text-slate-500">{t('Mode')}</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 ltr-keep">
+                        {activeConfig.printMethod === 'THERMAL_TRANSFER' ? '^MTT' : '^MTD'}
+                      </span>
+                    </div>
+                    <div className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1">
+                      <span className="text-slate-500">{t('Darkness')}</span>
+                      <span className="font-mono font-bold text-rose-700 dark:text-rose-300 ltr-keep">
+                        ~SD {activeConfig.darkness}/30
+                      </span>
+                    </div>
+                    <div className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1">
+                      <span className="text-slate-500">{t('Font / Bar')}</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 ltr-keep">
+                        {activeConfig.fontSizePx}px / {activeConfig.barcodeHeightPx}px
+                      </span>
+                    </div>
+                    <div className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1">
+                      <span className="text-slate-500">{t('Speed / Gap')}</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 ltr-keep">
+                        {activeConfig.printSpeed}ips · {activeConfig.gapMm}mm
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-1.5">
+                    <span>{t('Sensor')}</span>
+                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 ltr-keep">
+                      {mediaBadge}
+                    </span>
+                  </div>
+
+                  {/* Instant Save & Test Print Actions Right Under Live Preview */}
+                  <div className="space-y-1.5 border-t border-slate-200 dark:border-slate-800 pt-2">
+                    {canEditBarcodeSettings && (
+                      <button
+                        type="button"
+                        disabled={isSavingConfig}
+                        onClick={handleSaveToFirestoreAndPrinter}
+                        className="w-full py-1.5 px-2.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-50 text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 transition"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {isSavingConfig
+                          ? t('Saving...')
+                          : isAdmin
+                          ? t('Save Settings (^JUS + Cloud)')
+                          : t('Save Settings on This PC')}
+                      </button>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isPrinting}
+                        onClick={() =>
+                          executeLabelPrint(
+                            [{ sticker: setupPreviewStickerItem, copies: 1 }],
+                            `Preview-${setupPreviewStickerItem.barcode}`
+                          )
+                        }
+                        className="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        {t('Print Preview')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isPrinting}
+                        onClick={handleTestPrint}
+                        className="py-1.5 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-200 font-semibold text-[11px] flex items-center justify-center gap-1 transition"
+                      >
+                        <Barcode className="w-3.5 h-3.5" />
+                        {t('Test Print')}
+                      </button>
+                    </div>
+
+                    {draftConfig && (
+                      <button
+                        type="button"
+                        onClick={() => setDraftConfig(null)}
+                        className="w-full py-1 px-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-rose-400 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 font-medium text-[10.5px] flex items-center justify-center gap-1 transition"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        {t('Discard Unsaved Changes')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </aside>
+            );
+          })()}
         </div>
       )}
 

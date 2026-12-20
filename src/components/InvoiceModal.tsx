@@ -894,6 +894,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     (isService ? srvJob?.branchAddress : undefined) ||
     (isSalesReturn ? salesRet?.branchAddress : undefined) ||
     (isPurchaseReturn ? purRet?.branchAddress : undefined);
+  const historicalBranchAddressAr =
+    (isSale ? saleInv?.branchAddressAr : undefined) ||
+    (isPurchase ? purInv?.branchAddressAr : undefined) ||
+    (isService ? srvJob?.branchAddressAr : undefined) ||
+    (isSalesReturn ? salesRet?.branchAddressAr : undefined) ||
+    (isPurchaseReturn ? purRet?.branchAddressAr : undefined);
   const historicalBranchPhone =
     (isSale ? saleInv?.branchPhone : undefined) ||
     (isPurchase ? purInv?.branchPhone : undefined) ||
@@ -944,6 +950,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     resolvedBranch?.address?.trim() ||
     settings.addressEn ||
     '';
+  const rawBranchAddressAr =
+    historicalBranchAddressAr?.trim() ||
+    resolvedBranch?.addressAr?.trim() ||
+    (branchAddressLine ? resolveTranslatedName(branchAddressLine, 'ar') : '');
+  const branchAddressAr =
+    rawBranchAddressAr && rawBranchAddressAr.trim() !== branchAddressLine.trim()
+      ? rawBranchAddressAr.trim()
+      : '';
   const branchPhoneLine =
     historicalBranchPhone?.trim() ||
     resolvedBranch?.phone?.trim() ||
@@ -1015,6 +1029,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       shopNameEn: receiptShopName,
       shopNameAr: secondaryLang !== 'none' ? shopArabicName : undefined,
       branchAddress: [showBranchSubtitle ? branchTitle : '', branchAddressLine].filter(Boolean).join(' - '),
+      branchAddressAr: secondaryLang !== 'none' && branchAddressAr ? branchAddressAr : undefined,
       branchPhone: branchPhoneLine,
       crNumber: branchTaxLine,
       documentTitleEn: getHeaderTitle(),
@@ -1908,6 +1923,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               {showBranchSubtitle ? `${branchTitle} · ` : ''}{branchAddressLine}{branchPhoneLine ? ` · Tel: ${branchPhoneLine}` : ''}{' '}
                               {branchTaxLine ? `· CR: ${branchTaxLine}` : ''}
                             </div>
+                            {branchAddressAr && (
+                              <div
+                                className="text-[10px] text-slate-700 font-normal leading-snug text-left"
+                                style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
+                                dir="rtl"
+                              >
+                                {branchAddressAr}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -2183,6 +2207,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                   .filter(Boolean)
                                   .join(' • ')}
                               </div>
+                              {branchAddressAr && (
+                                <div
+                                  className="text-[10px] font-normal text-[#781239]/90 leading-snug text-left"
+                                  style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
+                                  dir="rtl"
+                                >
+                                  {branchAddressAr}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -2778,6 +2811,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       )}
                       {branchAddressLine && (
                         <div className="text-[0.84em] font-normal leading-tight break-words">{branchAddressLine}</div>
+                      )}
+                      {branchAddressAr && (
+                        <div
+                          className="text-[0.84em] font-normal leading-snug break-words whitespace-normal"
+                          style={{ fontFamily: `'Noto Sans Arabic', ${activePrintFontStack}` }}
+                          dir="rtl"
+                        >
+                          {branchAddressAr}
+                        </div>
                       )}
                       {branchPhoneLine && (
                         <div className="text-[0.84em] font-mono font-normal break-words">Mob No: {branchPhoneLine}</div>

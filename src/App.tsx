@@ -53,6 +53,7 @@ import {
   Radio,
   Coins,
   PackageCheck,
+  RefreshCw,
   Search,
   Barcode,
 } from 'lucide-react';
@@ -156,6 +157,7 @@ import { NotificationBell } from './components/NotificationBell';
 import { ToastContainer } from './components/ToastContainer';
 import { SaveStatusBar } from './components/SaveStatusBar';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
+import { DesktopUpdatesPanel } from './components/DesktopUpdatesPanel';
 import { registerActiveBillingGuard } from './services/appUpdateService';
 import { DriverPortalView } from './components/DriverPortalView';
 import { SupervisorStorePortalView } from './components/SupervisorStorePortalView';
@@ -1686,7 +1688,7 @@ export default function App() {
       return true;
     }
     if (moduleId === 'profit_reports' && !erpStore.canViewProfit(user.role)) return false;
-    if (moduleId === 'settings' && canUseLocalUpdateCenter(user)) {
+    if ((moduleId === 'settings' || moduleId === 'software_updates') && canUseLocalUpdateCenter(user)) {
       return true;
     }
     if (['branch_management', 'role_management', 'employees', 'audit_logs'].includes(key) && !userIsAdmin) {
@@ -2101,8 +2103,6 @@ export default function App() {
     { id: 'customer_dues', label: tr.nav.customer_dues, icon: HandCoins },
     { id: 'supplier_payments', label: tr.nav.supplier_payments, icon: ReceiptText },
     { id: 'party_statement', label: tr.nav.party_statement || t('Statement of Account'), icon: FileSpreadsheet },
-    { id: 'supervisor_portal', label: t('Supervisor & Store Portal'), icon: ShieldCheck, highlight: true },
-    { id: 'driver_portal', label: t('Driver Cash Portal'), icon: Truck, highlight: true },
     { id: 'driver_collection', label: tr.nav.driver_collection, icon: Truck },
     { id: 'warranty_collection', label: tr.nav.warranty_collection, icon: ShieldCheck },
     { id: 'cashbook', label: tr.nav.cashbook, icon: BookOpen },
@@ -2120,6 +2120,7 @@ export default function App() {
     { id: 'settings', label: tr.nav.settings, icon: Settings },
     { id: 'audit_logs', label: tr.nav.audit_logs, icon: FileSearch, adminOnly: true },
     { id: 'backup_restore', label: tr.nav.backup_restore, icon: DatabaseBackup },
+    { id: 'software_updates', label: t('Software Updates'), icon: RefreshCw },
     { id: 'about_me', label: tr.nav.about_me, icon: User },
   ];
 
@@ -2133,7 +2134,6 @@ export default function App() {
     'recharge_management',
     'shop_money_access',
     'warranty_diary',
-    'party_statement',
     'branch_management',
     'employees',
     'role_management',
@@ -2141,10 +2141,10 @@ export default function App() {
     'sales_reports',
     'profit_reports',
     'item_profiles',
-    'barcode_mgmt',
     'settings',
     'audit_logs',
     'backup_restore',
+    'software_updates',
     'about_me',
   ];
 
@@ -2780,6 +2780,8 @@ export default function App() {
                       erpStore.openBranchWorkspace(brId, currentUser.name, currentUser.role);
                       executeNavigate('barcode_mgmt');
                     }}
+                    onOpenSupervisorPortal={handleOpenSupervisorPortal}
+                    onOpenDriverPortal={handleOpenDriverPortal}
                   />
                 );
               }
@@ -2790,6 +2792,13 @@ export default function App() {
                     isDarkActive={isDarkActive}
                     onToggleTheme={handleQuickThemeToggle}
                   />
+                );
+              }
+              if (activeModule === 'software_updates') {
+                return (
+                  <div className="p-3 sm:p-4 max-w-5xl mx-auto">
+                    <DesktopUpdatesPanel currentUser={currentUser} />
+                  </div>
                 );
               }
               if (activeModule === 'about_me') {
@@ -4205,6 +4214,8 @@ export default function App() {
                   erpStore.openBranchWorkspace(brId, currentUser.name, currentUser.role);
                   executeNavigate('shop_money_access');
                 }}
+                onOpenSupervisorPortal={handleOpenSupervisorPortal}
+                onOpenDriverPortal={handleOpenDriverPortal}
               />
             )}
 
@@ -4274,6 +4285,13 @@ export default function App() {
             {/* 28. Backup & Restore */}
             {activeModule === 'backup_restore' && (
               <AuditLogsView currentUser={currentUser} initialTab="backup" />
+            )}
+
+            {/* 28b. Software Updates */}
+            {activeModule === 'software_updates' && (
+              <div className="max-w-5xl mx-auto">
+                <DesktopUpdatesPanel currentUser={currentUser} />
+              </div>
             )}
 
             {/* 29. About & Owner Info */}
