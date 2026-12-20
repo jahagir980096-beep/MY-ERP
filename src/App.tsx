@@ -699,11 +699,24 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibilityOrPageHide);
     window.addEventListener('pagehide', handleVisibilityOrPageHide);
     window.addEventListener('online', handleOnlineResume);
+    const desktopBridge = getDesktopExcelBackupBridge();
+    desktopBridge?.setLogoutCloseGuard?.(Boolean(currentUser));
+    const unsubscribeCloseBlocked = desktopBridge?.onCloseBlockedWhileLoggedIn
+      ? desktopBridge.onCloseBlockedWhileLoggedIn(() => {
+          if (currentUser && !logoutInProgressRef.current) {
+            setLogoutNotice(
+              t('Please logout first before closing MY ERP SHOP. Direct X close is locked while logged in.')
+            );
+            setLogoutModalOpen(true);
+          }
+        })
+      : undefined;
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       document.removeEventListener('visibilitychange', handleVisibilityOrPageHide);
       window.removeEventListener('pagehide', handleVisibilityOrPageHide);
       window.removeEventListener('online', handleOnlineResume);
+      if (unsubscribeCloseBlocked) unsubscribeCloseBlocked();
     };
   }, [currentUser, isWorkspaceDirty]);
 

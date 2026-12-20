@@ -1075,6 +1075,11 @@ function registerIpcHandlers() {
       done(result || { ok: true });
     }
   });
+
+  ipcMain.on('erp:lifecycle:set-logout-guard', (event, active) => {
+    if (!isAuthorizedMainWindowSender(event)) return;
+    isUserLoggedInCloseGuardActive = Boolean(active);
+  });
 }
 
 async function resolveStartUrl() {
@@ -1280,6 +1285,17 @@ async function createMainWindow() {
     if (finalBackupCompletedForClose || !mainWindow || mainWindow.isDestroyed()) {
       return;
     }
+    if (isUserLoggedInCloseGuardActive && !isAppShuttingDownOrUpdating) {
+      event.preventDefault();
+      try {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+        mainWindow.webContents.send('erp:lifecycle:close-blocked-logged-in');
+      } catch {
+        // ignore
+      }
+      return;
+    }
     event.preventDefault();
     finalBackupCompletedForClose = true;
     void requestRendererFinalBackup('app_close', 4500).finally(() => {
@@ -1298,6 +1314,8 @@ async function createMainWindow() {
 }
 
 let resolvePendingFinalBackup = null;
+let isUserLoggedInCloseGuardActive = false;
+let isAppShuttingDownOrUpdating = false;
 
 function requestRendererFinalBackup(reason, timeoutMs = 4500) {
   return new Promise((resolve) => {
@@ -1397,6 +1415,7 @@ app.whenReady().then(async () => {
   // Windows Shutdown / Restart final backup protection
   try {
     powerMonitor.on('shutdown', (event) => {
+      isAppShuttingDownOrUpdating = true;
       if (event && typeof event.preventDefault === 'function') {
         event.preventDefault();
       }

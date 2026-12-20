@@ -1,7 +1,7 @@
 {
-  "buildNumber": "20261220.117",
+  "buildNumber": "20261220.118",
   "releaseDate": "2026-12-20",
-  "releaseNotes": "Zebra GC420t Barcode & Label Manager layout and permanent local/cloud save persistence fixes; dynamic barcode_mgmt edit permissions; hide RAM/Storage fields for non-mobile items; Reports Total Profit card beside Total Sale, Current/Previous Month comparison, and always-open Admin profit visibility.",
+  "releaseNotes": "Complete multi-branch backup & restore for all ERP modules (Driver Cash, Warranty, Barcode, Stock Verification, Sales/Purchase Returns, Recharge Management, Shop Money Excess, Receipt/Return Diary, Expense/ATM) and restored X-close logout protection.",
   "channel": "stable",
   "history": [
     {

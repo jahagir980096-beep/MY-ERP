@@ -622,6 +622,76 @@ class ExpenseProductAndAtmService {
   <div class="sig">Signature</div>
 </body></html>`;
   }
+
+  exportSnapshot(): {
+    expenseProducts: ExpenseProductStockItem[];
+    expenseOutRecords: ExpenseOutRecord[];
+    atmTransactions: AtmCardTransaction[];
+    branchAtmLedger: Record<string, BranchAtmLedgerState>;
+  } {
+    return {
+      expenseProducts: [...this.expenseProducts],
+      expenseOutRecords: [...this.expenseOutRecords],
+      atmTransactions: [...this.atmTransactions],
+      branchAtmLedger: { ...this.branchAtmLedger },
+    };
+  }
+
+  restoreSnapshot(
+    incoming: {
+      expenseProducts?: ExpenseProductStockItem[];
+      expenseOutRecords?: ExpenseOutRecord[];
+      atmTransactions?: AtmCardTransaction[];
+      branchAtmLedger?: Record<string, BranchAtmLedgerState>;
+    },
+    options?: {
+      lockedBranch?: string | null;
+      resolveBranchId?: (id: string) => string;
+      replace?: boolean;
+    }
+  ): number {
+    const lockedBranch = options?.lockedBranch || null;
+    const resolveBr = options?.resolveBranchId || ((id: string) => id);
+    const replace = Boolean(options?.replace && !lockedBranch);
+    let restored = 0;
+
+    const mergeArr = <T extends { id: string; branchId?: string }>(
+      current: T[],
+      next?: T[]
+    ): T[] => {
+      if (!Array.isArray(next)) return current;
+      if (next.length === 0) return replace ? [] : current;
+      const map = replace ? new Map<string, T>() : new Map(current.map((x) => [x.id, x]));
+      for (const item of next) {
+        if (!item || !item.id) continue;
+        if (lockedBranch) {
+          const itemBr = item.branchId;
+          if (!itemBr || resolveBr(itemBr) !== lockedBranch) continue;
+        }
+        map.set(item.id, item);
+        restored += 1;
+      }
+      return Array.from(map.values());
+    };
+
+    this.expenseProducts = mergeArr(this.expenseProducts, incoming.expenseProducts);
+    this.expenseOutRecords = mergeArr(this.expenseOutRecords, incoming.expenseOutRecords);
+    this.atmTransactions = mergeArr(this.atmTransactions, incoming.atmTransactions);
+
+    if (incoming.branchAtmLedger && typeof incoming.branchAtmLedger === 'object') {
+      const nextLedger: Record<string, BranchAtmLedgerState> = replace ? {} : { ...this.branchAtmLedger };
+      for (const [brId, state] of Object.entries(incoming.branchAtmLedger)) {
+        if (!brId || !state) continue;
+        if (lockedBranch && resolveBr(brId) !== lockedBranch) continue;
+        nextLedger[brId] = state;
+        restored += 1;
+      }
+      this.branchAtmLedger = nextLedger;
+    }
+
+    this.persist();
+    return restored;
+  }
 }
 
 /**

@@ -261,6 +261,15 @@ const desktopBridge = Object.freeze({
     notifyFinalBackupDone: (result) => {
       ipcRenderer.send('erp:lifecycle:final-backup-done', result || { ok: true });
     },
+    setLogoutCloseGuard: (active) => {
+      ipcRenderer.send('erp:lifecycle:set-logout-guard', Boolean(active));
+    },
+    onCloseBlockedWhileLoggedIn: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const handler = () => callback();
+      ipcRenderer.on('erp:lifecycle:close-blocked-logged-in', handler);
+      return () => ipcRenderer.removeListener('erp:lifecycle:close-blocked-logged-in', handler);
+    },
   }),
 });
 
