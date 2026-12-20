@@ -74,7 +74,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
     return erpStore.subscribe(() => setStoreTick((tick) => tick + 1));
   }, []);
 
-  const canSwitchBranches = isSuperAdmin(currentUser.role);
+  const canSwitchBranches = isSuperAdmin(currentUser.role) && !erpStore.openedBranchId;
   const perms = useMemo(
     () => erpStore.getShopMoneyAccessPermissionsForUser(currentUser),
     // eslint-disable-next-line react-hooks/exhaustive-deps

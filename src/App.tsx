@@ -3523,13 +3523,18 @@ export default function App() {
                 <kbd className="erp-kbd hidden xl:inline-flex ltr-keep">Ctrl+Shift+F</kbd>
               </button>
 
-              {/* Multi-Branch Switcher (Admin/Super Admin only can switch; Non-admin strictly locked to own branch) */}
+              {/* Multi-Branch Switcher (Locked strictly to opened branch; Super Admin switches from Admin Dashboard) */}
               <div className="hidden lg:flex items-center gap-1 liquid-glass-control border rounded-xl px-2 py-1 text-xs shrink-0">
                 <GitBranch className="w-3.5 h-3.5 text-[#7D1747] dark:text-[#E9B7C8] shrink-0" />
                 <select
                   value={effectiveHeaderBranchId}
-                  disabled={!isAdmin}
+                  disabled={!isAdmin || Boolean(erpStore.openedBranchId)}
                   onChange={(e) => handleQuickBranchSelect(e.target.value)}
+                  title={
+                    erpStore.openedBranchId
+                      ? t('Locked to opened branch. Click "Back to Admin Dashboard" to switch branch.')
+                      : t('Select Branch')
+                  }
                   aria-label={t('Select Branch')}
                   className="bg-transparent text-[#251923] dark:text-white font-bold focus:outline-none disabled:opacity-90 disabled:cursor-default max-w-[118px] xl:max-w-[165px] 2xl:max-w-[205px] truncate"
                 >
@@ -3893,7 +3898,7 @@ export default function App() {
               </label>
               <select
                 value={effectiveHeaderBranchId}
-                disabled={!isAdmin}
+                disabled={!isAdmin || Boolean(erpStore.openedBranchId)}
                 onChange={(e) => handleQuickBranchSelect(e.target.value)}
                 aria-label={t('Active Branch Workspace')}
                 className="w-full bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white disabled:opacity-90 disabled:cursor-default"

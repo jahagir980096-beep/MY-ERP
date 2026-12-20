@@ -43,8 +43,9 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const isSupervisor = currentUser.role === 'supervisor';
   const supPerms = currentUser.supervisorPermissions;
 
+  const openedBranchId = erpStore.openedBranchId;
   const userBranchScope = resolveUserBranchScope(currentUser, erpStore.branches);
-  const canViewAllBranches = isAdminRole(currentUser.role) || userBranchScope.canSelectAll;
+  const canViewAllBranches = !openedBranchId && (isAdminRole(currentUser.role) || userBranchScope.canSelectAll);
   const canViewCollections =
     isAdminRole(currentUser.role) || !isSupervisor || !supPerms || supPerms.viewBranchCollections !== false;
   const canConfirmTask =
@@ -68,17 +69,21 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const { t, tr: tUi, dir, isRtl, language: activeLang, setLanguage } = useLanguage();
 
   const [branchFilter, setBranchFilter] = useState<string>(
-    canViewAllBranches
+    openedBranchId
+      ? openedBranchId
+      : canViewAllBranches
       ? erpStore.activeBranchId || 'ALL'
       : erpStore.getLockedBranchIdForUser(currentUser) || erpStore.getDefaultBranchId(currentUser.branchId)
   );
 
   useEffect(() => {
-    const nextFilter = canViewAllBranches
+    const nextFilter = openedBranchId
+      ? openedBranchId
+      : canViewAllBranches
       ? erpStore.activeBranchId || 'ALL'
       : erpStore.getLockedBranchIdForUser(currentUser) || erpStore.getDefaultBranchId(currentUser.branchId);
     setBranchFilter(nextFilter);
-  }, [erpStore.activeBranchId, canViewAllBranches, currentUser.branchId]);
+  }, [openedBranchId, erpStore.activeBranchId, canViewAllBranches, currentUser.branchId]);
 
   const activeBranchId =
     branchFilter === 'ALL'

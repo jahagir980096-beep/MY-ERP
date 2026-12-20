@@ -854,9 +854,13 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
   const branchSessions = useMemo(
     () =>
       erpStore.stockCheckSessions.filter(
-        (s) => !s.isDeleted && (isAdmin ? true : erpStore.isSameBranch(s.branchId, selectedBranchId))
+        (s) =>
+          !s.isDeleted &&
+          (isAdmin && !erpStore.openedBranchId
+            ? true
+            : erpStore.isSameBranch(s.branchId, erpStore.openedBranchId || selectedBranchId))
       ),
-    [erpStore.storeVersion, erpStore.stockCheckSessions, isAdmin, selectedBranchId]
+    [erpStore.storeVersion, erpStore.stockCheckSessions, erpStore.openedBranchId, isAdmin, selectedBranchId]
   );
 
   const handleConfirmDeleteSession = async () => {
@@ -888,7 +892,11 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
   const visibleBills = useMemo(() => {
     const q = billSearch.trim().toLowerCase();
     return erpStore.stockShortageBills
-      .filter((b) => (isAdmin ? true : erpStore.isSameBranch(b.branchId, selectedBranchId)))
+      .filter((b) =>
+        isAdmin && !erpStore.openedBranchId
+          ? true
+          : erpStore.isSameBranch(b.branchId, erpStore.openedBranchId || selectedBranchId)
+      )
       .filter(
         (b) =>
           !q ||

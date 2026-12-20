@@ -303,7 +303,8 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
     return erpStore.subscribe(() => setStoreTick((tick) => tick + 1));
   }, []);
 
-  const canSwitchBranches = isSuperAdmin(currentUser.role);
+  const openedBranchId = erpStore.openedBranchId;
+  const canSwitchBranches = isSuperAdmin(currentUser.role) && !openedBranchId;
   const perms = useMemo(
     () => erpStore.getWarrantyDiaryPermissionsForUser(currentUser),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -317,11 +318,16 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
   );
 
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
+    if (openedBranchId) return openedBranchId;
     if (!canSwitchBranches && currentUser.branchId) return currentUser.branchId;
     return currentUser.branchId || activeBranches[0]?.id || '';
   });
 
   useEffect(() => {
+    if (openedBranchId) {
+      if (selectedBranchId !== openedBranchId) setSelectedBranchId(openedBranchId);
+      return;
+    }
     if (!canSwitchBranches && currentUser.branchId && selectedBranchId !== currentUser.branchId) {
       setSelectedBranchId(currentUser.branchId);
       return;
@@ -329,9 +335,11 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
     if (canSwitchBranches && !selectedBranchId && activeBranches.length > 0) {
       setSelectedBranchId(activeBranches[0].id);
     }
-  }, [canSwitchBranches, currentUser.branchId, selectedBranchId, activeBranches]);
+  }, [openedBranchId, canSwitchBranches, currentUser.branchId, selectedBranchId, activeBranches]);
 
-  const effectiveBranchId = canSwitchBranches
+  const effectiveBranchId = openedBranchId
+    ? openedBranchId
+    : canSwitchBranches
     ? selectedBranchId
     : currentUser.branchId || selectedBranchId;
 
