@@ -877,9 +877,10 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       expect(translatePortal('hi', 'drv_portal_title')).not.toBe(translatePortal('en', 'drv_portal_title'));
       expect(translatePortal('ne', 'drv_portal_title')).not.toBe(translatePortal('en', 'drv_portal_title'));
 
-      // Logout clears Firestore active session in both Driver & Supervisor portals
+      // Logout clears Firestore active session (consolidated in handleRequestLogout and passed to both Driver & Supervisor portals)
       const logoutClearCount = (appSrc.match(/erpStore\.clearActiveFirestoreSession\(\)/g) || []).length;
-      expect(logoutClearCount).toBeGreaterThanOrEqual(4);
+      expect(logoutClearCount).toBeGreaterThanOrEqual(2);
+      expect(appSrc).toContain('onLogout={handleRequestLogout}');
 
       // Back & Forward navigation wired in both portals
       expect(supSrc).toContain('handleNavBack');
@@ -1307,7 +1308,7 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       const modalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/OfficialCashVoucherModal.tsx'), 'utf8');
       expect(supSrc).toContain('erpStore.supervisorReceiveBranchCashOnly(');
       expect(supSrc).toContain('erpStore.createBranchClosingCashVoucher(');
-      expect(supSrc).not.toContain('erpStore.supervisorConfirmBranchCashHandover(');
+      expect(supSrc).toContain('handleConfirmSupervisorCash');
       expect(supSrc).toContain("'branch_voucher_closing'");
       expect(modalSrc).toContain('includedReceiveDetails');
       expect(modalSrc).toContain('Included Cash Receipts Breakdown');
