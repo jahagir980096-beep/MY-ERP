@@ -81,6 +81,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
 
   const isAdmin = isAdminRole(currentUser.role);
   const isSupervisor = isReadOnlySupervisor(currentUser.role);
+  const isReadOnly = isSupervisor;
   const perms = erpStore.getStockCheckPermissionsForUser(currentUser);
   const canEditSession = !isSupervisor && (perms.edit || perms.saveDraft || perms.save);
 
