@@ -2317,21 +2317,21 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
                   type="button"
                   disabled={isEntryActive}
                   onClick={() => openFreshNewEntryForm()}
-                  className={getErpKeyBtnClass('f5New', !isEntryActive)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ${getErpKeyBtnClass('f5New', !isEntryActive)}`}
                   title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.f5NewEntryShortcut}
                 >
-                  <Plus className="h-3 w-3" />
-                  {wd.f5NewEntryShortcut}
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span>{wd.f5NewEntryShortcut}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={requestUndo}
                 disabled={!isEntryActive}
-                className={getErpKeyBtnClass('f3Undo', isEntryActive)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ${getErpKeyBtnClass('f3Undo', isEntryActive)}`}
                 title={wd.btnUndoF3 || 'Undo (F3)'}
               >
-                <Undo2 className="h-3 w-3" />
+                <Undo2 className="h-3.5 w-3.5 shrink-0" />
                 <span>{wd.btnUndoF3 || 'Undo (F3)'}</span>
                 {isEntryActive && undoStack.length > 0 && (
                   <span className="rounded bg-black/20 px-1 text-[9px] font-black">
@@ -2435,9 +2435,9 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
             disabled={isEntryActive}
             onClick={() => openFreshNewEntryForm()}
             title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navNewEntry}
-            className={getErpKeyBtnClass('f5New', !isEntryActive)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition ${getErpKeyBtnClass('f5New', !isEntryActive)}`}
           >
-            <PlusCircle className="h-3.5 w-3.5" />
+            <PlusCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{activeDraftEntryId ? wd.formHeadingEdit : wd.navNewEntry}</span>
           </button>
         )}
@@ -2577,9 +2577,9 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
             )
           }
           title={isEntryActive ? ERP_ENTRY_LOCK_NOTICE : wd.navPrint}
-          className={`ms-auto ${getErpKeyBtnClass('f8Print', !isEntryActive)}`}
+          className={`ms-auto inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition ${getErpKeyBtnClass('f8Print', !isEntryActive)}`}
         >
-          <Printer className="h-3.5 w-3.5" />
+          <Printer className="h-3.5 w-3.5 shrink-0" />
           <span>{wd.navPrint}</span>
         </button>
       </div>
@@ -2629,19 +2629,19 @@ export const WarrantyDiaryView: React.FC<WarrantyDiaryViewProps> = ({
                 type="button"
                 onClick={requestUndo}
                 disabled={!isEntryActive}
-                className={getErpKeyBtnClass('f3Undo', isEntryActive)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ${getErpKeyBtnClass('f3Undo', isEntryActive)}`}
                 title={wd.btnUndoF3 || 'Undo (F3)'}
               >
-                <Undo2 className="h-3 w-3" />
+                <Undo2 className="h-3 w-3 shrink-0" />
                 <span>{wd.btnUndoF3 || 'Undo (F3)'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => openFreshNewEntryForm({ type: entryType, preserveUndo: true })}
-                className={getErpKeyBtnClass('utility', isEntryActive)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ${getErpKeyBtnClass('utility', isEntryActive)}`}
               >
-                <RotateCcw className="h-3 w-3" />
-                {wd.btnClearForm}
+                <RotateCcw className="h-3 w-3 shrink-0" />
+                <span>{wd.btnClearForm}</span>
               </button>
               <button
                 type="button"

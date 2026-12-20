@@ -3789,7 +3789,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <button
                     type="submit"
                     disabled={!canManageStore}
-                    className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canManageStore)}`}
+                    className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition ${getErpKeyBtnClass('savePost', canManageStore)}`}
                   >
                     {t('Save Store Account')}
                   </button>
@@ -3916,7 +3916,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <button
                         type="submit"
                         disabled={!canRecordStorePay}
-                        className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePay)}`}
+                        className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition ${getErpKeyBtnClass('savePost', canRecordStorePay)}`}
                       >
                         {t('Save Actual Store Payment')}
                       </button>
@@ -4028,7 +4028,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <button
                       type="submit"
                       disabled={!canRecordStorePurchase}
-                      className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePurchase)}`}
+                      className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition ${getErpKeyBtnClass('savePost', canRecordStorePurchase)}`}
                     >
                       {t('Save Store Purchase Bill')}
                     </button>
