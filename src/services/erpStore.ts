@@ -423,6 +423,11 @@ import {
   recordAuthAttempt,
   updateAuthSessionBranch,
 } from './security';
+import { expenseProductAndAtmService } from './expenseProductAndAtmService';
+import {
+  exportRechargeBackupSnapshot,
+  restoreRechargeBackupSnapshot,
+} from './rechargeService';
 
 const ADMIN_CLOUD_HINT_KEY = 'myshoperp_admin_cloud_hint_v1';
 
@@ -8076,6 +8081,12 @@ class ErpDataStore {
       storePurchaseBills: this.storePurchaseBills,
       storeSettlements: this.storeSettlements,
       portalActivityLogs: this.portalActivityLogs.slice(0, 300),
+      barcodeRegistry: this.barcodeRegistry,
+      expenseProducts: expenseProductAndAtmService.expenseProducts,
+      expenseOutRecords: expenseProductAndAtmService.expenseOutRecords,
+      atmTransactions: expenseProductAndAtmService.atmTransactions,
+      branchAtmLedger: expenseProductAndAtmService.branchAtmLedger,
+      rechargeBackup: exportRechargeBackupSnapshot(),
     };
   }
 
@@ -8513,6 +8524,12 @@ class ErpDataStore {
         storePurchaseBills: arr(root.storePurchaseBills),
         storeSettlements: arr(root.storeSettlements),
         portalActivityLogs: arr(root.portalActivityLogs),
+        barcodeRegistry: arr(root.barcodeRegistry),
+        expenseProducts: arr(root.expenseProducts),
+        expenseOutRecords: arr(root.expenseOutRecords),
+        atmTransactions: arr(root.atmTransactions || root.atmCardTransactions),
+        branchAtmLedger: root.branchAtmLedger && typeof root.branchAtmLedger === 'object' ? root.branchAtmLedger : undefined,
+        rechargeBackup: root.rechargeBackup && typeof root.rechargeBackup === 'object' ? root.rechargeBackup : undefined,
       };
     } catch {
       return null;
@@ -8969,6 +8986,20 @@ class ErpDataStore {
           if (snap.storePurchaseBills?.length && !this.hydratedFirestoreCols.has('store_purchase_bills')) this.storePurchaseBills = this.dedupeById(snap.storePurchaseBills);
           if (snap.storeSettlements?.length && !this.hydratedFirestoreCols.has('store_settlements')) this.storeSettlements = this.dedupeById(snap.storeSettlements);
           if (snap.portalActivityLogs?.length && !this.hydratedFirestoreCols.has('portal_activity_logs')) this.portalActivityLogs = this.dedupeById(snap.portalActivityLogs);
+          if (Array.isArray(snap.barcodeRegistry) && snap.barcodeRegistry.length && !this.hydratedFirestoreCols.has('barcode_registry')) {
+            this.barcodeRegistry = this.dedupeById(snap.barcodeRegistry as any);
+          }
+          if (snap.expenseProducts?.length || snap.expenseOutRecords?.length || snap.atmTransactions?.length || snap.branchAtmLedger) {
+            expenseProductAndAtmService.restoreSnapshot({
+              expenseProducts: snap.expenseProducts,
+              expenseOutRecords: snap.expenseOutRecords,
+              atmTransactions: snap.atmTransactions,
+              branchAtmLedger: snap.branchAtmLedger,
+            });
+          }
+          if (snap.rechargeBackup && typeof snap.rechargeBackup === 'object') {
+            restoreRechargeBackupSnapshot(snap.rechargeBackup);
+          }
           setSoundAlertsEnabled(this.settings.soundAlertsEnabled !== false);
           const lockedAfterHydrate = this.getLockedSessionBranchId();
           if (lockedAfterHydrate) {
@@ -22029,6 +22060,12 @@ class ErpDataStore {
           storePurchaseBills: this.storePurchaseBills,
           storeSettlements: this.storeSettlements,
           portalActivityLogs: this.portalActivityLogs.slice(0, 300),
+          barcodeRegistry: this.barcodeRegistry,
+          expenseProducts: expenseProductAndAtmService.expenseProducts,
+          expenseOutRecords: expenseProductAndAtmService.expenseOutRecords,
+          atmTransactions: expenseProductAndAtmService.atmTransactions,
+          branchAtmLedger: expenseProductAndAtmService.branchAtmLedger,
+          rechargeBackup: exportRechargeBackupSnapshot(),
         },
       },
       null,
@@ -24186,6 +24223,23 @@ class ErpDataStore {
     const nextShopMoney = restoreAll ? mergeList(this.shopMoneyAccessRecords, (snap as any).shopMoneyAccessRecords, 'shop_money_access') : this.shopMoneyAccessRecords;
     const nextWarrantyDiary = restoreAll ? mergeList(this.warrantyDiaryEntries, (snap as any).warrantyDiaryEntries, 'warranty_diary_entries') : this.warrantyDiaryEntries;
     const nextWarrantyContacts = restoreAll ? mergeList(this.warrantyDiaryContacts, (snap as any).warrantyDiaryContacts, 'warranty_diary_contacts') : this.warrantyDiaryContacts;
+    const nextHeld = restoreAll ? mergeList(this.heldInvoices, (snap as any).heldInvoices, 'held_invoices') : this.heldInvoices;
+    const nextStockAdj = restoreAll ? mergeList(this.stockAdjustments, (snap as any).stockAdjustments, 'stock_adjustments') : this.stockAdjustments;
+    const nextAttendance = restoreAll ? mergeList(this.attendanceRecords, (snap as any).attendanceRecords || (snap as any).attendance, 'attendance') : this.attendanceRecords;
+    const nextAdvances = restoreAll ? mergeList(this.advanceLoans, (snap as any).advanceLoans || (snap as any).advances, 'advances') : this.advanceLoans;
+    const nextSalaries = restoreAll ? mergeList(this.salaryPayments, (snap as any).salaryPayments || (snap as any).salaries, 'salaries') : this.salaryPayments;
+    const nextDocs = restoreAll ? mergeList(this.documents, (snap as any).documents, 'documents') : this.documents;
+    const nextCustomRoles = restoreAll ? mergeList(this.customRoles, (snap as any).customRoles, 'custom_roles') : this.customRoles;
+    const nextStockChecks = restoreAll ? mergeList(this.stockCheckSessions, (snap as any).stockCheckSessions, 'stock_check_sessions') : this.stockCheckSessions;
+    const nextStockShortages = restoreAll ? mergeList(this.stockShortageBills, (snap as any).stockShortageBills, 'stock_shortage_bills') : this.stockShortageBills;
+    const nextBranchCashCols = restoreAll ? mergeList(this.branchCashCollections, (snap as any).branchCashCollections, 'branch_cash_collections') : this.branchCashCollections;
+    const nextDailyVouchers = restoreAll ? mergeList(this.dailyCashVouchers, (snap as any).dailyCashVouchers, 'daily_cash_vouchers') : this.dailyCashVouchers;
+    const nextStoreAccounts = restoreAll ? mergeList(this.storeAccounts, (snap as any).storeAccounts, 'store_accounts') : this.storeAccounts;
+    const nextStorePayments = restoreAll ? mergeList(this.storePayments, (snap as any).storePayments, 'store_payments') : this.storePayments;
+    const nextStoreBills = restoreAll ? mergeList(this.storePurchaseBills, (snap as any).storePurchaseBills, 'store_purchase_bills') : this.storePurchaseBills;
+    const nextStoreSettlements = restoreAll ? mergeList(this.storeSettlements, (snap as any).storeSettlements, 'store_settlements') : this.storeSettlements;
+    const nextPortalLogs = restoreAll ? mergeList(this.portalActivityLogs, (snap as any).portalActivityLogs, 'portal_activity_logs') : this.portalActivityLogs;
+    const nextBarcodeRegistry = restoreAll ? mergeList(this.barcodeRegistry, (snap as any).barcodeRegistry, 'barcode_registry') : this.barcodeRegistry;
 
     await this.commitFirestoreWrites(pendingWrites);
 
@@ -24199,6 +24253,7 @@ class ErpDataStore {
     this.stockBatches = nextBatches;
     this.purchases = nextPurchases;
     this.sales = nextSales;
+    this.heldInvoices = nextHeld;
     this.serviceJobs = nextServiceJobs;
     this.cashbook = nextCashbook;
     this.partyTransactions = nextPartyTx;
@@ -24210,9 +24265,42 @@ class ErpDataStore {
     this.purchaseReturns = nextPret;
     this.warrantyTickets = nextWrm;
     this.dailyCashRecords = nextDcr;
+    this.stockAdjustments = nextStockAdj;
+    this.attendanceRecords = nextAttendance;
+    this.advanceLoans = nextAdvances;
+    this.salaryPayments = nextSalaries;
+    this.documents = nextDocs;
+    this.customRoles = nextCustomRoles;
+    this.stockCheckSessions = nextStockChecks;
+    this.stockShortageBills = nextStockShortages;
+    this.branchCashCollections = nextBranchCashCols;
+    this.dailyCashVouchers = nextDailyVouchers;
+    this.storeAccounts = nextStoreAccounts;
+    this.storePayments = nextStorePayments;
+    this.storePurchaseBills = nextStoreBills;
+    this.storeSettlements = nextStoreSettlements;
+    this.portalActivityLogs = nextPortalLogs;
+    this.barcodeRegistry = nextBarcodeRegistry;
     this.shopMoneyAccessRecords = nextShopMoney;
     this.warrantyDiaryEntries = nextWarrantyDiary;
     this.warrantyDiaryContacts = nextWarrantyContacts;
+
+    if (restoreAll) {
+      restoredCount += expenseProductAndAtmService.restoreSnapshot(
+        {
+          expenseProducts: (snap as any).expenseProducts,
+          expenseOutRecords: (snap as any).expenseOutRecords,
+          atmTransactions: (snap as any).atmTransactions || (snap as any).atmCardTransactions,
+          branchAtmLedger: (snap as any).branchAtmLedger,
+        },
+        { replace: mode === 'overwrite_with_snapshot' }
+      );
+      if ((snap as any).rechargeBackup && typeof (snap as any).rechargeBackup === 'object') {
+        restoredCount += restoreRechargeBackupSnapshot((snap as any).rechargeBackup, {
+          replace: mode === 'overwrite_with_snapshot',
+        });
+      }
+    }
 
     const rLog: RecoveryLogEntry = {
       id: 'rec-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5),
@@ -24543,6 +24631,9 @@ class ErpDataStore {
       loginHistory: [...this.loginHistory],
       passwordRequests: [...this.passwordRequests],
       importLogs: [...this.importLogs],
+      barcodeRegistry: [...this.barcodeRegistry],
+      expenseAtmSnapshot: expenseProductAndAtmService.exportSnapshot(),
+      rechargeSnapshot: exportRechargeBackupSnapshot(),
     };
 
     const rollbackToPreRestore = () => {
@@ -24591,6 +24682,9 @@ class ErpDataStore {
       this.loginHistory = preRestoreState.loginHistory;
       this.passwordRequests = preRestoreState.passwordRequests;
       this.importLogs = preRestoreState.importLogs;
+      this.barcodeRegistry = preRestoreState.barcodeRegistry;
+      expenseProductAndAtmService.restoreSnapshot(preRestoreState.expenseAtmSnapshot, { replace: true });
+      restoreRechargeBackupSnapshot(preRestoreState.rechargeSnapshot, { replace: true });
     };
 
     try {
@@ -24723,6 +24817,35 @@ class ErpDataStore {
       this.loginHistory = mergeUnique(this.loginHistory, root.loginHistory, false);
       this.passwordRequests = mergeUnique(this.passwordRequests, root.passwordRequests);
       this.importLogs = mergeUnique(this.importLogs, root.importLogs, false);
+      this.barcodeRegistry = mergeUnique(this.barcodeRegistry, root.barcodeRegistry);
+
+      restoredRecords += expenseProductAndAtmService.restoreSnapshot(
+        {
+          expenseProducts: root.expenseProducts,
+          expenseOutRecords: root.expenseOutRecords,
+          atmTransactions: root.atmTransactions || root.atmCardTransactions,
+          branchAtmLedger: root.branchAtmLedger,
+        },
+        {
+          lockedBranch,
+          resolveBranchId: (id) => this.resolveCanonicalBranchId(id),
+          replace: replaceMode,
+        }
+      );
+
+      const incomingRechargeBackup =
+        root.rechargeBackup && typeof root.rechargeBackup === 'object'
+          ? root.rechargeBackup
+          : Array.isArray(root.rechargeEntries) || Array.isArray(root.rechargeTransactions)
+          ? { transactions: root.rechargeEntries || root.rechargeTransactions }
+          : null;
+      if (incomingRechargeBackup) {
+        restoredRecords += restoreRechargeBackupSnapshot(incomingRechargeBackup, {
+          lockedBranch,
+          resolveBranchId: (id) => this.resolveCanonicalBranchId(id),
+          replace: replaceMode,
+        });
+      }
 
       if (lockedBranch) {
         this.purgeCrossBranchInMemoryCache(lockedBranch);

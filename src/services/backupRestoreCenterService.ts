@@ -247,6 +247,28 @@ export async function parseAndPreviewExcelBackup(
   const cashbook = readSheetRows(wb, 'CASH_TRANSACTIONS');
   const serviceJobs = readSheetRows(wb, 'MOBILE_REPAIRS');
   const warrantyDiaryEntries = readSheetRows(wb, 'WARRANTY_RECORDS');
+  const warrantyDiaryContacts = readSheetRows(wb, 'WARRANTY_CONTACTS');
+  const warrantyTickets = readSheetRows(wb, 'WARRANTY_TICKETS');
+  const warrantyCollectionTasks = readSheetRows(wb, 'WARRANTY_TASKS');
+  const driverCollections = readSheetRows(wb, 'DRIVER_COLLECTIONS');
+  const driverCollectionTasks = readSheetRows(wb, 'DRIVER_TASKS');
+  const branchCashCollections = readSheetRows(wb, 'BRANCH_CASH_COLLECTIONS');
+  const dailyCashVouchers = readSheetRows(wb, 'DAILY_CASH_VOUCHERS');
+  const shopMoneyAccessRecords = readSheetRows(wb, 'SHOP_MONEY_EXCESS');
+  const stockCheckSessions = readSheetRows(wb, 'STOCK_VERIFICATION');
+  const stockShortageBills = readSheetRows(wb, 'STOCK_SHORTAGE_BILLS');
+  const barcodeRegistry = readSheetRows(wb, 'BARCODE_REGISTRY');
+  const partyTransactions = readSheetRows(wb, 'PARTY_TRANSACTIONS');
+  const heldInvoices = readSheetRows(wb, 'HELD_INVOICES');
+  const storeAccounts = readSheetRows(wb, 'STORE_ACCOUNTS');
+  const storePayments = readSheetRows(wb, 'STORE_PAYMENTS');
+  const storePurchaseBills = readSheetRows(wb, 'STORE_PURCHASE_BILLS');
+  const storeSettlements = readSheetRows(wb, 'STORE_SETTLEMENTS');
+  const attendanceRecords = readSheetRows(wb, 'ATTENDANCE');
+  const advanceLoans = readSheetRows(wb, 'ADVANCES');
+  const salaryPayments = readSheetRows(wb, 'SALARIES');
+  const documents = readSheetRows(wb, 'DOCUMENTS');
+  const rechargeEntries = readSheetRows(wb, 'RECHARGE_RECORDS');
   const stockAdjustments = readSheetRows(wb, 'STOCK_ADJUSTMENTS');
 
   const settingsRows = readSheetRows(wb, 'IMPORTANT_SETTINGS');
@@ -271,14 +293,36 @@ export async function parseAndPreviewExcelBackup(
       stockBatches,
       purchases,
       sales,
+      heldInvoices,
       salesReturns,
       purchaseReturns,
       parties,
+      partyTransactions,
       paymentVouchers,
       dailyCashRecords,
       cashbook,
       serviceJobs,
       warrantyDiaryEntries,
+      warrantyDiaryContacts,
+      warrantyTickets,
+      warrantyCollectionTasks,
+      driverCollections,
+      driverCollectionTasks,
+      branchCashCollections,
+      dailyCashVouchers,
+      shopMoneyAccessRecords,
+      stockCheckSessions,
+      stockShortageBills,
+      barcodeRegistry,
+      storeAccounts,
+      storePayments,
+      storePurchaseBills,
+      storeSettlements,
+      attendanceRecords,
+      advanceLoans,
+      salaryPayments,
+      documents,
+      rechargeEntries,
       stockAdjustments,
     },
   });
@@ -460,6 +504,15 @@ export async function buildRestorePreviewFromJson(
   const cashClosing = arr('dailyCashRecords');
   const cashbook = arr('cashbook');
   const repairs = arr('serviceJobs');
+  const rechargeBackup =
+    root.rechargeBackup && typeof root.rechargeBackup === 'object'
+      ? (root.rechargeBackup as Record<string, unknown>)
+      : null;
+  const rechargeArr = (k: string): Array<Record<string, unknown>> =>
+    rechargeBackup && Array.isArray(rechargeBackup[k])
+      ? (rechargeBackup[k] as Array<Record<string, unknown>>)
+      : [];
+
   const otherCollections = [
     ...arr('noStockServices'),
     ...arr('stockBatches'),
@@ -468,6 +521,36 @@ export async function buildRestorePreviewFromJson(
     ...arr('paymentVouchers'),
     ...arr('stockAdjustments'),
     ...arr('warrantyDiaryEntries'),
+    ...arr('warrantyDiaryContacts'),
+    ...arr('warrantyTickets'),
+    ...arr('warrantyCollectionTasks'),
+    ...arr('driverCollections'),
+    ...arr('driverCollectionTasks'),
+    ...arr('branchCashCollections'),
+    ...arr('dailyCashVouchers'),
+    ...arr('shopMoneyAccessRecords'),
+    ...arr('stockCheckSessions'),
+    ...arr('stockShortageBills'),
+    ...arr('barcodeRegistry'),
+    ...arr('partyTransactions'),
+    ...arr('heldInvoices'),
+    ...arr('storeAccounts'),
+    ...arr('storePayments'),
+    ...arr('storePurchaseBills'),
+    ...arr('storeSettlements'),
+    ...arr('documents'),
+    ...arr('expenseProducts'),
+    ...arr('expenseOutRecords'),
+    ...arr('atmTransactions', 'atmCardTransactions'),
+    ...arr('rechargeEntries', 'rechargeTransactions'),
+    ...rechargeArr('operators'),
+    ...rechargeArr('transactions'),
+    ...rechargeArr('topups'),
+    ...rechargeArr('dailyLedgers'),
+    ...rechargeArr('dayClosings'),
+    ...rechargeArr('monthClosings'),
+    ...rechargeArr('registerLines'),
+    ...rechargeArr('registerEntries'),
     ...arr('attendanceRecords', 'attendance'),
     ...arr('advanceLoans', 'advances'),
     ...arr('salaryPayments', 'salaries'),

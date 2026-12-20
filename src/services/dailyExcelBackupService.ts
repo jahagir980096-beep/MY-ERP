@@ -147,6 +147,8 @@ export interface DesktopExcelBackupBridge {
     callback: (payload: { reason: 'app_close' | 'os_shutdown' | 'os_restart' }) => void
   ) => () => void;
   notifyFinalBackupDone?: (result: { ok: boolean; reason?: string; fileName?: string; error?: string }) => void;
+  setLogoutCloseGuard?: (active: boolean) => void;
+  onCloseBlockedWhileLoggedIn?: (callback: () => void) => () => void;
 }
 
 export function getDesktopExcelBackupBridge(): DesktopExcelBackupBridge | null {
@@ -416,8 +418,38 @@ export async function buildProtectedDailyExcelBackup(
   const expenseOutRecords = filterByBranchScope(root.expenseOutRecords, branchId);
   const serviceJobs = filterByBranchScope(root.serviceJobs, branchId);
   const warrantyDiaryEntries = filterByBranchScope(root.warrantyDiaryEntries, branchId);
+  const warrantyDiaryContacts = filterByBranchScope(root.warrantyDiaryContacts, branchId);
+  const warrantyTickets = filterByBranchScope(root.warrantyTickets, branchId);
+  const warrantyCollectionTasks = filterByBranchScope(root.warrantyCollectionTasks, branchId);
+  const driverCollections = filterByBranchScope(root.driverCollections, branchId);
+  const driverCollectionTasks = filterByBranchScope(root.driverCollectionTasks, branchId);
+  const branchCashCollections = filterByBranchScope(root.branchCashCollections, branchId);
+  const dailyCashVouchers = filterByBranchScope(root.dailyCashVouchers, branchId);
+  const shopMoneyAccessRecords = filterByBranchScope(root.shopMoneyAccessRecords, branchId);
+  const stockCheckSessions = filterByBranchScope(root.stockCheckSessions, branchId);
+  const stockShortageBills = filterByBranchScope(root.stockShortageBills, branchId);
+  const barcodeRegistry = filterByBranchScope(root.barcodeRegistry, branchId);
+  const partyTransactions = filterByBranchScope(root.partyTransactions, branchId);
+  const heldInvoices = filterByBranchScope(root.heldInvoices, branchId);
+  const storeAccounts = filterByBranchScope(root.storeAccounts, branchId);
+  const storePayments = filterByBranchScope(root.storePayments, branchId);
+  const storePurchaseBills = filterByBranchScope(root.storePurchaseBills, branchId);
+  const storeSettlements = filterByBranchScope(root.storeSettlements, branchId);
+  const attendanceRecords = filterByBranchScope(root.attendanceRecords || root.attendance, branchId);
+  const advanceLoans = filterByBranchScope(root.advanceLoans || root.advances, branchId);
+  const salaryPayments = filterByBranchScope(root.salaryPayments || root.salaries, branchId);
+  const documents = filterByBranchScope(root.documents, branchId);
+  const rechargeBackupObj =
+    root.rechargeBackup && typeof root.rechargeBackup === 'object'
+      ? (root.rechargeBackup as Record<string, unknown>)
+      : null;
   const rechargeEntries = filterByBranchScope(
-    root.rechargeEntries || root.rechargeTransactions,
+    [
+      ...(Array.isArray(rechargeBackupObj?.transactions) ? rechargeBackupObj.transactions : []),
+      ...(Array.isArray(rechargeBackupObj?.registerEntries) ? rechargeBackupObj.registerEntries : []),
+      ...(Array.isArray(root.rechargeEntries) ? root.rechargeEntries : []),
+      ...(Array.isArray(root.rechargeTransactions) ? root.rechargeTransactions : []),
+    ],
     branchId
   );
   const stockAdjustments = filterByBranchScope(root.stockAdjustments, branchId);
@@ -770,6 +802,132 @@ export async function buildProtectedDailyExcelBackup(
       countInDbTotal: true,
     },
     {
+      name: 'WARRANTY_CONTACTS',
+      rows: normalizeRowsWithBranch(warrantyDiaryContacts, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'name', 'phone'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'WARRANTY_TICKETS',
+      rows: normalizeRowsWithBranch(warrantyTickets, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'customerName', 'itemName', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'WARRANTY_TASKS',
+      rows: normalizeRowsWithBranch(warrantyCollectionTasks, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'driverName', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'DRIVER_COLLECTIONS',
+      rows: normalizeRowsWithBranch(driverCollections, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'date', 'driverName', 'amount', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'DRIVER_TASKS',
+      rows: normalizeRowsWithBranch(driverCollectionTasks, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'date', 'driverName', 'amount', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'BRANCH_CASH_COLLECTIONS',
+      rows: normalizeRowsWithBranch(branchCashCollections, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'date', 'driverName', 'collectedAmount', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'DAILY_CASH_VOUCHERS',
+      rows: normalizeRowsWithBranch(dailyCashVouchers, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'voucherNumber', 'voucherDate', 'supervisorReceivedAmount', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'SHOP_MONEY_EXCESS',
+      rows: normalizeRowsWithBranch(shopMoneyAccessRecords, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'invoiceNumber', 'date', 'excessAmount', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'STOCK_VERIFICATION',
+      rows: normalizeRowsWithBranch(stockCheckSessions, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'date', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'STOCK_SHORTAGE_BILLS',
+      rows: normalizeRowsWithBranch(stockShortageBills, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'date', 'totalShortageValue'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'BARCODE_REGISTRY',
+      rows: normalizeRowsWithBranch(barcodeRegistry, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'barcode', 'itemName'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'PARTY_TRANSACTIONS',
+      rows: normalizeRowsWithBranch(partyTransactions, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'partyId', 'type', 'amount', 'date'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'HELD_INVOICES',
+      rows: normalizeRowsWithBranch(heldInvoices, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'invoiceNumber', 'grandTotal'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'STORE_ACCOUNTS',
+      rows: normalizeRowsWithBranch(storeAccounts, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'storeName', 'balance'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'STORE_PAYMENTS',
+      rows: normalizeRowsWithBranch(storePayments, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'storeId', 'amount', 'date'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'STORE_PURCHASE_BILLS',
+      rows: normalizeRowsWithBranch(storePurchaseBills, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'storeId', 'billNumber', 'totalAmount'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'STORE_SETTLEMENTS',
+      rows: normalizeRowsWithBranch(storeSettlements, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'storeId', 'period', 'netBalance'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'ATTENDANCE',
+      rows: normalizeRowsWithBranch(attendanceRecords, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'employeeId', 'date', 'status'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'ADVANCES',
+      rows: normalizeRowsWithBranch(advanceLoans, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'employeeId', 'amount', 'date'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'SALARIES',
+      rows: normalizeRowsWithBranch(salaryPayments, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'employeeId', 'month', 'netSalary'],
+      countInDbTotal: true,
+    },
+    {
+      name: 'DOCUMENTS',
+      rows: normalizeRowsWithBranch(documents, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'title', 'category'],
+      countInDbTotal: true,
+    },
+    {
       name: 'RECHARGE_RECORDS',
       rows: normalizeRowsWithBranch(rechargeEntries, branchMap, branchId),
       emptyCols: ['id', 'branchId', 'branchName', 'date', 'amount', 'profit'],
@@ -921,6 +1079,27 @@ const COUNTED_DATA_SHEETS = new Set([
   'EXPENSES',
   'MOBILE_REPAIRS',
   'WARRANTY_RECORDS',
+  'WARRANTY_CONTACTS',
+  'WARRANTY_TICKETS',
+  'WARRANTY_TASKS',
+  'DRIVER_COLLECTIONS',
+  'DRIVER_TASKS',
+  'BRANCH_CASH_COLLECTIONS',
+  'DAILY_CASH_VOUCHERS',
+  'SHOP_MONEY_EXCESS',
+  'STOCK_VERIFICATION',
+  'STOCK_SHORTAGE_BILLS',
+  'BARCODE_REGISTRY',
+  'PARTY_TRANSACTIONS',
+  'HELD_INVOICES',
+  'STORE_ACCOUNTS',
+  'STORE_PAYMENTS',
+  'STORE_PURCHASE_BILLS',
+  'STORE_SETTLEMENTS',
+  'ATTENDANCE',
+  'ADVANCES',
+  'SALARIES',
+  'DOCUMENTS',
   'RECHARGE_RECORDS',
   'STOCK_ADJUSTMENTS',
 ]);

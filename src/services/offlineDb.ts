@@ -166,6 +166,12 @@ export interface OfflineErpSnapshot {
   storePurchaseBills?: StorePurchaseBill[];
   storeSettlements?: StoreSettlementRecord[];
   portalActivityLogs?: PortalActivityLog[];
+  barcodeRegistry?: any[];
+  expenseProducts?: any[];
+  expenseOutRecords?: any[];
+  atmTransactions?: any[];
+  branchAtmLedger?: Record<string, any>;
+  rechargeBackup?: Record<string, any>;
 }
 
 export interface ValidatedSnapshotSaveResult {

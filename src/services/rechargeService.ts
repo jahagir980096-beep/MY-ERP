@@ -197,17 +197,236 @@ function syncCashbookEntryInStore(entry: CashbookEntry): void {
 }
 
 // ============================================================================
+// ============================================================================
+// LOCAL OFFLINE CACHE & FULL MULTI-BRANCH BACKUP / RESTORE FOR RECHARGE MODULE
+// ============================================================================
+
+const RECHARGE_LOCAL_CACHE_KEY = 'my_erp_recharge_local_cache_v1';
+
+export interface RechargeBackupSnapshot {
+  operators: RechargeOperator[];
+  transactions: RechargeTransaction[];
+  topups: RechargeBalanceTopup[];
+  dailyLedgers: RechargeDailyLedger[];
+  columnConfigs: RechargeColumnConfig[];
+  dayClosings: RechargeDayClosing[];
+  monthClosings: RechargeMonthClosing[];
+  auditLogs: RechargeAuditLog[];
+  registerLines: RechargeRegisterLineConfig[];
+  registerEntries: RechargeRegisterEntry[];
+}
+
+function createEmptyRechargeCache(): RechargeBackupSnapshot {
+  return {
+    operators: [],
+    transactions: [],
+    topups: [],
+    dailyLedgers: [],
+    columnConfigs: [],
+    dayClosings: [],
+    monthClosings: [],
+    auditLogs: [],
+    registerLines: [],
+    registerEntries: [],
+  };
+}
+
+let rechargeLocalCache: RechargeBackupSnapshot | null = null;
+const rechargeCacheListeners = new Set<() => void>();
+
+function readRechargeLocalCache(): RechargeBackupSnapshot {
+  if (rechargeLocalCache) return rechargeLocalCache;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(RECHARGE_LOCAL_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          rechargeLocalCache = {
+            operators: Array.isArray(parsed.operators) ? parsed.operators : [],
+            transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+            topups: Array.isArray(parsed.topups) ? parsed.topups : [],
+            dailyLedgers: Array.isArray(parsed.dailyLedgers) ? parsed.dailyLedgers : [],
+            columnConfigs: Array.isArray(parsed.columnConfigs) ? parsed.columnConfigs : [],
+            dayClosings: Array.isArray(parsed.dayClosings) ? parsed.dayClosings : [],
+            monthClosings: Array.isArray(parsed.monthClosings) ? parsed.monthClosings : [],
+            auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+            registerLines: Array.isArray(parsed.registerLines) ? parsed.registerLines : [],
+            registerEntries: Array.isArray(parsed.registerEntries) ? parsed.registerEntries : [],
+          };
+          return rechargeLocalCache;
+        }
+      }
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  rechargeLocalCache = createEmptyRechargeCache();
+  return rechargeLocalCache;
+}
+
+function writeRechargeLocalCache(next: RechargeBackupSnapshot): void {
+  rechargeLocalCache = next;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RECHARGE_LOCAL_CACHE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // ignore quota error in localStorage
+  }
+}
+
+function notifyRechargeCacheListeners(): void {
+  rechargeCacheListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function onRechargeLocalCacheChange(listener: () => void): Unsubscribe {
+  rechargeCacheListeners.add(listener);
+  return () => {
+    rechargeCacheListeners.delete(listener);
+  };
+}
+
+function mergeScopedCacheItems<T extends { id?: string; branchId?: string; monthKey?: string }>(
+  existing: T[],
+  incoming: T[],
+  scope: { branchId: string; monthKey?: string }
+): T[] {
+  const retained = existing.filter((item) => {
+    if (item.branchId !== scope.branchId) return true;
+    if (scope.monthKey && item.monthKey !== scope.monthKey) return true;
+    return false;
+  });
+  return [...retained, ...incoming];
+}
+
+function cacheRechargeCollection<
+  K extends Exclude<keyof RechargeBackupSnapshot, 'columnConfigs'>
+>(key: K, items: RechargeBackupSnapshot[K], scope: { branchId: string; monthKey?: string }): void {
+  const cur = readRechargeLocalCache();
+  const merged = mergeScopedCacheItems(cur[key] as any[], items as any[], scope) as RechargeBackupSnapshot[K];
+  writeRechargeLocalCache({ ...cur, [key]: merged });
+}
+
+function cacheRechargeColumnConfig(config: RechargeColumnConfig): void {
+  const cur = readRechargeLocalCache();
+  const retained = cur.columnConfigs.filter((c) => c.branchId !== config.branchId);
+  writeRechargeLocalCache({ ...cur, columnConfigs: [...retained, config] });
+}
+
+export function exportRechargeBackupSnapshot(): RechargeBackupSnapshot {
+  const cur = readRechargeLocalCache();
+  return {
+    operators: [...cur.operators],
+    transactions: [...cur.transactions],
+    topups: [...cur.topups],
+    dailyLedgers: [...cur.dailyLedgers],
+    columnConfigs: [...cur.columnConfigs],
+    dayClosings: [...cur.dayClosings],
+    monthClosings: [...cur.monthClosings],
+    auditLogs: [...cur.auditLogs],
+    registerLines: [...cur.registerLines],
+    registerEntries: [...cur.registerEntries],
+  };
+}
+
+export function restoreRechargeBackupSnapshot(
+  incoming: Partial<RechargeBackupSnapshot> | null | undefined,
+  options?: {
+    lockedBranch?: string | null;
+    resolveBranchId?: (id: string) => string;
+    replace?: boolean;
+  }
+): number {
+  if (!incoming || typeof incoming !== 'object') return 0;
+  const cur = readRechargeLocalCache();
+  const lockedBranch = options?.lockedBranch || null;
+  const resolveBr = options?.resolveBranchId || ((id: string) => id);
+  const replace = Boolean(options?.replace && !lockedBranch);
+  let restored = 0;
+
+  const mergeById = <T extends { id?: string; branchId?: string }>(
+    current: T[],
+    next?: T[]
+  ): T[] => {
+    if (!Array.isArray(next)) return current;
+    if (next.length === 0) return replace ? [] : current;
+    const map = replace ? new Map<string, T>() : new Map(current.map((x) => [String(x.id || ''), x]));
+    for (const item of next) {
+      if (!item || !item.id) continue;
+      if (lockedBranch) {
+        const itemBr = item.branchId;
+        if (!itemBr || resolveBr(itemBr) !== lockedBranch) continue;
+      }
+      map.set(String(item.id), item);
+      restored += 1;
+    }
+    return Array.from(map.values());
+  };
+
+  const mergeConfigs = (
+    current: RechargeColumnConfig[],
+    next?: RechargeColumnConfig[]
+  ): RechargeColumnConfig[] => {
+    if (!Array.isArray(next)) return current;
+    if (next.length === 0) return replace ? [] : current;
+    const map = replace ? new Map<string, RechargeColumnConfig>() : new Map(current.map((x) => [x.branchId, x]));
+    for (const cfg of next) {
+      if (!cfg || !cfg.branchId) continue;
+      if (lockedBranch && resolveBr(cfg.branchId) !== lockedBranch) continue;
+      map.set(cfg.branchId, cfg);
+      restored += 1;
+    }
+    return Array.from(map.values());
+  };
+
+  const nextState: RechargeBackupSnapshot = {
+    operators: mergeById(cur.operators, incoming.operators),
+    transactions: mergeById(cur.transactions, incoming.transactions),
+    topups: mergeById(cur.topups, incoming.topups),
+    dailyLedgers: mergeById(cur.dailyLedgers, incoming.dailyLedgers),
+    columnConfigs: mergeConfigs(cur.columnConfigs, incoming.columnConfigs),
+    dayClosings: mergeById(cur.dayClosings, incoming.dayClosings),
+    monthClosings: mergeById(cur.monthClosings, incoming.monthClosings),
+    auditLogs: mergeById(cur.auditLogs, incoming.auditLogs),
+    registerLines: mergeById(cur.registerLines, incoming.registerLines),
+    registerEntries: mergeById(cur.registerEntries, incoming.registerEntries),
+  };
+
+  writeRechargeLocalCache(nextState);
+  notifyRechargeCacheListeners();
+  return restored;
+}
+
+// ============================================================================
 // REAL-TIME BOUNDED SUBSCRIPTIONS (Strictly Scoped by branchId & monthKey)
 // ============================================================================
 
 function attachQuotaGuardedListener(
   collectionName: string,
   attach: () => Unsubscribe,
-  onError?: (message: string) => void
+  onError?: (message: string) => void,
+  deliverCached?: () => void
 ): Unsubscribe {
+  if (deliverCached) {
+    try {
+      deliverCached();
+    } catch {
+      // ignore
+    }
+  }
+  const stopCacheWatch = deliverCached ? onRechargeLocalCacheChange(deliverCached) : () => {};
   if (isFirestoreQuotaCircuitOpen()) {
     onError?.('Cloud reads are paused briefly due to Firestore daily quota limits.');
-    return () => {};
+    return () => {
+      stopCacheWatch();
+    };
   }
   let innerUnsub: Unsubscribe | null = attach();
   const stopQuotaWatch = onQuotaCircuitChange((open) => {
@@ -216,10 +435,16 @@ function attachQuotaGuardedListener(
         innerUnsub();
       } catch {}
       innerUnsub = null;
+      if (deliverCached) {
+        try {
+          deliverCached();
+        } catch {}
+      }
       onError?.(`Firestore quota limit reached (${collectionName}). Cloud listener paused safely.`);
     }
   });
   return () => {
+    stopCacheWatch();
     stopQuotaWatch();
     if (innerUnsub) {
       try {
@@ -239,6 +464,12 @@ export function subscribeRechargeOperators(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .operators.filter((x) => x.branchId === branchId)
+      .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_operators'),
     where('branchId', '==', branchId),
@@ -253,14 +484,17 @@ export function subscribeRechargeOperators(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeOperator, 'id'>) }))
             .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+          cacheRechargeCollection('operators', list, { branchId });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_operators' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -274,6 +508,12 @@ export function subscribeRechargeTransactions(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .transactions.filter((x) => x.branchId === branchId && x.monthKey === monthKey)
+      .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_transactions'),
     where('branchId', '==', branchId),
@@ -289,14 +529,17 @@ export function subscribeRechargeTransactions(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeTransaction, 'id'>) }))
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+          cacheRechargeCollection('transactions', list, { branchId, monthKey });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_transactions' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -310,6 +553,12 @@ export function subscribeRechargeTopups(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .topups.filter((x) => x.branchId === branchId && x.monthKey === monthKey)
+      .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_balance_topups'),
     where('branchId', '==', branchId),
@@ -325,14 +574,17 @@ export function subscribeRechargeTopups(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeBalanceTopup, 'id'>) }))
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+          cacheRechargeCollection('topups', list, { branchId, monthKey });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_balance_topups' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -346,6 +598,12 @@ export function subscribeRechargeDailyLedgers(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .dailyLedgers.filter((x) => x.branchId === branchId && x.monthKey === monthKey)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_daily_ledgers'),
     where('branchId', '==', branchId),
@@ -361,14 +619,17 @@ export function subscribeRechargeDailyLedgers(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeDailyLedger, 'id'>) }))
             .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          cacheRechargeCollection('dailyLedgers', list, { branchId, monthKey });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_daily_ledgers' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -381,6 +642,11 @@ export function subscribeRechargeColumnConfig(
     onData(null);
     return () => {};
   }
+  const deliverCached = () => {
+    const found = readRechargeLocalCache().columnConfigs.find((c) => c.branchId === branchId);
+    if (found) onData(found);
+    else if (isFirestoreQuotaCircuitOpen()) onData({ branchId, columns: [], updatedAt: '', updatedBy: '' });
+  };
   const ref = doc(db, 'recharge_column_configs', buildSafeDocId(branchId));
   return attachQuotaGuardedListener(
     'recharge_column_configs',
@@ -389,21 +655,27 @@ export function subscribeRechargeColumnConfig(
         ref,
         (snap) => {
           if (!snap.exists()) {
-            onData({ branchId, columns: [], updatedAt: '', updatedBy: '' });
+            const emptyCfg: RechargeColumnConfig = { branchId, columns: [], updatedAt: '', updatedBy: '' };
+            cacheRechargeColumnConfig(emptyCfg);
+            onData(emptyCfg);
             return;
           }
           const raw = snap.data() as RechargeColumnConfig;
           const cols = Array.isArray(raw.columns)
             ? [...raw.columns].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
             : [];
-          onData({ ...raw, branchId, columns: cols });
+          const resolvedCfg: RechargeColumnConfig = { ...raw, branchId, columns: cols };
+          cacheRechargeColumnConfig(resolvedCfg);
+          onData(resolvedCfg);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_column_configs' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -417,6 +689,12 @@ export function subscribeRechargeDayClosings(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .dayClosings.filter((x) => x.branchId === branchId && x.monthKey === monthKey)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_day_closings'),
     where('branchId', '==', branchId),
@@ -432,14 +710,17 @@ export function subscribeRechargeDayClosings(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeDayClosing, 'id'>) }))
             .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          cacheRechargeCollection('dayClosings', list, { branchId, monthKey });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_day_closings' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -452,6 +733,12 @@ export function subscribeRechargeMonthClosings(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .monthClosings.filter((x) => x.branchId === branchId)
+      .sort((a, b) => (b.monthKey || '').localeCompare(a.monthKey || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_month_closings'),
     where('branchId', '==', branchId),
@@ -466,14 +753,17 @@ export function subscribeRechargeMonthClosings(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeMonthClosing, 'id'>) }))
             .sort((a, b) => (b.monthKey || '').localeCompare(a.monthKey || ''));
+          cacheRechargeCollection('monthClosings', list, { branchId });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_month_closings' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -486,6 +776,12 @@ export function subscribeRechargeAuditLogs(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .auditLogs.filter((x) => x.branchId === branchId)
+      .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_audit_logs'),
     where('branchId', '==', branchId),
@@ -500,14 +796,17 @@ export function subscribeRechargeAuditLogs(
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeAuditLog, 'id'>) }))
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+          cacheRechargeCollection('auditLogs', list, { branchId });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_audit_logs' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -2587,6 +2886,15 @@ export function subscribeRechargeRegisterLines(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .registerLines.filter((x) => x.branchId === branchId)
+      .sort((a, b) => {
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+      });
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_register_lines'),
     where('branchId', '==', branchId),
@@ -2604,14 +2912,17 @@ export function subscribeRechargeRegisterLines(
               if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
               return (a.createdAt || '').localeCompare(b.createdAt || '');
             });
+          cacheRechargeCollection('registerLines', list, { branchId });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_register_lines' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -2818,6 +3129,19 @@ export function subscribeRechargeRegisterEntries(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .registerEntries.filter((x) => x.branchId === branchId && x.monthKey === monthKey)
+      .filter((e) => typeof e.operatorKey === 'string' && e.operatorKey.trim().length >= 2)
+      .sort((a, b) => {
+        const dateDiff = (a.date || '').localeCompare(b.date || '');
+        if (dateDiff !== 0) return dateDiff;
+        const rankDiff = getOperatorSortRank(a.operatorKey) - getOperatorSortRank(b.operatorKey);
+        if (rankDiff !== 0) return rankDiff;
+        return (a.operatorKey || '').localeCompare(b.operatorKey || '');
+      });
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_register_entries'),
     where('branchId', '==', branchId),
@@ -2840,14 +3164,17 @@ export function subscribeRechargeRegisterEntries(
               if (rankDiff !== 0) return rankDiff;
               return (a.operatorKey || '').localeCompare(b.operatorKey || '');
             });
+          cacheRechargeCollection('registerEntries', list, { branchId, monthKey });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_register_entries' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
@@ -2860,6 +3187,19 @@ export function subscribeRechargeRegisterBranchHistory(
     onData([]);
     return () => {};
   }
+  const deliverCached = () => {
+    const cached = readRechargeLocalCache()
+      .registerEntries.filter((x) => x.branchId === branchId)
+      .filter((e) => typeof e.operatorKey === 'string' && e.operatorKey.trim().length >= 2)
+      .sort((a, b) => {
+        const dateDiff = (a.date || '').localeCompare(b.date || '');
+        if (dateDiff !== 0) return dateDiff;
+        const rankDiff = getOperatorSortRank(a.operatorKey) - getOperatorSortRank(b.operatorKey);
+        if (rankDiff !== 0) return rankDiff;
+        return (a.operatorKey || '').localeCompare(b.operatorKey || '');
+      });
+    if (cached.length > 0 || isFirestoreQuotaCircuitOpen()) onData(cached);
+  };
   const q = query(
     collection(db, 'recharge_register_entries'),
     where('branchId', '==', branchId),
@@ -2881,14 +3221,17 @@ export function subscribeRechargeRegisterBranchHistory(
               if (rankDiff !== 0) return rankDiff;
               return (a.operatorKey || '').localeCompare(b.operatorKey || '');
             });
+          cacheRechargeCollection('registerEntries', list, { branchId });
           onData(list);
         },
         (err) => {
+          deliverCached();
           const diag = classifyFirestoreFailure(err, { collection: 'recharge_register_entries' });
           onError?.(diag.message);
         }
       ),
-    onError
+    onError,
+    deliverCached
   );
 }
 
