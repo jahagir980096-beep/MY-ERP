@@ -865,37 +865,6 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             <span className="hidden md:inline">{pt('drv_mod_dashboard')}</span>
           </button>
 
-          {/* Unified F5 New + F3 Undo Mode Controls */}
-          <button
-            type="button"
-            disabled={!canCollectCash || newEntryMode}
-            onClick={() => {
-              if (!canCollectCash || newEntryMode) return;
-              setActiveNav('new_collection');
-              setNewEntryMode(true);
-              showFeedback('ok', 'New Entry Mode Unlocked (F5)');
-            }}
-            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f5New', canCollectCash && !newEntryMode)}`}
-            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : 'Press F5 for New Entry Mode'}
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>F5 {t('New')}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!newEntryMode}
-            onClick={() => {
-              if (!newEntryMode) return;
-              setNewEntryMode(false);
-              showFeedback('ok', 'Returned to VIEW ONLY Mode');
-            }}
-            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f3Undo', newEntryMode)}`}
-            title="Press F3 to Undo & unlock Back"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-            <span>F3 {t('Undo')}</span>
-          </button>
-
           <button
             type="button"
             onClick={() => {

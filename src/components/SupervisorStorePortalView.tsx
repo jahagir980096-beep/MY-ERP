@@ -1480,35 +1480,6 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
           <button
             type="button"
-            disabled={newEntryMode}
-            onClick={() => {
-              if (newEntryMode) return;
-              setNewEntryMode(true);
-              showToast('ok', 'New Entry Mode Unlocked (F5) — You can now create new entries.');
-            }}
-            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f5New', !newEntryMode)}`}
-            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : 'Press F5 for New Entry Mode.'}
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>F5 {t('New')}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!newEntryMode}
-            onClick={() => {
-              if (!newEntryMode) return;
-              setNewEntryMode(false);
-              showToast('ok', 'Returned to VIEW ONLY Mode');
-            }}
-            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f3Undo', newEntryMode)}`}
-            title="Press F3 to Undo & unlock Back"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-            <span>F3 {t('Undo')}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => {
               if (activeModule === 'notifications' && !notifPanelOpen) {
                 if (canGoBack) handleNavBack();
