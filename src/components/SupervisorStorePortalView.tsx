@@ -200,6 +200,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     setActiveModuleState(navHistory[nextIdx]);
   }, [navHistory, navIndex]);
   const [dashTab, setDashTab] = useState<DashTableTab>('branch_status');
+  const [handoverFilterTab, setHandoverFilterTab] = useState<'all' | 'pending' | 'received'>('all');
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Zero-lag background scroll lock when mobile drawer is open (avoids position:fixed full-DOM reflow on iOS Safari)
@@ -825,7 +826,39 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   }, [scopedCollections]);
 
   const pendingHandovers = useMemo(
-    () => scopedCollections.filter((c) => c.status === 'handover_pending' || c.status === 'driver_received'),
+    () =>
+      scopedCollections.filter(
+        (c) =>
+          c.status === 'handover_pending' ||
+          c.status === 'driver_received' ||
+          (c.status === 'partial_collected' && c.driverReceivedAmount - c.supervisorReceivedAmount > 0.009)
+      ),
+    [scopedCollections],
+  );
+  const receivedHandovers = useMemo(
+    () =>
+      scopedCollections.filter(
+        (c) =>
+          c.status !== 'cancelled' &&
+          (c.status === 'supervisor_received' ||
+            c.status === 'completed' ||
+            c.supervisorReceivedAmount > 0.009)
+      ),
+    [scopedCollections],
+  );
+  const allHandoverRecords = useMemo(
+    () =>
+      scopedCollections.filter(
+        (c) =>
+          c.status !== 'cancelled' &&
+          (c.status === 'handover_pending' ||
+            c.status === 'driver_received' ||
+            c.status === 'supervisor_received' ||
+            c.status === 'completed' ||
+            c.driverReceivedAmount > 0.009 ||
+            c.supervisorReceivedAmount > 0.009 ||
+            Boolean(c.handoverSubmittedAt))
+      ),
     [scopedCollections],
   );
   const pendingClosingApprovals = useMemo(
@@ -2578,13 +2611,48 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {/* ============================================================== */}
           {/* MODULE 5 & 6: DRIVER CASH COLLECTION & CASH HANDOVER */}
           {/* ============================================================== */}
-          {(activeModule === 'driver_collection' || activeModule === 'cash_handover') && (
+          {(activeModule === 'driver_collection' || activeModule === 'cash_handover') && (() => {
+            const visibleRows =
+              activeModule === 'cash_handover'
+                ? handoverFilterTab === 'pending'
+                  ? pendingHandovers
+                  : handoverFilterTab === 'received'
+                  ? receivedHandovers
+                  : allHandoverRecords
+                : scopedCollections;
+            return (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 font-extrabold text-sm">
-                {activeModule === 'cash_handover' ? t('Cash Handover Queue (Awaiting Supervisor Confirmation)') : t('All Driver Cash Collections')}
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-extrabold text-sm">
+                  {activeModule === 'cash_handover' ? t('Cash Handover Queue & History') : t('All Driver Cash Collections')}
+                </span>
+                {activeModule === 'cash_handover' && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'all', label: `${t('All Handovers')} (${allHandoverRecords.length})` },
+                        { id: 'pending', label: `${t('Pending Confirm')} (${pendingHandovers.length})` },
+                        { id: 'received', label: `${t('Received / Completed')} (${receivedHandovers.length})` },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setHandoverFilterTab(tab.id)}
+                        className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                          handoverFilterTab === tab.id
+                            ? 'bg-[#7D1747] border-[#7D1747] text-white shadow-2xs'
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#E2AFC3]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[780px] text-xs">
+                <table className="w-full min-w-[840px] text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800">
                     <tr>
                       <th className="px-3 py-2 text-left whitespace-nowrap">{t('Ref / Date')}</th>
@@ -2592,14 +2660,40 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <th className="px-3 py-2 text-left whitespace-nowrap">{t('Salesman / Driver')}</th>
                       <th className="px-3 py-2 text-right whitespace-nowrap">{t('Closing')}</th>
                       <th className="px-3 py-2 text-right whitespace-nowrap">{t('Driver Recv')}</th>
+                      <th className="px-3 py-2 text-right whitespace-nowrap">{t('Sup. Recv')}</th>
                       <th className="px-3 py-2 text-right whitespace-nowrap">{t('Remaining')}</th>
                       <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
                       <th className="px-3 py-2 text-right whitespace-nowrap">{t('Action')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {(activeModule === 'cash_handover' ? pendingHandovers : scopedCollections).map((c) => {
+                    {visibleRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                          {activeModule === 'cash_handover' && handoverFilterTab === 'pending'
+                            ? t('No pending driver cash handovers awaiting confirmation.')
+                            : t('No cash handover records found for the selected branches.')}
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleRows.map((c) => {
                       const bd = resolveClosingPaymentBreakdown(c, erpStore.dailyCashRecords);
+                      const statusCls =
+                        c.status === 'completed'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : c.status === 'supervisor_received'
+                          ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
+                          : c.status === 'handover_pending'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          : c.status === 'driver_received'
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+                      const canReceiveNow =
+                        c.status !== 'completed' &&
+                        c.status !== 'cancelled' &&
+                        (c.status === 'handover_pending' ||
+                          c.status === 'driver_received' ||
+                          c.driverReceivedAmount - c.supervisorReceivedAmount > 0.009);
                       return (
                         <tr key={c.id}>
                           <td className="px-3 py-2 font-mono font-bold whitespace-nowrap">
@@ -2623,8 +2717,13 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-bold text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">QAR {c.driverReceivedAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">QAR {c.supervisorReceivedAmount.toFixed(2)}</td>
                           <td className="px-3 py-2 text-right font-bold text-rose-600 tabular-nums whitespace-nowrap">QAR {c.remainingPendingAmount.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-center uppercase text-[10px] font-bold whitespace-nowrap">{t(c.status)}</td>
+                          <td className="px-3 py-2 text-center whitespace-nowrap">
+                            <span className={`px-2 py-0.5 rounded-full uppercase text-[10px] font-bold ${statusCls}`}>
+                              {t(c.status)}
+                            </span>
+                          </td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1">
                               <button
@@ -2634,14 +2733,23 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               >
                                 <FileText className="w-3 h-3" /> {t('Closing Slip')}
                               </button>
-                              {c.status !== 'completed' && c.status !== 'cancelled' && (
+                              {c.voucherId && (
+                                <button
+                                  type="button"
+                                  onClick={() => openVoucherById(c.voucherId)}
+                                  className="px-2 py-1 rounded bg-[#7D1747] hover:bg-[#5E1438] text-white text-[11px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <Receipt className="w-3 h-3" /> {t('Voucher')}
+                                </button>
+                              )}
+                              {canReceiveNow && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setReceivingColId(c.id);
                                     setActiveModule('supervisor_receiving');
                                   }}
-                                  className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold"
+                                  className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
                                 >
                                   {t('Receive Cash')}
                                 </button>
@@ -2650,12 +2758,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           </td>
                         </tr>
                       );
-                    })}
+                    })
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* ============================================================== */}
           {/* MODULE 7: SUPERVISOR CASH RECEIVING -> AUTO VOUCHER */}
