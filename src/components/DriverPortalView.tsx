@@ -309,6 +309,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       filterVal,
       branchScope.allowedBranchIds,
       branchScope.mode === 'all',
+      (id) => erpStore.resolveCanonicalBranchId(id),
     );
     const driverFiltered = inspectedDriver
       ? branchFiltered.filter(
@@ -326,10 +327,20 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   // Scoped COD invoice tasks (preserved legacy workflow)
   const scopedCodTasks = useMemo(() => {
     const filterVal = selectedBranchId === 'ALL' && branchScope.canSelectAll ? 'ALL' : selectedBranchId || branchScope.defaultBranchId;
+    const allowedCanon = new Set(branchScope.allowedBranchIds.map((id) => erpStore.resolveCanonicalBranchId(id)));
     const base = erpStore.driverCollectionTasks.filter(
-      (t) => t.driverId === scopeUser.id || branchScope.mode === 'all' || branchScope.allowedBranchIds.includes(t.branchId),
+      (t) =>
+        t.driverId === scopeUser.id ||
+        branchScope.mode === 'all' ||
+        allowedCanon.has(erpStore.resolveCanonicalBranchId(t.branchId)),
     );
-    return filterRecordsBySelectedBranches(base, filterVal, branchScope.allowedBranchIds, branchScope.mode === 'all');
+    return filterRecordsBySelectedBranches(
+      base,
+      filterVal,
+      branchScope.allowedBranchIds,
+      branchScope.mode === 'all',
+      (id) => erpStore.resolveCanonicalBranchId(id),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [erpStore.driverCollectionTasks, erpStore.storeVersion, selectedBranchId, branchScope, scopeUser.id]);
 
@@ -341,6 +352,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       filterVal,
       branchScope.allowedBranchIds,
       branchScope.mode === 'all',
+      (id) => erpStore.resolveCanonicalBranchId(id),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [erpStore.dailyCashVouchers, erpStore.storeVersion, selectedBranchId, branchScope]);
@@ -570,8 +582,8 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
   const handleManualNewCollection = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEntryMode) {
-      showFeedback('err', 'VIEW ONLY Mode active — Press F5 to enable New Entry Mode.');
+    if (!canCollectCash) {
+      showFeedback('err', t('You do not have permission to create cash collection entries.'));
       return;
     }
     const amt = roundMoney(parseFloat(manualAmount));
@@ -1692,111 +1704,84 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   <h2 className="text-base font-extrabold">{t('New Cash Collection Entry')}</h2>
                   <p className="text-xs text-slate-500">{t('Default mode is VIEW ONLY. Press F5 to unlock entry form.')}</p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={!canCollectCash || newEntryMode}
-                    onClick={() => {
-                      if (!canCollectCash || newEntryMode) return;
-                      setNewEntryMode(true);
-                    }}
-                    className={getErpKeyBtnClass('f5New', canCollectCash && !newEntryMode)}
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    {t('Press F5 to Unlock')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!newEntryMode}
-                    onClick={() => setNewEntryMode(false)}
-                    className={getErpKeyBtnClass('f3Undo', newEntryMode)}
-                  >
-                    <Undo2 className="w-3.5 h-3.5" />
-                    F3 {t('Undo')}
-                  </button>
-                </div>
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-lg">
+                  {t('Ready for Entry')}
+                </span>
               </div>
 
-              {!newEntryMode ? (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-3">
-                  <Lock className="w-5 h-5 shrink-0" />
-                  <div>
-                    <p className="font-bold">{t('Portal is in VIEW ONLY Mode')}</p>
-                    <p>{t('Press F5 on your keyboard or click "Press F5 to Unlock" above to create a new Cash Collection entry.')}</p>
-                  </div>
+              <form onSubmit={handleManualNewCollection} className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold mb-1">{t('Authorized Branch *')}</label>
+                  <select
+                    value={manualBranchId}
+                    onChange={(e) => setManualBranchId(e.target.value)}
+                    required
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
+                  >
+                    {authorizedBranches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shopName || b.name} ({b.branchCode})
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ) : (
-                <form onSubmit={handleManualNewCollection} className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-bold mb-1">{t('Authorized Branch *')}</label>
-                    <select
-                      value={manualBranchId}
-                      onChange={(e) => setManualBranchId(e.target.value)}
+                    <label className="block font-bold mb-1">{t('Cash Closing Amount (QAR) *')}</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
                       required
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
-                    >
-                      {authorizedBranches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.shopName || b.name} ({b.branchCode})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold mb-1">{t('Cash Closing Amount (QAR) *')}</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        required
-                        value={manualAmount}
-                        onChange={(e) => setManualAmount(e.target.value)}
-                        placeholder="0.00"
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold mb-1">{t('Salesman Name *')}</label>
-                      <input
-                        type="text"
-                        required
-                        value={manualSalesman}
-                        onChange={(e) => setManualSalesman(e.target.value)}
-                        placeholder={t('Salesman')}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                      />
-                    </div>
+                      value={manualAmount}
+                      onChange={(e) => setManualAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums"
+                    />
                   </div>
                   <div>
-                    <label className="block font-bold mb-1">{t('Remarks / Notes')}</label>
-                    <textarea
-                      rows={2}
-                      value={manualRemarks}
-                      onChange={(e) => setManualRemarks(e.target.value)}
-                      placeholder={t('Remarks')}
+                    <label className="block font-bold mb-1">{t('Salesman Name *')}</label>
+                    <input
+                      type="text"
+                      required
+                      value={manualSalesman}
+                      onChange={(e) => setManualSalesman(e.target.value)}
+                      placeholder={t('Salesman')}
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
                     />
                   </div>
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setNewEntryMode(false)}
-                      className={getErpKeyBtnClass('f3Undo', newEntryMode)}
-                    >
-                      <Undo2 className="w-3.5 h-3.5" />
-                      {t('Cancel (F3)')}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={!canCollectCash || !newEntryMode}
-                      className={getErpKeyBtnClass('savePost', canCollectCash && newEntryMode)}
-                    >
-                      {t('Save Cash Entry')}
-                    </button>
-                  </div>
-                </form>
-              )}
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">{t('Remarks / Notes')}</label>
+                  <textarea
+                    rows={2}
+                    value={manualRemarks}
+                    onChange={(e) => setManualRemarks(e.target.value)}
+                    placeholder={t('Remarks')}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualAmount('');
+                      setManualSalesman('');
+                      setManualRemarks('');
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {t('Clear')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!canCollectCash}
+                    className={getErpKeyBtnClass('savePost', canCollectCash)}
+                  >
+                    {t('Save Cash Entry')}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
 

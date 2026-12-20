@@ -497,11 +497,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setSelectedSingleBranchId(authorizedBranches[0].id);
     }
     if (authorizedBranches.length > 0) {
-      const stillValid = authorizedBranches.some((b) => b.id === stockSelectedBranchId);
+      const isAllSelected = stockSelectedBranchId === 'ALL' && branchScope.canSelectAll;
+      const stillValid = isAllSelected || authorizedBranches.some((b) => b.id === stockSelectedBranchId);
       if (!stockSelectedBranchId || !stillValid) {
         const preferred =
           branchFilterMode === 'SINGLE' && selectedSingleBranchId && authorizedBranches.some((b) => b.id === selectedSingleBranchId)
             ? selectedSingleBranchId
+            : branchScope.canSelectAll && branchFilterMode === 'ALL'
+            ? 'ALL'
             : authorizedBranches[0].id;
         setStockSelectedBranchId(preferred);
       }
@@ -518,7 +521,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     return selectedSingleBranchId || branchScope.allowedBranchIds[0] || 'ALL';
   }, [branchFilterMode, branchScope, selectedMultiBranchIds, selectedSingleBranchId]);
 
-  // Scoped datasets
+  const resolveCanonBranch = useCallback(
+    (bId?: string) => erpStore.resolveCanonicalBranchId(bId),
+    [],
+  );
+
+  // Scoped datasets (canonically branch-matched so legacy/alias branch IDs never disappear)
   const scopedSales = useMemo(
     () =>
       filterRecordsBySelectedBranches(
@@ -526,9 +534,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.sales, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.sales, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
   const scopedClosings = useMemo(
@@ -538,9 +547,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.dailyCashRecords, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.dailyCashRecords, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
   const scopedCollections = useMemo(
@@ -550,9 +560,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.branchCashCollections, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.branchCashCollections, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
   const scopedVouchers = useMemo(
@@ -562,22 +573,22 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.dailyCashVouchers, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.dailyCashVouchers, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
-  const scopedStoreAccounts = useMemo(
-    () =>
-      erpStore.storeAccounts.filter(
-        (s) =>
-          s.branchId === 'ALL' ||
-          branchScope.mode === 'all' ||
-          branchScope.allowedBranchIds.includes(s.branchId),
-      ),
+  const scopedStoreAccounts = useMemo(() => {
+    const allowedCanon = new Set(branchScope.allowedBranchIds.map((id) => resolveCanonBranch(id)));
+    return erpStore.storeAccounts.filter(
+      (s) =>
+        s.branchId === 'ALL' ||
+        branchScope.mode === 'all' ||
+        allowedCanon.has(resolveCanonBranch(s.branchId)),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.storeAccounts, erpStore.storeVersion, branchScope],
-  );
+  }, [erpStore.storeAccounts, erpStore.storeVersion, branchScope, resolveCanonBranch]);
 
   useEffect(() => {
     if (!selectedStoreId && scopedStoreAccounts[0]) {
@@ -597,9 +608,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.storePayments, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.storePayments, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
   const scopedStoreBills = useMemo(
@@ -609,10 +621,26 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.storePurchaseBills, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.storePurchaseBills, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
+
+  const scopedBranchPurchases = useMemo(
+    () =>
+      filterRecordsBySelectedBranches(
+        erpStore.purchases.filter((p) => p.status !== 'cancelled'),
+        effectiveBranchFilter,
+        branchScope.allowedBranchIds,
+        branchScope.mode === 'all',
+        resolveCanonBranch,
+      ).sort((a, b) => (b.purchaseDate || b.createdAt || '').localeCompare(a.purchaseDate || a.createdAt || '')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.purchases, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
+  );
+
+  const [purchaseBillTab, setPurchaseBillTab] = useState<'branch' | 'store'>('branch');
 
   const scopedSettlements = useMemo(
     () =>
@@ -621,9 +649,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.storeSettlements, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.storeSettlements, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
   const scopedActivities = useMemo(
@@ -633,9 +662,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         effectiveBranchFilter,
         branchScope.allowedBranchIds,
         branchScope.mode === 'all',
+        resolveCanonBranch,
       ).slice(0, 60),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [erpStore.portalActivityLogs, erpStore.storeVersion, effectiveBranchFilter, branchScope],
+    [erpStore.portalActivityLogs, erpStore.storeVersion, effectiveBranchFilter, branchScope, resolveCanonBranch],
   );
 
   const myNotifications = useMemo(() => {
@@ -713,33 +743,43 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   }, [activeStoreAccount, scopedCollections, scopedVouchers, erpStore.storePurchaseBills, erpStore.storePayments, settleStart, settleEnd, settleReceiptAmt, erpStore.storeVersion]);
 
   const effectiveStockBranchId = useMemo(() => {
+    if (stockSelectedBranchId === 'ALL' && branchScope.canSelectAll) {
+      return 'ALL';
+    }
     if (stockSelectedBranchId && authorizedBranches.some((b) => b.id === stockSelectedBranchId)) {
       return stockSelectedBranchId;
     }
     if (branchFilterMode === 'SINGLE' && selectedSingleBranchId && authorizedBranches.some((b) => b.id === selectedSingleBranchId)) {
       return selectedSingleBranchId;
     }
+    if (branchScope.canSelectAll && branchFilterMode === 'ALL') {
+      return 'ALL';
+    }
     return authorizedBranches[0]?.id || '';
-  }, [stockSelectedBranchId, authorizedBranches, branchFilterMode, selectedSingleBranchId]);
+  }, [stockSelectedBranchId, authorizedBranches, branchFilterMode, selectedSingleBranchId, branchScope.canSelectAll]);
 
   const activeStockBranch = useMemo(
-    () => authorizedBranches.find((b) => b.id === effectiveStockBranchId) || null,
+    () =>
+      effectiveStockBranchId === 'ALL'
+        ? null
+        : authorizedBranches.find((b) => b.id === effectiveStockBranchId) || null,
     [authorizedBranches, effectiveStockBranchId],
   );
 
-  // Stock Checking rows (strictly permission gated & isolated to the single selected active branch)
+  // Stock Checking rows (strictly permission gated & canonically branch-matched)
   const stockRows = useMemo(() => {
     if (!canViewStock || !effectiveStockBranchId) return [];
     const raw = buildBranchStockCheckRows({
       branches: authorizedBranches,
       allowedBranchIds: authorizedBranches.map((b) => b.id),
-      isAllMode: false,
+      isAllMode: effectiveStockBranchId === 'ALL' && branchScope.canSelectAll,
       selectedBranchFilter: effectiveStockBranchId,
       mobiles: erpStore.mobilePhones,
       watches: erpStore.watches,
       accessories: erpStore.accessories,
       sales: erpStore.sales,
       stockCheckSessions: erpStore.stockCheckSessions,
+      resolveBranchId: resolveCanonBranch,
     });
     return raw.filter((r) => {
       if (stockOnlyLow && !r.isLowStock) return false;
@@ -753,7 +793,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canViewStock, authorizedBranches, effectiveStockBranchId, erpStore.mobilePhones, erpStore.watches, erpStore.accessories, erpStore.sales, erpStore.stockCheckSessions, erpStore.storeVersion, stockSearch, stockOnlyLow]);
+  }, [canViewStock, authorizedBranches, effectiveStockBranchId, branchScope.canSelectAll, erpStore.mobilePhones, erpStore.watches, erpStore.accessories, erpStore.sales, erpStore.stockCheckSessions, erpStore.storeVersion, stockSearch, stockOnlyLow, resolveCanonBranch]);
 
   // Dashboard KPI Calculations
   const kpis = useMemo(() => {
@@ -862,7 +902,21 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     [scopedCollections],
   );
   const pendingClosingApprovals = useMemo(
-    () => scopedClosings.filter((r) => r.status !== 'pending' && r.ownerApprovalStatus === 'pending_approval'),
+    () =>
+      scopedClosings.filter(
+        (r) =>
+          r.status !== 'pending' &&
+          r.ownerApprovalStatus !== 'approved' &&
+          r.ownerApprovalStatus !== 'rejected',
+      ),
+    [scopedClosings],
+  );
+
+  const recentApprovedClosings = useMemo(
+    () =>
+      scopedClosings
+        .filter((r) => r.ownerApprovalStatus === 'approved')
+        .slice(0, 15),
     [scopedClosings],
   );
 
@@ -875,15 +929,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   const visibleBranchesForClosing = useMemo(() => {
     if (effectiveBranchFilter === 'ALL') return authorizedBranches;
     if (Array.isArray(effectiveBranchFilter)) {
-      const idSet = new Set(effectiveBranchFilter);
-      return authorizedBranches.filter((b) => idSet.has(b.id));
+      const idSet = new Set(effectiveBranchFilter.map((id) => resolveCanonBranch(id)));
+      return authorizedBranches.filter((b) => idSet.has(resolveCanonBranch(b.id)));
     }
-    return authorizedBranches.filter((b) => b.id === effectiveBranchFilter);
-  }, [authorizedBranches, effectiveBranchFilter]);
+    const target = resolveCanonBranch(effectiveBranchFilter);
+    return authorizedBranches.filter((b) => resolveCanonBranch(b.id) === target);
+  }, [authorizedBranches, effectiveBranchFilter, resolveCanonBranch]);
 
   const branchCashLedgers = useMemo(
-    () => buildBranchWiseCashReceiveLedgers(visibleBranchesForClosing, scopedCollections, scopedVouchers),
-    [visibleBranchesForClosing, scopedCollections, scopedVouchers],
+    () => buildBranchWiseCashReceiveLedgers(visibleBranchesForClosing, scopedCollections, scopedVouchers, resolveCanonBranch),
+    [visibleBranchesForClosing, scopedCollections, scopedVouchers, resolveCanonBranch],
   );
 
   const totalOpenCashEntriesCount = useMemo(
@@ -1153,10 +1208,75 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     }
   };
 
+  const handleConfirmSupervisorCashWithVoucher = (col: BranchCashCollection) => {
+    if (!canReceiveCash) {
+      showToast('err', 'Supervisor Cash Receiving permission not enabled.');
+      return;
+    }
+    const amt = roundMoney(parseFloat(receivingAmount));
+    if (!Number.isFinite(amt) || amt < 0) {
+      showToast('err', t('Please enter a valid received cash amount.'));
+      return;
+    }
+    try {
+      const { voucher } = erpStore.supervisorConfirmBranchCashHandover({
+        collectionId: col.id,
+        actualCashReceived: amt,
+        differenceReason: receivingDiffReason,
+        paymentMode: receivingPayMode,
+        chequeNumber: receivingChequeNo,
+        remarks: receivingRemarks,
+        supervisorUser: currentUser,
+      });
+      setReceivingDiffReason('');
+      setReceivingChequeNo('');
+      setReceivingRemarks('');
+      setClosingVoucherBranchId(col.branchId);
+      setPreviewTemplate('official_bilingual');
+      setPreviewVoucher(voucher);
+      showToast(
+        'ok',
+        `Cash Confirmed & Voucher ${voucher.voucherNumber} created (QAR ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
+      );
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Confirmation failed');
+    }
+  };
+
+  const handleQuickCreateMainStore = () => {
+    if (!canManageStore) {
+      showToast('err', 'Store Account Management permission not enabled.');
+      return;
+    }
+    try {
+      const defaultName =
+        erpStore.settings.supervisorStoreNameEn?.trim() ||
+        erpStore.settings.shopNameEn?.trim() ||
+        'Main Store Account';
+      const defaultNameAr =
+        erpStore.settings.supervisorStoreNameAr?.trim() ||
+        autoTranslateText(defaultName, 'ar');
+      const created = erpStore.createStoreAccount({
+        storeName: defaultName,
+        storeNameAr: defaultNameAr,
+        branchId: branchFilterMode === 'SINGLE' && selectedSingleBranchId ? selectedSingleBranchId : 'ALL',
+        phone: erpStore.settings.supervisorStorePhone || erpStore.settings.phone || '',
+        address: erpStore.settings.supervisorBillAddress || erpStore.settings.addressEn || '',
+        openingBalance: 0,
+        isMainStore: erpStore.storeAccounts.length === 0,
+        actorUser: currentUser,
+      });
+      setSelectedStoreId(created.id);
+      showToast('ok', `Store Account "${created.storeName}" created & selected!`);
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Failed to create store account');
+    }
+  };
+
   const handleCreateStoreAccount = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEntryMode) {
-      showToast('err', 'VIEW ONLY Mode — Press F5 to unlock New Entry Mode.');
+    if (!canManageStore) {
+      showToast('err', 'Store Account Management permission not enabled.');
       return;
     }
     try {
@@ -1186,8 +1306,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
   const handleSaveStorePayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEntryMode) {
-      showToast('err', 'VIEW ONLY Mode — Press F5 to unlock New Store Payment Entry.');
+    if (!canRecordStorePay) {
+      showToast('err', 'Store Payment permission not enabled.');
       return;
     }
     if (!activeStoreAccount) {
@@ -1219,8 +1339,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
   const handleSaveStorePurchase = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEntryMode) {
-      showToast('err', 'VIEW ONLY Mode — Press F5 to unlock New Purchase Bill Entry.');
+    if (!canRecordStorePurchase) {
+      showToast('err', 'Store Purchase Bill permission not enabled.');
       return;
     }
     if (!activeStoreAccount) {
@@ -1251,6 +1371,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setPurPaidNow('0');
       setPurNotes('');
       setNewEntryMode(false);
+      setPurchaseBillTab('store');
       showToast('ok', `Purchase Bill ${bill.invoiceNumber} (QAR ${bill.billAmount.toFixed(2)}) added to Store Ledger!`);
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Purchase bill failed');
@@ -3001,13 +3122,23 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       />
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleConfirmSupervisorCash(selectedReceivingCol)}
-                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
-                    >
-                      <CheckCircle2 className="w-4 h-4" /> {t('Confirm Cash Receive (Save Entry Only)')}
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmSupervisorCashWithVoucher(selectedReceivingCol)}
+                        className="w-full py-2.5 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
+                      >
+                        <Receipt className="w-4 h-4" /> {t('Confirm Cash & Create Voucher')}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmSupervisorCash(selectedReceivingCol)}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
+                      >
+                        <CheckCircle2 className="w-4 h-4" /> {t('Save Entry Only (Close Later)')}
+                      </button>
+                    </div>
 
                     <button
                       type="button"
@@ -3457,103 +3588,135 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {/* MODULE 9: BRANCH CASH VOUCHERS */}
           {/* ============================================================== */}
           {activeModule === 'daily_vouchers' && (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-                <h2 className="text-sm font-extrabold">{t('Branch Cash Receipt Vouchers')} ({scopedVouchers.length})</h2>
-                <div className="flex items-center gap-2 flex-wrap">
+            <div className="space-y-3">
+              {totalOpenCashEntriesCount > 0 && (
+                <div className="rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-purple-900 dark:text-purple-200">
+                    <ClipboardCheck className="w-4 h-4 text-purple-600 shrink-0" />
+                    <span>
+                      <strong>{totalOpenCashEntriesCount}</strong> {t('received cash entries')} (
+                      <strong className="tabular-nums">QAR {totalOpenCashAmount.toFixed(2)}</strong>){' '}
+                      {t('are waiting to be closed into Cash Vouchers.')}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setActiveModule('branch_voucher_closing')}
-                    className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-extrabold inline-flex items-center gap-1"
                   >
-                    <ClipboardCheck className="w-3.5 h-3.5" /> {t('Close & Create Voucher')}
-                    {totalOpenCashEntriesCount > 0 && ` (${totalOpenCashEntriesCount})`}
+                    <Receipt className="w-3.5 h-3.5" /> {t('Close & Create Voucher Now')}
                   </button>
-                  <span className="text-xs text-slate-500">{t('Edit requires Password (F2) • Cancel requires CANCEL + Reason + Password')}</span>
                 </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-800">
-                    <tr>
-                      <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher # / Book #')}</th>
-                      <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date')}</th>
-                      <th className="px-3 py-2 text-left whitespace-nowrap">{t('Branch')}</th>
-                      <th className="px-3 py-2 text-left whitespace-nowrap">{t('Driver / Supervisor')}</th>
-                      <th className="px-3 py-2 text-right whitespace-nowrap">{t('Received Amt')}</th>
-                      <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
-                      <th className="px-3 py-2 text-right whitespace-nowrap">{t('Actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {scopedVouchers.map((v) => (
-                      <tr key={v.id} className={v.approvalStatus === 'cancelled' ? 'opacity-60 bg-rose-50/30' : ''}>
-                        <td className="px-3 py-2.5 whitespace-nowrap">
-                          <div className="font-mono font-extrabold text-blue-700 dark:text-blue-400">{v.voucherNumber}</div>
-                          <div className="text-[10px] text-slate-400">
-                            No. {resolveVoucherSerialNumber(v)}
-                            {v.includedReceiveDetails && v.includedReceiveDetails.length > 0 && (
-                              <span className="ml-1.5 px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-200 font-bold">
-                                {v.includedReceiveDetails.length} {t('Receipts')}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">{v.voucherDate} • {v.voucherTime}</td>
-                        <td className="px-3 py-2.5 font-bold whitespace-nowrap">{v.branchName}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap">
-                          <div>{t('Driver:')} {v.driverName}</div>
-                          <div className="text-[10px] text-slate-500">{t('Supervisor:')} {v.supervisorName}</div>
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-black text-emerald-700 tabular-nums">
-                          QAR {v.supervisorReceivedAmount.toFixed(2)}
-                        </td>
-                        <td className="px-3 py-2.5 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${v.approvalStatus === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}`}>
-                            {t(v.approvalStatus)}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 text-right space-x-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPreviewTemplate('official_bilingual');
-                              setPreviewVoucher(v);
-                            }}
-                            className="px-2 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
-                          >
-                            {t('Print')}
-                          </button>
-                          {v.approvalStatus !== 'cancelled' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openEditVoucherModal(v)}
-                                className="px-2 py-1 rounded bg-amber-500 text-white text-[11px] font-bold inline-flex items-center gap-0.5"
-                              >
-                                <Edit3 className="w-3 h-3" /> {t('Edit')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCancelTarget({
-                                    kind: 'voucher',
-                                    id: v.id,
-                                    ref: v.voucherNumber,
-                                    summary: `${v.branchName} • QAR ${v.supervisorReceivedAmount.toFixed(2)}`,
-                                  })
-                                }
-                                className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-bold inline-flex items-center gap-0.5"
-                              >
-                                <Ban className="w-3 h-3" /> {t('Cancel')}
-                              </button>
-                            </>
-                          )}
-                        </td>
+              )}
+
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
+                  <h2 className="text-sm font-extrabold">{t('Branch Cash Receipt Vouchers')} ({scopedVouchers.length})</h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModule('branch_voucher_closing')}
+                      className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" /> {t('Close & Create Voucher')}
+                      {totalOpenCashEntriesCount > 0 && ` (${totalOpenCashEntriesCount})`}
+                    </button>
+                    <span className="text-xs text-slate-500">{t('Edit requires Password (F2) • Cancel requires CANCEL + Reason + Password')}</span>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-800">
+                      <tr>
+                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher # / Book #')}</th>
+                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date')}</th>
+                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Branch')}</th>
+                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Driver / Supervisor')}</th>
+                        <th className="px-3 py-2 text-right whitespace-nowrap">{t('Received Amt')}</th>
+                        <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
+                        <th className="px-3 py-2 text-right whitespace-nowrap">{t('Actions')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {scopedVouchers.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                            {totalOpenCashEntriesCount > 0
+                              ? t('No finalized vouchers yet — click "Close & Create Voucher Now" above to generate vouchers for received cash.')
+                              : t('No branch cash vouchers found for the selected branches.')}
+                          </td>
+                        </tr>
+                      ) : (
+                        scopedVouchers.map((v) => (
+                          <tr key={v.id} className={v.approvalStatus === 'cancelled' ? 'opacity-60 bg-rose-50/30' : ''}>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <div className="font-mono font-extrabold text-blue-700 dark:text-blue-400">{v.voucherNumber}</div>
+                              <div className="text-[10px] text-slate-400">
+                                No. {resolveVoucherSerialNumber(v)}
+                                {v.includedReceiveDetails && v.includedReceiveDetails.length > 0 && (
+                                  <span className="ml-1.5 px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-200 font-bold">
+                                    {v.includedReceiveDetails.length} {t('Receipts')}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">{v.voucherDate} • {v.voucherTime}</td>
+                            <td className="px-3 py-2.5 font-bold whitespace-nowrap">{v.branchName}</td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <div>{t('Driver:')} {v.driverName}</div>
+                              <div className="text-[10px] text-slate-500">{t('Supervisor:')} {v.supervisorName}</div>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-black text-emerald-700 tabular-nums">
+                              QAR {v.supervisorReceivedAmount.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2.5 text-center">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${v.approvalStatus === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}`}>
+                                {t(v.approvalStatus)}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-right space-x-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPreviewTemplate('official_bilingual');
+                                  setPreviewVoucher(v);
+                                }}
+                                className="px-2 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
+                              >
+                                {t('Print')}
+                              </button>
+                              {v.approvalStatus !== 'cancelled' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditVoucherModal(v)}
+                                    className="px-2 py-1 rounded bg-amber-500 text-white text-[11px] font-bold inline-flex items-center gap-0.5"
+                                  >
+                                    <Edit3 className="w-3 h-3" /> {t('Edit')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCancelTarget({
+                                        kind: 'voucher',
+                                        id: v.id,
+                                        ref: v.voucherNumber,
+                                        summary: `${v.branchName} • QAR ${v.supervisorReceivedAmount.toFixed(2)}`,
+                                      })
+                                    }
+                                    className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-bold inline-flex items-center gap-0.5"
+                                  >
+                                    <Ban className="w-3 h-3" /> {t('Cancel')}
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -3565,121 +3728,114 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-extrabold">{t('Add Store Account (F5)')}</h2>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={newEntryMode}
-                      onClick={() => setNewEntryMode(true)}
-                      className={getErpKeyBtnClass('f5New', !newEntryMode)}
-                    >
-                      {t('Press F5 to Unlock')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!newEntryMode}
-                      onClick={() => setNewEntryMode(false)}
-                      className={getErpKeyBtnClass('f3Undo', newEntryMode)}
-                    >
-                      F3 {t('Undo')}
-                    </button>
-                  </div>
+                  <h2 className="text-sm font-extrabold">{t('Add Store Account')}</h2>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-lg">
+                    {t('Ready')}
+                  </span>
                 </div>
-                {!newEntryMode ? (
-                  <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 p-3 text-xs text-amber-900 dark:text-amber-200">
-                    {t('VIEW ONLY (Press F5 to Create)')}
+                <form onSubmit={handleCreateStoreAccount} className="space-y-2.5 text-xs">
+                  <input
+                    type="text"
+                    required
+                    value={newStoreName}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setNewStoreName(v);
+                      if (!newStoreNameArManual) {
+                        setNewStoreNameAr(v.trim() ? autoTranslateText(v, 'ar') : '');
+                      }
+                    }}
+                    placeholder={`${t('Store Name')} *`}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                  />
+                  <input
+                    type="text"
+                    value={newStoreNameAr}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewStoreNameArManual(val.trim().length > 0);
+                      setNewStoreNameAr(val);
+                    }}
+                    placeholder="Store Name (Arabic — Auto from English)"
+                    dir="rtl"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={newStoreOpening}
+                      onChange={(e) => setNewStoreOpening(e.target.value)}
+                      placeholder={t('Opening Balance')}
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={newStorePhone}
+                      onChange={(e) => setNewStorePhone(e.target.value)}
+                      placeholder="Phone"
+                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                    />
                   </div>
-                ) : (
-                  <form onSubmit={handleCreateStoreAccount} className="space-y-2.5 text-xs">
-                    <input
-                      type="text"
-                      required
-                      value={newStoreName}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setNewStoreName(v);
-                        if (!newStoreNameArManual) {
-                          setNewStoreNameAr(v.trim() ? autoTranslateText(v, 'ar') : '');
-                        }
-                      }}
-                      placeholder={`${t('Store Name')} *`}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                    <input
-                      type="text"
-                      value={newStoreNameAr}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setNewStoreNameArManual(val.trim().length > 0);
-                        setNewStoreNameAr(val);
-                      }}
-                      placeholder="Store Name (Arabic — Auto from English)"
-                      dir="rtl"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={newStoreOpening}
-                        onChange={(e) => setNewStoreOpening(e.target.value)}
-                        placeholder={t('Opening Balance')}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold"
-                      />
-                      <input
-                        type="text"
-                        value={newStorePhone}
-                        onChange={(e) => setNewStorePhone(e.target.value)}
-                        placeholder="Phone"
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      value={newStoreAddress}
-                      onChange={(e) => setNewStoreAddress(e.target.value)}
-                      placeholder="Address"
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!canManageStore || !newEntryMode}
-                      className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canManageStore && newEntryMode)}`}
-                    >
-                      {t('Save Store Account')}
-                    </button>
-                  </form>
-                )}
+                  <input
+                    type="text"
+                    value={newStoreAddress}
+                    onChange={(e) => setNewStoreAddress(e.target.value)}
+                    placeholder="Address"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!canManageStore}
+                    className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canManageStore)}`}
+                  >
+                    {t('Save Store Account')}
+                  </button>
+                </form>
               </div>
 
               <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                 <h2 className="text-sm font-extrabold">{t('Registered Store Accounts')} ({storeLedgers.length})</h2>
-                <div className="space-y-2">
-                  {storeLedgers.map((sl) => (
-                    <div key={sl.storeAccountId} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <div className="font-extrabold text-sm">{sl.storeName}</div>
-                        <div className="text-slate-500">{t('Opening')}: QAR {sl.openingBalance.toFixed(2)} • {t('Bills')}: QAR {sl.totalPurchaseBills.toFixed(2)} • {t('Paid')}: QAR {sl.totalActualStorePayments.toFixed(2)}</div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <div className="text-[10px] text-slate-500">{t('Payable')}</div>
-                          <div className="font-black text-rose-600 tabular-nums">QAR {sl.remainingPayable.toFixed(2)}</div>
+                {storeLedgers.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-2.5 text-xs text-slate-500">
+                    <p>{t('No Store Accounts created yet. Fill the form on the left or click below to create your Main Store Account.')}</p>
+                    <button
+                      type="button"
+                      disabled={!canManageStore}
+                      onClick={handleQuickCreateMainStore}
+                      className="px-3.5 py-2 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold inline-flex items-center gap-1.5"
+                    >
+                      <PlusCircle className="w-4 h-4" /> {t('Quick Create Main Store Account')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {storeLedgers.map((sl) => (
+                      <div key={sl.storeAccountId} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <div className="font-extrabold text-sm">{sl.storeName}</div>
+                          <div className="text-slate-500">{t('Opening')}: QAR {sl.openingBalance.toFixed(2)} • {t('Bills')}: QAR {sl.totalPurchaseBills.toFixed(2)} • {t('Paid')}: QAR {sl.totalActualStorePayments.toFixed(2)}</div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStoreId(sl.storeAccountId);
-                            setActiveModule('store_ledger');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
-                        >
-                          {t('Ledger')}
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <div className="text-[10px] text-slate-500">{t('Payable')}</div>
+                            <div className="font-black text-rose-600 tabular-nums">QAR {sl.remainingPayable.toFixed(2)}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedStoreId(sl.storeAccountId);
+                              setActiveModule('store_ledger');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                          >
+                            {t('Ledger')}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -3695,32 +3851,36 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-extrabold">{t('Record Store Payment (F5)')}</h2>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={newEntryMode}
-                        onClick={() => setNewEntryMode(true)}
-                        className={getErpKeyBtnClass('f5New', !newEntryMode)}
-                      >
-                        {t('Press F5 to Unlock')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!newEntryMode}
-                        onClick={() => setNewEntryMode(false)}
-                        className={getErpKeyBtnClass('f3Undo', newEntryMode)}
-                      >
-                        F3 {t('Undo')}
-                      </button>
-                    </div>
+                    <h2 className="text-sm font-extrabold">{t('Record Store Payment')}</h2>
+                    <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-lg">
+                      {t('Ready')}
+                    </span>
                   </div>
-                  {!newEntryMode ? (
-                    <p className="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl border border-amber-200">{t('VIEW ONLY (Press F5 to Create)')}</p>
+                  {scopedStoreAccounts.length === 0 ? (
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3.5 text-xs space-y-2.5">
+                      <p className="font-bold text-amber-900 dark:text-amber-200">{t('Create a Store Account first to record Store Payments.')}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={!canManageStore}
+                          onClick={handleQuickCreateMainStore}
+                          className="px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold inline-flex items-center gap-1"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" /> {t('Create Main Store Account')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveModule('store_accounts')}
+                          className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold"
+                        >
+                          {t('Open Store Account Mgmt')}
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <form onSubmit={handleSaveStorePayment} className="space-y-2.5 text-xs">
                       <select
-                        value={selectedStoreId}
+                        value={selectedStoreId || activeStoreAccount?.id || ''}
                         onChange={(e) => setSelectedStoreId(e.target.value)}
                         required
                         className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold"
@@ -3743,7 +3903,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         </select>
                         <select value={payBranchId} onChange={(e) => setPayBranchId(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2">
                           <option value="ALL">{t('All Branches')}</option>
-                          {authorizedBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                          {authorizedBranches.map((b) => <option key={b.id} value={b.id}>{b.shopName || b.name}</option>)}
                         </select>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -3753,8 +3913,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <textarea rows={2} value={payNotes} onChange={(e) => setPayNotes(e.target.value)} placeholder={t('Remarks / Notes')} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2" />
                       <button
                         type="submit"
-                        disabled={!canRecordStorePay || !newEntryMode}
-                        className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePay && newEntryMode)}`}
+                        disabled={!canRecordStorePay}
+                        className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePay)}`}
                       >
                         {t('Save Actual Store Payment')}
                       </button>
@@ -3779,29 +3939,37 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {scopedStorePayments.map((p) => (
-                          <tr key={p.id} className={p.status === 'cancelled' ? 'opacity-60' : ''}>
-                            <td className="px-3 py-2"><div className="font-mono font-bold">{p.paymentNumber}</div><div className="text-[10px] text-slate-400">{p.paymentDate}</div></td>
-                            <td className="px-3 py-2 font-bold">{p.storeName}</td>
-                            <td className="px-3 py-2 uppercase">{p.paymentMethod} {p.receiptNumber ? `• #${p.receiptNumber}` : ''}</td>
-                            <td className="px-3 py-2 text-right font-black text-emerald-700 tabular-nums">QAR {p.amount.toFixed(2)}</td>
-                            <td className="px-3 py-2 text-center uppercase text-[10px] font-bold">{t(p.status)}</td>
-                            <td className="px-3 py-2 text-right space-x-1">
-                              {p.status !== 'cancelled' && (
-                                <>
-                                  <button type="button" onClick={() => openEditPaymentModal(p)} className="px-2 py-1 rounded bg-amber-500 text-white text-[10px] font-bold">{t('Edit')}</button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setCancelTarget({ kind: 'store_payment', id: p.id, ref: p.paymentNumber, summary: `${p.storeName} • QAR ${p.amount.toFixed(2)}` })}
-                                    className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
-                                  >
-                                    {t('Cancel')}
-                                  </button>
-                                </>
-                              )}
+                        {scopedStorePayments.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                              {t('No store payments recorded yet.')}
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          scopedStorePayments.map((p) => (
+                            <tr key={p.id} className={p.status === 'cancelled' ? 'opacity-60' : ''}>
+                              <td className="px-3 py-2"><div className="font-mono font-bold">{p.paymentNumber}</div><div className="text-[10px] text-slate-400">{p.paymentDate}</div></td>
+                              <td className="px-3 py-2 font-bold">{p.storeName}</td>
+                              <td className="px-3 py-2 uppercase">{p.paymentMethod} {p.receiptNumber ? `• #${p.receiptNumber}` : ''}</td>
+                              <td className="px-3 py-2 text-right font-black text-emerald-700 tabular-nums">QAR {p.amount.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-center uppercase text-[10px] font-bold">{t(p.status)}</td>
+                              <td className="px-3 py-2 text-right space-x-1">
+                                {p.status !== 'cancelled' && (
+                                  <>
+                                    <button type="button" onClick={() => openEditPaymentModal(p)} className="px-2 py-1 rounded bg-amber-500 text-white text-[10px] font-bold">{t('Edit')}</button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setCancelTarget({ kind: 'store_payment', id: p.id, ref: p.paymentNumber, summary: `${p.storeName} • QAR ${p.amount.toFixed(2)}` })}
+                                      className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
+                                    >
+                                      {t('Cancel')}
+                                    </button>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -3817,31 +3985,26 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-extrabold">{t('Add Store Purchase Bill (F5)')}</h2>
-                  <div className="flex items-center gap-1.5">
+                  <h2 className="text-sm font-extrabold">{t('Add Store Purchase Bill')}</h2>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-lg">
+                    {t('Ready')}
+                  </span>
+                </div>
+                {scopedStoreAccounts.length === 0 ? (
+                  <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3.5 text-xs space-y-2.5">
+                    <p className="font-bold text-amber-900 dark:text-amber-200">{t('Create a Store Account first to add Store Ledger Purchase Bills.')}</p>
                     <button
                       type="button"
-                      disabled={newEntryMode}
-                      onClick={() => setNewEntryMode(true)}
-                      className={getErpKeyBtnClass('f5New', !newEntryMode)}
+                      disabled={!canManageStore}
+                      onClick={handleQuickCreateMainStore}
+                      className="px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold inline-flex items-center gap-1"
                     >
-                      {t('Press F5 to Unlock')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!newEntryMode}
-                      onClick={() => setNewEntryMode(false)}
-                      className={getErpKeyBtnClass('f3Undo', newEntryMode)}
-                    >
-                      F3 {t('Undo')}
+                      <PlusCircle className="w-3.5 h-3.5" /> {t('Create Main Store Account')}
                     </button>
                   </div>
-                </div>
-                {!newEntryMode ? (
-                  <p className="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl border border-amber-200">{t('VIEW ONLY (Press F5 to Create)')}</p>
                 ) : (
                   <form onSubmit={handleSaveStorePurchase} className="space-y-2.5 text-xs">
-                    <select value={selectedStoreId} onChange={(e) => setSelectedStoreId(e.target.value)} required className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold">
+                    <select value={selectedStoreId || activeStoreAccount?.id || ''} onChange={(e) => setSelectedStoreId(e.target.value)} required className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold">
                       <option value="">{t('Select Store Account *')}</option>
                       {scopedStoreAccounts.map((s) => <option key={s.id} value={s.id}>{s.storeName}</option>)}
                     </select>
@@ -3857,13 +4020,13 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     </div>
                     <select value={purBranchId} onChange={(e) => setPurBranchId(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2">
                       <option value="ALL">{t('All Branches')}</option>
-                      {authorizedBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      {authorizedBranches.map((b) => <option key={b.id} value={b.id}>{b.shopName || b.name}</option>)}
                     </select>
                     <textarea rows={2} value={purNotes} onChange={(e) => setPurNotes(e.target.value)} placeholder={t('Remarks / Notes')} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2" />
                     <button
                       type="submit"
-                      disabled={!canRecordStorePurchase || !newEntryMode}
-                      className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePurchase && newEntryMode)}`}
+                      disabled={!canRecordStorePurchase}
+                      className={`w-full justify-center py-2 ${getErpKeyBtnClass('savePost', canRecordStorePurchase)}`}
                     >
                       {t('Save Store Purchase Bill')}
                     </button>
@@ -3872,46 +4035,128 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               </div>
 
               <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 font-extrabold text-sm">
-                  {t('Store Purchase Bills')} ({scopedStoreBills.length})
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-extrabold text-sm">
+                    {purchaseBillTab === 'branch'
+                      ? `${t('Branch Purchase Bills')} (${scopedBranchPurchases.length})`
+                      : `${t('Store Ledger Purchase Bills')} (${scopedStoreBills.length})`}
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseBillTab('branch')}
+                      className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                        purchaseBillTab === 'branch'
+                          ? 'bg-[#7D1747] border-[#7D1747] text-white'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {t('Branch Purchases')} ({scopedBranchPurchases.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseBillTab('store')}
+                      className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                        purchaseBillTab === 'store'
+                          ? 'bg-[#7D1747] border-[#7D1747] text-white'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {t('Store Ledger Bills')} ({scopedStoreBills.length})
+                    </button>
+                  </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[660px] text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800">
-                      <tr>
-                        <th className="px-3 py-2 text-left">{t('Invoice / Date')}</th>
-                        <th className="px-3 py-2 text-left">{t('Store')}</th>
-                        <th className="px-3 py-2 text-right">{t('Qty')}</th>
-                        <th className="px-3 py-2 text-right">{t('Bill Amt')}</th>
-                        <th className="px-3 py-2 text-right">{t('Paid')}</th>
-                        <th className="px-3 py-2 text-right">{t('Remaining')}</th>
-                        <th className="px-3 py-2 text-right">{t('Action')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {scopedStoreBills.map((b: StorePurchaseBill) => (
-                        <tr key={b.id} className={b.status === 'cancelled' ? 'opacity-60' : ''}>
-                          <td className="px-3 py-2"><div className="font-mono font-bold">{b.invoiceNumber}</div><div className="text-[10px] text-slate-400">{b.purchaseDate}</div></td>
-                          <td className="px-3 py-2 font-bold">{b.storeName}</td>
-                          <td className="px-3 py-2 text-right tabular-nums">{b.totalQuantity}</td>
-                          <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {b.billAmount.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">QAR {b.paidAmount.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">QAR {b.remainingBalance.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-right">
-                            {b.status !== 'cancelled' && (
-                              <button
-                                type="button"
-                                onClick={() => setCancelTarget({ kind: 'store_purchase', id: b.id, ref: b.invoiceNumber, summary: `${b.storeName} • QAR ${b.billAmount.toFixed(2)}` })}
-                                className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
-                              >
-                                {t('Cancel')}
-                              </button>
-                            )}
-                          </td>
+                <div className="overflow-x-auto max-h-[60vh]">
+                  {purchaseBillTab === 'branch' ? (
+                    <table className="w-full min-w-[680px] text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
+                        <tr>
+                          <th className="px-3 py-2 text-left">{t('Invoice / Date')}</th>
+                          <th className="px-3 py-2 text-left">{t('Branch')}</th>
+                          <th className="px-3 py-2 text-left">{t('Supplier')}</th>
+                          <th className="px-3 py-2 text-right">{t('Items')}</th>
+                          <th className="px-3 py-2 text-right">{t('Total Amt')}</th>
+                          <th className="px-3 py-2 text-right">{t('Paid')}</th>
+                          <th className="px-3 py-2 text-right">{t('Balance')}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {scopedBranchPurchases.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                              {t('No branch purchase bills found for the selected branches.')}
+                            </td>
+                          </tr>
+                        ) : (
+                          scopedBranchPurchases.slice(0, 150).map((p) => {
+                            const totalAmt = roundMoney(Number(p.grandTotal ?? p.totalAmount ?? 0));
+                            const paidAmt = roundMoney(Number(p.paidAmount ?? 0));
+                            const balAmt = roundMoney(Math.max(0, totalAmt - paidAmt));
+                            const qtyCount = (p.items || []).reduce((sum, it) => sum + Number(it.quantity || 1), 0);
+                            return (
+                              <tr key={p.id}>
+                                <td className="px-3 py-2 whitespace-nowrap">
+                                  <div className="font-mono font-bold text-indigo-700 dark:text-indigo-300">{p.invoiceNumber || p.purchaseNumber || p.id.slice(-8)}</div>
+                                  <div className="text-[10px] text-slate-400">{(p.purchaseDate || p.createdAt || '').slice(0, 10)}</div>
+                                </td>
+                                <td className="px-3 py-2 font-semibold whitespace-nowrap">{erpStore.getBranchName(p.branchId)}</td>
+                                <td className="px-3 py-2 font-bold">{p.supplierName || '—'}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{qtyCount}</td>
+                                <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {totalAmt.toFixed(2)}</td>
+                                <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">QAR {paidAmt.toFixed(2)}</td>
+                                <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">QAR {balAmt.toFixed(2)}</td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <table className="w-full min-w-[660px] text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
+                        <tr>
+                          <th className="px-3 py-2 text-left">{t('Invoice / Date')}</th>
+                          <th className="px-3 py-2 text-left">{t('Store')}</th>
+                          <th className="px-3 py-2 text-right">{t('Qty')}</th>
+                          <th className="px-3 py-2 text-right">{t('Bill Amt')}</th>
+                          <th className="px-3 py-2 text-right">{t('Paid')}</th>
+                          <th className="px-3 py-2 text-right">{t('Remaining')}</th>
+                          <th className="px-3 py-2 text-right">{t('Action')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {scopedStoreBills.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                              {t('No store ledger purchase bills added yet.')}
+                            </td>
+                          </tr>
+                        ) : (
+                          scopedStoreBills.map((b: StorePurchaseBill) => (
+                            <tr key={b.id} className={b.status === 'cancelled' ? 'opacity-60' : ''}>
+                              <td className="px-3 py-2"><div className="font-mono font-bold">{b.invoiceNumber}</div><div className="text-[10px] text-slate-400">{b.purchaseDate}</div></td>
+                              <td className="px-3 py-2 font-bold">{b.storeName}</td>
+                              <td className="px-3 py-2 text-right tabular-nums">{b.totalQuantity}</td>
+                              <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {b.billAmount.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">QAR {b.paidAmount.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">QAR {b.remainingBalance.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right">
+                                {b.status !== 'cancelled' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCancelTarget({ kind: 'store_purchase', id: b.id, ref: b.invoiceNumber, summary: `${b.storeName} • QAR ${b.billAmount.toFixed(2)}` })}
+                                    className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
+                                  >
+                                    {t('Cancel')}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             </div>
@@ -3927,9 +4172,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <h2 className="text-base font-extrabold">{t('Store Accounting Ledger')}</h2>
                   <p className="text-xs text-slate-500">{t('Opening Balance')} + {t('Total Purchase Bills')} − {t('Actual Store Payments')} = {t('Remaining Payable')}</p>
                 </div>
-                <select value={selectedStoreId} onChange={(e) => setSelectedStoreId(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold">
-                  {scopedStoreAccounts.map((s) => <option key={s.id} value={s.id}>{s.storeName}</option>)}
-                </select>
+                {scopedStoreAccounts.length > 0 && (
+                  <select value={selectedStoreId || activeStoreAccount?.id || ''} onChange={(e) => setSelectedStoreId(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold">
+                    {scopedStoreAccounts.map((s) => <option key={s.id} value={s.id}>{s.storeName}</option>)}
+                  </select>
+                )}
               </div>
               {activeStoreLedger ? (
                 <>
@@ -3967,7 +4214,26 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   </div>
                 </>
               ) : (
-                <p className="text-xs text-slate-400 py-6 text-center">{t('Create a Store Account first.')}</p>
+                <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-3 text-xs">
+                  <p className="text-slate-600 dark:text-slate-300 font-semibold">{t('No Store Account found yet. Create a Store Account to view your Store Ledger.')}</p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!canManageStore}
+                      onClick={handleQuickCreateMainStore}
+                      className="px-4 py-2 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold inline-flex items-center gap-1.5"
+                    >
+                      <PlusCircle className="w-4 h-4" /> {t('Quick Create Main Store Account')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModule('store_accounts')}
+                      className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold"
+                    >
+                      {t('Open Store Account Mgmt')}
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -3988,9 +4254,35 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <select value={selectedStoreId} onChange={(e) => setSelectedStoreId(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-bold">
-                      {scopedStoreAccounts.map((s) => <option key={s.id} value={s.id}>{s.storeName}</option>)}
-                    </select>
+                    {scopedStoreAccounts.length > 0 && (
+                      <select value={selectedStoreId || activeStoreAccount?.id || ''} onChange={(e) => setSelectedStoreId(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-bold">
+                        {scopedStoreAccounts.map((s) => <option key={s.id} value={s.id}>{s.storeName}</option>)}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const start = new Date();
+                        start.setDate(now.getDate() - 6);
+                        setSettleStart(getQatarDateTimeParts(start.toISOString()).date);
+                        setSettleEnd(getQatarDateTimeParts(now.toISOString()).date);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-[11px]"
+                    >
+                      {t('7 Days')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const today = getQatarDateTimeParts().date;
+                        setSettleStart(`${today.slice(0, 7)}-01`);
+                        setSettleEnd(today);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-[11px]"
+                    >
+                      {t('This Month')}
+                    </button>
                     <input type="date" value={settleStart} onChange={(e) => setSettleStart(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1" />
                     <span>→</span>
                     <input type="date" value={settleEnd} onChange={(e) => setSettleEnd(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1" />
@@ -4045,7 +4337,28 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400">{t('Create a Store Account first.')}</p>
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-3 text-xs">
+                    <p className="text-slate-600 dark:text-slate-300 font-semibold">
+                      {t('No Store Account created yet. Create a Store Account to run Weekly & Monthly Settlement reconciliation.')}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!canManageStore}
+                        onClick={handleQuickCreateMainStore}
+                        className="px-4 py-2 rounded-xl bg-[#8E335C] hover:bg-[#78284C] text-white font-extrabold inline-flex items-center gap-1.5"
+                      >
+                        <PlusCircle className="w-4 h-4" /> {t('Quick Create Main Store Account')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveModule('store_accounts')}
+                        className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold"
+                      >
+                        {t('Open Store Account Mgmt')}
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -4102,14 +4415,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-base font-extrabold">{t('Branch Stock Checking')} ({stockRows.length})</h2>
-                        {activeStockBranch && (
-                          <span className="px-2 py-0.5 rounded-md bg-[#FCE7EF] dark:bg-rose-900/40 text-[#7D1747] dark:text-rose-200 border border-[#E2AFC3] dark:border-rose-700/60 text-[11px] font-extrabold">
-                            {activeStockBranch.shopName || activeStockBranch.name}
-                          </span>
-                        )}
+                        <span className="px-2 py-0.5 rounded-md bg-[#FCE7EF] dark:bg-rose-900/40 text-[#7D1747] dark:text-rose-200 border border-[#E2AFC3] dark:border-rose-700/60 text-[11px] font-extrabold">
+                          {effectiveStockBranchId === 'ALL'
+                            ? t('All Authorized Branches')
+                            : activeStockBranch?.shopName || activeStockBranch?.name || t('Selected Branch')}
+                        </span>
                       </div>
                       <p className="text-xs text-slate-500">
-                        <strong>{canEditStock ? t('Allowed') : t('VIEW ONLY (Press F5 to Create)')}</strong>
+                        <strong>{canEditStock ? t('Stock Edit Allowed') : t('Read-Only Stock View')}</strong>
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -4121,6 +4434,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           aria-label={t('Select Branch')}
                           className="rounded-lg border border-[#E6B8C8] dark:border-rose-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
                         >
+                          {branchScope.canSelectAll && (
+                            <option value="ALL">{t('All Authorized Branches')}</option>
+                          )}
                           {authorizedBranches.map((b) => (
                             <option key={b.id} value={b.id}>
                               {b.shopName || b.name}
@@ -4156,26 +4472,34 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {stockRows.slice(0, 150).map((r) => (
-                          <tr key={r.id}>
-                            <td className="px-3 py-2 font-semibold">{r.branchName}</td>
-                            <td className="px-3 py-2 font-bold">{r.productName}</td>
-                            <td className="px-3 py-2 font-mono text-[11px]">{r.barcode || r.itemCode}</td>
-                            <td className="px-3 py-2 text-right tabular-nums">{r.availableStock}</td>
-                            <td className="px-3 py-2 text-right tabular-nums">{r.soldQuantity}</td>
-                            <td className="px-3 py-2 text-right font-extrabold tabular-nums">{r.currentStock}</td>
-                            <td className={`px-3 py-2 text-right font-bold tabular-nums ${r.stockDifference < 0 ? 'text-rose-600' : r.stockDifference > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
-                              {r.lastPhysicalCount !== null ? r.stockDifference : '—'}
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              {r.isLowStock ? (
-                                <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">LOW</span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">OK</span>
-                              )}
+                        {stockRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                              {t('No stock items found for this branch filter.')}
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          stockRows.slice(0, 200).map((r) => (
+                            <tr key={r.id}>
+                              <td className="px-3 py-2 font-semibold">{r.branchName}</td>
+                              <td className="px-3 py-2 font-bold">{r.productName}</td>
+                              <td className="px-3 py-2 font-mono text-[11px]">{r.barcode || r.itemCode}</td>
+                              <td className="px-3 py-2 text-right tabular-nums">{r.availableStock}</td>
+                              <td className="px-3 py-2 text-right tabular-nums">{r.soldQuantity}</td>
+                              <td className="px-3 py-2 text-right font-extrabold tabular-nums">{r.currentStock}</td>
+                              <td className={`px-3 py-2 text-right font-bold tabular-nums ${r.stockDifference < 0 ? 'text-rose-600' : r.stockDifference > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+                                {r.lastPhysicalCount !== null ? r.stockDifference : '—'}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                {r.isLowStock ? (
+                                  <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">LOW</span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">OK</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -4188,88 +4512,139 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {/* MODULE 16: APPROVAL MANAGEMENT */}
           {/* ============================================================== */}
           {activeModule === 'approvals' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                <h2 className="text-sm font-extrabold">{t('Pending Daily Cash Closing Approvals')} ({pendingClosingApprovals.length})</h2>
-                {pendingClosingApprovals.length === 0 ? (
-                  <p className="text-xs text-slate-400">{t('No Pending Cash Closing right now.')}</p>
-                ) : (
-                  pendingClosingApprovals.map((r) => {
-                    const atmNet = roundMoney(Number(r.cardSalesNet ?? r.cardSalesTotal ?? 0));
-                    const dpTotal = roundMoney(Number(r.bankSalesTotal ?? 0) + Number(r.customerPayments ?? 0));
-                    return (
-                      <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div>
-                          <div className="font-bold">{r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}</div>
-                          <div className="text-slate-500">
-                            {t('Cash')}: QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('ATM / Card')}: {atmNet.toFixed(2)} • {t('DP / Bank')}: {dpTotal.toFixed(2)}
+            <div className="space-y-4">
+              {totalOpenCashEntriesCount > 0 && (
+                <div className="rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-purple-900 dark:text-purple-200">
+                    <ClipboardCheck className="w-4 h-4 text-purple-600 shrink-0" />
+                    <span>
+                      <strong>{totalOpenCashEntriesCount}</strong> {t('received cash entries')} (
+                      <strong className="tabular-nums">QAR {totalOpenCashAmount.toFixed(2)}</strong>){' '}
+                      {t('are ready to close into Official Cash Vouchers.')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('branch_voucher_closing')}
+                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-extrabold inline-flex items-center gap-1"
+                  >
+                    <Receipt className="w-3.5 h-3.5" /> {t('Open Voucher Closing')}
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+                  <h2 className="text-sm font-extrabold">{t('Pending Daily Cash Closing Approvals')} ({pendingClosingApprovals.length})</h2>
+                  {pendingClosingApprovals.length === 0 ? (
+                    <p className="text-xs text-slate-400">{t('No Pending Cash Closing right now.')}</p>
+                  ) : (
+                    pendingClosingApprovals.map((r) => {
+                      const atmNet = roundMoney(Number(r.cardSalesNet ?? r.cardSalesTotal ?? 0));
+                      const dpTotal = roundMoney(Number(r.bankSalesTotal ?? 0) + Number(r.customerPayments ?? 0));
+                      return (
+                        <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="font-bold">{r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}</div>
+                            <div className="text-slate-500">
+                              {t('Cash')}: QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('ATM / Card')}: {atmNet.toFixed(2)} • {t('DP / Bank')}: {dpTotal.toFixed(2)}
+                            </div>
+                            <div className="text-[10px] text-slate-400">{r.closedBy}</div>
                           </div>
-                          <div className="text-[10px] text-slate-400">{r.closedBy}</div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openClosingSlipForRecord(r)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1"
+                            >
+                              <FileText className="w-3.5 h-3.5" /> {t('Closing Slip')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  erpStore.approveDailyCash(r.id, currentUser.name, currentUser.role);
+                                  showToast('ok', `Approved ${r.date} closing`);
+                                } catch (err) {
+                                  showToast('err', err instanceof Error ? err.message : 'Approval failed');
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                            >
+                              {t('Approve')}
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openClosingSlipForRecord(r)}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1"
-                          >
-                            <FileText className="w-3.5 h-3.5" /> {t('Closing Slip')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              erpStore.approveDailyCash(r.id, currentUser.name, currentUser.role);
-                              showToast('ok', `Approved ${r.date} closing`);
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
-                          >
-                            {t('Approve')}
-                          </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+                  <h2 className="text-sm font-extrabold">{t('Pending Driver Cash Handovers')} ({pendingHandovers.length})</h2>
+                  {pendingHandovers.length === 0 ? (
+                    <p className="text-xs text-slate-400">{t('No Pending Handover right now.')}</p>
+                  ) : (
+                    pendingHandovers.map((c) => {
+                      const bd = resolveClosingPaymentBreakdown(c, erpStore.dailyCashRecords);
+                      return (
+                        <div key={c.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="font-bold">{c.branchName} • {c.closingRefNumber}</div>
+                            <div className="text-slate-500">
+                              {t('Driver:')} {c.driverName} • {t('Cash')}: QAR {c.driverReceivedAmount.toFixed(2)} • {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openClosingSlipForCollection(c)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1"
+                            >
+                              <FileText className="w-3.5 h-3.5" /> {t('Closing Slip')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReceivingColId(c.id);
+                                setActiveModule('supervisor_receiving');
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                            >
+                              {t('Verify & Confirm')}
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })
-                )}
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
-                <h2 className="text-sm font-extrabold">{t('Pending Driver Cash Handovers')} ({pendingHandovers.length})</h2>
-                {pendingHandovers.length === 0 ? (
-                  <p className="text-xs text-slate-400">{t('No Pending Handover right now.')}</p>
-                ) : (
-                  pendingHandovers.map((c) => {
-                    const bd = resolveClosingPaymentBreakdown(c, erpStore.dailyCashRecords);
-                    return (
-                      <div key={c.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div>
-                          <div className="font-bold">{c.branchName} • {c.closingRefNumber}</div>
-                          <div className="text-slate-500">
-                            {t('Driver:')} {c.driverName} • {t('Cash')}: QAR {c.driverReceivedAmount.toFixed(2)} • {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
+              {recentApprovedClosings.length > 0 && (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5">
+                  <h2 className="text-sm font-extrabold">{t('Recent Approved Closings')} ({recentApprovedClosings.length})</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                    {recentApprovedClosings.map((r) => (
+                      <div key={r.id} className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">{r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}</div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">
+                            {t('Cash')}: QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('Approved by')} {r.approvedBy || 'Admin'}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openClosingSlipForCollection(c)}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1"
-                          >
-                            <FileText className="w-3.5 h-3.5" /> {t('Closing Slip')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReceivingColId(c.id);
-                              setActiveModule('supervisor_receiving');
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
-                          >
-                            {t('Verify & Confirm')}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openClosingSlipForRecord(r)}
+                          className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-800 text-white text-[10px] font-bold shrink-0"
+                        >
+                          {t('Slip')}
+                        </button>
                       </div>
-                    );
-                  })
-                )}
-              </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

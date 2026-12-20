@@ -20966,8 +20966,8 @@ class ErpDataStore {
   }
 
   approveDailyCash(recordId: string, ownerName: string, operatorRole?: UserRole) {
-    if (operatorRole && !isSuperAdmin(operatorRole) && operatorRole !== 'supervisor') {
-      throw new Error('Only Super Admin or Supervisor can approve Daily Cash Closings.');
+    if (operatorRole && !isSuperAdmin(operatorRole) && !isAdminRole(operatorRole) && operatorRole !== 'supervisor') {
+      throw new Error('Only Admin or Supervisor can approve Daily Cash Closings.');
     }
     const record = this.dailyCashRecords.find((r) => r.id === recordId);
     if (!record) throw new Error('Daily cash closing record not found.');
@@ -35055,7 +35055,9 @@ class ErpDataStore {
     if (col.status === 'cancelled') throw new Error('Cannot confirm a cancelled collection.');
 
     const scope = resolveUserBranchScope(params.supervisorUser, this.branches);
-    if (!scope.isAdmin && scope.mode !== 'all' && !scope.allowedBranchIds.includes(col.branchId)) {
+    const colCanonBranch = this.resolveCanonicalBranchId(col.branchId);
+    const allowedCanonSet = new Set(scope.allowedBranchIds.map((id) => this.resolveCanonicalBranchId(id)));
+    if (!scope.isAdmin && scope.mode !== 'all' && !allowedCanonSet.has(colCanonBranch)) {
       throw new Error('Access Denied: Supervisor is not authorized for this branch.');
     }
 
@@ -35308,7 +35310,9 @@ class ErpDataStore {
     if (col.status === 'cancelled') throw new Error('Cannot receive cash for a cancelled collection.');
 
     const scope = resolveUserBranchScope(params.supervisorUser, this.branches);
-    if (!scope.isAdmin && scope.mode !== 'all' && !scope.allowedBranchIds.includes(col.branchId)) {
+    const colCanonBranch = this.resolveCanonicalBranchId(col.branchId);
+    const allowedCanonSet = new Set(scope.allowedBranchIds.map((id) => this.resolveCanonicalBranchId(id)));
+    if (!scope.isAdmin && scope.mode !== 'all' && !allowedCanonSet.has(colCanonBranch)) {
       throw new Error('Access Denied: Supervisor is not authorized for this branch.');
     }
 
@@ -35498,12 +35502,14 @@ class ErpDataStore {
     closedEntries: SupervisorCashReceiveEntry[];
   } {
     const scope = resolveUserBranchScope(params.supervisorUser, this.branches);
-    if (!scope.isAdmin && scope.mode !== 'all' && !scope.allowedBranchIds.includes(params.branchId)) {
+    const targetCanonBranch = this.resolveCanonicalBranchId(params.branchId);
+    const allowedCanonSet = new Set(scope.allowedBranchIds.map((id) => this.resolveCanonicalBranchId(id)));
+    if (!scope.isAdmin && scope.mode !== 'all' && !allowedCanonSet.has(targetCanonBranch)) {
       throw new Error('Access Denied: Supervisor is not authorized for this branch.');
     }
 
     const branchCols = this.branchCashCollections.filter(
-      (c) => c.branchId === params.branchId && c.status !== 'cancelled',
+      (c) => this.resolveCanonicalBranchId(c.branchId) === targetCanonBranch && c.status !== 'cancelled',
     );
     const filterIdSet =
       params.receiveEntryIds && params.receiveEntryIds.length > 0 ? new Set(params.receiveEntryIds) : null;
