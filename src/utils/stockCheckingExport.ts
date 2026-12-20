@@ -275,8 +275,9 @@ const CODE128_PATTERNS: readonly string[] = [
 ];
 
 /**
- * Encodes an ASCII string into Code 128B bar/space module widths.
- * Returns null if input has no encodable ASCII 32..126 characters.
+ * Encodes an ASCII string into ISO/IEC 15417 Code 128 bar/space module widths.
+ * Automatically uses double-density Code 128C for numeric barcodes (half the bars,
+ * much cleaner and sharper on A4 sheets) and Code 128B for alphanumeric codes.
  */
 export function encodeCode128BModules(rawValue: string): { widths: number[]; totalModules: number } | null {
   const clean = String(rawValue || '')
@@ -284,12 +285,31 @@ export function encodeCode128BModules(rawValue: string): { widths: number[]; tot
     .trim();
   if (!clean) return null;
 
-  const codes: number[] = [104]; // Start Code B
-  let checksum = 104;
-  for (let i = 0; i < clean.length; i++) {
-    const val = clean.charCodeAt(i) - 32;
-    codes.push(val);
-    checksum += val * (i + 1);
+  const isPureDigits = /^\d{4,}$/.test(clean);
+  const codes: number[] = [];
+
+  if (isPureDigits) {
+    // Code 128C packs 2 digits per symbol for crisp, spacious, non-smudged bars
+    codes.push(105); // Start Code C
+    let i = 0;
+    while (i + 1 < clean.length) {
+      codes.push(parseInt(clean.slice(i, i + 2), 10));
+      i += 2;
+    }
+    if (i < clean.length) {
+      codes.push(100); // Switch to Code B for trailing single digit
+      codes.push(clean.charCodeAt(i) - 32);
+    }
+  } else {
+    codes.push(104); // Start Code B
+    for (let i = 0; i < clean.length; i++) {
+      codes.push(clean.charCodeAt(i) - 32);
+    }
+  }
+
+  let checksum = codes[0];
+  for (let i = 1; i < codes.length; i++) {
+    checksum += codes[i] * i;
   }
   codes.push(checksum % 103);
   codes.push(106); // Stop code
@@ -309,14 +329,14 @@ export function encodeCode128BModules(rawValue: string): { widths: number[]; tot
 }
 
 /**
- * Builds a razor-sharp inline SVG Code 128B barcode for A4 browser printing.
+ * Builds a crisp, compact, centered inline SVG Code 128 barcode for A4 browser printing.
  */
 function buildCode128SvgHtml(codeValue: string): string {
   const encoded = encodeCode128BModules(codeValue);
   if (!encoded) return '';
   const quietModules = 10;
   const viewW = encoded.totalModules + quietModules * 2;
-  const viewH = 26;
+  const viewH = 22;
   let x = quietModules;
   const rects: string[] = [];
   for (let i = 0; i < encoded.widths.length; i++) {
@@ -326,12 +346,12 @@ function buildCode128SvgHtml(codeValue: string): string {
     }
     x += w;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="none" class="sc-bc-svg" aria-label="${escapeHtml(codeValue)}"><rect x="0" y="0" width="${viewW}" height="${viewH}" fill="#ffffff"/>${rects.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewW} ${viewH}" preserveAspectRatio="xMidYMid meet" class="sc-bc-svg" aria-label="${escapeHtml(codeValue)}"><rect x="0" y="0" width="${viewW}" height="${viewH}" fill="#ffffff"/>${rects.join('')}</svg>`;
 }
 
 /**
  * Generates clean, crisp, full-width A4 Portrait print HTML for Stock Checking
- * with a dedicated scannable Code 128B barcode column right next to Barcode / Code.
+ * with a compact, scannable Code 128 barcode column right next to Barcode / Code.
  */
 export function buildStockCheckingDensePrintHtml(options: StockCheckExportOptions): string {
   const {
@@ -343,7 +363,7 @@ export function buildStockCheckingDensePrintHtml(options: StockCheckExportOption
     checkedBy,
     dateStr,
   } = options;
-  const rowsPerPage = 24;
+  const rowsPerPage = 28;
   const isManual = mode === 'manual';
 
   const blocks = buildStockCheckColumnBlocks(items, rowsPerPage);
@@ -411,8 +431,8 @@ export function buildStockCheckingDensePrintHtml(options: StockCheckExportOption
           <colgroup>
             ${
               isManual
-                ? `<col style="width:5%;" /><col style="width:16%;" /><col style="width:25%;" /><col style="width:40%;" /><col style="width:14%;" />`
-                : `<col style="width:5%;" /><col style="width:15%;" /><col style="width:24%;" /><col style="width:36%;" /><col style="width:6.5%;" /><col style="width:7%;" /><col style="width:6.5%;" />`
+                ? `<col style="width:5%;" /><col style="width:16%;" /><col style="width:19%;" /><col style="width:46%;" /><col style="width:14%;" />`
+                : `<col style="width:5%;" /><col style="width:15%;" /><col style="width:18%;" /><col style="width:42%;" /><col style="width:6.5%;" /><col style="width:7%;" /><col style="width:6.5%;" />`
             }
           </colgroup>
           <thead>
@@ -509,15 +529,15 @@ export function buildStockCheckingDensePrintHtml(options: StockCheckExportOption
         padding: 4.5px 4px;
       }
       .sc-grid tbody tr {
-        height: 28px;
+        height: 24px;
       }
       .sc-grid tbody tr:nth-child(even) td:not(.c-blank):not(.c-bc) {
         background: #f8fafc;
       }
       .c-sn { text-align: center; font-family: monospace; font-weight: 700; color: #111; }
       .c-code { font-family: monospace; font-weight: 700; text-align: left; }
-      .c-bc { background: #ffffff !important; padding: 2px 4px !important; text-align: center; }
-      .sc-bc-svg { width: 100%; height: 22px; display: block; shape-rendering: crispEdges; }
+      .c-bc { background: #ffffff !important; padding: 3px 6px !important; text-align: center; }
+      .sc-bc-svg { max-width: 105px; width: auto; height: 15px; margin: 0 auto; display: block; shape-rendering: crispEdges; }
       .c-name { text-align: left; font-weight: 600; }
       .c-left { text-align: left; }
       .c-center { text-align: center; }
@@ -571,8 +591,9 @@ function escapePdfLiteral(text: string): string {
 }
 
 /**
- * Draws a razor-sharp ISO/IEC 15417 Code 128B vector barcode inside a PDF cell.
- * Scans cleanly from both screen PDF and printed A4 sheets with Zebra/USB/camera scanners.
+ * Draws a crisp, compact ISO/IEC 15417 Code 128 vector barcode centered inside a PDF cell.
+ * Capped bar height (~13 pt) and module width (max 0.68 pt) with generous white quiet zones
+ * so bars never look oversized or smudged, while scanning cleanly on Zebra/USB/camera scanners.
  */
 function drawPdfCode128Barcode(
   cmds: string[],
@@ -585,14 +606,16 @@ function drawPdfCode128Barcode(
   const encoded = encodeCode128BModules(codeValue);
   if (!encoded) return;
 
-  const padX = 4;
-  const padY = 3;
+  const padX = 5;
+  const padY = 4.5;
   const quietModules = 10;
   const availW = Math.max(20, cellW - padX * 2);
-  const barH = Math.max(10, cellH - padY * 2);
+  const barH = Math.max(9.5, Math.min(13.5, cellH - padY * 2));
   const totalWithQuiet = encoded.totalModules + quietModules * 2;
-  const moduleW = availW / totalWithQuiet;
-  const startX = cellX + padX + quietModules * moduleW;
+  // Cap module width so short barcodes stay neat & slender instead of thick black blocks
+  const moduleW = Math.min(0.68, availW / totalWithQuiet);
+  const actualBarsW = encoded.totalModules * moduleW;
+  const startX = cellX + (cellW - actualBarsW) / 2;
   const barY = cellBottomY + (cellH - barH) / 2;
 
   // Crisp pure white background behind barcode for maximum scanner contrast
@@ -614,7 +637,7 @@ function drawPdfCode128Barcode(
 
 /**
  * Generates a real, self-contained vector PDF 1.4 binary (Uint8Array) of the full-width
- * A4 Stock Checking sheet with a scannable Code 128B barcode column next to Barcode / Code.
+ * A4 Stock Checking sheet with a compact, scannable Code 128 barcode column next to Barcode / Code.
  */
 export function buildStockCheckingPdfBytes(options: StockCheckExportOptions): Uint8Array {
   const {
@@ -644,30 +667,30 @@ export function buildStockCheckingPdfBytes(options: StockCheckExportOptions): Ui
   const gridBottomY = marginB + footerH;
   const availRowsH = gridTopY - tableHeaderH - gridBottomY;
 
-  // Comfortable, crisp, readable row height (~27pt) with razor-sharp scannable barcodes
-  const rowsPerPage = 26;
+  // Clean, compact, readable row height (~24.5pt) with neat centered scannable barcodes
+  const rowsPerPage = 29;
   const rowH = Number((availRowsH / rowsPerPage).toFixed(2));
-  const fontSize = 8.8;
-  const headerFontSize = 8.4;
+  const fontSize = 8.6;
+  const headerFontSize = 8.2;
 
   const blocks = buildStockCheckColumnBlocks(items, rowsPerPage);
   const totalPages = Math.max(1, blocks.length);
   const modeLabel = isManual ? 'MANUAL CHECK (BLANK COUNT)' : 'SYSTEM CHECK (AUTO-POPULATED)';
 
-  // Full-width A4 column layout with dedicated Scannable Barcode column right beside Barcode/Code
+  // Full-width A4 column layout with slim, neat Scannable Barcode column right beside Barcode/Code
   const colDefs = isManual
     ? [
         { label: '#', ratio: 0.05, align: 'center' as const },
         { label: 'Barcode / Code', ratio: 0.16, align: 'left' as const },
-        { label: 'Scan Barcode', ratio: 0.25, align: 'center' as const },
-        { label: 'Product Name', ratio: 0.40, align: 'left' as const },
+        { label: 'Scan Barcode', ratio: 0.19, align: 'center' as const },
+        { label: 'Product Name', ratio: 0.46, align: 'left' as const },
         { label: 'Stock Count', ratio: 0.14, align: 'center' as const },
       ]
     : [
         { label: '#', ratio: 0.05, align: 'center' as const },
         { label: 'Barcode / Code', ratio: 0.15, align: 'left' as const },
-        { label: 'Scan Barcode', ratio: 0.24, align: 'center' as const },
-        { label: 'Product Name', ratio: 0.36, align: 'left' as const },
+        { label: 'Scan Barcode', ratio: 0.18, align: 'center' as const },
+        { label: 'Product Name', ratio: 0.42, align: 'left' as const },
         { label: 'Sys', ratio: 0.065, align: 'right' as const },
         { label: 'Count', ratio: 0.07, align: 'right' as const },
         { label: 'Diff', ratio: 0.065, align: 'right' as const },
