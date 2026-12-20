@@ -99,7 +99,7 @@ const NumericInputInner: React.FC<NumericInputProps> = ({
     if (disabled) return;
     valueBeforeFocusRef.current = value;
     setFocused(true);
-    setDraft(formatExternal(value));
+    setDraft(value === 0 ? '' : formatExternal(value));
     onFocus?.(e);
   };
 
@@ -136,7 +136,7 @@ const NumericInputInner: React.FC<NumericInputProps> = ({
       disabled={disabled}
       readOnly={disabled}
       value={focused ? draft : formatExternal(value)}
-      placeholder={placeholder}
+      placeholder={placeholder ?? (value === 0 ? '0' : undefined)}
       title={title}
       onChange={handleChange}
       onFocus={handleFocus}

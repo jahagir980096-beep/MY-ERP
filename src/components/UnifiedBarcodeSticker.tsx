@@ -570,6 +570,67 @@ export function toZebraRenderableItem(
   };
 }
 
+let debouncedBarcodeLayoutSaveTimer: number | null = null;
+let latestPendingBarcodeLayoutSave: {
+  next: BarcodeStickerSettings;
+  user?: EmployeeUser;
+} | null = null;
+
+export function scheduleDebouncedBarcodeLayoutSave(
+  next: BarcodeStickerSettings,
+  currentUser?: EmployeeUser,
+  delayMs = 450
+): void {
+  latestPendingBarcodeLayoutSave = { next, user: currentUser };
+  if (typeof window === 'undefined') return;
+  if (debouncedBarcodeLayoutSaveTimer !== null) {
+    window.clearTimeout(debouncedBarcodeLayoutSaveTimer);
+  }
+  debouncedBarcodeLayoutSaveTimer = window.setTimeout(() => {
+    debouncedBarcodeLayoutSaveTimer = null;
+    const pending = latestPendingBarcodeLayoutSave;
+    latestPendingBarcodeLayoutSave = null;
+    if (!pending) return;
+    const n = pending.next;
+    void zebraConfigStore
+      .saveBarcodeLayoutSettings(
+        {
+          preset: n.preset,
+          widthMm: n.widthMm,
+          heightMm: n.heightMm,
+          fontSizePx: n.fontSizePx,
+          englishFontFamily: n.englishFontFamily,
+          englishFontSizePx: n.englishFontSizePx,
+          arabicFontFamily: n.arabicFontFamily,
+          arabicFontSizePx: n.arabicFontSizePx,
+          productNameFontWeight: n.productNameFontWeight,
+          distributorFontSizePx: n.distributorFontSizePx,
+          priceFontSizePx: n.priceFontSizePx,
+          fontPresetVersion: 3,
+          fontSizeLockedByUser: true,
+          barcodeHeightPx: n.barcodeHeightPx,
+          barcodeWidthScale: n.barcodeWidthScale,
+          showSellingPrice: n.showSellingPrice,
+          showPriceCode: n.showPriceCode,
+          showItemCode: n.showItemCode,
+          showSecondaryName: n.showSecondaryName !== false,
+          showDistributorName: n.showDistributorName !== false,
+          textAlignment: n.textAlignment,
+          textOffsetYmm: n.textOffsetYmm,
+          marginTopMm: n.marginTopMm,
+          marginBottomMm: n.marginBottomMm,
+          marginLeftMm: n.marginLeftMm,
+          marginRightMm: n.marginRightMm,
+          printScale: n.printScale,
+          darkness: n.darkness,
+          printDensity: n.printDensity,
+        },
+        pending.user
+      )
+      .catch(() => {});
+  }, delayMs);
+}
+
 interface BarcodeSizeControlsBarProps {
   cfg: BarcodeStickerSettings;
   onChange: (next: BarcodeStickerSettings) => void;
@@ -586,46 +647,57 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
   currentUser,
 }) => {
   const { t } = useLanguage();
+  const [liveCfg, setLiveCfg] = useState<BarcodeStickerSettings>(cfg);
+  const liveCfgRef = useRef<BarcodeStickerSettings>(cfg);
   const [savingLayout, setSavingLayout] = useState(false);
   const [savedLayoutFlash, setSavedLayoutFlash] = useState(false);
 
+  useEffect(() => {
+    setLiveCfg(cfg);
+    liveCfgRef.current = cfg;
+  }, [cfg]);
+
   const applyAndPreview = (patch: Partial<BarcodeStickerSettings>) => {
-    const next = { ...cfg, ...patch };
+    const next = { ...liveCfgRef.current, ...patch };
+    liveCfgRef.current = next;
+    setLiveCfg(next);
+    zebraConfigStore.setLocalPreview(patch);
     onChange(next);
   };
 
   const handleSaveAllLayout = async () => {
+    const cur = liveCfgRef.current;
     setSavingLayout(true);
     try {
       await zebraConfigStore.saveBarcodeLayoutSettings(
         {
-          preset: cfg.preset,
-          widthMm: cfg.widthMm,
-          heightMm: cfg.heightMm,
-          barcodeHeightPx: cfg.barcodeHeightPx,
-          barcodeWidthScale: cfg.barcodeWidthScale,
-          printScale: cfg.printScale,
-          darkness: cfg.darkness,
-          printDensity: cfg.printDensity,
-          fontSizePx: cfg.fontSizePx,
-          englishFontFamily: cfg.englishFontFamily,
-          englishFontSizePx: cfg.englishFontSizePx,
-          arabicFontFamily: cfg.arabicFontFamily,
-          arabicFontSizePx: cfg.arabicFontSizePx,
-          productNameFontWeight: cfg.productNameFontWeight,
-          distributorFontSizePx: cfg.distributorFontSizePx,
-          priceFontSizePx: cfg.priceFontSizePx,
-          textAlignment: cfg.textAlignment,
-          textOffsetYmm: cfg.textOffsetYmm,
-          marginTopMm: cfg.marginTopMm,
-          marginBottomMm: cfg.marginBottomMm,
-          marginLeftMm: cfg.marginLeftMm,
-          marginRightMm: cfg.marginRightMm,
-          showSellingPrice: cfg.showSellingPrice,
-          showPriceCode: cfg.showPriceCode,
-          showItemCode: cfg.showItemCode,
-          showSecondaryName: cfg.showSecondaryName !== false,
-          showDistributorName: cfg.showDistributorName !== false,
+          preset: cur.preset,
+          widthMm: cur.widthMm,
+          heightMm: cur.heightMm,
+          barcodeHeightPx: cur.barcodeHeightPx,
+          barcodeWidthScale: cur.barcodeWidthScale,
+          printScale: cur.printScale,
+          darkness: cur.darkness,
+          printDensity: cur.printDensity,
+          fontSizePx: cur.fontSizePx,
+          englishFontFamily: cur.englishFontFamily,
+          englishFontSizePx: cur.englishFontSizePx,
+          arabicFontFamily: cur.arabicFontFamily,
+          arabicFontSizePx: cur.arabicFontSizePx,
+          productNameFontWeight: cur.productNameFontWeight,
+          distributorFontSizePx: cur.distributorFontSizePx,
+          priceFontSizePx: cur.priceFontSizePx,
+          textAlignment: cur.textAlignment,
+          textOffsetYmm: cur.textOffsetYmm,
+          marginTopMm: cur.marginTopMm,
+          marginBottomMm: cur.marginBottomMm,
+          marginLeftMm: cur.marginLeftMm,
+          marginRightMm: cur.marginRightMm,
+          showSellingPrice: cur.showSellingPrice,
+          showPriceCode: cur.showPriceCode,
+          showItemCode: cur.showItemCode,
+          showSecondaryName: cur.showSecondaryName !== false,
+          showDistributorName: cur.showDistributorName !== false,
         },
         currentUser
       );
@@ -636,8 +708,8 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
     }
   };
 
-  const widthScale = Math.max(0.8, Math.min(1.5, Number(cfg.barcodeWidthScale ?? 1.0) || 1.0));
-  const labelScale = Math.max(0.85, Math.min(1.15, Number(cfg.printScale ?? 1.0) || 1.0));
+  const widthScale = Math.max(0.8, Math.min(1.5, Number(liveCfg.barcodeWidthScale ?? 1.0) || 1.0));
+  const labelScale = Math.max(0.85, Math.min(1.15, Number(liveCfg.printScale ?? 1.0) || 1.0));
 
   return (
     <div
@@ -758,10 +830,10 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
               type="button"
               onClick={() =>
                 applyAndPreview({
-                  barcodeHeightPx: Math.max(14, (cfg.barcodeHeightPx || 24) - 2),
+                  barcodeHeightPx: Math.max(14, (liveCfg.barcodeHeightPx || 24) - 2),
                 })
               }
-              disabled={(cfg.barcodeHeightPx || 24) <= 14}
+              disabled={(liveCfg.barcodeHeightPx || 24) <= 14}
               aria-label={t('Decrease Bar Height')}
               className="w-6 h-6 rounded-lg border border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-pink-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40"
             >
@@ -773,7 +845,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
               max={42}
               step={1}
               aria-label={t('Bar Height (px)')}
-              value={cfg.barcodeHeightPx || 24}
+              value={liveCfg.barcodeHeightPx || 24}
               onChange={(e) =>
                 applyAndPreview({
                   barcodeHeightPx: Math.max(14, Math.min(42, Number(e.target.value) || 24)),
@@ -785,17 +857,17 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
               type="button"
               onClick={() =>
                 applyAndPreview({
-                  barcodeHeightPx: Math.min(42, (cfg.barcodeHeightPx || 24) + 2),
+                  barcodeHeightPx: Math.min(42, (liveCfg.barcodeHeightPx || 24) + 2),
                 })
               }
-              disabled={(cfg.barcodeHeightPx || 24) >= 42}
+              disabled={(liveCfg.barcodeHeightPx || 24) >= 42}
               aria-label={t('Increase Bar Height')}
               className="w-6 h-6 rounded-lg border border-pink-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-pink-100 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40"
             >
               +
             </button>
             <span className="font-mono font-black text-pink-700 dark:text-pink-300 text-[11px] w-10 text-right tabular-nums ltr-keep">
-              {cfg.barcodeHeightPx || 24}px
+              {liveCfg.barcodeHeightPx || 24}px
             </span>
           </div>
         </div>
@@ -809,7 +881,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             type="number"
             min={20}
             max={120}
-            value={cfg.widthMm}
+            value={liveCfg.widthMm}
             onChange={(e) =>
               applyAndPreview({
                 preset: 'custom',
@@ -825,7 +897,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             type="number"
             min={15}
             max={100}
-            value={cfg.heightMm}
+            value={liveCfg.heightMm}
             onChange={(e) =>
               applyAndPreview({
                 preset: 'custom',
@@ -886,7 +958,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             min={5}
             max={14}
             step={0.5}
-            value={cfg.fontSizePx}
+            value={liveCfg.fontSizePx}
             onChange={(e) => {
               const nextSz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
               applyAndPreview({
@@ -908,9 +980,18 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           {t('Font Size')} (5–14 · {t('Default')} 6):
         </span>
         <BarcodeFontSizeControl
-          value={cfg.fontSizePx ?? 6}
+          value={liveCfg.fontSizePx ?? 6}
           currentUser={currentUser}
           compact
+          onChanged={(nextSz) =>
+            applyAndPreview({
+              fontSizePx: nextSz,
+              englishFontSizePx: nextSz,
+              arabicFontSizePx: nextSz,
+              priceFontSizePx: Number(Math.min(14, nextSz + 0.5).toFixed(1)),
+              distributorFontSizePx: Number(Math.max(4.5, nextSz - 0.5).toFixed(1)),
+            })
+          }
         />
       </div>
 
@@ -920,8 +1001,8 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           {t('Barcode Darkness')} (0–30):
         </span>
         <BarcodeDarknessControl
-          value={cfg.darkness ?? 15}
-          printDensity={cfg.printDensity ?? 3}
+          value={liveCfg.darkness ?? 15}
+          printDensity={liveCfg.printDensity ?? 3}
           currentUser={currentUser}
           compact
           onChanged={(d) => applyAndPreview({ darkness: d })}
@@ -934,7 +1015,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
-              checked={cfg.showSellingPrice}
+              checked={liveCfg.showSellingPrice}
               onChange={(e) => applyAndPreview({ showSellingPrice: e.target.checked })}
               className="accent-pink-600"
             />
@@ -944,7 +1025,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
-                checked={cfg.showPriceCode}
+                checked={liveCfg.showPriceCode}
                 onChange={(e) => applyAndPreview({ showPriceCode: e.target.checked })}
                 className="accent-pink-600"
               />
@@ -954,7 +1035,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
-              checked={cfg.showSecondaryName !== false}
+              checked={liveCfg.showSecondaryName !== false}
               onChange={(e) => applyAndPreview({ showSecondaryName: e.target.checked })}
               className="accent-pink-600"
             />
@@ -963,7 +1044,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
-              checked={cfg.showItemCode}
+              checked={liveCfg.showItemCode}
               onChange={(e) => applyAndPreview({ showItemCode: e.target.checked })}
               className="accent-pink-600"
             />
@@ -972,7 +1053,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
-              checked={cfg.showDistributorName !== false}
+              checked={liveCfg.showDistributorName !== false}
               onChange={(e) => applyAndPreview({ showDistributorName: e.target.checked })}
               className="accent-pink-600"
             />
@@ -2372,20 +2453,35 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
   const { t } = useLanguage();
   const normalized = Math.max(0, Math.min(30, Math.round(Number(value ?? 15) || 0)));
   const [draft, setDraft] = useState<number>(normalized);
+  const draftRef = useRef<number>(normalized);
+  const saveTimerRef = useRef<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
 
   useEffect(() => {
     setDraft(normalized);
+    draftRef.current = normalized;
   }, [normalized]);
 
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
   const commitDarkness = async (target: number) => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     const clamped = Math.max(0, Math.min(30, Math.round(target)));
+    draftRef.current = clamped;
     setDraft(clamped);
     setSaving(true);
     try {
       await zebraConfigStore.saveDarkness(clamped, currentUser);
-      onChanged?.(clamped);
       setSavedFlash(true);
       window.setTimeout(() => setSavedFlash(false), 1800);
     } finally {
@@ -2393,20 +2489,34 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
     }
   };
 
+  const applyInstantDarkness = (target: number) => {
+    const clamped = Math.max(0, Math.min(30, Math.round(target)));
+    draftRef.current = clamped;
+    setDraft(clamped);
+    zebraConfigStore.setLocalPreview({ darkness: clamped });
+    onChanged?.(clamped);
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void zebraConfigStore.saveDarkness(draftRef.current, currentUser).catch(() => {});
+    }, 450);
+  };
+
   const stepBy = (delta: number) => {
-    const nextVal = Math.max(0, Math.min(30, draft + delta));
-    void commitDarkness(nextVal);
+    applyInstantDarkness(draftRef.current + delta);
   };
 
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${compact ? '' : 'justify-end flex-1 min-w-[210px]'}`}>
       <button
         type="button"
-        disabled={saving || draft <= 0}
+        disabled={draft <= 0}
         onClick={() => stepBy(-1)}
         title={t('Decrease Darkness')}
         aria-label={t('Decrease Darkness')}
-        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
+        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
       >
         −
       </button>
@@ -2418,23 +2528,17 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
         aria-label={t('Barcode Darkness')}
         value={draft}
         onChange={(e) => {
-          const nextDarkness = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)));
-          setDraft(nextDarkness);
-          zebraConfigStore.setLocalPreview({ darkness: nextDarkness });
-          onChanged?.(nextDarkness);
+          applyInstantDarkness(Number(e.target.value) || 0);
         }}
-        onMouseUp={() => void commitDarkness(draft)}
-        onTouchEnd={() => void commitDarkness(draft)}
-        onKeyUp={() => void commitDarkness(draft)}
         className={`${compact ? 'w-20 sm:w-28' : 'w-24 sm:w-32'} accent-pink-600 cursor-pointer`}
       />
       <button
         type="button"
-        disabled={saving || draft >= 30}
+        disabled={draft >= 30}
         onClick={() => stepBy(1)}
         title={t('Increase Darkness')}
         aria-label={t('Increase Darkness')}
-        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
+        className="w-6 h-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-800 dark:text-white font-black text-xs flex items-center justify-center disabled:opacity-40 transition"
       >
         +
       </button>
@@ -2444,7 +2548,7 @@ export const BarcodeDarknessControl: React.FC<BarcodeDarknessControlProps> = ({
       <button
         type="button"
         disabled={saving}
-        onClick={() => void commitDarkness(draft)}
+        onClick={() => void commitDarkness(draftRef.current)}
         className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1 transition ${
           savedFlash
             ? 'bg-emerald-600 text-white'
@@ -2691,40 +2795,7 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
   };
 
   const handleAdminSettingChange = (next: BarcodeStickerSettings) => {
-    void zebraConfigStore.saveBarcodeLayoutSettings(
-      {
-        preset: next.preset,
-        widthMm: next.widthMm,
-        heightMm: next.heightMm,
-        fontSizePx: next.fontSizePx,
-        englishFontFamily: next.englishFontFamily,
-        englishFontSizePx: next.englishFontSizePx,
-        arabicFontFamily: next.arabicFontFamily,
-        arabicFontSizePx: next.arabicFontSizePx,
-        productNameFontWeight: next.productNameFontWeight,
-        distributorFontSizePx: next.distributorFontSizePx,
-        priceFontSizePx: next.priceFontSizePx,
-        fontPresetVersion: 3,
-        fontSizeLockedByUser: true,
-        barcodeHeightPx: next.barcodeHeightPx,
-        barcodeWidthScale: next.barcodeWidthScale,
-        showSellingPrice: next.showSellingPrice,
-        showPriceCode: next.showPriceCode,
-        showItemCode: next.showItemCode,
-        showSecondaryName: next.showSecondaryName !== false,
-        showDistributorName: next.showDistributorName !== false,
-        textAlignment: next.textAlignment,
-        textOffsetYmm: next.textOffsetYmm,
-        marginTopMm: next.marginTopMm,
-        marginBottomMm: next.marginBottomMm,
-        marginLeftMm: next.marginLeftMm,
-        marginRightMm: next.marginRightMm,
-        printScale: next.printScale,
-        darkness: next.darkness,
-        printDensity: next.printDensity,
-      },
-      currentUser
-    );
+    scheduleDebouncedBarcodeLayoutSave(next, currentUser);
   };
 
   const handlePrintDirectZpl = async () => {

@@ -62,7 +62,7 @@ import {
 } from '../../services/adminPortalAnalytics';
 import { InvoiceModal } from '../InvoiceModal';
 import { UnifiedPrintHeader } from '../UnifiedPrintHeader';
-import { PrinterProfileIndicatorBar } from '../PrinterProfileWidgets';
+import { ReportPrintPreviewModal } from '../ReportPrintPreviewModal';
 import { printElementInHiddenIframe } from '../../utils/directPrint';
 
 export interface DesktopAdminPortalViewProps {
@@ -155,6 +155,7 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
   const [viewingPurchase, setViewingPurchase] = useState<PurchaseInvoice | null>(null);
 
   const reportPrintRef = useRef<HTMLDivElement>(null);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
 
   const [storeTick, setStoreTick] = useState(0);
   useEffect(() => {
@@ -420,11 +421,7 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
 
   const handlePrintReport = () => {
     if (!reportPrintRef.current) return;
-    printElementInHiddenIframe(reportPrintRef.current, {
-      title: `Admin-Report-${reportKey}-${repFrom}-to-${repTo}`,
-      pageCss: 'size: A4 landscape; margin: 10mm;',
-      dir,
-    });
+    setPrintPreviewOpen(true);
   };
 
   const handleExportSalesCsv = () => {
@@ -1439,14 +1436,6 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
             </div>
           </div>
 
-          <PrinterProfileIndicatorBar
-            kind="bill"
-            branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
-            currentUser={currentUser}
-            activePaperLabel="A4"
-            compact
-          />
-
           <div ref={reportPrintRef} data-erp-print-surface="true" className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-3">
             <UnifiedPrintHeader
               printOnly
@@ -1649,6 +1638,18 @@ export const DesktopAdminPortalView: React.FC<DesktopAdminPortalViewProps> = ({
           currentUser={currentUser}
         />
       )}
+
+      <ReportPrintPreviewModal
+        isOpen={printPreviewOpen}
+        documentTitle={`ADMIN REPORT — ${reportKey.replace(/_/g, ' ').toUpperCase()}`}
+        branchTitle={activeBranchId === 'ALL' ? t('All Branches') : erpStore.getBranchName(activeBranchId)}
+        branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
+        currentUser={currentUser}
+        sourceRef={reportPrintRef}
+        defaultOrientation="landscape"
+        dir={dir}
+        onClose={() => setPrintPreviewOpen(false)}
+      />
     </div>
   );
 };

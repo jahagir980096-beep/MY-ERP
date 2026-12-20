@@ -74,6 +74,7 @@ import {
   QuickUnifiedBarcodeModal,
   UnifiedStickerItem,
   computeBarcodeDarknessVisuals,
+  scheduleDebouncedBarcodeLayoutSave,
 } from './UnifiedBarcodeSticker';
 import { zebraPrinterTransport } from '../services/zebraPrinterEngine';
 import { zebraConfigStore } from '../services/zebraConfigService';
@@ -3035,7 +3036,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       }}
                       className="h-6 px-2.5 rounded-full bg-white hover:bg-[#FFD9E1] border border-[#DBC0C5] text-[#A4355D] dark:bg-black dark:hover:bg-neutral-800 dark:text-white dark:border-neutral-600 font-semibold text-[11px] leading-none flex items-center gap-1 shadow-2xs transition"
                     >
-                      <Plus className="w-3 h-3 stroke-[2.5]" /> {t('Add Item')}
+                      <Plus className="w-3 h-3 stroke-[2.5]" /> {t('Add Item')} ({rows.length})
                     </button>
                   </>
                 )}
@@ -3045,30 +3046,30 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             <div
               className={`purchase-grid-scroll ${activeSuggestCell ? 'pb-44' : ''}`}
             >
-              <table className="w-full border-collapse text-[11.5px]">
-                <thead className="sticky top-0 z-10 bg-[#F7E3E6] dark:bg-slate-950 text-[#5F002B] dark:text-slate-300 uppercase font-semibold text-[10px] leading-tight tracking-[0.02em] border-b border-[#DBC0C5] dark:border-slate-800">
+              <table className="w-full border-collapse text-[11px] leading-tight">
+                <thead className="sticky top-0 z-10 bg-[#F7E3E6] dark:bg-slate-950 text-[#5F002B] dark:text-slate-300 uppercase font-semibold text-[9.5px] leading-tight tracking-[0.01em] border-b border-[#DBC0C5] dark:border-slate-800">
                   <tr>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 text-center w-[58px] whitespace-nowrap">{t('Del')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 text-center w-[32px] whitespace-nowrap">{t('Sr No')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[140px] whitespace-nowrap">{t('Item Code')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[76px] whitespace-nowrap">{t('BarCode')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1.5 py-1 min-w-[280px] whitespace-nowrap">{t('Description')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-1 text-center w-[50px] whitespace-nowrap">{t('Del')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-1 text-center w-[26px] whitespace-nowrap">#</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[92px] whitespace-nowrap">{t('Item Code')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[66px] whitespace-nowrap">{t('BarCode')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[165px] whitespace-nowrap">{t('Description')}</th>
                     {showColorCol && (
-                      <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[88px] w-24 text-center whitespace-nowrap">{t('Color')}</th>
+                      <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[66px] w-[70px] text-center whitespace-nowrap">{t('Color')}</th>
                     )}
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[104px] w-28 text-center whitespace-nowrap">{t('Warranty')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[66px] w-18 text-center whitespace-nowrap">{t('Unit')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[48px] w-13 text-right whitespace-nowrap">{t('Qty')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[68px] w-18 text-right whitespace-nowrap">{t('Supplier Cost')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[46px] w-12 text-right whitespace-nowrap">{t('Disc %')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[52px] w-14 text-right whitespace-nowrap">{t('Disc')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[64px] w-17 text-right whitespace-nowrap">{t('Total')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[64px] w-17 text-right whitespace-nowrap">{t('Converted Qty')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[62px] w-16 text-right whitespace-nowrap">{t('Unit Cost')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[68px] w-18 text-right whitespace-nowrap">{t('Selling Price')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[74px] w-20 text-right whitespace-nowrap">{t('Barcode Price (MRP)')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[78px] w-22 text-right whitespace-nowrap">{t('New Cost')}</th>
-                    <th className="px-1 py-1 min-w-[64px] w-17 text-center whitespace-nowrap">{t('Expense')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[74px] w-[80px] text-center whitespace-nowrap">{t('Warranty')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[52px] w-[56px] text-center whitespace-nowrap">{t('Unit')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[40px] w-[44px] text-right whitespace-nowrap">{t('Qty')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[56px] w-[62px] text-right whitespace-nowrap">{t('Supplier Cost')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[40px] w-[44px] text-right whitespace-nowrap">{t('Disc %')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[44px] w-[48px] text-right whitespace-nowrap">{t('Disc')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[54px] w-[58px] text-right whitespace-nowrap">{t('Total')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[50px] w-[54px] text-right whitespace-nowrap">{t('Conv. Qty')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[52px] w-[56px] text-right whitespace-nowrap">{t('Unit Cost')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[56px] w-[60px] text-right whitespace-nowrap">{t('Selling Price')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[58px] w-[64px] text-right whitespace-nowrap">{t('MRP')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[60px] w-[66px] text-right whitespace-nowrap">{t('New Cost')}</th>
+                    <th className="px-1 py-1 min-w-[48px] w-[52px] text-center whitespace-nowrap">{t('Exp')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EAD6DA] dark:divide-slate-800">
@@ -4681,40 +4682,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         cfg={stickerCfg}
                         onChange={(next) => {
                           setStickerCfg(next);
-                          void zebraConfigStore.saveBarcodeLayoutSettings(
-                            {
-                              preset: next.preset,
-                              widthMm: next.widthMm,
-                              heightMm: next.heightMm,
-                              fontSizePx: next.fontSizePx,
-                              englishFontFamily: next.englishFontFamily,
-                              englishFontSizePx: next.englishFontSizePx,
-                              arabicFontFamily: next.arabicFontFamily,
-                              arabicFontSizePx: next.arabicFontSizePx,
-                              productNameFontWeight: next.productNameFontWeight,
-                              distributorFontSizePx: next.distributorFontSizePx,
-                              priceFontSizePx: next.priceFontSizePx,
-                              fontPresetVersion: 3,
-                              fontSizeLockedByUser: true,
-                              barcodeHeightPx: next.barcodeHeightPx,
-                              barcodeWidthScale: next.barcodeWidthScale,
-                              showSellingPrice: next.showSellingPrice,
-                              showPriceCode: next.showPriceCode,
-                              showItemCode: next.showItemCode,
-                              showSecondaryName: next.showSecondaryName !== false,
-                              showDistributorName: next.showDistributorName !== false,
-                              textAlignment: next.textAlignment,
-                              textOffsetYmm: next.textOffsetYmm,
-                              marginTopMm: next.marginTopMm,
-                              marginBottomMm: next.marginBottomMm,
-                              marginLeftMm: next.marginLeftMm,
-                              marginRightMm: next.marginRightMm,
-                              printScale: next.printScale,
-                              darkness: next.darkness,
-                              printDensity: next.printDensity,
-                            },
-                            currentUser
-                          );
+                          scheduleDebouncedBarcodeLayoutSave(next, currentUser);
                         }}
                         canViewPricePoints={canViewPricePoints}
                         readOnly={!isAdmin}

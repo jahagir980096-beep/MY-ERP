@@ -1663,6 +1663,9 @@ export interface StockCheckSession {
   createdAt: string;
   updatedAt?: string;
   completedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
+  deletedBy?: string;
 }
 
 export type StockShortageBillStatus =

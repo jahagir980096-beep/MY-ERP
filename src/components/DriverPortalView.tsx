@@ -69,6 +69,7 @@ import {
   ERP_ENTRY_LOCK_NOTICE,
   getErpKeyBtnClass,
 } from '../utils/erpToolbarTheme';
+import { DailyExcelBackupPanel } from './DailyExcelBackupPanel';
 
 export interface DriverPortalViewProps {
   currentUser: EmployeeUser;
@@ -170,7 +171,6 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   }, [navHistory, navIndex]);
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>('pending');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [notifPanelOpen, setNotifPanelOpen] = useState(false);
 
   // Zero-lag background scroll lock when mobile drawer is open (avoids position:fixed full-DOM reflow on iOS Safari)
@@ -865,37 +865,6 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             <span className="hidden md:inline">{pt('drv_mod_dashboard')}</span>
           </button>
 
-          {/* Unified F5 New + F3 Undo Mode Controls */}
-          <button
-            type="button"
-            disabled={!canCollectCash || newEntryMode}
-            onClick={() => {
-              if (!canCollectCash || newEntryMode) return;
-              setActiveNav('new_collection');
-              setNewEntryMode(true);
-              showFeedback('ok', 'New Entry Mode Unlocked (F5)');
-            }}
-            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f5New', canCollectCash && !newEntryMode)}`}
-            title={newEntryMode ? ERP_ENTRY_LOCK_NOTICE : 'Press F5 for New Entry Mode'}
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>F5 {t('New')}</span>
-          </button>
-          <button
-            type="button"
-            disabled={!newEntryMode}
-            onClick={() => {
-              if (!newEntryMode) return;
-              setNewEntryMode(false);
-              showFeedback('ok', 'Returned to VIEW ONLY Mode');
-            }}
-            className={`hidden xl:inline-flex ${getErpKeyBtnClass('f3Undo', newEntryMode)}`}
-            title="Press F3 to Undo & unlock Back"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-            <span>F3 {t('Undo')}</span>
-          </button>
-
           <button
             type="button"
             onClick={() => {
@@ -951,13 +920,14 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setLogoutConfirmOpen(true)}
+              data-erp-exit-backup-btn="true"
+              onClick={onLogout}
               className="h-8 inline-flex items-center gap-1.5 px-2 sm:px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm transition-colors touch-manipulation"
-              title={pt('logout')}
-              aria-label={pt('logout')}
+              title={t('Exit & Backup Confirmation')}
+              aria-label={t('Exit & Backup')}
             >
               <LogOut className="w-4 h-4" />
-              <span className="hidden md:inline">{pt('logout')}</span>
+              <span className="hidden md:inline">{t('Exit & Backup')}</span>
             </button>
           </div>
         </div>
@@ -1040,11 +1010,11 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);
-                setLogoutConfirmOpen(true);
+                onLogout();
               }}
               className="w-full mt-2 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
             >
-              <LogOut className="w-3.5 h-3.5" /> {pt('logout')}
+              <LogOut className="w-3.5 h-3.5" /> {t('Exit & Backup')}
             </button>
           </div>
         </aside>
@@ -2325,71 +2295,75 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {/* MODULE 15: PROFILE AND SETTINGS */}
           {/* ============================================================== */}
           {activeNav === 'profile_settings' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3 text-xs">
-                <h2 className="text-sm font-extrabold flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Driver Profile & Permissions')}
-                </h2>
-                <div className="space-y-1.5">
-                  <div className="flex justify-between"><span>{t('Name:')}</span><strong>{currentUser.name}</strong></div>
-                  <div className="flex justify-between"><span>{t('Employee Code:')}</span><strong>{currentUser.employeeCode || '—'}</strong></div>
-                  <div className="flex justify-between"><span>{t('Role:')}</span><strong className="uppercase">{currentUser.role}</strong></div>
-                  <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-[#7D1747] dark:text-rose-300">{branchScope.mode}</strong></div>
-                  <div className="flex justify-between"><span>{t('Authorized Branches:')}</span><strong>{authorizedBranches.map((b) => b.name).join(', ') || '—'}</strong></div>
-                  <div className="flex justify-between"><span>{t('Collect Cash Permission:')}</span><strong>{canCollectCash ? t('Allowed') : t('Restricted')}</strong></div>
-                  <div className="flex justify-between"><span>{t('Handover Permission:')}</span><strong>{canSubmitHandover ? t('Allowed') : t('Restricted')}</strong></div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3 text-xs">
+                  <h2 className="text-sm font-extrabold flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Driver Profile & Permissions')}
+                  </h2>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between"><span>{t('Name:')}</span><strong>{currentUser.name}</strong></div>
+                    <div className="flex justify-between"><span>{t('Employee Code:')}</span><strong>{currentUser.employeeCode || '—'}</strong></div>
+                    <div className="flex justify-between"><span>{t('Role:')}</span><strong className="uppercase">{currentUser.role}</strong></div>
+                    <div className="flex justify-between"><span>{t('Branch Access Mode:')}</span><strong className="uppercase text-[#7D1747] dark:text-rose-300">{branchScope.mode}</strong></div>
+                    <div className="flex justify-between"><span>{t('Authorized Branches:')}</span><strong>{authorizedBranches.map((b) => b.name).join(', ') || '—'}</strong></div>
+                    <div className="flex justify-between"><span>{t('Collect Cash Permission:')}</span><strong>{canCollectCash ? t('Allowed') : t('Restricted')}</strong></div>
+                    <div className="flex justify-between"><span>{t('Handover Permission:')}</span><strong>{canSubmitHandover ? t('Allowed') : t('Restricted')}</strong></div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3 text-xs">
+                  <h2 className="text-sm font-extrabold flex items-center gap-2">
+                    <Settings className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Keyboard Shortcuts & Display')}
+                  </h2>
+                  <div className="space-y-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <div className="font-bold text-slate-700 dark:text-slate-300">{t('Display Language')}</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          { id: 'en', label: 'English' },
+                          { id: 'ar', label: 'العربية' },
+                          { id: 'ne', label: 'नेपाली' },
+                          { id: 'hi', label: 'हिन्दी' },
+                        ] as Array<{ id: Language; label: string }>
+                      ).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectLanguage(item.id)}
+                          className={`px-3 py-2 rounded-lg text-xs font-extrabold border transition-colors ${
+                            activeLang === item.id
+                              ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#DFACC0]'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>F5</strong> — {t('Unlock New Cash Entry')}</div>
+                    <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>F8</strong> — {t('Print Cash Voucher')}</div>
+                    <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>F3 / Esc</strong> — {t('Return to View Only')}</div>
+                    <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>Eye</strong> — {t('Default View Only Mode')}</div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <Eye className="w-4 h-4 text-slate-500" />
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {t('Offline-First Auto Sync Active')} ({erpStore.isOnline ? t('Online') : t('Offline Queue Mode')})
+                    </span>
+                  </div>
+                  {!erpStore.isOnline && (
+                    <div className="rounded-lg bg-amber-50 border border-amber-300 p-2 text-amber-800 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4" />
+                      <span>{t('Offline Mode — Entries are safely saved locally and will sync when internet returns.')}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3 text-xs">
-                <h2 className="text-sm font-extrabold flex items-center gap-2">
-                  <Settings className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Keyboard Shortcuts & Display')}
-                </h2>
-                <div className="space-y-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-                  <div className="font-bold text-slate-700 dark:text-slate-300">{t('Display Language')}</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(
-                      [
-                        { id: 'en', label: 'English' },
-                        { id: 'ar', label: 'العربية' },
-                        { id: 'ne', label: 'नेपाली' },
-                        { id: 'hi', label: 'हिन्दी' },
-                      ] as Array<{ id: Language; label: string }>
-                    ).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectLanguage(item.id)}
-                        className={`px-3 py-2 rounded-lg text-xs font-extrabold border transition-colors ${
-                          activeLang === item.id
-                            ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#DFACC0]'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>F5</strong> — {t('Unlock New Cash Entry')}</div>
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>F8</strong> — {t('Print Cash Voucher')}</div>
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>F3 / Esc</strong> — {t('Return to View Only')}</div>
-                  <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800"><strong>Eye</strong> — {t('Default View Only Mode')}</div>
-                </div>
-                <div className="flex items-center gap-2 pt-2">
-                  <Eye className="w-4 h-4 text-slate-500" />
-                  <span className="text-slate-600 dark:text-slate-300">
-                    {t('Offline-First Auto Sync Active')} ({erpStore.isOnline ? t('Online') : t('Offline Queue Mode')})
-                  </span>
-                </div>
-                {!erpStore.isOnline && (
-                  <div className="rounded-lg bg-amber-50 border border-amber-300 p-2 text-amber-800 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4" />
-                    <span>{t('Offline Mode — Entries are safely saved locally and will sync when internet returns.')}</span>
-                  </div>
-                )}
-              </div>
+              <DailyExcelBackupPanel currentUser={currentUser} defaultTab="backup" />
             </div>
           )}
         </main>
@@ -2581,47 +2555,6 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         currentUser={currentUser}
         onClose={() => setPreviewVoucher(null)}
       />
-
-      {/* Reliable In-App Logout Confirmation Modal (works on mobile, desktop, iframe & Electron) */}
-      {logoutConfirmOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center shrink-0">
-                <LogOut className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">{pt('logout')}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {currentUser.name} ({currentUser.employeeCode || 'DRIVER'})
-                </p>
-              </div>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {t('Logout from Driver Cash Collection Portal?')}
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setLogoutConfirmOpen(false)}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLogoutConfirmOpen(false);
-                  onLogout();
-                }}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-              >
-                <LogOut className="w-3.5 h-3.5" /> {pt('logout')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

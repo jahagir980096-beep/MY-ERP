@@ -65,13 +65,17 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
     ? 'submitted_supervisor'
     : 'create';
 
-  const lockedBranchId = isAdmin
+  const openedBranchId = erpStore.openedBranchId;
+  const canSwitchBranches = isAdmin && !openedBranchId;
+  const lockedBranchId = openedBranchId
+    ? openedBranchId
+    : isAdmin
     ? null
     : erpStore.getLockedBranchIdForUser(currentUser) || erpStore.getDefaultBranchId(currentUser.branchId);
   const [activeTab, setActiveTab] = useState<WarrantyTab>(defaultTab);
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState<string>(
-    isAdmin ? erpStore.activeBranchId || 'ALL' : lockedBranchId || erpStore.getDefaultBranchId()
+    canSwitchBranches ? erpStore.activeBranchId || 'ALL' : lockedBranchId || erpStore.getDefaultBranchId()
   );
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [printTask, setPrintTask] = useState<WarrantyCollectionTask | null>(null);
@@ -89,7 +93,7 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [branchId, setBranchId] = useState<string>(
-    isAdmin
+    canSwitchBranches
       ? erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL'
         ? erpStore.activeBranchId
         : erpStore.getDefaultBranchId(currentUser.branchId)
@@ -126,14 +130,17 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
   );
 
   const authorizedBranches = useMemo(() => {
+    if (openedBranchId) {
+      return erpStore.branches.filter((b) => !b.isDeleted && b.isActive !== false && erpStore.isSameBranch(b.id, openedBranchId));
+    }
     if (isAdmin) {
       return erpStore.branches.filter((b) => !b.isDeleted && b.isActive !== false);
     }
     return erpStore.getAuthorizedBranches(currentUser).filter((b) => !b.isDeleted && b.isActive !== false);
-  }, [currentUser, isAdmin, erpStore.branches, erpStore.storeVersion]);
+  }, [currentUser, isAdmin, openedBranchId, erpStore.branches, erpStore.storeVersion]);
 
   React.useEffect(() => {
-    if (!isAdmin) {
+    if (!canSwitchBranches) {
       const ownBr = lockedBranchId || erpStore.getDefaultBranchId();
       setBranchFilter(ownBr);
       setBranchId(ownBr);
@@ -149,7 +156,7 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
     if (authorizedBranches.length > 0 && !authorizedBranches.some((b) => b.id === branchId)) {
       setBranchId(authorizedBranches[0].id);
     }
-  }, [erpStore.activeBranchId, authorizedBranches, isAdmin, lockedBranchId]);
+  }, [erpStore.activeBranchId, authorizedBranches, canSwitchBranches, lockedBranchId]);
 
   const getBranchCode = (bId: string) =>
     erpStore.branches.find((b) => b.id === bId)?.branchCode || bId;
@@ -448,15 +455,15 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            value={isAdmin ? branchFilter : lockedBranchId || erpStore.getDefaultBranchId()}
-            disabled={!isAdmin}
+            value={canSwitchBranches ? branchFilter : lockedBranchId || erpStore.getDefaultBranchId()}
+            disabled={!canSwitchBranches}
             onChange={(e) => {
-              if (!isAdmin) return;
+              if (!canSwitchBranches) return;
               setBranchFilter(e.target.value);
             }}
-            className="px-3 py-2 text-base md:text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold disabled:opacity-85"
+            className="px-3 py-2 text-base md:text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold disabled:opacity-85 disabled:cursor-default"
           >
-            {isAdmin && (
+            {canSwitchBranches && (
               <option value="ALL">{tr.allBranches}</option>
             )}
             {authorizedBranches.map((b) => (
@@ -541,13 +548,13 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{t('Branch')} *</label>
               <select
-                value={isAdmin ? branchId : lockedBranchId || erpStore.getDefaultBranchId()}
-                disabled={!isAdmin}
+                value={canSwitchBranches ? branchId : lockedBranchId || erpStore.getDefaultBranchId()}
+                disabled={!canSwitchBranches}
                 onChange={(e) => {
-                  if (!isAdmin) return;
+                  if (!canSwitchBranches) return;
                   setBranchId(e.target.value);
                 }}
-                className="w-full px-3 py-2 text-base md:text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold disabled:opacity-85"
+                className="w-full px-3 py-2 text-base md:text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-semibold disabled:opacity-85 disabled:cursor-default"
               >
                 {authorizedBranches.map((b) => (
                   <option key={b.id} value={b.id}>

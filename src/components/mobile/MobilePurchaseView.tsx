@@ -23,6 +23,7 @@ import { isReadOnlySupervisor } from '../../services/security';
 import { addMoney, roundMoney, subMoney } from '../../utils/moneyMath';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
 import { InvoiceModal } from '../InvoiceModal';
+import { NumericInput } from '../NumericInput';
 
 export interface MobilePurchaseViewProps {
   currentUser: EmployeeUser;
@@ -70,10 +71,10 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
   const [purchaseDate, setPurchaseDate] = useState<string>(todayStr);
   const [productQuery, setProductQuery] = useState<string>('');
   const [lines, setLines] = useState<PurchaseLineDraft[]>([]);
-  const [discountInput, setDiscountInput] = useState<string>('0');
-  const [taxInput, setTaxInput] = useState<string>('0');
+  const [discountInput, setDiscountInput] = useState<string>('');
+  const [taxInput, setTaxInput] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('credit');
-  const [paidAmountInput, setPaidAmountInput] = useState<string>('0');
+  const [paidAmountInput, setPaidAmountInput] = useState<string>('');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -347,9 +348,9 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
       );
 
       setLines([]);
-      setDiscountInput('0');
-      setTaxInput('0');
-      setPaidAmountInput('0');
+      setDiscountInput('');
+      setTaxInput('');
+      setPaidAmountInput('');
       setInvoiceNumber(`PUR-${Date.now().toString().slice(-6)}`);
       setSuccessMsg(`${t('Purchase Saved & Stock Updated')}: ${saved.invoiceNumber}`);
       setViewingPurchase(saved);
@@ -594,12 +595,12 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min="1"
+                        <NumericInput
+                          mode="integer"
+                          min={1}
+                          defaultOnBlur={1}
                           value={line.quantity}
-                          onChange={(e) => updateLine(line.itemId, { quantity: Math.max(1, Number(e.target.value || 1)) })}
+                          onChangeValue={(val) => updateLine(line.itemId, { quantity: Math.max(1, val) })}
                           className="erp-m-input text-center font-mono ltr-keep py-1.5 px-2 min-h-[36px]"
                         />
                         <button
@@ -615,13 +616,14 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
                       <label className="text-[10px] font-bold text-slate-500 block mb-0.5">
                         {t('Purchase Price')} ({currency})
                       </label>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.01"
+                      <NumericInput
+                        mode="decimal"
+                        min={0}
+                        defaultOnBlur={0}
+                        emptyWhenZero
+                        placeholder="0"
                         value={line.unitPrice}
-                        onChange={(e) => updateLine(line.itemId, { unitPrice: Math.max(0, Number(e.target.value || 0)) })}
+                        onChangeValue={(val) => updateLine(line.itemId, { unitPrice: Math.max(0, val) })}
                         className="erp-m-input font-mono ltr-keep py-1.5 px-2.5 min-h-[36px]"
                       />
                     </div>

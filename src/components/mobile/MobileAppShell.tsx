@@ -312,8 +312,13 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     { id: 'settings', label: t('Settings'), icon: Settings, color: 'bg-slate-700' },
     { id: 'about_me', label: t('About Me'), icon: UserCircle2, color: 'bg-pink-700' },
   ];
+  const isInsideBranchWorkspace = !isAdmin || Boolean(openedBranchId);
+  const superAdminOverviewOnlyModules = new Set<ModuleId>(['employees', 'salary_advance', 'branch_management']);
   const moreModules = allMoreModules.filter(
-    (m) => canAccess(m.id) && (!isAdminViewOnly || MOBILE_ADMIN_VIEW_ONLY_MORE.has(m.id))
+    (m) =>
+      canAccess(m.id) &&
+      (!isAdminViewOnly || MOBILE_ADMIN_VIEW_ONLY_MORE.has(m.id)) &&
+      (!isInsideBranchWorkspace || !superAdminOverviewOnlyModules.has(m.id))
   );
 
   const renderMobileScreen = () => {

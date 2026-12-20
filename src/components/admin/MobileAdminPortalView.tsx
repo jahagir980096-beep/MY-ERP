@@ -59,7 +59,7 @@ import {
 } from '../../services/adminPortalAnalytics';
 import { InvoiceModal } from '../InvoiceModal';
 import { UnifiedPrintHeader } from '../UnifiedPrintHeader';
-import { PrinterProfileIndicatorBar } from '../PrinterProfileWidgets';
+import { ReportPrintPreviewModal } from '../ReportPrintPreviewModal';
 import { printElementInHiddenIframe } from '../../utils/directPrint';
 
 export interface MobileAdminPortalViewProps {
@@ -128,6 +128,7 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
   const [viewingSale, setViewingSale] = useState<SalesInvoice | null>(null);
   const [viewingPurchase, setViewingPurchase] = useState<PurchaseInvoice | null>(null);
   const reportPrintRef = useRef<HTMLDivElement>(null);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
 
   const [storeTick, setStoreTick] = useState(0);
   useEffect(() => {
@@ -785,11 +786,7 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
               type="button"
               onClick={() => {
                 if (!reportPrintRef.current) return;
-                printElementInHiddenIframe(reportPrintRef.current, {
-                  title: `Admin-Mobile-Report-${todayStr}`,
-                  pageCss: 'size: A4 portrait; margin: 10mm;',
-                  dir,
-                });
+                setPrintPreviewOpen(true);
               }}
               className="min-h-[42px] rounded-2xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 erp-m-tap"
             >
@@ -816,14 +813,6 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
               <Download className="w-4 h-4" /> {t('Export CSV')}
             </button>
           </div>
-
-          <PrinterProfileIndicatorBar
-            kind="bill"
-            branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
-            currentUser={currentUser}
-            activePaperLabel="A4"
-            compact
-          />
 
           <div ref={reportPrintRef} data-erp-print-surface="true" className="space-y-2.5">
             <UnifiedPrintHeader
@@ -877,6 +866,18 @@ export const MobileAdminPortalView: React.FC<MobileAdminPortalViewProps> = ({
           currentUser={currentUser}
         />
       )}
+
+      <ReportPrintPreviewModal
+        isOpen={printPreviewOpen}
+        documentTitle={`ADMIN EXECUTIVE SUMMARY REPORT (${monthKey})`}
+        branchTitle={activeBranchId === 'ALL' ? t('All Branches') : erpStore.getBranchName(activeBranchId)}
+        branchId={activeBranchId === 'ALL' ? undefined : activeBranchId}
+        currentUser={currentUser}
+        sourceRef={reportPrintRef}
+        defaultOrientation="portrait"
+        dir={dir}
+        onClose={() => setPrintPreviewOpen(false)}
+      />
     </div>
   );
 };
