@@ -1381,6 +1381,9 @@ export default function App() {
     lastClickedSidebarModuleRef.current = null;
     void erpStore.clearActiveFirestoreSession();
     erpStore.openedBranchId = null;
+    setAdminPortalTarget(null);
+    setPortalExitConfirm(null);
+    setPendingSession(null);
     setIsWorkspaceDirty(false);
     setBranchExitConfirm(null);
     navStackRef.current = [createRootNavEntry()];
@@ -1390,6 +1393,7 @@ export default function App() {
     setLogoutNotice(null);
     setLogoutStageMessage('');
     setCurrentUser(null);
+    setActiveModule('dashboard');
     setSidebarOpen(false);
     setAccessBanner(null);
     window.setTimeout(() => {
@@ -1590,6 +1594,192 @@ export default function App() {
       logoutInProgressRef.current = false;
     }
   };
+
+  // Shared Safe Exit & Dual Backup Confirmation Modal (identical across Branch, Admin, Supervisor & Driver portals)
+  const renderExitBackupModal = () =>
+    logoutModalOpen ? (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/65 liquid-glass-backdrop p-4 no-print">
+        <div className="liquid-glass-modal border border-slate-300/80 dark:border-slate-700/70 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 flex items-center justify-center shrink-0">
+              <BackupIcon className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                {t('Exit & Backup Confirmation')}
+              </h3>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {t('Are you sure you want to exit MY ERP SHOP? Back up your latest business data to your local PC folder and Firebase Cloud before closing.')}
+              </p>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Folder className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                {t('Local Backup Folder')}
+              </div>
+              <div className="font-mono font-bold text-slate-900 dark:text-white truncate mt-0.5 ltr-keep">
+                {exitLocalFolder?.hasHandle && exitLocalFolder.folderName
+                  ? exitLocalFolder.folderName
+                  : t('Automatic PC Download (No folder chosen)')}
+              </div>
+            </div>
+            {exitLocalFolder?.supported && (
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={handleSelectFolderInExitModal}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold shrink-0"
+              >
+                {exitLocalFolder.hasHandle ? t('Change') : t('Select Folder')}
+              </button>
+            )}
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="text-[10px] uppercase font-black tracking-wider text-slate-500 dark:text-slate-400">
+              {t('Strict Dual Auto-Backup Before Exit')}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                {localBackupState === 'saving' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
+                ) : localBackupState === 'done' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                ) : localBackupState === 'error' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                ) : (
+                  <Folder className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                {t('1. Local JSON & IndexedDB Backup')}
+              </span>
+              <span
+                className={`text-[10px] font-black uppercase ${
+                  localBackupState === 'done'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : localBackupState === 'error'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : localBackupState === 'saving'
+                    ? 'text-cyan-600 dark:text-cyan-400'
+                    : 'text-slate-400'
+                }`}
+              >
+                {localBackupState === 'done'
+                  ? t('Completed')
+                  : localBackupState === 'saving'
+                  ? t('Saving...')
+                  : localBackupState === 'error'
+                  ? t('Retry Needed')
+                  : t('Required')}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                {cloudBackupState === 'saving' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
+                ) : cloudBackupState === 'done' ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                ) : cloudBackupState === 'queued' ? (
+                  <CloudOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                ) : cloudBackupState === 'error' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                ) : (
+                  <Cloud className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                {t('2. Online Firestore Cloud Backup')}
+              </span>
+              <span
+                className={`text-[10px] font-black uppercase ${
+                  cloudBackupState === 'done'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : cloudBackupState === 'queued'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : cloudBackupState === 'error'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : cloudBackupState === 'saving'
+                    ? 'text-cyan-600 dark:text-cyan-400'
+                    : 'text-slate-400'
+                }`}
+              >
+                {cloudBackupState === 'done'
+                  ? t('Completed')
+                  : cloudBackupState === 'queued'
+                  ? t('Queued Offline')
+                  : cloudBackupState === 'saving'
+                  ? t('Syncing...')
+                  : cloudBackupState === 'error'
+                  ? t('Retry Needed')
+                  : erpStore.isOnline
+                  ? t('Required')
+                  : t('Offline Queue')}
+              </span>
+            </div>
+          </div>
+
+          {logoutBusy && (
+            <div className="p-3.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/70 border border-cyan-300 dark:border-cyan-700 text-cyan-900 dark:text-cyan-100 space-y-1.5">
+              <div className="flex items-center gap-2 font-black text-xs">
+                <Loader2 className="w-4 h-4 animate-spin text-cyan-600 dark:text-cyan-400 shrink-0" />
+                <span>{t('Saving Local & Firestore Backup Before Exit… Please Wait')}</span>
+              </div>
+              {logoutStageMessage && (
+                <div className="text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 ps-6">
+                  {t(logoutStageMessage)}
+                </div>
+              )}
+            </div>
+          )}
+
+          {logoutNotice && !logoutBusy && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-semibold">
+              {logoutNotice}
+            </div>
+          )}
+
+          <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              disabled={logoutBusy}
+              onClick={handleBackupAndLogout}
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 text-white font-black shadow transition flex items-center justify-center gap-2"
+            >
+              {logoutBusy ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <BackupIcon className="w-4 h-4 shrink-0" />}
+              <span>
+                {logoutBusy
+                  ? t('Saving Local & Firestore Backup Before Exit… Please Wait')
+                  : cloudBackupState === 'error' || localBackupState === 'error'
+                  ? t('Retry Dual Backup & Exit')
+                  : t('YES – Run Dual Backup & Exit')}
+              </span>
+            </button>
+            {logoutFallbackReady && !logoutBusy && (
+              <button
+                type="button"
+                onClick={executeLogoutDirect}
+                className="w-full py-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold transition"
+              >
+                {t('Exit Now (Local JSON Saved & Cloud Queued Offline)')}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={logoutBusy}
+              onClick={() => {
+                if (logoutBusy) return;
+                setLogoutModalOpen(false);
+                setLogoutNotice(null);
+                setLogoutFallbackReady(false);
+              }}
+              className="w-full py-2 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-800 dark:text-slate-200 font-bold transition"
+            >
+              {t('CANCEL – Stay in MY ERP SHOP')}
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
 
   // Safety escape: if session hydration stalls on a restricted browser/network, surface escape button within 5s
   useEffect(() => {
@@ -1948,27 +2138,7 @@ export default function App() {
             }}
             themeMode={activePrefs.themeMode || 'dark'}
             onToggleTheme={handleQuickThemeToggle}
-            onLogout={() => {
-              erpStore.addAuditLog(
-                'USER_LOGOUT',
-                'security',
-                currentUser.id,
-                `${currentUser.name} logged out from Driver Portal`,
-                currentUser.name,
-                currentUser.role,
-                erpStore.activeBranchId
-              );
-              sessionBranchRestoredForUserRef.current = null;
-              clearAuthSession();
-              clearAllViewStates();
-              void erpStore.clearActiveFirestoreSession();
-              erpStore.openedBranchId = null;
-              setAdminPortalTarget(null);
-              setPortalExitConfirm(null);
-              setPendingSession(null);
-              setCurrentUser(null);
-              setActiveModule('dashboard');
-            }}
+            onLogout={handleRequestLogout}
           />
         </div>
         {isAdmin && (
@@ -1980,6 +2150,7 @@ export default function App() {
             onConfirmYes={handleConfirmAdminPortalExit}
           />
         )}
+        {renderExitBackupModal()}
         <ToastContainer
           currentUser={currentUser}
           scopeUser={isAdmin ? inspectedDriverUser : null}
@@ -2043,27 +2214,7 @@ export default function App() {
                   }
                 : undefined
             }
-            onLogout={() => {
-              erpStore.addAuditLog(
-                'USER_LOGOUT',
-                'security',
-                currentUser.id,
-                `${currentUser.name} logged out from Supervisor & Store Portal`,
-                currentUser.name,
-                currentUser.role,
-                erpStore.activeBranchId
-              );
-              sessionBranchRestoredForUserRef.current = null;
-              clearAuthSession();
-              clearAllViewStates();
-              void erpStore.clearActiveFirestoreSession();
-              erpStore.openedBranchId = null;
-              setAdminPortalTarget(null);
-              setPortalExitConfirm(null);
-              setPendingSession(null);
-              setCurrentUser(null);
-              setActiveModule('dashboard');
-            }}
+            onLogout={handleRequestLogout}
           />
         </div>
         {isAdmin && (
@@ -2075,6 +2226,7 @@ export default function App() {
             onConfirmYes={handleConfirmAdminPortalExit}
           />
         )}
+        {renderExitBackupModal()}
         <ToastContainer
           currentUser={currentUser}
           scopeUser={isAdmin ? inspectedSupervisorUser : null}
@@ -4329,189 +4481,7 @@ export default function App() {
       />
 
       {/* Safe Exit & Backup Confirmation Modal */}
-      {logoutModalOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/65 liquid-glass-backdrop p-4 no-print">
-          <div className="liquid-glass-modal border border-slate-300/80 dark:border-slate-700/70 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 flex items-center justify-center shrink-0">
-                <BackupIcon className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  {t('Exit & Backup Confirmation')}
-                </h3>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {t('Are you sure you want to exit MY ERP SHOP? Back up your latest business data to your local PC folder and Firebase Cloud before closing.')}
-                </p>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  <Folder className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  {t('Local Backup Folder')}
-                </div>
-                <div className="font-mono font-bold text-slate-900 dark:text-white truncate mt-0.5 ltr-keep">
-                  {exitLocalFolder?.hasHandle && exitLocalFolder.folderName
-                    ? exitLocalFolder.folderName
-                    : t('Automatic PC Download (No folder chosen)')}
-                </div>
-              </div>
-              {exitLocalFolder?.supported && (
-                <button
-                  type="button"
-                  disabled={logoutBusy}
-                  onClick={handleSelectFolderInExitModal}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold shrink-0"
-                >
-                  {exitLocalFolder.hasHandle ? t('Change') : t('Select Folder')}
-                </button>
-              )}
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="text-[10px] uppercase font-black tracking-wider text-slate-500 dark:text-slate-400">
-                {t('Strict Dual Auto-Backup Before Exit')}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  {localBackupState === 'saving' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
-                  ) : localBackupState === 'done' ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ) : localBackupState === 'error' ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                  ) : (
-                    <Folder className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                  {t('1. Local JSON & IndexedDB Backup')}
-                </span>
-                <span
-                  className={`text-[10px] font-black uppercase ${
-                    localBackupState === 'done'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : localBackupState === 'error'
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : localBackupState === 'saving'
-                      ? 'text-cyan-600 dark:text-cyan-400'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {localBackupState === 'done'
-                    ? t('Completed')
-                    : localBackupState === 'saving'
-                    ? t('Saving...')
-                    : localBackupState === 'error'
-                    ? t('Retry Needed')
-                    : t('Required')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  {cloudBackupState === 'saving' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
-                  ) : cloudBackupState === 'done' ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ) : cloudBackupState === 'queued' ? (
-                    <CloudOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  ) : cloudBackupState === 'error' ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                  ) : (
-                    <Cloud className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                  {t('2. Online Firestore Cloud Backup')}
-                </span>
-                <span
-                  className={`text-[10px] font-black uppercase ${
-                    cloudBackupState === 'done'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : cloudBackupState === 'queued'
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : cloudBackupState === 'error'
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : cloudBackupState === 'saving'
-                      ? 'text-cyan-600 dark:text-cyan-400'
-                      : 'text-slate-400'
-                  }`}
-                >
-                  {cloudBackupState === 'done'
-                    ? t('Completed')
-                    : cloudBackupState === 'queued'
-                    ? t('Queued Offline')
-                    : cloudBackupState === 'saving'
-                    ? t('Syncing...')
-                    : cloudBackupState === 'error'
-                    ? t('Retry Needed')
-                    : erpStore.isOnline
-                    ? t('Required')
-                    : t('Offline Queue')}
-                </span>
-              </div>
-            </div>
-
-            {logoutBusy && (
-              <div className="p-3.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/70 border border-cyan-300 dark:border-cyan-700 text-cyan-900 dark:text-cyan-100 space-y-1.5">
-                <div className="flex items-center gap-2 font-black text-xs">
-                  <Loader2 className="w-4 h-4 animate-spin text-cyan-600 dark:text-cyan-400 shrink-0" />
-                  <span>{t('Saving Local & Firestore Backup Before Exit… Please Wait')}</span>
-                </div>
-                {logoutStageMessage && (
-                  <div className="text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 ps-6">
-                    {t(logoutStageMessage)}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {logoutNotice && !logoutBusy && (
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-semibold">
-                {logoutNotice}
-              </div>
-            )}
-
-            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                disabled={logoutBusy}
-                onClick={handleBackupAndLogout}
-                className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-70 text-white font-black shadow transition flex items-center justify-center gap-2"
-              >
-                {logoutBusy ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <BackupIcon className="w-4 h-4 shrink-0" />}
-                <span>
-                  {logoutBusy
-                    ? t('Saving Local & Firestore Backup Before Exit… Please Wait')
-                    : cloudBackupState === 'error' || localBackupState === 'error'
-                    ? t('Retry Dual Backup & Exit')
-                    : t('YES – Run Dual Backup & Exit')}
-                </span>
-              </button>
-              {logoutFallbackReady && !logoutBusy && (
-                <button
-                  type="button"
-                  onClick={executeLogoutDirect}
-                  className="w-full py-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold transition"
-                >
-                  {t('Exit Now (Local JSON Saved & Cloud Queued Offline)')}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={logoutBusy}
-                onClick={() => {
-                  if (logoutBusy) return;
-                  setLogoutModalOpen(false);
-                  setLogoutNotice(null);
-                  setLogoutFallbackReady(false);
-                }}
-                className="w-full py-2 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-800 dark:text-slate-200 font-bold transition"
-              >
-                {t('CANCEL – Stay in MY ERP SHOP')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {renderExitBackupModal()}
 
       {/* Global Barcode / IMEI Scanner */}
       <BarcodeScannerModal
