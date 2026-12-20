@@ -41,6 +41,7 @@ import { addMoney, roundMoney, subMoney } from '../../utils/moneyMath';
 import { triggerMobileTapFeedback } from '../../utils/mobileHaptics';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
 import { InvoiceModal } from '../InvoiceModal';
+import { NumericInput } from '../NumericInput';
 
 export interface MobileSalesPosViewProps {
   currentUser: EmployeeUser;
@@ -887,13 +888,14 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
                   {/* Editable Unit Price */}
                   <div className="flex items-center gap-1">
                     <span className="text-[10px] font-bold text-slate-400">{currency}</span>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
+                    <NumericInput
+                      mode="decimal"
+                      min={0}
+                      defaultOnBlur={0}
+                      emptyWhenZero
+                      placeholder="0"
                       value={line.unitPrice}
-                      onChange={(e) => updateLinePrice(line.product.id, Number(e.target.value || 0))}
+                      onChangeValue={(val) => updateLinePrice(line.product.id, val)}
                       className="w-20 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-xs font-mono font-bold text-right ltr-keep"
                     />
                   </div>

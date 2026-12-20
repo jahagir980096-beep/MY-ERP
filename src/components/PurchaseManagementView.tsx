@@ -74,6 +74,7 @@ import {
   QuickUnifiedBarcodeModal,
   UnifiedStickerItem,
   computeBarcodeDarknessVisuals,
+  scheduleDebouncedBarcodeLayoutSave,
 } from './UnifiedBarcodeSticker';
 import { zebraPrinterTransport } from '../services/zebraPrinterEngine';
 import { zebraConfigStore } from '../services/zebraConfigService';
@@ -4681,40 +4682,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         cfg={stickerCfg}
                         onChange={(next) => {
                           setStickerCfg(next);
-                          void zebraConfigStore.saveBarcodeLayoutSettings(
-                            {
-                              preset: next.preset,
-                              widthMm: next.widthMm,
-                              heightMm: next.heightMm,
-                              fontSizePx: next.fontSizePx,
-                              englishFontFamily: next.englishFontFamily,
-                              englishFontSizePx: next.englishFontSizePx,
-                              arabicFontFamily: next.arabicFontFamily,
-                              arabicFontSizePx: next.arabicFontSizePx,
-                              productNameFontWeight: next.productNameFontWeight,
-                              distributorFontSizePx: next.distributorFontSizePx,
-                              priceFontSizePx: next.priceFontSizePx,
-                              fontPresetVersion: 3,
-                              fontSizeLockedByUser: true,
-                              barcodeHeightPx: next.barcodeHeightPx,
-                              barcodeWidthScale: next.barcodeWidthScale,
-                              showSellingPrice: next.showSellingPrice,
-                              showPriceCode: next.showPriceCode,
-                              showItemCode: next.showItemCode,
-                              showSecondaryName: next.showSecondaryName !== false,
-                              showDistributorName: next.showDistributorName !== false,
-                              textAlignment: next.textAlignment,
-                              textOffsetYmm: next.textOffsetYmm,
-                              marginTopMm: next.marginTopMm,
-                              marginBottomMm: next.marginBottomMm,
-                              marginLeftMm: next.marginLeftMm,
-                              marginRightMm: next.marginRightMm,
-                              printScale: next.printScale,
-                              darkness: next.darkness,
-                              printDensity: next.printDensity,
-                            },
-                            currentUser
-                          );
+                          scheduleDebouncedBarcodeLayoutSave(next, currentUser);
                         }}
                         canViewPricePoints={canViewPricePoints}
                         readOnly={!isAdmin}
