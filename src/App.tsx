@@ -2288,6 +2288,7 @@ export default function App() {
     'warranty_diary',
     'branch_management',
     'employees',
+    'salary_advance',
     'role_management',
     'reports',
     'sales_reports',
@@ -2300,10 +2301,17 @@ export default function App() {
     'about_me',
   ];
 
+  // Super Admin management modules that belong strictly to Super Admin Overview (hidden inside opened Branch workspaces)
+  const SUPER_ADMIN_OVERVIEW_ONLY: ModuleId[] = [
+    'employees',
+    'salary_advance',
+    'branch_management',
+  ];
+
   const isAdminOverviewMode = isAdmin && !erpStore.openedBranchId;
   const displayedMenuItems = isAdminOverviewMode
     ? menuItems.filter((item) => ADMIN_OVERVIEW_ALLOWED.includes(item.id))
-    : menuItems;
+    : menuItems.filter((item) => !SUPER_ADMIN_OVERVIEW_ONLY.includes(item.id));
 
   const isFullScreenWorkspace = FULLSCREEN_MODULES.includes(activeModule);
   const isPosScreenModule = [
@@ -2728,6 +2736,11 @@ export default function App() {
       setAccessBanner(t('Please select and open a branch first before accessing Sales, Purchase, Stock, Daily Cash, or Party transactions.'));
       setTimeout(() => setAccessBanner(null), 5000);
       resetNavStackToDashboard();
+      return;
+    }
+    if (!isAdminOverviewMode && SUPER_ADMIN_OVERVIEW_ONLY.includes(moduleId)) {
+      setAccessBanner(t('Employee Management, Salary & Advances, and Branch Management are available only in Super Admin Dashboard.'));
+      setTimeout(() => setAccessBanner(null), 5000);
       return;
     }
     if (!canAccess(moduleId)) {
