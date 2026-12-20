@@ -258,6 +258,22 @@ export default function App() {
     } catch {}
     return true;
   });
+  const prevDesktopSidebarBeforeSettingsRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (activeModule === 'settings') {
+      if (prevDesktopSidebarBeforeSettingsRef.current === null) {
+        prevDesktopSidebarBeforeSettingsRef.current = desktopSidebarVisible;
+      }
+      if (desktopSidebarVisible) {
+        setDesktopSidebarVisible(false);
+      }
+      setSidebarOpen(false);
+    } else if (prevDesktopSidebarBeforeSettingsRef.current !== null) {
+      const prev = prevDesktopSidebarBeforeSettingsRef.current;
+      prevDesktopSidebarBeforeSettingsRef.current = null;
+      setDesktopSidebarVisible(prev);
+    }
+  }, [activeModule]);
   const [navHistoryTick, setNavHistoryTick] = useState(0);
   const [accessBanner, setAccessBanner] = useState<string | null>(null);
   const [forcedLogoutNotice, setForcedLogoutNotice] = useState<string | null>(null);
@@ -2335,6 +2351,7 @@ export default function App() {
   const isStockMasterModule = ['inventory', 'mobile_phones', 'watches'].includes(activeModule);
   const isBarcodeMgmtModule = activeModule === 'barcode_mgmt';
   const isShopMoneyModule = activeModule === 'shop_money_access';
+  const isSettingsModule = activeModule === 'settings';
   const lockDesktopPosViewport =
     isStatementOfAccountModule ||
     isPaymentVoucherModule ||
@@ -2344,7 +2361,8 @@ export default function App() {
     (isPurchaseScreenModule && viewportSize.width >= 768 && viewportSize.height >= 580) ||
     (isStockMasterModule && viewportSize.width >= 768) ||
     (isBarcodeMgmtModule && viewportSize.width >= 768 && viewportSize.height >= 540) ||
-    (isShopMoneyModule && viewportSize.width >= 768 && viewportSize.height >= 540);
+    (isShopMoneyModule && viewportSize.width >= 768 && viewportSize.height >= 540) ||
+    (isSettingsModule && viewportSize.width >= 1024);
 
   const requestBranchExit = (targetAction: 'dashboard' | 'switch_branch', targetBranchId?: string) => {
     setBranchExitConfirm({ targetAction, targetBranchId });
