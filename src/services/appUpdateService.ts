@@ -834,20 +834,37 @@ export async function checkForAppUpdates(options?: {
     setState({ phase: 'checking', errorMessage: '', cloudCheckError: '', infoMessage: '', diagnosticCode: '' });
   }
 
+  const isLegacyDeprecatedFeed = (url?: string | null): boolean => {
+    const raw = String(url || '').trim().toLowerCase();
+    return (
+      raw.includes('intricate-hull-0kpm1.web.app') ||
+      raw.includes('my-erp-shop-updates.web.app')
+    );
+  };
+
   const firestoreRelease = await fetchCurrentCloudRelease(force);
   let cloudError = lastCloudFetchError;
   const targetFeedCandidate =
-    firestoreRelease?.status === 'active' && firestoreRelease.feedUrl
+    firestoreRelease?.status === 'active' &&
+    firestoreRelease.feedUrl &&
+    !isLegacyDeprecatedFeed(firestoreRelease.feedUrl)
       ? firestoreRelease.feedUrl
       : DEFAULT_UPDATE_FEED_URL;
 
-  // Also check direct Firebase Hosting manifest (zero Firestore quota usage, Spark free-tier compatible)
+  // Also check direct hosted manifest (GitHub Releases latest/download — zero Firestore quota usage)
   let hostedResult: HostedUpdateManifestResult | null = null;
   if (typeof navigator === 'undefined' || navigator.onLine !== false) {
     hostedResult = await fetchHostedUpdateManifest(targetFeedCandidate, options?.fetchImpl);
+    if (
+      !hostedResult.ok &&
+      hostedResult.diagnosticCode === 'HTTP_404_MISSING_MANIFEST' &&
+      targetFeedCandidate !== DEFAULT_UPDATE_FEED_URL
+    ) {
+      hostedResult = await fetchHostedUpdateManifest(DEFAULT_UPDATE_FEED_URL, options?.fetchImpl);
+    }
   }
 
-  // Merge Firestore metadata with direct Firebase Hosting metadata:
+  // Merge Firestore metadata with direct hosted release metadata:
   // - Honor Admin `paused` status from Firestore for the same version.
   // - Otherwise pick the newer valid semver release, enriching releaseNotes/sha512 when available.
   let effectiveRelease: AppReleaseRecord | null = firestoreRelease;
@@ -855,13 +872,16 @@ export async function checkForAppUpdates(options?: {
     const hostedRel = hostedResult.release;
     if (!effectiveRelease) {
       effectiveRelease = hostedRel;
-      cloudError = ''; // Direct Firebase Hosting succeeded even if Firestore quota was exhausted
+      cloudError = ''; // Direct hosted feed succeeded even if Firestore quota was exhausted
     } else if (compareSemver(hostedRel.version, effectiveRelease.version) > 0) {
       effectiveRelease = hostedRel;
       cloudError = '';
     } else if (compareSemver(hostedRel.version, effectiveRelease.version) === 0) {
       effectiveRelease = {
         ...effectiveRelease,
+        feedUrl: isLegacyDeprecatedFeed(effectiveRelease.feedUrl)
+          ? DEFAULT_UPDATE_FEED_URL
+          : effectiveRelease.feedUrl || hostedRel.feedUrl,
         sha512: effectiveRelease.sha512 || hostedRel.sha512,
         downloadUrl: effectiveRelease.downloadUrl || hostedRel.downloadUrl,
         fileSizeBytes: effectiveRelease.fileSizeBytes || hostedRel.fileSizeBytes,
@@ -881,7 +901,9 @@ export async function checkForAppUpdates(options?: {
   const bridge = getDesktopBridge();
   if (bridge?.isDesktop && bridge.updater) {
     const targetFeed =
-      effectiveRelease?.status === 'active' && effectiveRelease.feedUrl
+      effectiveRelease?.status === 'active' &&
+      effectiveRelease.feedUrl &&
+      !isLegacyDeprecatedFeed(effectiveRelease.feedUrl)
         ? effectiveRelease.feedUrl
         : DEFAULT_UPDATE_FEED_URL;
     const feedCheck = validateSecureUpdateUrl(targetFeed);
@@ -898,9 +920,16 @@ export async function checkForAppUpdates(options?: {
       return state;
     }
 
+    const expectedSha512ForCheck =
+      effectiveRelease?.status === 'active' &&
+      compareSemver(effectiveRelease.version, state.currentVersion) > 0 &&
+      !isLegacyDeprecatedFeed(effectiveRelease.feedUrl)
+        ? effectiveRelease.sha512
+        : undefined;
+
     const res = await bridge.updater.checkForUpdates({
       feedUrl: feedCheck.url,
-      expectedSha512: effectiveRelease?.status === 'active' ? effectiveRelease.sha512 : undefined,
+      expectedSha512: expectedSha512ForCheck,
       silent,
     });
 

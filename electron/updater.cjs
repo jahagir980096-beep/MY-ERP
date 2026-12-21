@@ -934,7 +934,13 @@ function createDesktopUpdater({
     }
 
     if (options && typeof options.feedUrl === 'string' && options.feedUrl.trim()) {
-      const validation = validateUpdateFeedUrl(options.feedUrl);
+      const lowerRaw = options.feedUrl.trim().toLowerCase();
+      const effectiveCandidate =
+        lowerRaw.includes('intricate-hull-0kpm1.web.app') ||
+        lowerRaw.includes('my-erp-shop-updates.web.app')
+          ? DEFAULT_UPDATE_FEED_URL
+          : options.feedUrl.trim();
+      const validation = validateUpdateFeedUrl(effectiveCandidate);
       if (!validation.ok) {
         logger.warn(`Blocked update feed URL: ${validation.error}`);
         if (!isSilent) {
