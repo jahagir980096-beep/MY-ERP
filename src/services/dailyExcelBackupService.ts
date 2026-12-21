@@ -122,11 +122,16 @@ export interface DesktopExcelBackupBridge {
     fileSizeBytes?: number;
     sha256?: string;
     readOnlyLocked?: boolean;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
     error?: string;
   }>;
   listDailyExcelHistory: () => Promise<{
     ok: boolean;
     folderPath?: string;
+    folderLocked?: boolean;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
     entries?: DailyExcelBackupHistoryEntry[];
     orphanedTempFilesCleaned?: string[];
     corruptFilesDetected?: string[];
@@ -446,10 +451,13 @@ export async function buildProtectedDailyExcelBackup(
   const rechargeEntries = filterByBranchScope(
     [
       ...(Array.isArray(rechargeBackupObj?.transactions) ? rechargeBackupObj.transactions : []),
-      ...(Array.isArray(rechargeBackupObj?.registerEntries) ? rechargeBackupObj.registerEntries : []),
       ...(Array.isArray(root.rechargeEntries) ? root.rechargeEntries : []),
       ...(Array.isArray(root.rechargeTransactions) ? root.rechargeTransactions : []),
     ],
+    branchId
+  );
+  const rechargeRegisterEntries = filterByBranchScope(
+    Array.isArray(rechargeBackupObj?.registerEntries) ? rechargeBackupObj.registerEntries : [],
     branchId
   );
   const stockAdjustments = filterByBranchScope(root.stockAdjustments, branchId);
@@ -934,6 +942,12 @@ export async function buildProtectedDailyExcelBackup(
       countInDbTotal: true,
     },
     {
+      name: 'RECHARGE_REGISTER',
+      rows: normalizeRowsWithBranch(rechargeRegisterEntries, branchMap, branchId),
+      emptyCols: ['id', 'branchId', 'branchName', 'date', 'operatorKey', 'rechargeAmount', 'profit'],
+      countInDbTotal: true,
+    },
+    {
       name: 'STOCK_ADJUSTMENTS',
       rows: normalizeRowsWithBranch(stockAdjustments, branchMap, branchId),
       emptyCols: ['id', 'branchId', 'branchName', 'itemId', 'quantityDelta', 'reason', 'date'],
@@ -1101,6 +1115,7 @@ const COUNTED_DATA_SHEETS = new Set([
   'SALARIES',
   'DOCUMENTS',
   'RECHARGE_RECORDS',
+  'RECHARGE_REGISTER',
   'STOCK_ADJUSTMENTS',
 ]);
 

@@ -1,7 +1,7 @@
 {
-  "buildNumber": "20261220.118",
-  "releaseDate": "2026-12-20",
-  "releaseNotes": "Complete multi-branch backup & restore for all ERP modules (Driver Cash, Warranty, Barcode, Stock Verification, Sales/Purchase Returns, Recharge Management, Shop Money Excess, Receipt/Return Diary, Expense/ATM) and restored X-close logout protection.",
+  "buildNumber": "20261221.119",
+  "releaseDate": "2026-12-21",
+  "releaseNotes": "Audit fixes: Recharge offline cache quota protection, strict branch isolation, Electron Ctrl+Q/auto-updater exit guard, password-locked backup folder with missing-folder warning, per-branch disk backups, PC boot auto-restore mirror, and optional per-branch CR Number on bills.",
   "channel": "stable",
   "history": [
     {

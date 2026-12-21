@@ -269,6 +269,7 @@ export async function parseAndPreviewExcelBackup(
   const salaryPayments = readSheetRows(wb, 'SALARIES');
   const documents = readSheetRows(wb, 'DOCUMENTS');
   const rechargeEntries = readSheetRows(wb, 'RECHARGE_RECORDS');
+  const rechargeRegisterEntries = readSheetRows(wb, 'RECHARGE_REGISTER');
   const stockAdjustments = readSheetRows(wb, 'STOCK_ADJUSTMENTS');
 
   const settingsRows = readSheetRows(wb, 'IMPORTANT_SETTINGS');
@@ -322,7 +323,13 @@ export async function parseAndPreviewExcelBackup(
       advanceLoans,
       salaryPayments,
       documents,
-      rechargeEntries,
+      rechargeBackup:
+        rechargeEntries.length > 0 || rechargeRegisterEntries.length > 0
+          ? {
+              transactions: rechargeEntries,
+              registerEntries: rechargeRegisterEntries,
+            }
+          : undefined,
       stockAdjustments,
     },
   });

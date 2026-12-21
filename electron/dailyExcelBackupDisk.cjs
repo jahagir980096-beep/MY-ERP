@@ -157,7 +157,15 @@ function saveDailyExcelAtomic(baseDir, payload) {
       };
     }
 
-    const { folderPath, vaultPath, historyPath } = getBackupPaths(baseDir);
+    const meta = safePayload.metadata && typeof safePayload.metadata === 'object' ? safePayload.metadata : {};
+    const rawBranchScope = typeof meta.branchId === 'string' ? meta.branchId.trim() : '';
+    const safeBranchSubdir =
+      rawBranchScope && rawBranchScope !== 'ALL'
+        ? rawBranchScope.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48)
+        : '';
+    const { folderPath: rootFolderPath, vaultPath: rootVaultPath, historyPath } = getBackupPaths(baseDir);
+    const folderPath = safeBranchSubdir ? path.join(rootFolderPath, 'branches', safeBranchSubdir) : rootFolderPath;
+    const vaultPath = safeBranchSubdir ? path.join(rootVaultPath, 'branches', safeBranchSubdir) : rootVaultPath;
     fs.mkdirSync(folderPath, { recursive: true });
     fs.mkdirSync(vaultPath, { recursive: true });
 
@@ -206,7 +214,6 @@ function saveDailyExcelAtomic(baseDir, payload) {
 
     // 3. Record verified entry in backup-history.json
     const history = readDiskHistory(historyPath);
-    const meta = safePayload.metadata && typeof safePayload.metadata === 'object' ? safePayload.metadata : {};
     const entry = {
       ...meta,
       id: meta.id || `xlbk_${Date.now()}`,

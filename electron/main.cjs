@@ -242,7 +242,19 @@ function installDesktopApplicationMenu() {
   const template = [
     {
       label: 'File',
-      submenu: [{ role: 'quit', label: 'Exit MY ERP SHOP' }],
+      submenu: [
+        {
+          label: 'Exit MY ERP SHOP',
+          accelerator: 'CmdOrCtrl+Q',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.close();
+            } else {
+              app.quit();
+            }
+          },
+        },
+      ],
     },
     {
       label: 'Edit',
@@ -883,6 +895,26 @@ function registerIpcHandlers() {
       fs.writeFileSync(dailyTmp, jsonContent, 'utf8');
       fs.renameSync(dailyTmp, dailyPath);
 
+      // Mirror latest-auto-backup.json into custom backup folder vault (if selected & reachable)
+      // so PC restart / app reopen automatically restores the exact same latest state.
+      try {
+        const cfgPath = path.join(app.getPath('userData'), 'excel-backup-config.json');
+        if (fs.existsSync(cfgPath)) {
+          const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+          const customDir = typeof cfg?.customBaseDir === 'string' ? cfg.customBaseDir.trim() : '';
+          if (customDir && fs.existsSync(customDir)) {
+            const customVault = path.join(customDir, 'MY_ERP_BACKUPS', '.vault');
+            fs.mkdirSync(customVault, { recursive: true });
+            const mirrorTmp = path.join(customVault, `latest-auto-backup.${Date.now()}.tmp`);
+            const mirrorPath = path.join(customVault, 'latest-auto-backup.json');
+            fs.writeFileSync(mirrorTmp, jsonContent, 'utf8');
+            fs.renameSync(mirrorTmp, mirrorPath);
+          }
+        }
+      } catch {
+        // Non-blocking mirror fallback
+      }
+
       // Retain last 14 daily auto-backup snapshots cleanly
       try {
         const dailyFiles = fs
@@ -917,16 +949,58 @@ function registerIpcHandlers() {
     }
   });
 
+  // Helper to resolve custom user-selected Excel backup folder + lock/missing state
+  const resolveExcelBackupConfig = () => {
+    const fallbackDir = app.getPath('userData');
+    try {
+      const cfgPath = path.join(app.getPath('userData'), 'excel-backup-config.json');
+      if (fs.existsSync(cfgPath)) {
+        const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        const customDir =
+          parsed && typeof parsed.customBaseDir === 'string' ? parsed.customBaseDir.trim() : '';
+        const folderLocked = Boolean(parsed?.folderLocked || customDir);
+        if (customDir) {
+          if (fs.existsSync(customDir)) {
+            return {
+              baseDir: customDir,
+              folderLocked,
+              folderMissing: false,
+              missingFolderPath: undefined,
+            };
+          }
+          return {
+            baseDir: fallbackDir,
+            folderLocked,
+            folderMissing: true,
+            missingFolderPath: customDir,
+          };
+        }
+        return {
+          baseDir: fallbackDir,
+          folderLocked,
+          folderMissing: false,
+          missingFolderPath: undefined,
+        };
+      }
+    } catch {
+      // Fallback to default userData
+    }
+    return {
+      baseDir: fallbackDir,
+      folderLocked: false,
+      folderMissing: false,
+      missingFolderPath: undefined,
+    };
+  };
+
+  const getExcelBackupBaseDir = () => resolveExcelBackupConfig().baseDir;
+
   ipcMain.handle('erp:auto-backup:load-latest', async (event) => {
     if (!isAuthorizedMainWindowSender(event)) {
       return { ok: false, error: 'Unauthorized IPC caller.' };
     }
     try {
       const backupDir = path.join(app.getPath('userData'), 'auto-backups');
-      if (!fs.existsSync(backupDir)) {
-        return { ok: false, error: 'No auto-backups directory found.' };
-      }
-
       const candidates = [];
       const tryCollectCandidate = (filePath, fileName) => {
         try {
@@ -948,21 +1022,32 @@ function registerIpcHandlers() {
         }
       };
 
-      tryCollectCandidate(path.join(backupDir, 'latest-auto-backup.json'), 'latest-auto-backup.json');
+      if (fs.existsSync(backupDir)) {
+        tryCollectCandidate(path.join(backupDir, 'latest-auto-backup.json'), 'latest-auto-backup.json');
 
-      let dailyFiles = [];
-      try {
-        dailyFiles = fs
-          .readdirSync(backupDir)
-          .filter((f) => /^MY_ERP_SHOP_(Daily)?Auto_\d{4}-\d{2}-\d{2}.*\.json$/.test(f))
-          .sort()
-          .reverse()
-          .slice(0, 7);
-      } catch {
-        dailyFiles = [];
+        let dailyFiles = [];
+        try {
+          dailyFiles = fs
+            .readdirSync(backupDir)
+            .filter((f) => /^MY_ERP_SHOP_(Daily)?Auto_\d{4}-\d{2}-\d{2}.*\.json$/.test(f))
+            .sort()
+            .reverse()
+            .slice(0, 7);
+        } catch {
+          dailyFiles = [];
+        }
+        for (const file of dailyFiles) {
+          tryCollectCandidate(path.join(backupDir, file), file);
+        }
       }
-      for (const file of dailyFiles) {
-        tryCollectCandidate(path.join(backupDir, file), file);
+
+      // Also check custom backup folder mirror so PC boot / fresh profile auto-restores seamlessly
+      const cfg = resolveExcelBackupConfig();
+      if (!cfg.folderMissing && cfg.baseDir !== app.getPath('userData')) {
+        tryCollectCandidate(
+          path.join(cfg.baseDir, 'MY_ERP_BACKUPS', '.vault', 'latest-auto-backup.json'),
+          'custom-vault:latest-auto-backup.json'
+        );
       }
 
       if (candidates.length > 0) {
@@ -984,35 +1069,32 @@ function registerIpcHandlers() {
     }
   });
 
-  // Helper to resolve custom user-selected Excel backup folder (defaults to userData/MY_ERP_BACKUPS)
-  const getExcelBackupBaseDir = () => {
-    try {
-      const cfgPath = path.join(app.getPath('userData'), 'excel-backup-config.json');
-      if (fs.existsSync(cfgPath)) {
-        const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-        if (parsed && typeof parsed.customBaseDir === 'string' && parsed.customBaseDir.trim() && fs.existsSync(parsed.customBaseDir.trim())) {
-          return parsed.customBaseDir.trim();
-        }
-      }
-    } catch {
-      // Fallback to default userData
-    }
-    return app.getPath('userData');
-  };
-
   // Automatic Daily Read-Only Excel (.xlsx) Backup IPC handlers (MY_ERP_BACKUPS/ERP_BACKUP_YYYY-MM-DD.xlsx)
   ipcMain.handle('erp:excel-backup:save', async (event, payload) => {
     if (!isAuthorizedMainWindowSender(event)) {
       return { ok: false, error: 'Unauthorized IPC caller.' };
     }
-    return saveDailyExcelAtomic(getExcelBackupBaseDir(), payload);
+    const cfg = resolveExcelBackupConfig();
+    const res = saveDailyExcelAtomic(cfg.baseDir, payload);
+    return {
+      ...res,
+      folderMissing: cfg.folderMissing,
+      missingFolderPath: cfg.missingFolderPath,
+    };
   });
 
   ipcMain.handle('erp:excel-backup:list-history', async (event) => {
     if (!isAuthorizedMainWindowSender(event)) {
       return { ok: false, files: [], error: 'Unauthorized IPC caller.' };
     }
-    return scanAndListDailyExcelHistory(getExcelBackupBaseDir());
+    const cfg = resolveExcelBackupConfig();
+    const res = scanAndListDailyExcelHistory(cfg.baseDir);
+    return {
+      ...res,
+      folderLocked: cfg.folderLocked,
+      folderMissing: cfg.folderMissing,
+      missingFolderPath: cfg.missingFolderPath,
+    };
   });
 
   ipcMain.handle('erp:excel-backup:verify-file', async (event, fileName) => {
@@ -1040,8 +1122,16 @@ function registerIpcHandlers() {
       const targetFolder = path.join(chosenBase, 'MY_ERP_BACKUPS');
       fs.mkdirSync(targetFolder, { recursive: true });
       const cfgPath = path.join(app.getPath('userData'), 'excel-backup-config.json');
-      fs.writeFileSync(cfgPath, JSON.stringify({ customBaseDir: chosenBase, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
-      return { ok: true, folderPath: targetFolder };
+      fs.writeFileSync(
+        cfgPath,
+        JSON.stringify(
+          { customBaseDir: chosenBase, folderLocked: true, updatedAt: new Date().toISOString() },
+          null,
+          2
+        ),
+        'utf8'
+      );
+      return { ok: true, folderPath: targetFolder, folderLocked: true };
     } catch (err) {
       return {
         ok: false,
@@ -1362,7 +1452,10 @@ app.whenReady().then(async () => {
   desktopUpdater = createDesktopUpdater({
     app,
     getMainWindow: () => mainWindow,
-    beforeQuitAndInstall: closeLocalServerSafely,
+    beforeQuitAndInstall: async () => {
+      isAppShuttingDownOrUpdating = true;
+      await closeLocalServerSafely();
+    },
     createPreUpdateBackup: ({ availableVersion, downloadedFile }) => {
       const userDataDir = app.getPath('userData');
       const state = getInstalledUpdateState(userDataDir, getOfflineFallbackInfo());
@@ -1375,6 +1468,7 @@ app.whenReady().then(async () => {
       });
     },
     onInstallFailureRollback: async ({ reason, availableVersion }) => {
+      isAppShuttingDownOrUpdating = false;
       const userDataDir = app.getPath('userData');
       recordOnlineInstallFailureAndRollback(userDataDir, {
         fallbackInfo: getOfflineFallbackInfo(),

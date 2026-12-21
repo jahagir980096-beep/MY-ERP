@@ -1404,6 +1404,7 @@ export default function App() {
       );
     }
     exitingIntentionallyRef.current = true;
+    getDesktopExcelBackupBridge()?.setLogoutCloseGuard?.(false);
     sessionBranchRestoredForUserRef.current = null;
     clearAuthSession();
     clearAllViewStates();
