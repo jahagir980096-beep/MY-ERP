@@ -963,11 +963,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     resolvedBranch?.phone?.trim() ||
     settings.phone ||
     '';
-  const branchTaxLine =
-    historicalBranchTaxInfo?.trim() ||
-    resolvedBranch?.taxGstNumber?.trim() ||
-    settings.crNumber ||
-    '';
+  const branchTaxLine = resolvedBranch
+    ? (resolvedBranch.taxGstNumber?.trim() || '')
+    : (historicalBranchTaxInfo?.trim() || '');
   const shopNameMatchesLiveBranch =
     Boolean(liveBranchShopName) &&
     receiptShopName.trim().toLowerCase() === liveBranchShopName.trim().toLowerCase();

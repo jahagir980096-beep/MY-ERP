@@ -111,8 +111,7 @@ export function resolveCommonPrintHeaderData(
 
   const crNumber =
     (overrides?.crNumber || '').trim() ||
-    (branch?.taxGstNumber || '').trim() ||
-    (settings.crNumber || '').trim();
+    (branch ? (branch.taxGstNumber || '').trim() : (settings.crNumber || '').trim());
 
   const shopNameMatchesLiveBranch =
     Boolean(liveBranchShopName) &&

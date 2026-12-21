@@ -1499,6 +1499,7 @@ class ErpDataStore {
     this.documents = keepBranch(this.documents);
     this.passwordRequests = keepBranch(this.passwordRequests);
     this.shopMoneyAccessRecords = keepBranch(this.shopMoneyAccessRecords);
+    this.barcodeRegistry = keepBranch(this.barcodeRegistry);
     this.warrantyDiaryEntries = keepBranch(this.warrantyDiaryEntries);
     this.warrantyDiaryContacts = keepBranch(this.warrantyDiaryContacts);
     this.branchCashCollections = keepBranch(this.branchCashCollections);
@@ -8989,16 +8990,26 @@ class ErpDataStore {
           if (Array.isArray(snap.barcodeRegistry) && snap.barcodeRegistry.length && !this.hydratedFirestoreCols.has('barcode_registry')) {
             this.barcodeRegistry = this.dedupeById(snap.barcodeRegistry as any);
           }
+          const lockedForHydrate = this.getLockedSessionBranchId();
           if (snap.expenseProducts?.length || snap.expenseOutRecords?.length || snap.atmTransactions?.length || snap.branchAtmLedger) {
-            expenseProductAndAtmService.restoreSnapshot({
-              expenseProducts: snap.expenseProducts,
-              expenseOutRecords: snap.expenseOutRecords,
-              atmTransactions: snap.atmTransactions,
-              branchAtmLedger: snap.branchAtmLedger,
-            });
+            expenseProductAndAtmService.restoreSnapshot(
+              {
+                expenseProducts: snap.expenseProducts,
+                expenseOutRecords: snap.expenseOutRecords,
+                atmTransactions: snap.atmTransactions,
+                branchAtmLedger: snap.branchAtmLedger,
+              },
+              {
+                lockedBranch: lockedForHydrate,
+                resolveBranchId: (id) => this.resolveCanonicalBranchId(id),
+              }
+            );
           }
           if (snap.rechargeBackup && typeof snap.rechargeBackup === 'object') {
-            restoreRechargeBackupSnapshot(snap.rechargeBackup);
+            restoreRechargeBackupSnapshot(snap.rechargeBackup, {
+              lockedBranch: lockedForHydrate,
+              resolveBranchId: (id) => this.resolveCanonicalBranchId(id),
+            });
           }
           setSoundAlertsEnabled(this.settings.soundAlertsEnabled !== false);
           const lockedAfterHydrate = this.getLockedSessionBranchId();
@@ -11192,7 +11203,7 @@ class ErpDataStore {
       branchAddress,
       branchAddressAr,
       branchPhone: (br?.phone || '').trim() || this.settings.phone || '',
-      branchTaxInfo: (br?.taxGstNumber || '').trim() || this.settings.vatNumber || this.settings.crNumber || '',
+      branchTaxInfo: br ? (br.taxGstNumber || '').trim() : (this.settings.crNumber || '').trim(),
     };
   }
 

@@ -54,6 +54,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+const BACKUP_FOLDER_LOCK_KEY = 'my_erp_backup_folder_locked_v1';
+
 export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
   currentUser,
   defaultTab = 'backup',
@@ -66,6 +68,17 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
     getRestoreHistory()
   );
   const [folderPath, setFolderPath] = useState<string>(`${DAILY_EXCEL_BACKUP_FOLDER}/`);
+  const [folderLocked, setFolderLocked] = useState<boolean>(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(BACKUP_FOLDER_LOCK_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [folderPwdModalOpen, setFolderPwdModalOpen] = useState(false);
+  const [folderPwdInput, setFolderPwdInput] = useState('');
+  const [folderPwdError, setFolderPwdError] = useState<string | null>(null);
+  const [missingFolderWarning, setMissingFolderWarning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -77,6 +90,17 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
   const zipFileRef = useRef<HTMLInputElement>(null);
   const jsonFileRef = useRef<HTMLInputElement>(null);
 
+  const markBackupFolderLocked = () => {
+    setFolderLocked(true);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(BACKUP_FOLDER_LOCK_KEY, '1');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const loadHistory = async () => {
     setRestoreHistory(getRestoreHistory());
     const localEntries = getLocalExcelBackupHistory();
@@ -86,6 +110,14 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
         const res = await bridge.listDailyExcelHistory();
         if (res.ok) {
           if (res.folderPath) setFolderPath(res.folderPath);
+          if (res.folderLocked) markBackupFolderLocked();
+          if (res.folderMissing && res.missingFolderPath) {
+            setMissingFolderWarning(
+              `Warning: Previously selected backup folder (${res.missingFolderPath}) was not found! Backups are safely saved in the fallback folder until you unlock and select a valid folder.`
+            );
+          } else {
+            setMissingFolderWarning(null);
+          }
           setOrphansCleaned(res.orphanedTempFilesCleaned?.length || 0);
           setCorruptDetected(res.corruptFilesDetected || []);
           const merged = [...(res.entries || []), ...localEntries];
@@ -103,6 +135,12 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
       const savedFolder = await getSavedLocalBackupFolder();
       if (savedFolder.hasHandle && savedFolder.folderName) {
         setFolderPath(`${savedFolder.folderName}/`);
+        markBackupFolderLocked();
+        setMissingFolderWarning(null);
+      } else if (folderLocked) {
+        setMissingFolderWarning(
+          'Warning: Previously selected browser backup folder is no longer accessible. Unlock with your password to select the folder again.'
+        );
       }
     } catch {
       // ignore
@@ -114,7 +152,7 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
     void loadHistory();
   }, []);
 
-  const handleChooseFolder = async () => {
+  const runChooseFolderPicker = async () => {
     setBusy(true);
     setStatusMsg(null);
     setErrorMsg(null);
@@ -124,7 +162,9 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
         const res = await bridge.chooseBackupFolder();
         if (res.ok && res.folderPath) {
           setFolderPath(res.folderPath);
-          setStatusMsg(`Excel Backup Folder Set: ${res.folderPath}`);
+          markBackupFolderLocked();
+          setMissingFolderWarning(null);
+          setStatusMsg(`Excel Backup Folder Locked & Set: ${res.folderPath}`);
         } else if (!res.canceled && res.error) {
           setErrorMsg(res.error);
         }
@@ -134,7 +174,9 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
       const picked = await selectLocalBackupFolder();
       if (picked.folderName) {
         setFolderPath(`${picked.folderName}/`);
-        setStatusMsg(`Local PC Backup Folder Selected: ${picked.folderName}/ — Daily Excel (.xlsx) backups will now save directly into this folder!`);
+        markBackupFolderLocked();
+        setMissingFolderWarning(null);
+        setStatusMsg(`Local PC Backup Folder Locked & Selected: ${picked.folderName}/ — Daily Excel (.xlsx) backups will now save directly into this folder!`);
       }
     } catch (err) {
       if ((err as { name?: string })?.name !== 'AbortError') {
@@ -143,6 +185,33 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleChooseFolder = () => {
+    if (folderLocked) {
+      setFolderPwdInput('');
+      setFolderPwdError(null);
+      setFolderPwdModalOpen(true);
+      return;
+    }
+    void runChooseFolderPicker();
+  };
+
+  const handleConfirmFolderPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!folderPwdInput.trim()) {
+      setFolderPwdError('Please enter your login password.');
+      return;
+    }
+    const ok = erpStore.verifyLoggedInEmployeePassword(currentUser, folderPwdInput);
+    if (!ok) {
+      setFolderPwdError('Incorrect password for your logged-in account.');
+      return;
+    }
+    setFolderPwdModalOpen(false);
+    setFolderPwdInput('');
+    setFolderPwdError(null);
+    void runChooseFolderPicker();
   };
 
   const handleFullZipBackup = async () => {
@@ -409,6 +478,13 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
         </div>
       )}
 
+      {missingFolderWarning && (
+        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{missingFolderWarning}</span>
+        </div>
+      )}
+
       {(orphansCleaned > 0 || corruptDetected.length > 0) && (
         <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-semibold">
           Power-Failure Recovery Active: Cleaned {orphansCleaned} interrupted temp file(s); verified & recovered {corruptDetected.length} file(s) from immutable vault.
@@ -422,11 +498,11 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void handleChooseFolder()}
+              onClick={() => handleChooseFolder()}
               className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
             >
-              <FolderOpen className="w-3.5 h-3.5" />
-              Choose Backup Folder
+              {folderLocked ? <Lock className="w-3.5 h-3.5" /> : <FolderOpen className="w-3.5 h-3.5" />}
+              {folderLocked ? 'Change Backup Folder (Locked)' : 'Choose Backup Folder'}
             </button>
             <button
               type="button"
@@ -737,6 +813,64 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {folderPwdModalOpen && (
+        <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmFolderPassword}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-3"
+          >
+            <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-black">Backup Folder Locked</h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Enter your login password ({currentUser.name}) to change the backup folder.
+                </p>
+              </div>
+            </div>
+            <input
+              type="password"
+              autoFocus
+              value={folderPwdInput}
+              onChange={(e) => {
+                setFolderPwdInput(e.target.value);
+                setFolderPwdError(null);
+              }}
+              placeholder="Enter your login password..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+            {folderPwdError && (
+              <div className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{folderPwdError}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderPwdModalOpen(false);
+                  setFolderPwdInput('');
+                  setFolderPwdError(null);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center gap-1.5"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                Unlock &amp; Change Folder
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

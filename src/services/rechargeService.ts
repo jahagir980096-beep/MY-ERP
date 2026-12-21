@@ -481,6 +481,10 @@ export function subscribeRechargeOperators(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeOperator, 'id'>) }))
             .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
@@ -526,6 +530,10 @@ export function subscribeRechargeTransactions(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeTransaction, 'id'>) }))
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
@@ -571,6 +579,10 @@ export function subscribeRechargeTopups(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeBalanceTopup, 'id'>) }))
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
@@ -616,6 +628,10 @@ export function subscribeRechargeDailyLedgers(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeDailyLedger, 'id'>) }))
             .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -655,6 +671,10 @@ export function subscribeRechargeColumnConfig(
         ref,
         (snap) => {
           if (!snap.exists()) {
+            if (snap.metadata?.fromCache) {
+              deliverCached();
+              return;
+            }
             const emptyCfg: RechargeColumnConfig = { branchId, columns: [], updatedAt: '', updatedBy: '' };
             cacheRechargeColumnConfig(emptyCfg);
             onData(emptyCfg);
@@ -707,6 +727,10 @@ export function subscribeRechargeDayClosings(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeDayClosing, 'id'>) }))
             .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -750,6 +774,10 @@ export function subscribeRechargeMonthClosings(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeMonthClosing, 'id'>) }))
             .sort((a, b) => (b.monthKey || '').localeCompare(a.monthKey || ''));
@@ -793,6 +821,10 @@ export function subscribeRechargeAuditLogs(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeAuditLog, 'id'>) }))
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
@@ -2906,6 +2938,10 @@ export function subscribeRechargeRegisterLines(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeRegisterLineConfig, 'id'>) }))
             .sort((a, b) => {
@@ -3154,6 +3190,10 @@ export function subscribeRechargeRegisterEntries(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeRegisterEntry, 'id'>) }))
             .filter((e) => typeof e.operatorKey === 'string' && e.operatorKey.trim().length >= 2)
@@ -3211,6 +3251,10 @@ export function subscribeRechargeRegisterBranchHistory(
       onSnapshot(
         q,
         (snap) => {
+          if (snap.empty && snap.metadata?.fromCache) {
+            deliverCached();
+            return;
+          }
           const list = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<RechargeRegisterEntry, 'id'>) }))
             .filter((e) => typeof e.operatorKey === 'string' && e.operatorKey.trim().length >= 2)
