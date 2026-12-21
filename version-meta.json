@@ -1,7 +1,7 @@
 {
-  "buildNumber": "20261221.122",
+  "buildNumber": "20261221.123",
   "releaseDate": "2026-12-21",
-  "releaseNotes": "Login Portal clarity upgrade: enlarged username & password input fields (16px bold, 48px height, bold labels) and improved Light/Dark background & card contrast for sharp LCD readability.",
+  "releaseNotes": "Fix Online Auto-Update HTTP 404: automatically ignores stale legacy Firebase Hosting feedUrl (intricate-hull-0kpm1.web.app / my-erp-shop-updates.web.app) from old Firestore metadata and routes directly to GitHub Releases.",
   "channel": "stable",
   "history": [
     {
