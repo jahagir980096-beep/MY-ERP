@@ -1,7 +1,7 @@
 {
-  "buildNumber": "20261221.120",
+  "buildNumber": "20261221.121",
   "releaseDate": "2026-12-21",
-  "releaseNotes": "Permanent Online Auto-Update fix: default update feed switched to GitHub Releases (latest.yml + release-manifest.json + SHA-512/SHA-256 verification) for automatic in-app desktop updates.",
+  "releaseNotes": "Clean unified print header across all ERP modules (Invoices, Thermal/Epson Receipts, Shop Money Excess, Daily Cash Closing/Statement, Reports, Stock, Cashbook): prints Shop Name, Address, and Mobile Number only.",
   "channel": "stable",
   "history": [
     {

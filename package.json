@@ -3,7 +3,7 @@
   "description": "MY ERP SHOP — Multi-Branch POS & Retail ERP",
   "author": "MY ERP SHOP",
   "private": true,
-  "version": "1.0.20",
+  "version": "1.0.21",
   "main": "electron/main.cjs",
   "type": "module",
   "engines": {
