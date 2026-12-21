@@ -1,7 +1,7 @@
 {
-  "buildNumber": "20261221.121",
+  "buildNumber": "20261221.122",
   "releaseDate": "2026-12-21",
-  "releaseNotes": "Clean unified print header across all ERP modules (Invoices, Thermal/Epson Receipts, Shop Money Excess, Daily Cash Closing/Statement, Reports, Stock, Cashbook): prints Shop Name, Address, and Mobile Number only.",
+  "releaseNotes": "Login Portal clarity upgrade: enlarged username & password input fields (16px bold, 48px height, bold labels) and improved Light/Dark background & card contrast for sharp LCD readability.",
   "channel": "stable",
   "history": [
     {
