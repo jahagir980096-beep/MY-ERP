@@ -1,7 +1,7 @@
 {
-  "buildNumber": "20261221.119",
+  "buildNumber": "20261221.120",
   "releaseDate": "2026-12-21",
-  "releaseNotes": "Audit fixes: Recharge offline cache quota protection, strict branch isolation, Electron Ctrl+Q/auto-updater exit guard, password-locked backup folder with missing-folder warning, per-branch disk backups, PC boot auto-restore mirror, and optional per-branch CR Number on bills.",
+  "releaseNotes": "Permanent Online Auto-Update fix: default update feed switched to GitHub Releases (latest.yml + release-manifest.json + SHA-512/SHA-256 verification) for automatic in-app desktop updates.",
   "channel": "stable",
   "history": [
     {

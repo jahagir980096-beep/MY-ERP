@@ -70,7 +70,47 @@ jobs:
 
           sha512sum "${EXE_FILE}" | awk -v f="$(basename "${EXE_FILE}")" '{print $1 "  " f}' > "${EXE_SHA512_FILE}"
 
-          ASSETS=("${EXE_FILE}" "${BLOCKMAP_FILE}" "${EXE_SHA512_FILE}" "${ZIP_FILE}" "${ZIP_SHA256_FILE}")
+          RELEASE_MANIFEST_FILE="release/release-manifest.json"
+          EXE_FILE="${EXE_FILE}" ZIP_FILE="${ZIP_FILE}" node -e '
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const path = require("path");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const meta = JSON.parse(fs.readFileSync("version-meta.json", "utf8"));
+            const exePath = process.env.EXE_FILE;
+            const zipPath = process.env.ZIP_FILE;
+            const exeBuf = fs.readFileSync(exePath);
+            const zipBuf = fs.readFileSync(zipPath);
+            const exeSha512Base64 = crypto.createHash("sha512").update(exeBuf).digest("base64");
+            const zipSha256Hex = crypto.createHash("sha256").update(zipBuf).digest("hex");
+            const feedUrl = "https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download";
+            const exeName = path.basename(exePath);
+            const zipName = path.basename(zipPath);
+            const manifest = {
+              appId: "com.myshoperp.desktop",
+              appName: "MY ERP SHOP",
+              version: pkg.version,
+              buildNumber: meta.buildNumber,
+              releaseDate: meta.releaseDate || new Date().toISOString().slice(0, 10),
+              publishedAt: new Date().toISOString(),
+              releaseNotes: meta.releaseNotes || "",
+              channel: meta.channel || "stable",
+              mandatory: false,
+              feedUrl,
+              latestYmlUrl: `${feedUrl}/latest.yml`,
+              exeFileName: exeName,
+              downloadUrl: `${feedUrl}/${exeName}`,
+              sha512: exeSha512Base64,
+              exeSizeBytes: exeBuf.length,
+              zipFileName: zipName,
+              zipDownloadUrl: `${feedUrl}/${zipName}`,
+              zipSha256: zipSha256Hex,
+              zipSizeBytes: zipBuf.length,
+            };
+            fs.writeFileSync("release/release-manifest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
+          '
+
+          ASSETS=("${EXE_FILE}" "${BLOCKMAP_FILE}" "${EXE_SHA512_FILE}" "${ZIP_FILE}" "${ZIP_SHA256_FILE}" "${RELEASE_MANIFEST_FILE}")
           [ -f "release/latest.yml" ] && ASSETS+=("release/latest.yml")
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
@@ -78,6 +118,6 @@ jobs:
           else
             gh release create "${TAG}" \
               --title "MY ERP SHOP v${VERSION} (Build ${BUILD_NUM})" \
-              --notes "Verified MY ERP SHOP v${VERSION} Windows x64 EXE Installer (SHA-512) and Offline/Online Update ZIP (SHA-256)." \
+              --notes "Verified MY ERP SHOP v${VERSION} Windows x64 EXE Installer (SHA-512), Offline/Online Update ZIP (SHA-256), latest.yml, and release-manifest.json for automatic online updates." \
               "${ASSETS[@]}"
           fi
