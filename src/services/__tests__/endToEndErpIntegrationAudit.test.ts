@@ -54,6 +54,7 @@ describe('MY ERP SHOP — End-to-End Integration, Sync, Branch Isolation, Duplic
       shopNameAr: 'متجر إي آر بي الدوحة',
       address: 'Al Sadd Street, Doha, Qatar',
       phone: '+974 5511 2233',
+      taxGstNumber: 'CR-998877',
       email: 'doha@myerpshop.qa',
       managerName: 'Manager A',
       username: 'branch_a',
