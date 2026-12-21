@@ -940,11 +940,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     cleanHistBranchName ||
     liveBranchName ||
     erpStore.getBranchName(resolvedBranchId);
-  const showBranchSubtitle = Boolean(
-    branchTitle &&
-      branchTitle.trim().toLowerCase() !== receiptShopName.trim().toLowerCase() &&
-      !isGenericShopPlaceholder(branchTitle)
-  );
+  // Customer bills & receipts print Shop Name, Address, and Mobile Number only (no duplicate branch subtitle line)
+  const showBranchSubtitle = false;
   const branchAddressLine =
     historicalBranchAddress?.trim() ||
     resolvedBranch?.address?.trim() ||

@@ -86,11 +86,8 @@ export function resolveCommonPrintHeaderData(
 
   const branchCode = !isAll && branch?.branchCode ? branch.branchCode.trim() : '';
 
-  const showBranchSubtitle = Boolean(
-    branchTitle &&
-      branchTitle.trim().toLowerCase() !== shopNameEn.trim().toLowerCase() &&
-      !isGenericShopPlaceholder(branchTitle)
-  );
+  // All print headers show Shop Name, Address, and Mobile Number only (no extra branch subtitle line)
+  const showBranchSubtitle = false;
 
   const address =
     (overrides?.address || '').trim() ||

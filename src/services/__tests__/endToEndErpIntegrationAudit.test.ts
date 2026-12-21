@@ -413,7 +413,7 @@ describe('MY ERP SHOP — End-to-End Integration, Sync, Branch Isolation, Duplic
     expect(html).toContain('MY ERP SHOP DOHA');
     expect(html).toContain('متجر إي آر بي الدوحة');
     expect(html).toContain('Audit Verification Statement');
-    expect(html).toContain('Doha Main Branch (BR-A)');
+    expect(html).not.toContain('Doha Main Branch (BR-A)');
     expect(html).toContain('Al Sadd Street, Doha, Qatar');
     expect(html).toContain('+974 5511 2233');
     expect(html).toContain('CR-998877');
