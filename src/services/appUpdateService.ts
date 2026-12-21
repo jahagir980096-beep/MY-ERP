@@ -857,7 +857,9 @@ export async function checkForAppUpdates(options?: {
     hostedResult = await fetchHostedUpdateManifest(targetFeedCandidate, options?.fetchImpl);
     if (
       !hostedResult.ok &&
-      hostedResult.diagnosticCode === 'HTTP_404_MISSING_MANIFEST' &&
+      (hostedResult.diagnosticCode === 'HTTP_404' ||
+        hostedResult.diagnosticCode === 'MISSING_LATEST_YML' ||
+        hostedResult.httpStatus === 404) &&
       targetFeedCandidate !== DEFAULT_UPDATE_FEED_URL
     ) {
       hostedResult = await fetchHostedUpdateManifest(DEFAULT_UPDATE_FEED_URL, options?.fetchImpl);
