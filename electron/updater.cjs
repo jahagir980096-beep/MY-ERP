@@ -16,7 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULT_UPDATE_FEED_URL = 'https://my-erp-shop-updates.web.app/updates';
+const DEFAULT_UPDATE_FEED_URL = 'https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download';
 const INITIAL_CHECK_DELAY_MS = 15_000;
 const PERIODIC_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 const MAX_LOG_BYTES = 512 * 1024; // 512 KB cap per log file
