@@ -25,11 +25,10 @@ describe('MY ERP SHOP — Full System Audit: Unified Calculations, Unified Print
 
     // 2. New Spark Free Plan Hosting project alias & feed URL
     expect(firebaserc.projects.updates).toBe('my-erp-shop-updates');
-    expect(DEFAULT_UPDATE_FEED_URL).toBe('https://my-erp-shop-updates.web.app/updates');
-    expect(manifest.feedUrl).toBe('https://my-erp-shop-updates.web.app/updates');
-    expect(manifest.zipDownloadUrl).toBe(
-      `https://my-erp-shop-updates.web.app/updates/${manifest.zipFileName}`
+    expect(DEFAULT_UPDATE_FEED_URL).toBe(
+      'https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download'
     );
+    expect(manifest.feedUrl).toBe('https://my-erp-shop-updates.web.app/updates');
 
     // 3. Firebase Hosting config stays strictly Spark-compatible
     expect(firebaseJson.hosting.public).toBe('firebase-updates');

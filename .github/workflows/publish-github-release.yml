@@ -211,7 +211,7 @@ jobs:
             const zipBuf = fs.readFileSync(zipPath);
             const exeSha512Base64 = crypto.createHash("sha512").update(exeBuf).digest("base64");
             const zipSha256Hex = crypto.createHash("sha256").update(zipBuf).digest("hex");
-            const feedUrl = "https://my-erp-shop-updates.web.app/updates";
+            const feedUrl = "https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download";
             const exeName = path.basename(exePath);
             const zipName = path.basename(zipPath);
             const manifest = {
