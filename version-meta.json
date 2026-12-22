@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261222.1026",
+  "buildNumber": "20261222.1027",
   "releaseDate": "2026-12-22",
-  "releaseNotes": "Auto-release v1.0.26: fix: route desktop updates through Firebase Hosting (#27)",
+  "releaseNotes": "Auto-release v1.0.27: fix: use public GitHub releases for desktop updates (#28)",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.0.27",
+      "buildNumber": "20261222.1027",
+      "releaseDate": "2026-12-22",
+      "notes": "Auto-release v1.0.27: fix: use public GitHub releases for desktop updates (#28)"
+    },
     {
       "version": "1.0.26",
       "buildNumber": "20261222.1026",
