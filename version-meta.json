@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261222.1025",
+  "buildNumber": "20261222.1026",
   "releaseDate": "2026-12-22",
-  "releaseNotes": "Auto-release v1.0.25: feat(version): add centralized version management and auto-bump APIs",
+  "releaseNotes": "Auto-release v1.0.26: fix: route desktop updates through Firebase Hosting (#27)",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.0.26",
+      "buildNumber": "20261222.1026",
+      "releaseDate": "2026-12-22",
+      "notes": "Auto-release v1.0.26: fix: route desktop updates through Firebase Hosting (#27)"
+    },
     {
       "version": "1.0.25",
       "buildNumber": "20261222.1025",
