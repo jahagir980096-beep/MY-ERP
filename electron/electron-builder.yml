@@ -75,5 +75,5 @@ nsis:
 
 publish:
   - provider: generic
-    url: https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download
+    url: https://my-erp-shop-updates.web.app/updates
     channel: latest
