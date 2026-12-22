@@ -1,6 +1,15 @@
 name: Deploy MY ERP SHOP Updates to Firebase Hosting
 
 on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'firebase-updates/**'
+      - 'package.json'
+      - 'version-meta.json'
+      - '.github/workflows/deploy-firebase-hosting.yml'
   workflow_dispatch:
     inputs:
       project_id:
@@ -82,9 +91,29 @@ jobs:
             --clobber \
             --pattern "latest.yml" \
             --pattern "release-manifest.json" \
+            --pattern "*.exe" \
+            --pattern "*.exe.blockmap" \
             --pattern "${ZIP_NAME}" \
             --pattern "${ZIP_NAME}.sha256"
           ls -lh firebase-updates/updates/
+
+          BASE="https://${RAW_PROJECT_ID}.web.app/updates"
+          BASE="$BASE" node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = path.resolve("firebase-updates", "updates");
+            const manifestPath = path.join(dir, "release-manifest.json");
+            const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+            const base = process.env.BASE.replace(/\/+$/, "");
+            manifest.feedUrl = base;
+            manifest.latestYmlUrl = `${base}/latest.yml`;
+            if (manifest.fileName) manifest.downloadUrl = `${base}/${manifest.fileName}`;
+            if (manifest.blockmapFile) manifest.blockmapDownloadUrl = `${base}/${manifest.blockmapFile}`;
+            if (manifest.zipFileName) {
+              manifest.zipDownloadUrl = `${base}/${manifest.zipFileName}`;
+            }
+            fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+          '
 
       - name: Verify firebase-updates/updates/ files & SHA-256 / SHA-512 integrity
         id: verify-files
