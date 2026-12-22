@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261222.1027",
+  "buildNumber": "20261222.1028",
   "releaseDate": "2026-12-22",
-  "releaseNotes": "Auto-release v1.0.27: fix: use public GitHub releases for desktop updates (#28)",
+  "releaseNotes": "Auto-release v1.0.28: fix: deploy Cloudflare website with each desktop release (#29)",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.0.28",
+      "buildNumber": "20261222.1028",
+      "releaseDate": "2026-12-22",
+      "notes": "Auto-release v1.0.28: fix: deploy Cloudflare website with each desktop release (#29)"
+    },
     {
       "version": "1.0.27",
       "buildNumber": "20261222.1027",
