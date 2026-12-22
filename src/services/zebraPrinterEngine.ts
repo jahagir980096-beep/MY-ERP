@@ -541,8 +541,7 @@ export async function renderLabelToZplGfa(
     const safeBranch = sanitizeZplFieldText(branchHeader).slice(0, 34);
     const safeName = sanitizeZplFieldText(item.nameEn || 'Product').slice(0, 32);
     const safeSpec = sanitizeZplFieldText(formatSpec(item.ram, item.storage)).slice(0, 24);
-    const zeroPriceFallback =
-      !item.currency || item.currency === 'QAR' ? 'Qr. 00.00' : `${item.currency} 00.00`;
+    const zeroPriceFallback = `${item.currency || 'QAR'} 00.00`;
     const safePrice = sanitizeZplFieldText(
       cfg.showSellingPrice ? (item.sellingPriceText || zeroPriceFallback) : ''
     );
@@ -718,8 +717,7 @@ export async function renderLabelToZplGfa(
   }
 
   // 5. BOTTOM SECTION: HARDWARE-NATIVE ZEBRA CODE 128 (^BCN) + BARCODE NUMBER + PRICE & PRICE CODE + OPTIONAL DIST: LINE
-  const zeroPriceCanvasFallback =
-    !item.currency || item.currency === 'QAR' ? 'Qr. 00.00' : `${item.currency} 00.00`;
+  const zeroPriceCanvasFallback = `${item.currency || 'QAR'} 00.00`;
   const priceText = cfg.showSellingPrice
     ? (item.sellingPriceText ? item.sellingPriceText.trim() : zeroPriceCanvasFallback)
     : '';

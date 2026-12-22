@@ -1,8 +1,26 @@
 name: Build & Publish MY ERP SHOP Release (EXE + Offline ZIP)
 
 on:
+  push:
+    branches:
+      - main
+      - master
   workflow_dispatch:
     inputs:
+      bump:
+        description: 'Automatic version bump (patch, minor, major, or none)'
+        required: false
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - none
+        default: 'patch'
+      release_notes:
+        description: 'Optional release notes saved to version-meta.json'
+        required: false
+        default: ''
       tag:
         description: 'Release tag (leave blank to use v<package.json version>)'
         required: false
@@ -11,14 +29,21 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: my-erp-shop-release
+  cancel-in-progress: false
+
 jobs:
   build-and-publish:
     name: Build Verified Windows x64 EXE & Offline ZIP
     runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -33,6 +58,88 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Auto-bump unique version (never reuses an existing release version)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          BUMP_TYPE: ${{ github.event.inputs.bump || 'patch' }}
+          RELEASE_NOTES_INPUT: ${{ github.event.inputs.release_notes || '' }}
+          COMMIT_MSG: ${{ github.event.head_commit.message || '' }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force || true
+          case "${BUMP_TYPE}" in
+            none|patch|minor|major) ;;
+            *) echo "Invalid bump type: ${BUMP_TYPE}" >&2; exit 1 ;;
+          esac
+          if [ "${EVENT_NAME}" = "push" ] || [ "${BUMP_TYPE}" != "none" ]; then
+            EFFECTIVE_BUMP="${BUMP_TYPE}"
+            if [ "${EVENT_NAME}" = "push" ] && [ "${EFFECTIVE_BUMP}" = "none" ]; then
+              EFFECTIVE_BUMP="patch"
+            fi
+            EXISTING_GH_TAGS=$(gh release list --limit 200 --json tagName --jq '.[].tagName' 2>/dev/null || true)
+            EFFECTIVE_BUMP="${EFFECTIVE_BUMP}" EXISTING_GH_TAGS="${EXISTING_GH_TAGS}" node --input-type=module -e '
+              import { execFileSync } from "node:child_process";
+              import { readCurrentVersionState, incrementSemver, computeBuildNumber, syncAllVersionFiles, auditVersionSync } from "./scripts/version-manager.mjs";
+
+              const semverRe = /^v?(\d+)\.(\d+)\.(\d+)$/;
+              const parseTuple = (raw) => {
+                const m = String(raw || "").trim().match(semverRe);
+                return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+              };
+              const cmpTuple = (a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]);
+
+              const gitTagsRaw = execFileSync("git", ["tag", "-l", "v*"], { encoding: "utf8" });
+              const ghTagsRaw = process.env.EXISTING_GH_TAGS || "";
+              const existingSet = new Set();
+              let highest = null;
+
+              for (const raw of [...gitTagsRaw.split(/\r?\n/), ...ghTagsRaw.split(/\r?\n/)]) {
+                const t = parseTuple(raw);
+                if (!t) continue;
+                const norm = `${t[0]}.${t[1]}.${t[2]}`;
+                existingSet.add(norm);
+                if (!highest || cmpTuple(t, highest) > 0) highest = t;
+              }
+
+              const current = readCurrentVersionState(process.cwd());
+              const currentTuple = parseTuple(current.version);
+              let baseVersion = current.version;
+              if (highest && (!currentTuple || cmpTuple(highest, currentTuple) > 0)) {
+                baseVersion = `${highest[0]}.${highest[1]}.${highest[2]}`;
+              }
+
+              const bump = process.env.EFFECTIVE_BUMP || "patch";
+              let nextVersion = incrementSemver(baseVersion, bump);
+              while (existingSet.has(nextVersion)) {
+                nextVersion = incrementSemver(nextVersion, "patch");
+              }
+
+              const releaseDate = new Date().toISOString().slice(0, 10);
+              const buildNumber = computeBuildNumber(nextVersion, releaseDate);
+              const notesInput = (process.env.RELEASE_NOTES_INPUT || "").trim();
+              const commitSummary = (process.env.COMMIT_MSG || "").split(/\r?\n/)[0].trim().slice(0, 240);
+              const releaseNotes = notesInput || (commitSummary ? `Auto-release v${nextVersion}: ${commitSummary}` : `MY ERP SHOP v${nextVersion} (${bump} auto-release)`);
+
+              syncAllVersionFiles(process.cwd(), {
+                version: nextVersion,
+                buildNumber,
+                releaseDate,
+                releaseNotes,
+                channel: current.channel || "stable",
+                appendHistory: true,
+              });
+              const audit = auditVersionSync(process.cwd());
+              if (!audit.ok) {
+                console.error("Version sync audit failed:", audit.errors);
+                process.exit(1);
+              }
+              console.log(`Auto-bumped version: v${current.version} (base v${baseVersion}) -> v${nextVersion} (Build ${buildNumber})`);
+            '
+          else
+            npm run version:check
+          fi
 
       - name: Generate & verify icons, TypeScript check & production build
         run: |
@@ -51,14 +158,35 @@ jobs:
         run: |
           node scripts/build-win-nsis-linux.mjs
 
+      - name: Commit bumped version files back to repo (anti-loop [skip ci])
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BUMP_TYPE: ${{ github.event.inputs.bump || 'patch' }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "push" ] || [ "${BUMP_TYPE}" != "none" ]; then
+            VERSION=$(node -p "require('./package.json').version")
+            BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json version-meta.json public/manifest.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): auto-bump version to v${VERSION} (Build ${BUILD_NUM}) [skip ci]"
+              git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            fi
+          fi
+
       - name: Generate SHA-512 checksum file & publish GitHub Release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_INPUT: ${{ github.event.inputs.tag || '' }}
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
           BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
-          TAG="${{ github.event.inputs.tag }}"
+          TAG="${TAG_INPUT}"
           if [ -z "$TAG" ]; then
             TAG="v${VERSION}"
           fi

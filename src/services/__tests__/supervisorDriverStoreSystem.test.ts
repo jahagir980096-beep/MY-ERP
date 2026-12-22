@@ -1593,7 +1593,179 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       expect(canSupervisorConfirmDriver('driver')).toBe(false);
     });
   });
+
+  describe('12. Supervisor Cash Closing Auto-Approval, Collection Lifecycle & Cross-Branch Handover Visibility', () => {
+    it('moves Closing through Pending Collection -> Collected -> Handover Pending -> Auto-Approved by Supervisor with zero stale Admin pending notifications', async () => {
+      const todayYmd = getQatarDateTimeParts().date;
+      const supB2 = makeUser({
+        id: 'sup-b2-only',
+        name: 'Branch 2 Supervisor',
+        role: 'supervisor',
+        branchId: b2.id,
+        branchAccessMode: 'single',
+        authorizedBranchIds: [b2.id],
+        rawPassword: 'SupB2@123',
+      });
+      const supB1 = makeUser({
+        id: 'sup-b1-only',
+        name: 'INFAD',
+        role: 'supervisor',
+        branchId: b1.id,
+        branchAccessMode: 'single',
+        authorizedBranchIds: [b1.id],
+        rawPassword: 'Infad@123',
+      });
+      const adminUser = makeUser({
+        id: 'adm-super',
+        name: 'Jahagir',
+        role: 'super_admin',
+        branchId: 'ALL',
+        rawPassword: 'Admin@123',
+      });
+      // Place supB2 BEFORE supB1 to ensure default supervisor lookup never leaks to wrong branch!
+      erpStore.employees = [supB2, supB1, driverAll, salesmanB1, adminUser];
+      erpStore.setSessionScope(salesmanB1.role, b1.id, undefined, true, salesmanB1.id, salesmanB1);
+
+      const closed = erpStore.closeShiftCategoryCash({
+        branchId: b1.id,
+        date: todayYmd,
+        closingCategory: 'all',
+        shiftSlot: 'full_day',
+        openingCash: 610,
+        actualCountedCash: 610,
+        collectorRole: 'driver',
+        collectorUserId: driverAll.id,
+        passwordOrPin: 'Driver@123',
+        operatorName: salesmanB1.name,
+        operatorRole: salesmanB1.role,
+      });
+
+      expect(closed.ownerApprovalStatus).toBe('pending_approval');
+      expect(closed.driverCollectionStatus).toBe('pending_collection');
+
+      const closingNotif = erpStore.staffNotifications.find(
+        (n) => n.type === 'daily_cash_closing' && n.targetRecordId === closed.id,
+      );
+      expect(closingNotif).toBeTruthy();
+      expect(erpStore.canUserActOnNotification(closingNotif!, supB1)).toBe(true);
+      expect(erpStore.canUserActOnNotification(closingNotif!, adminUser)).toBe(true);
+      expect(erpStore.canUserActOnNotification(closingNotif!, supB2)).toBe(false);
+
+      // Driver collects cash -> status updates to driver_received (Collected)
+      const col = erpStore.branchCashCollections.find((c) => c.id === closed.driverCollectionId)!;
+      expect(col).toBeTruthy();
+      erpStore.driverRecordBranchCashCollection({
+        collectionId: col.id,
+        receivedAmount: 610,
+        driverUser: driverAll,
+      });
+      expect(closed.driverCollectionStatus).toBe('driver_received');
+      expect(closed.ownerApprovalStatus).toBe('pending_approval');
+
+      // Driver submits handover without explicit supervisorId -> targets branch-authorized supB1 (INFAD), NOT supB2
+      erpStore.driverSubmitBranchCashHandover({
+        collectionId: col.id,
+        driverUser: driverAll,
+      });
+      expect(closed.driverCollectionStatus).toBe('handover_pending');
+      expect(col.handoverTargetSupervisorId).toBe(supB1.id);
+      const handoverNotif = erpStore.staffNotifications.find((n) => n.type === 'driver_cash_submitted' && n.targetRecordId === col.id);
+      expect(handoverNotif).toBeTruthy();
+      expect(erpStore.isNotificationRelevantToUser(handoverNotif!, supB1)).toBe(true);
+      expect(erpStore.isNotificationRelevantToUser(handoverNotif!, supB2)).toBe(false);
+
+      // Supervisor receives cash -> automatically approves DailyCashRecord & clears Admin pending closing notification
+      erpStore.supervisorReceiveBranchCashOnly({
+        collectionId: col.id,
+        actualCashReceived: 610,
+        paymentMode: 'cash',
+        supervisorUser: supB1,
+      });
+      await new Promise((r) => setTimeout(r, 10));
+
+      expect(closed.ownerApprovalStatus).toBe('approved');
+      expect(closed.approvedBy).toBe('INFAD');
+      expect(closed.handoverConfirmedAt).toBeTruthy();
+      expect(closed.totalCashCollected).toBe(610);
+      expect(closed.driverCollectionStatus).toBe('supervisor_received');
+      expect(erpStore.canUserActOnNotification(closingNotif!, adminUser)).toBe(false);
+      expect(erpStore.canUserActOnNotification(closingNotif!, supB1)).toBe(false);
+
+      // Voucher issuance moves collection to completed and keeps closing approved
+      erpStore.createBranchClosingCashVoucher({
+        branchId: b1.id,
+        paymentMode: 'cash',
+        supervisorUser: supB1,
+      });
+      expect(closed.driverCollectionStatus).toBe('completed');
+      expect(closed.ownerApprovalStatus).toBe('approved');
+    });
+
+    it('auto-approves stale pending closings during bidirectional reconciliation and supports branch-isolated direct Supervisor closing handover', () => {
+      const todayYmd = getQatarDateTimeParts().date;
+      const supB1 = makeUser({
+        id: 'sup-b1-dir',
+        name: 'INFAD',
+        role: 'supervisor',
+        branchId: b1.id,
+        branchAccessMode: 'single',
+        authorizedBranchIds: [b1.id],
+        rawPassword: 'Infad@123',
+      });
+      const supB2 = makeUser({
+        id: 'sup-b2-dir',
+        name: 'Other Sup',
+        role: 'supervisor',
+        branchId: b2.id,
+        branchAccessMode: 'single',
+        authorizedBranchIds: [b2.id],
+        rawPassword: 'Other@123',
+      });
+      erpStore.employees = [supB1, supB2, salesmanB1];
+
+      // Direct Supervisor collector verification honors branch isolation
+      expect(erpStore.verifyCashClosingCollector('supervisor', 'Other@123', b1.id)).toBeNull();
+      const verifiedSup = erpStore.verifyCashClosingCollector('supervisor', 'Infad@123', b1.id, supB1.id);
+      expect(verifiedSup?.id).toBe(supB1.id);
+      expect(verifiedSup?.roleLabel).toBe('Supervisor');
+
+      const directClosed = erpStore.closeShiftCategoryCash({
+        branchId: b1.id,
+        date: todayYmd,
+        closingCategory: 'all',
+        shiftSlot: 'shift_1',
+        openingCash: 450,
+        actualCountedCash: 450,
+        collectorRole: 'supervisor',
+        collectorUserId: supB1.id,
+        passwordOrPin: 'Infad@123',
+        operatorName: salesmanB1.name,
+        operatorRole: salesmanB1.role,
+      });
+      expect(directClosed.ownerApprovalStatus).toBe('approved');
+      expect(directClosed.approvedBy).toBe('INFAD');
+      expect(directClosed.driverCollectionStatus).toBe('supervisor_received');
+
+      // Bidirectional reconciliation repairs out-of-order hydrated DailyCashRecord when collection is already completed
+      const staleRec = erpStore.openDailyCash(300, salesmanB1.name, salesmanB1.role, 'Shift 2', b1.id, 'all', 'shift_2', todayYmd);
+      erpStore.closeDailyCash(staleRec.id, 300, undefined, salesmanB1.name, salesmanB1.role);
+      const staleCol = erpStore.branchCashCollections.find((c) => c.closingRecordId === staleRec.id)!;
+      staleRec.ownerApprovalStatus = 'pending_approval';
+      staleRec.approvedBy = undefined;
+      staleCol.supervisorReceivedAmount = 300;
+      staleCol.driverReceivedAmount = 300;
+      staleCol.remainingPendingAmount = 0;
+      staleCol.supervisorName = 'INFAD';
+      staleCol.status = 'completed';
+
+      erpStore.reconcileClosedDailyCashCollections([b1.id], false);
+      expect(staleRec.ownerApprovalStatus).toBe('approved');
+      expect(staleRec.approvedBy).toBe('INFAD');
+      expect(staleRec.driverCollectionStatus).toBe('completed');
+    });
+  });
 });
+
 
 
 

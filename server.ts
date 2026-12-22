@@ -1032,6 +1032,130 @@ async function startServer() {
     }
   });
 
+  // --- Centralized Automatic Version Change Option (Single Source of Truth: package.json + version-meta.json) ---
+  const ALLOWED_VERSION_BUMPS = new Set(['patch', 'minor', 'major']);
+  const VERSION_MANAGED_FILES = ['package.json', 'package-lock.json', 'version-meta.json', 'public/manifest.json'];
+
+  app.get('/api/version/state', async (_req, res) => {
+    try {
+      const vm = await import('./scripts/version-manager.mjs');
+      const current = vm.readCurrentVersionState(__dirname);
+      return res.json({
+        ok: true,
+        version: current.version,
+        buildNumber: current.buildNumber,
+        releaseDate: current.releaseDate,
+        releaseNotes: current.releaseNotes,
+        channel: current.channel,
+        nextVersions: {
+          patch: vm.incrementSemver(current.version, 'patch'),
+          minor: vm.incrementSemver(current.version, 'minor'),
+          major: vm.incrementSemver(current.version, 'major'),
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to read version state.' });
+    }
+  });
+
+  app.post('/api/version/bump', async (req, res) => {
+    const verified = await requireVerifiedAdminUser(
+      req,
+      res,
+      'Only a verified Admin Google account can change the software version.'
+    );
+    if (!verified) return;
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawBump = typeof body.bump === 'string' ? body.bump.trim().toLowerCase() : 'patch';
+    if (!ALLOWED_VERSION_BUMPS.has(rawBump)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Invalid bump type. Allowed values: patch, minor, major.',
+      });
+    }
+    const rawNotes = typeof body.releaseNotes === 'string' ? body.releaseNotes.trim().slice(0, 400) : '';
+    const rawChannel = body.channel === 'beta' ? 'beta' : 'stable';
+
+    const backups = new Map<string, string | null>();
+    const restoreVersionFiles = () => {
+      for (const rel of VERSION_MANAGED_FILES) {
+        const abs = path.resolve(__dirname, rel);
+        if (!abs.startsWith(__dirname + path.sep)) continue;
+        const prev = backups.get(rel);
+        if (prev === null || prev === undefined) {
+          if (fs.existsSync(abs)) {
+            try { fs.unlinkSync(abs); } catch { /* ignore rollback cleanup error */ }
+          }
+        } else {
+          fs.writeFileSync(abs, prev, 'utf8');
+        }
+      }
+    };
+
+    try {
+      const vm = await import('./scripts/version-manager.mjs');
+      const current = vm.readCurrentVersionState(__dirname);
+      const nextVersion = vm.incrementSemver(current.version, rawBump);
+      const releaseDate = new Date().toISOString().slice(0, 10);
+      const buildNumber = vm.computeBuildNumber(nextVersion, releaseDate);
+      const releaseNotes = rawNotes || `MY ERP SHOP v${nextVersion} (${rawBump} update)`;
+
+      for (const rel of VERSION_MANAGED_FILES) {
+        const abs = path.resolve(__dirname, rel);
+        if (!abs.startsWith(__dirname + path.sep)) {
+          return res.status(400).json({ ok: false, error: 'Invalid version file path.' });
+        }
+        backups.set(rel, fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null);
+      }
+
+      const syncRes = vm.syncAllVersionFiles(__dirname, {
+        version: nextVersion,
+        buildNumber,
+        releaseDate,
+        releaseNotes,
+        channel: rawChannel,
+        appendHistory: true,
+      });
+
+      const audit = vm.auditVersionSync(__dirname);
+      if (!audit.ok) {
+        restoreVersionFiles();
+        return res.status(500).json({
+          ok: false,
+          error: `Version sync check failed and changes were rolled back: ${audit.errors.join('; ')}`,
+        });
+      }
+
+      return res.json({
+        ok: true,
+        previousVersion: current.version,
+        version: nextVersion,
+        buildNumber,
+        releaseDate,
+        releaseNotes,
+        channel: rawChannel,
+        updatedFiles: syncRes.updatedFiles,
+        nextVersions: {
+          patch: vm.incrementSemver(nextVersion, 'patch'),
+          minor: vm.incrementSemver(nextVersion, 'minor'),
+          major: vm.incrementSemver(nextVersion, 'major'),
+        },
+      });
+    } catch (err: any) {
+      if (backups.size > 0) {
+        try { restoreVersionFiles(); } catch { /* ignore */ }
+      }
+      const code = String(err?.code || '');
+      const readOnly = code === 'EROFS' || code === 'EACCES' || code === 'EPERM';
+      return res.status(readOnly ? 409 : 500).json({
+        ok: false,
+        readOnly,
+        error: err?.message || 'Failed to update version files.',
+      });
+    }
+  });
+
   // Helper: allow authenticated ERP employees with an explicit valid role to validate local ZIP packages (fail-closed).
   const requireAuthorizedLocalUpdateAccess = async (
     req: express.Request,

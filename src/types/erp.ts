@@ -632,7 +632,7 @@ export interface ShopSettings {
 
 export type CashClosingStatus = 'matched' | 'shortage' | 'excess' | 'pending';
 export type CashClosingCategory = 'all' | 'mobile' | 'watch' | 'repairing';
-export type CashCollectorRole = 'admin' | 'driver' | 'shift_in_charge';
+export type CashCollectorRole = 'admin' | 'supervisor' | 'driver' | 'shift_in_charge';
 export type ShiftSlot = 'shift_1' | 'shift_2' | 'full_day';
 
 export type CardTipRecipientType = 'driver' | 'staff' | 'other_person' | 'custom';

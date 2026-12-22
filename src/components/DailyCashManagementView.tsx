@@ -43,6 +43,7 @@ import {
   ShiftSlot,
 } from '../types/erp';
 import { isSuperAdmin, isAdminRole, isReadOnlySupervisor } from '../services/security';
+import { resolveUserBranchScope } from '../services/supervisorDriverStoreService';
 import { shiftYmdDate, formatQatarDateTime, isSameQatarDate, normalizeToQatarYmd } from '../utils/qatarDate';
 import { useShopTodayYmd } from '../hooks/useShopToday';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -84,15 +85,23 @@ const SHIFT_OPTIONS: { key: ShiftSlot; label: string; timeRange: string }[] = [
 
 const ROLE_OPTIONS: { key: CashCollectorRole; label: string }[] = [
   { key: 'admin', label: 'Admin' },
+  { key: 'supervisor', label: 'Supervisor' },
   { key: 'driver', label: 'Driver' },
   { key: 'shift_in_charge', label: 'Shift In-Charge' },
 ];
 
 export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = ({ currentUser, onBack, onDirtyChange }) => {
   const { t, dir, isRtl } = useLanguage();
+  const [, setStoreTick] = useState(0);
   const isOwner = isSuperAdmin(currentUser.role);
   const canReopen = isAdminRole(currentUser.role);
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
+
+  useEffect(() => {
+    erpStore.ensureModuleCollectionsBound('daily_cash');
+    const unsub = erpStore.subscribe(() => setStoreTick((v) => v + 1));
+    return () => unsub();
+  }, []);
   const todayStr = useShopTodayYmd();
   const prevTodayRef = useRef(todayStr);
 
@@ -408,6 +417,17 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
     if (collectorRole === 'admin') {
       return activeStaff.filter((e) => isAdminRole(e.role));
     }
+    if (collectorRole === 'supervisor') {
+      return activeStaff.filter((e) => {
+        if (e.role !== 'supervisor') return false;
+        if (!drawerBranchId || drawerBranchId === 'ALL') return true;
+        const supScope = resolveUserBranchScope(e, erpStore.branches);
+        return (
+          supScope.mode === 'all' ||
+          supScope.allowedBranchIds.some((id) => erpStore.isSameBranch(id, drawerBranchId))
+        );
+      });
+    }
     if (collectorRole === 'driver') {
       const inBranch = activeStaff.filter((e) => e.role === 'driver' && branchMatch(e));
       return inBranch.length > 0 ? inBranch : activeStaff.filter((e) => e.role === 'driver');
@@ -418,7 +438,78 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
     return inBranchStaff.length > 0
       ? inBranchStaff
       : activeStaff.filter((e) => !isReadOnlySupervisor(e.role) && e.role !== 'driver');
-  }, [collectorRole, drawerBranchId, erpStore.employees]);
+  }, [collectorRole, drawerBranchId, erpStore.employees, erpStore.branches]);
+
+  const resolveClosingLifecycleDisplay = (rec: DailyCashRecord) => {
+    const linkedCol = erpStore.branchCashCollections.find(
+      (c) =>
+        c.status !== 'cancelled' &&
+        (c.id === rec.driverCollectionId || c.closingRecordId === rec.id)
+    );
+    const colStatus = linkedCol?.status || rec.driverCollectionStatus;
+    const isRejected = rec.ownerApprovalStatus === 'rejected';
+    const isAutoApproved =
+      rec.ownerApprovalStatus === 'approved' ||
+      colStatus === 'supervisor_received' ||
+      colStatus === 'completed';
+
+    if (isRejected) {
+      return {
+        isApproved: false,
+        isRejected: true,
+        label: t('Rejected'),
+        badgeCls: 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300',
+        approverName: rec.rejectedBy,
+      };
+    }
+    if (isAutoApproved) {
+      return {
+        isApproved: true,
+        isRejected: false,
+        label: t('Approved'),
+        badgeCls: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300',
+        approverName: rec.approvedBy || linkedCol?.supervisorName || 'Supervisor',
+      };
+    }
+    if (colStatus === 'handover_pending') {
+      return {
+        isApproved: false,
+        isRejected: false,
+        label: t('Handover Pending'),
+        badgeCls: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300',
+      };
+    }
+    if (colStatus === 'driver_received') {
+      return {
+        isApproved: false,
+        isRejected: false,
+        label: t('Collected'),
+        badgeCls: 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300',
+      };
+    }
+    if (colStatus === 'partial_collected') {
+      return {
+        isApproved: false,
+        isRejected: false,
+        label: t('Partial Collected'),
+        badgeCls: 'bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300',
+      };
+    }
+    if (rec.status === 'pending' && !rec.isLocked) {
+      return {
+        isApproved: false,
+        isRejected: false,
+        label: t('Open'),
+        badgeCls: 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300',
+      };
+    }
+    return {
+      isApproved: false,
+      isRejected: false,
+      label: t('Pending Collection'),
+      badgeCls: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300',
+    };
+  };
 
   const historicalData = erpStore.getDailyCashTransactionsForRange({
     branchId: drawerBranchId,
@@ -1870,6 +1961,15 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
                         <Lock className="w-3 h-3" />
                         {t('CLOSED & LOCKED')}
                       </span>
+                      {(() => {
+                        const lifecycle = resolveClosingLifecycleDisplay(activeClosedRecord);
+                        return (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase ${lifecycle.badgeCls}`}>
+                            {lifecycle.label}
+                            {lifecycle.isApproved && lifecycle.approverName ? ` (${lifecycle.approverName})` : ''}
+                          </span>
+                        );
+                      })()}
                       <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
                         {t('Cash Handed Over To')}: {activeClosedRecord.collectedByRoleLabel || t('Authorized Staff')} —{' '}
                         {activeClosedRecord.collectedByName || activeClosedRecord.closedBy}
@@ -2531,16 +2631,30 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
                           )}
                         </td>
                         <td className="py-2.5 px-2.5 font-sans">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold uppercase text-[10px] ${
-                              isClosed
-                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {isClosed && <Lock className="w-2.5 h-2.5" />}
-                            {isClosed ? t('CLOSED') : t(rec.status)}
-                          </span>
+                          {(() => {
+                            const lifecycle = resolveClosingLifecycleDisplay(rec);
+                            return (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold uppercase text-[10px] ${
+                                    isClosed
+                                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {isClosed && <Lock className="w-2.5 h-2.5" />}
+                                  {isClosed ? t('CLOSED') : t(rec.status)}
+                                </span>
+                                {isClosed && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold uppercase text-[10px] ${lifecycle.badgeCls}`}
+                                  >
+                                    {lifecycle.label}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                           {rec.discrepancyReason && (
                             <div className="text-[10px] text-amber-600 dark:text-amber-300 mt-0.5">{rec.discrepancyReason}</div>
                           )}
@@ -2564,39 +2678,51 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
                             <FileText className="w-3 h-3" />
                             <span>A4</span>
                           </button>
-                          {rec.ownerApprovalStatus === 'approved' ? (
-                            <span className="text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">{t('Approved')}</span>
-                          ) : rec.ownerApprovalStatus === 'rejected' ? (
-                            <span
-                              title={rec.rejectionReason || ''}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold"
-                            >
-                              {t('Rejected')}
-                            </span>
-                          ) : (
-                            canApproveClosing &&
-                            isClosed && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleApprove(rec.id)}
-                                  className="px-2 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[10px] font-bold"
+                          {(() => {
+                            const lifecycle = resolveClosingLifecycleDisplay(rec);
+                            if (lifecycle.isApproved) {
+                              return (
+                                <span className="text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                                  {t('Approved')}
+                                  {lifecycle.approverName ? ` (${lifecycle.approverName})` : ''}
+                                </span>
+                              );
+                            }
+                            if (lifecycle.isRejected) {
+                              return (
+                                <span
+                                  title={rec.rejectionReason || ''}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold"
                                 >
-                                  {t('Approve')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRejectingClosingId(rec.id);
-                                    setRejectClosingReason('');
-                                  }}
-                                  className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-bold"
-                                >
-                                  {t('Reject')}
-                                </button>
-                              </>
-                            )
-                          )}
+                                  {t('Rejected')}
+                                </span>
+                              );
+                            }
+                            if (canApproveClosing && isClosed) {
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApprove(rec.id)}
+                                    className="px-2 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[10px] font-bold"
+                                  >
+                                    {t('Approve')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRejectingClosingId(rec.id);
+                                      setRejectClosingReason('');
+                                    }}
+                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[10px] font-bold"
+                                  >
+                                    {t('Reject')}
+                                  </button>
+                                </>
+                              );
+                            }
+                            return null;
+                          })()}
                           {canReopen && !isReadOnly && isClosed && (
                             <button
                               type="button"

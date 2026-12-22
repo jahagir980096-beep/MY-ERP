@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   User,
   Phone,
@@ -19,8 +19,11 @@ import {
   Upload,
   HelpCircle,
   BookOpen,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
+import { auth } from '../firebase';
 import { EmployeeUser } from '../types/erp';
 import { isSuperAdmin } from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -35,35 +38,317 @@ interface AboutMeViewProps {
   onBack?: () => void;
 }
 
+type VersionBumpType = 'patch' | 'minor' | 'major';
+
+const AUTO_BUMP_PREF_KEY = 'my_erp_auto_version_bump_pref_v1';
+
+function isGenericShopPlaceholder(val?: string | null): boolean {
+  const clean = String(val || '').trim().toLowerCase();
+  return !clean || clean === 'my erp shop' || clean === 'my shop erp' || clean === 'shop erp';
+}
+
+function isDummyDefaultAddress(val?: string | null): boolean {
+  const clean = String(val || '').trim().toLowerCase();
+  return clean === 'al sadd street, doha, state of qatar';
+}
+
+function computeNextSemver(rawVersion: string, bump: VersionBumpType): string {
+  const m = String(rawVersion || '').trim().replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) return rawVersion;
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const patch = Number(m[3]);
+  if (bump === 'major') return `${major + 1}.0.0`;
+  if (bump === 'minor') return `${major}.${minor + 1}.0`;
+  return `${major}.${minor}.${patch + 1}`;
+}
+
 export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack }) => {
   const { t, language, dir, isRtl } = useLanguage();
   const updater = useDesktopUpdater();
   const isOwner = isSuperAdmin(currentUser.role);
 
-  const [shopNameEn, setShopNameEn] = useState(erpStore.settings.shopNameEn);
-  const [phone, setPhone] = useState(formatKnownOwnerPhone(erpStore.settings.phone));
-  const [email, setEmail] = useState(erpStore.settings.email || 'jahagir8525@gmail.com');
-  const [addressEn, setAddressEn] = useState(erpStore.settings.addressEn);
+  const [storeRev, setStoreRev] = useState(0);
+  useEffect(() => {
+    const unsub = erpStore.subscribe(() => setStoreRev((rev) => rev + 1));
+    return unsub;
+  }, []);
+
+  const activeBranches = useMemo(
+    () => erpStore.branches.filter((b) => !b.isDeleted),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [storeRev]
+  );
+
+  const resolvePreferredBranchId = (): string => {
+    const lockedId = erpStore.getLockedBranchIdForUser(currentUser);
+    if (lockedId && activeBranches.some((b) => b.id === lockedId)) {
+      return lockedId;
+    }
+    const openedId = erpStore.openedBranchId;
+    if (openedId && openedId !== 'ALL' && activeBranches.some((b) => b.id === openedId)) {
+      return openedId;
+    }
+    const activeId = erpStore.activeBranchId;
+    if (activeId && activeId !== 'ALL' && activeBranches.some((b) => b.id === activeId)) {
+      return activeId;
+    }
+    return activeBranches[0]?.id || '';
+  };
+
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(() => resolvePreferredBranchId());
+
+  const openedBranchId = erpStore.openedBranchId;
+  const activeBranchId = erpStore.activeBranchId;
+
+  useEffect(() => {
+    const lockedId = erpStore.getLockedBranchIdForUser(currentUser);
+    if (lockedId && activeBranches.some((b) => b.id === lockedId)) {
+      if (selectedBranchId !== lockedId) setSelectedBranchId(lockedId);
+      return;
+    }
+    if (openedBranchId && openedBranchId !== 'ALL' && activeBranches.some((b) => b.id === openedBranchId)) {
+      if (selectedBranchId !== openedBranchId) setSelectedBranchId(openedBranchId);
+      return;
+    }
+    if (selectedBranchId && activeBranches.some((b) => b.id === selectedBranchId)) {
+      return;
+    }
+    const nextId = resolvePreferredBranchId();
+    if (nextId !== selectedBranchId) setSelectedBranchId(nextId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openedBranchId, activeBranchId, currentUser, activeBranches]);
+
+  const targetBranch = useMemo(
+    () => activeBranches.find((b) => b.id === selectedBranchId) || null,
+    [activeBranches, selectedBranchId]
+  );
+
+  const [shopNameEn, setShopNameEn] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [addressEn, setAddressEn] = useState('');
   const [defaultWhatsappCountryCode, setDefaultWhatsappCountryCode] = useState(
     erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE
   );
   const [activeHelpTopic, setActiveHelpTopic] = useState<string>('post_sale');
   const [helpSearch, setHelpSearch] = useState('');
-  const [logoUrl, setLogoUrl] = useState(erpStore.settings.logoUrl || '');
+  const [logoUrl, setLogoUrl] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSaveShopInfo = (e: React.FormEvent) => {
+  // Automatic Version Change Option (Super Admin)
+  const [showVersionEditor, setShowVersionEditor] = useState(false);
+  const [bumpType, setBumpType] = useState<VersionBumpType>(() => {
+    try {
+      const saved = localStorage.getItem(AUTO_BUMP_PREF_KEY);
+      if (saved === 'patch' || saved === 'minor' || saved === 'major') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'patch';
+  });
+  const [autoBumpEnabled, setAutoBumpEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(`${AUTO_BUMP_PREF_KEY}_enabled`) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [versionNotes, setVersionNotes] = useState('');
+  const [versionBusy, setVersionBusy] = useState(false);
+  const [versionMsg, setVersionMsg] = useState('');
+  const [versionErr, setVersionErr] = useState('');
+  const [liveVersionOverride, setLiveVersionOverride] = useState<{
+    version: string;
+    buildNumber: string;
+    releaseDate: string;
+    releaseNotes: string;
+  } | null>(null);
+
+  // Sync Shop Information form strictly from the active/selected branch (or non-dummy global settings if no branch exists)
+  const settingsShopName = erpStore.settings.shopNameEn;
+  const settingsPhone = erpStore.settings.phone;
+  const settingsEmail = erpStore.settings.email;
+  const settingsAddress = erpStore.settings.addressEn;
+  const settingsLogoUrl = erpStore.settings.logoUrl;
+  const settingsCountryCode = erpStore.settings.defaultWhatsappCountryCode;
+
+  useEffect(() => {
+    if (targetBranch) {
+      const branchShopName = (targetBranch.shopName || '').trim();
+      const branchName = (targetBranch.name || '').trim();
+      setShopNameEn(branchShopName || branchName);
+      setPhone(formatKnownOwnerPhone(targetBranch.phone || settingsPhone || ''));
+      setEmail((targetBranch.email || settingsEmail || '').trim());
+      setAddressEn((targetBranch.address || '').trim());
+      setLogoUrl((targetBranch.logoUrl || '').trim());
+    } else {
+      const globalShopName = (settingsShopName || '').trim();
+      const globalAddress = (settingsAddress || '').trim();
+      setShopNameEn(isGenericShopPlaceholder(globalShopName) ? '' : globalShopName);
+      setPhone(formatKnownOwnerPhone(settingsPhone || ''));
+      setEmail((settingsEmail || '').trim());
+      setAddressEn(isDummyDefaultAddress(globalAddress) ? '' : globalAddress);
+      setLogoUrl((settingsLogoUrl || '').trim());
+    }
+    setDefaultWhatsappCountryCode(settingsCountryCode || DEFAULT_PHONE_COUNTRY_CODE);
+  }, [
+    targetBranch?.id,
+    targetBranch?.shopName,
+    targetBranch?.name,
+    targetBranch?.phone,
+    targetBranch?.email,
+    targetBranch?.address,
+    targetBranch?.logoUrl,
+    settingsShopName,
+    settingsPhone,
+    settingsEmail,
+    settingsAddress,
+    settingsLogoUrl,
+    settingsCountryCode,
+  ]);
+
+  const displayedVersion = liveVersionOverride?.version || updater.currentVersion;
+  const displayedBuildNumber = liveVersionOverride?.buildNumber || updater.buildNumber;
+  const displayedReleaseDate = liveVersionOverride?.releaseDate || updater.installedReleaseDate;
+  const displayedReleaseNotes = liveVersionOverride?.releaseNotes || updater.installedReleaseNotes;
+  const nextVersionPreview = computeNextSemver(displayedVersion, bumpType);
+
+  const handleToggleAutoBump = (checked: boolean) => {
+    setAutoBumpEnabled(checked);
+    try {
+      localStorage.setItem(`${AUTO_BUMP_PREF_KEY}_enabled`, String(checked));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleBumpTypeChange = (next: VersionBumpType) => {
+    setBumpType(next);
+    try {
+      localStorage.setItem(AUTO_BUMP_PREF_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleAutoBumpVersion = async () => {
+    if (!isOwner || versionBusy) return;
+    setVersionBusy(true);
+    setVersionMsg('');
+    setVersionErr('');
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-erp-role': currentUser.role,
+      };
+      try {
+        const token = await auth.currentUser?.getIdToken?.();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // Offline or unauthenticated Firebase session
+      }
+      const resp = await fetch('/api/version/bump', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          bump: bumpType,
+          releaseNotes: versionNotes.trim(),
+        }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        const fallbackHint =
+          resp.status === 404 || data?.readOnly
+            ? 'Run GitHub Actions Release with bump="patch" or npm run release:patch to auto-update version files.'
+            : '';
+        setVersionErr(
+          [data?.error || `Version update failed (HTTP ${resp.status}).`, fallbackHint]
+            .filter(Boolean)
+            .join(' ')
+        );
+        return;
+      }
+      setLiveVersionOverride({
+        version: data.version,
+        buildNumber: data.buildNumber,
+        releaseDate: data.releaseDate,
+        releaseNotes: data.releaseNotes,
+      });
+      setVersionNotes('');
+      setVersionMsg(`Version updated automatically: v${data.previousVersion} → v${data.version} (Build ${data.buildNumber})`);
+    } catch (err) {
+      setVersionErr(
+        err instanceof Error
+          ? `${err.message} (Use GitHub Release bump="patch" or npm run release:patch if running on static hosting.)`
+          : 'Could not reach version update server.'
+      );
+    } finally {
+      setVersionBusy(false);
+    }
+  };
+
+  const handleSaveShopInfo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner) return;
+    if (!isOwner || isSaving) return;
+    setSaveError('');
+    setSaveSuccess(false);
+    setSaveMessage('');
+    setIsSaving(true);
+    try {
+      const cleanShopName = shopNameEn.trim();
+      const cleanPhone = phone.trim();
+      const cleanEmail = email.trim();
+      const cleanAddress = addressEn.trim();
+      const cleanLogoUrl = logoUrl.trim();
 
-    erpStore.updateSettings(
-      { shopNameEn, phone, email, addressEn, defaultWhatsappCountryCode, logoUrl },
-      currentUser.name,
-      currentUser.role
-    );
+      if (targetBranch) {
+        await erpStore.updateBranch(
+          targetBranch.id,
+          {
+            shopName: cleanShopName,
+            phone: cleanPhone,
+            email: cleanEmail,
+            address: cleanAddress,
+            logoUrl: cleanLogoUrl,
+          },
+          currentUser.name,
+          currentUser.role
+        );
+        if (defaultWhatsappCountryCode !== (erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE)) {
+          erpStore.updateSettings(
+            { defaultWhatsappCountryCode },
+            currentUser.name,
+            currentUser.role
+          );
+        }
+        setSaveMessage(`${cleanShopName || targetBranch.name} (${targetBranch.branchCode})`);
+      } else {
+        erpStore.updateSettings(
+          {
+            shopNameEn: cleanShopName,
+            phone: cleanPhone,
+            email: cleanEmail,
+            addressEn: cleanAddress,
+            defaultWhatsappCountryCode,
+            logoUrl: cleanLogoUrl,
+          },
+          currentUser.name,
+          currentUser.role
+        );
+        setSaveMessage(cleanShopName || t('Shop Information'));
+      }
 
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3500);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save shop information.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -151,8 +436,25 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
         </div>
 
         <div className="p-4 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-1.5 shadow-sm">
-          <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 flex items-center justify-center">
-            <Code2 className="w-4 h-4" />
+          <div className="flex items-start justify-between gap-2">
+            <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <Code2 className="w-4 h-4" />
+            </div>
+            {isOwner && (
+              <button
+                type="button"
+                data-testid="toggle-auto-version-panel"
+                onClick={() => {
+                  setShowVersionEditor((prev) => !prev);
+                  setVersionErr('');
+                  setVersionMsg('');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-500/15 hover:bg-purple-100 dark:hover:bg-purple-500/25 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 text-[10px] font-bold transition"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>{showVersionEditor ? t('Close') : 'Auto Version'}</span>
+              </button>
+            )}
           </div>
           <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">{t('Application & Software Version')}</span>
           <div className="flex flex-wrap items-baseline gap-2" dir="ltr">
@@ -161,13 +463,13 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
               data-testid="about-software-version"
               className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-500/30"
             >
-              v{updater.currentVersion}
+              v{displayedVersion}
             </span>
           </div>
           <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-0.5" dir="ltr">
             <div data-testid="about-software-build">
-              Build: <strong className="text-slate-800 dark:text-slate-100">{updater.buildNumber}</strong>
-              {updater.installedReleaseDate ? ` · ${updater.installedReleaseDate}` : ''}
+              Build: <strong className="text-slate-800 dark:text-slate-100">{displayedBuildNumber}</strong>
+              {displayedReleaseDate ? ` · ${displayedReleaseDate}` : ''}
             </div>
             {updater.lastUpdateDate && (
               <div className="text-[10px] text-emerald-700 dark:text-emerald-400">
@@ -176,10 +478,80 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
               </div>
             )}
           </div>
-          {updater.installedReleaseNotes && (
+          {displayedReleaseNotes && (
             <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
-              {updater.installedReleaseNotes}
+              {displayedReleaseNotes}
             </p>
+          )}
+
+          {isOwner && showVersionEditor && (
+            <div
+              data-testid="auto-version-panel"
+              className="mt-2 pt-2.5 border-t border-purple-200/70 dark:border-purple-500/25 space-y-2 text-[11px]"
+              dir="ltr"
+            >
+              <label className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoBumpEnabled}
+                  onChange={(e) => handleToggleAutoBump(e.target.checked)}
+                  className="rounded border-slate-300 text-purple-600 focus:ring-purple-500"
+                />
+                <span>Auto-bump on release (v{displayedVersion} → v{nextVersionPreview})</span>
+              </label>
+              <div className="grid grid-cols-3 gap-1">
+                {(['patch', 'minor', 'major'] as VersionBumpType[]).map((kind) => {
+                  const active = bumpType === kind;
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => handleBumpTypeChange(kind)}
+                      className={`px-1.5 py-1 rounded-lg border text-[10px] font-bold transition ${
+                        active
+                          ? 'bg-purple-600 text-white border-purple-600'
+                          : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-purple-50 dark:hover:bg-purple-950/40'
+                      }`}
+                    >
+                      {kind.toUpperCase()} ({computeNextSemver(displayedVersion, kind)})
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="text"
+                value={versionNotes}
+                onChange={(e) => setVersionNotes(e.target.value)}
+                placeholder="Release notes (optional)"
+                maxLength={400}
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                data-testid="auto-version-bump-btn"
+                disabled={versionBusy}
+                onClick={() => void handleAutoBumpVersion()}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white font-bold text-[11px] transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${versionBusy ? 'animate-spin' : ''}`} />
+                <span>
+                  {versionBusy
+                    ? 'Updating...'
+                    : `Auto Change: v${displayedVersion} → v${nextVersionPreview}`}
+                </span>
+              </button>
+              {versionMsg && (
+                <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-600/50 text-emerald-800 dark:text-emerald-200 text-[10px] font-semibold">
+                  {versionMsg}
+                </div>
+              )}
+              {versionErr && (
+                <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-600/50 text-amber-800 dark:text-amber-200 text-[10px] font-semibold flex items-start gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{versionErr}</span>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -194,30 +566,67 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
             <div>
               <h3 className="font-bold text-slate-900 dark:text-white text-base">{t('Shop Information & Logo Branding')}</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                {t('Super Admin (Jahagir) can update store branding, printed receipt headers, and logo URL.')}
+                {targetBranch
+                  ? `${t('Branch')}: ${targetBranch.shopName || targetBranch.name}${targetBranch.branchCode ? ` (${targetBranch.branchCode})` : ''}`
+                  : t('Super Admin (Jahagir) can update store branding, printed receipt headers, and logo URL.')}
               </p>
             </div>
           </div>
 
-          {!isOwner && (
-            <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-600/50 text-amber-800 dark:text-amber-300 text-xs font-semibold">
-              {t('Editable by Super Admin Only')}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {isOwner && activeBranches.length > 1 && (
+              <select
+                data-testid="about-branch-selector"
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white"
+              >
+                {activeBranches.map((br) => (
+                  <option key={br.id} value={br.id}>
+                    {br.shopName || br.name} ({br.branchCode})
+                  </option>
+                ))}
+              </select>
+            )}
+            {!isOwner && (
+              <div className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-600/50 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+                {t('Editable by Super Admin Only')}
+              </div>
+            )}
+          </div>
         </div>
 
         {saveSuccess && (
           <div className="p-3 bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-500 text-emerald-800 dark:text-emerald-200 text-xs font-bold rounded-2xl flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>{t('Shop profile & branding updated successfully!')}</span>
+            <span>
+              {t('Shop profile & branding updated successfully!')}
+              {saveMessage ? ` — ${saveMessage}` : ''}
+            </span>
           </div>
         )}
 
-        <form onSubmit={handleSaveShopInfo} className="space-y-4">
+        {saveError && (
+          <div className="p-3 bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-500 text-rose-800 dark:text-rose-200 text-xs font-bold rounded-2xl flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <span>{saveError}</span>
+          </div>
+        )}
+
+        <form onSubmit={(e) => void handleSaveShopInfo(e)} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
               <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Shop Name (English)')}</label>
-              <input type="text" value={shopNameEn} onChange={(e) => setShopNameEn(e.target.value)} disabled={!isOwner} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-base md:text-xs text-slate-900 dark:text-white font-bold disabled:opacity-60" required />
+              <input
+                type="text"
+                data-testid="about-shop-name-input"
+                value={shopNameEn}
+                onChange={(e) => setShopNameEn(e.target.value)}
+                disabled={!isOwner}
+                placeholder={t('Enter branch shop name')}
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-base md:text-xs text-slate-900 dark:text-white font-bold disabled:opacity-60"
+                required
+              />
             </div>
 
             <div>
@@ -250,7 +659,15 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
 
             <div>
               <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Address (English)')}</label>
-              <input type="text" value={addressEn} onChange={(e) => setAddressEn(e.target.value)} disabled={!isOwner} className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-base md:text-xs text-slate-900 dark:text-white disabled:opacity-60" />
+              <input
+                type="text"
+                data-testid="about-shop-address-input"
+                value={addressEn}
+                onChange={(e) => setAddressEn(e.target.value)}
+                disabled={!isOwner}
+                placeholder={t('Enter branch address')}
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-base md:text-xs text-slate-900 dark:text-white disabled:opacity-60"
+              />
             </div>
 
             <div>
@@ -291,9 +708,13 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
 
           {isOwner && (
             <div className="flex justify-end pt-2">
-              <button type="submit" className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs rounded-xl shadow-lg transition">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-lg transition"
+              >
                 <Save className="w-4 h-4" />
-                <span>{t('Save Shop Information')}</span>
+                <span>{isSaving ? t('Saving...') : t('Save Shop Information')}</span>
               </button>
             </div>
           )}

@@ -340,7 +340,7 @@ export function formatStrictStickerPrice(amount: number, currency: CurrencyCode 
 }
 
 export function formatZeroStickerPrice(currency: CurrencyCode = 'QAR'): string {
-  return currency === 'QAR' ? 'Qr. 00.00' : `${currency} 00.00`;
+  return `${currency || 'QAR'} 00.00`;
 }
 
 export function stripSpecFromTitle(nameEn: string, spec: string): string {
@@ -661,7 +661,8 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
     const next = { ...liveCfgRef.current, ...patch };
     liveCfgRef.current = next;
     setLiveCfg(next);
-    zebraConfigStore.setLocalPreview(patch);
+    zebraConfigStore.saveDeviceMedia(patch);
+    scheduleDebouncedBarcodeLayoutSave(next, currentUser);
     onChange(next);
   };
 

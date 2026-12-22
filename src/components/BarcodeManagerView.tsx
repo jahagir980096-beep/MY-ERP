@@ -210,7 +210,18 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
   );
   const activeConfig: ZebraGC420tConfig = draftConfig || mergedSyncedConfig;
   const activeStickerCfg = useMemo(() => zebraConfigToStickerSettings(activeConfig), [activeConfig]);
-  const initialPrintLang: PrintingLanguage = erpStore.getSavedSecondaryPrintLang();
+  const BARCODE_PRINT_LANG_KEY = 'my_shop_erp_barcode_print_lang_v1';
+  const initialPrintLang: PrintingLanguage = (() => {
+    try {
+      const saved = window.localStorage.getItem(BARCODE_PRINT_LANG_KEY);
+      if (saved === 'ar' || saved === 'ne' || saved === 'hi' || saved === 'none') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return erpStore.getSavedSecondaryPrintLang();
+  })();
   const [printLang, setPrintLang] = useState<PrintingLanguage>(initialPrintLang);
   const [labelCopies, setLabelCopies] = useState<number>(1);
   const [setupPreviewZoom, setSetupPreviewZoom] = useState<1 | 1.3>(1.3);
@@ -700,6 +711,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
 
   const patchDraftConfig = (patch: Partial<ZebraGC420tConfig>) => {
     if (!canEditBarcodeSettings) return;
+    zebraConfigStore.saveDeviceMedia(patch);
     setDraftConfig((prev) => ({ ...(prev || mergedSyncedConfig), ...patch }));
   };
 
@@ -1089,6 +1101,34 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         },
         { branchId: resolvedPrinterBranch, scope: isAdmin ? 'both' : 'device', currentUser }
       );
+      if (isAdmin && resolvedPrinterBranch && resolvedPrinterBranch !== 'ALL' && currentUser) {
+        const targetBranch = erpStore.branches.find((b) => b.id === resolvedPrinterBranch);
+        if (targetBranch) {
+          try {
+            await erpStore.saveBranchPrinterConfig(
+              targetBranch.id,
+              {
+                printerConfig: targetBranch.printerConfig,
+                barcodePrinterConfig: {
+                  ...(targetBranch.barcodePrinterConfig || {}),
+                  printMethod: saveResult.config.printMethod,
+                  mediaType: saveResult.config.mediaType,
+                  tearDivisionMode: saveResult.config.tearDivisionMode,
+                  gapMarkHeight: saveResult.config.gapMarkHeight,
+                  cutterMode: saveResult.config.cutterMode,
+                  ipAddress: saveResult.config.ipAddress,
+                  port: saveResult.config.port,
+                  silentPrint: saveResult.config.silentPrint,
+                },
+              },
+              currentUser.name,
+              currentUser.role
+            );
+          } catch {
+            // Non-fatal: global Zebra config & printerProfile already saved
+          }
+        }
+      }
       setDraftConfig(null);
 
       const hwRes = await applyZebraPrintMethodToHardware(saveResult.config);
@@ -1768,7 +1808,15 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               )}
               <select
                 value={printLang}
-                onChange={(e) => setPrintLang(e.target.value as PrintingLanguage)}
+                onChange={(e) => {
+                  const nextLang = e.target.value as PrintingLanguage;
+                  setPrintLang(nextLang);
+                  try {
+                    window.localStorage.setItem(BARCODE_PRINT_LANG_KEY, nextLang);
+                  } catch {
+                    // ignore storage errors
+                  }
+                }}
                 className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200"
                 title={t('Local Secondary Name Language')}
               >
@@ -2900,9 +2948,18 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!canEditBarcodeSettings}
+                    disabled={!canEditBarcodeSettings || isSavingConfig}
                     checked={activeConfig.showSellingPrice}
-                    onChange={(e) => patchDraftConfig({ showSellingPrice: e.target.checked })}
+                    onChange={async (e) => {
+                      if (!canEditBarcodeSettings) return;
+                      const nextVal = e.target.checked;
+                      patchDraftConfig({ showSellingPrice: nextVal });
+                      if (isAdmin) {
+                        await saveConfig({ ...activeConfig, showSellingPrice: nextVal }, currentUser);
+                      } else {
+                        await zebraConfigStore.saveBarcodeLayoutSettings({ ...activeConfig, showSellingPrice: nextVal }, currentUser);
+                      }
+                    }}
                     className="accent-pink-600"
                   />
                   {t('Show Selling Price Globally')}
@@ -2910,9 +2967,18 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!canEditBarcodeSettings}
+                    disabled={!canEditBarcodeSettings || isSavingConfig}
                     checked={activeConfig.showPriceCode}
-                    onChange={(e) => patchDraftConfig({ showPriceCode: e.target.checked })}
+                    onChange={async (e) => {
+                      if (!canEditBarcodeSettings) return;
+                      const nextVal = e.target.checked;
+                      patchDraftConfig({ showPriceCode: nextVal });
+                      if (isAdmin) {
+                        await saveConfig({ ...activeConfig, showPriceCode: nextVal }, currentUser);
+                      } else {
+                        await zebraConfigStore.saveBarcodeLayoutSettings({ ...activeConfig, showPriceCode: nextVal }, currentUser);
+                      }
+                    }}
                     className="accent-pink-600"
                   />
                   {t('Show Price Code')}
@@ -2920,9 +2986,18 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!canEditBarcodeSettings}
+                    disabled={!canEditBarcodeSettings || isSavingConfig}
                     checked={activeConfig.showSecondaryName}
-                    onChange={(e) => patchDraftConfig({ showSecondaryName: e.target.checked })}
+                    onChange={async (e) => {
+                      if (!canEditBarcodeSettings) return;
+                      const nextVal = e.target.checked;
+                      patchDraftConfig({ showSecondaryName: nextVal });
+                      if (isAdmin) {
+                        await saveConfig({ ...activeConfig, showSecondaryName: nextVal }, currentUser);
+                      } else {
+                        await zebraConfigStore.saveBarcodeLayoutSettings({ ...activeConfig, showSecondaryName: nextVal }, currentUser);
+                      }
+                    }}
                     className="accent-pink-600"
                   />
                   {t('Show Secondary / Arabic Name')}
@@ -2930,9 +3005,18 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                 <label className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    disabled={!canEditBarcodeSettings}
+                    disabled={!canEditBarcodeSettings || isSavingConfig}
                     checked={activeConfig.showItemCode}
-                    onChange={(e) => patchDraftConfig({ showItemCode: e.target.checked })}
+                    onChange={async (e) => {
+                      if (!canEditBarcodeSettings) return;
+                      const nextVal = e.target.checked;
+                      patchDraftConfig({ showItemCode: nextVal });
+                      if (isAdmin) {
+                        await saveConfig({ ...activeConfig, showItemCode: nextVal }, currentUser);
+                      } else {
+                        await zebraConfigStore.saveBarcodeLayoutSettings({ ...activeConfig, showItemCode: nextVal }, currentUser);
+                      }
+                    }}
                     className="accent-pink-600"
                   />
                   {t('Show Item Code Fallback')}

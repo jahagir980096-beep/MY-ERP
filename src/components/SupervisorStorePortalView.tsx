@@ -903,13 +903,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   );
   const pendingClosingApprovals = useMemo(
     () =>
-      scopedClosings.filter(
-        (r) =>
-          r.status !== 'pending' &&
-          r.ownerApprovalStatus !== 'approved' &&
-          r.ownerApprovalStatus !== 'rejected',
-      ),
-    [scopedClosings],
+      scopedClosings.filter((r) => {
+        if (r.status === 'pending') return false;
+        if (r.ownerApprovalStatus === 'approved' || r.ownerApprovalStatus === 'rejected') return false;
+        const linkedCol = erpStore.branchCashCollections.find(
+          (c) => c.status !== 'cancelled' && (c.id === r.driverCollectionId || c.closingRecordId === r.id),
+        );
+        return !(linkedCol && (linkedCol.status === 'supervisor_received' || linkedCol.status === 'completed'));
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scopedClosings, erpStore.branchCashCollections, erpStore.storeVersion],
   );
 
   const recentApprovedClosings = useMemo(
@@ -2073,6 +2076,130 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   </div>
                 </div>
 
+                {(pendingClosingApprovals.length > 0 || pendingHandovers.length > 0) && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    {pendingClosingApprovals.length > 0 && (
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-amber-300 dark:border-amber-800/70 p-3 shadow-sm space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-amber-600" />
+                            {t('Pending Daily Cash Closing Approvals')} ({pendingClosingApprovals.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveModule('approvals')}
+                            className="text-[10.5px] font-bold text-[#7D1747] dark:text-rose-300 hover:underline"
+                          >
+                            {t('View All')}
+                          </button>
+                        </div>
+                        <div className="space-y-1.5">
+                          {pendingClosingApprovals.slice(0, 4).map((r) => {
+                            const linkedCol = erpStore.branchCashCollections.find(
+                              (c) => c.status !== 'cancelled' && (c.id === r.driverCollectionId || c.closingRecordId === r.id)
+                            );
+                            const colStatus = linkedCol?.status || r.driverCollectionStatus;
+                            const stageText =
+                              colStatus === 'handover_pending'
+                                ? t('Handover Pending')
+                                : colStatus === 'driver_received'
+                                ? t('Collected')
+                                : colStatus === 'partial_collected'
+                                ? t('Partial Collected')
+                                : t('Pending Collection');
+                            return (
+                              <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-amber-50/40 dark:bg-amber-950/20">
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 dark:text-white truncate">
+                                    {r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
+                                    QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • <span className="font-bold">{stageText}</span> • {r.closedBy}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openClosingSlipForRecord(r)}
+                                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10.5px] font-bold"
+                                  >
+                                    {t('Slip')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      try {
+                                        erpStore.approveDailyCash(r.id, currentUser.name, currentUser.role);
+                                        showToast('ok', `Closing ${r.date} approved!`);
+                                      } catch (err) {
+                                        showToast('err', err instanceof Error ? err.message : 'Approve failed');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-extrabold"
+                                  >
+                                    {t('Approve')}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {pendingHandovers.length > 0 && (
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-sky-300 dark:border-sky-800/70 p-3 shadow-sm space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+                            <Truck className="w-4 h-4 text-sky-600" />
+                            {t('Pending Driver Cash Handovers')} ({pendingHandovers.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveModule('supervisor_receiving')}
+                            className="text-[10.5px] font-bold text-sky-700 dark:text-sky-300 hover:underline"
+                          >
+                            {t('Receive Cash')}
+                          </button>
+                        </div>
+                        <div className="space-y-1.5">
+                          {pendingHandovers.slice(0, 4).map((c) => (
+                            <div key={c.id} className="rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-sky-50/40 dark:bg-sky-950/20">
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 dark:text-white truncate">
+                                  {c.branchName} • {c.closingRefNumber}
+                                </div>
+                                <div className="text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
+                                  {t('Driver:')} {c.driverName || t('Driver')} • QAR {Math.max(0, roundMoney(c.driverReceivedAmount - c.supervisorReceivedAmount)).toFixed(2)}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openClosingSlipForCollection(c)}
+                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10.5px] font-bold"
+                                >
+                                  {t('Slip')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReceivingColId(c.id);
+                                    setActiveModule('supervisor_receiving');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-extrabold"
+                                >
+                                  {t('Verify & Confirm')}
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Full-Width Compact Tabbed Branch Cash Status Table (fits cleanly in one desktop display without clipping) */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
                   <div className="flex flex-wrap gap-1 px-2.5 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
@@ -2159,12 +2286,20 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               );
                             }
                             const statusPillClass = (status: string) => {
-                              if (status === 'completed') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+                              if (status === 'completed' || status === 'supervisor_received') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
                               if (status === 'handover_pending') return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
                               if (status === 'driver_received') return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
                               if (status === 'partial_collected') return 'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300';
                               if (status === 'pending_collection') return 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300';
                               return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+                            };
+                            const statusLabel = (status: string) => {
+                              if (status === 'completed' || status === 'supervisor_received') return t('Approved');
+                              if (status === 'driver_received') return t('Collected');
+                              if (status === 'partial_collected') return t('Partial Collected');
+                              if (status === 'handover_pending') return t('Handover Pending');
+                              if (status === 'pending_collection') return t('Pending Collection');
+                              return t(status);
                             };
                             return list.map((c) => {
                               const bd = resolveClosingPaymentBreakdown(c, erpStore.dailyCashRecords);
@@ -2197,7 +2332,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   </td>
                                   <td className="px-1.5 py-1.5 text-center whitespace-nowrap">
                                     <span className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase ${statusPillClass(c.status)}`}>
-                                      {t(c.status)}
+                                      {statusLabel(c.status)}
                                     </span>
                                   </td>
                                   <td className="px-2 py-1.5 text-right whitespace-nowrap">
@@ -2644,9 +2779,40 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         Number(r.grossSalesTotal ?? 0) ||
                           (Number(r.actualCountedCash ?? r.expectedClosingCash ?? 0) + atmNet + dpTotal + creditTotal),
                       );
+                      const linkedCol = erpStore.branchCashCollections.find(
+                        (c) => c.status !== 'cancelled' && (c.id === r.driverCollectionId || c.closingRecordId === r.id),
+                      );
+                      const colStatus = linkedCol?.status || r.driverCollectionStatus;
+                      const isApproved =
+                        r.ownerApprovalStatus === 'approved' ||
+                        colStatus === 'supervisor_received' ||
+                        colStatus === 'completed';
+                      const isRejected = r.ownerApprovalStatus === 'rejected';
+                      const stageLabel = isRejected
+                        ? t('Rejected')
+                        : isApproved
+                        ? t('Approved')
+                        : colStatus === 'handover_pending'
+                        ? t('Handover Pending')
+                        : colStatus === 'driver_received'
+                        ? t('Collected')
+                        : colStatus === 'partial_collected'
+                        ? t('Partial Collected')
+                        : r.status === 'pending'
+                        ? t('Open')
+                        : t('Pending Collection');
+                      const stageBadgeCls = isRejected
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                        : isApproved
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : colStatus === 'driver_received'
+                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                        : colStatus === 'partial_collected'
+                        ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
                       return (
                         <tr key={r.id}>
-                          <td className="px-3 py-2 whitespace-nowrap">
+                          <td className="py-2 px-3 whitespace-nowrap">
                             <div className="font-bold tabular-nums">{r.date}</div>
                             <div className="text-[10px] text-slate-400 font-mono">{r.closingRefNumber || r.id.slice(0, 8)}</div>
                           </td>
@@ -2680,7 +2846,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-extrabold tabular-nums whitespace-nowrap">QAR {totalSales.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-center uppercase font-bold text-[10px] whitespace-nowrap">{t(r.ownerApprovalStatus || r.status)}</td>
+                          <td className="px-3 py-2 text-center whitespace-nowrap">
+                            <span className={`inline-block px-2 py-0.5 rounded uppercase font-bold text-[10px] ${stageBadgeCls}`}>
+                              {stageLabel}
+                            </span>
+                            {isApproved && (r.approvedBy || linkedCol?.supervisorName) && (
+                              <div className="text-[9.5px] text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5">
+                                {r.approvedBy || linkedCol?.supervisorName}
+                              </div>
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1">
                               <button
@@ -2691,8 +2866,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 <FileText className="w-3 h-3" /> {t('Closing Slip')}
                               </button>
                               {r.status !== 'pending' &&
-                                r.ownerApprovalStatus !== 'approved' &&
-                                r.ownerApprovalStatus !== 'rejected' && (
+                                !isApproved &&
+                                !isRejected && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -4741,18 +4916,50 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               }
 
               if (titleLower.includes('closing') || n.type === 'daily_cash_closing') {
+                const linkedClosing = erpStore.dailyCashRecords.find(
+                  (r) => r.id === n.targetRecordId || (n.relatedRequestId && r.driverCollectionId === n.relatedRequestId),
+                );
+                const linkedCol = erpStore.branchCashCollections.find(
+                  (c) =>
+                    c.status !== 'cancelled' &&
+                    ((n.relatedRequestId && c.id === n.relatedRequestId) ||
+                      (n.targetRecordId && (c.id === n.targetRecordId || c.closingRecordId === n.targetRecordId))),
+                );
+                const isClosingApproved =
+                  titleLower.includes('approved') ||
+                  n.actionStatus === 'accepted' ||
+                  n.actionStatus === 'confirmed' ||
+                  n.currentStatus === 'APPROVED' ||
+                  linkedClosing?.ownerApprovalStatus === 'approved' ||
+                  linkedCol?.status === 'supervisor_received' ||
+                  linkedCol?.status === 'completed';
+                const canDirectApprove = !isClosingApproved && Boolean(linkedClosing && linkedClosing.status !== 'pending');
                 return {
                   group: 'closing' as const,
-                  isActionable: !titleLower.includes('approved'),
-                  badge: titleLower.includes('approved') ? t('Closing Approved') : t('Step 1 • Cash Closing'),
-                  badgeCls: 'bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-900/50 dark:text-rose-200',
-                  borderCls: 'border-l-4 border-l-[#8E335C]',
-                  actionLabel: titleLower.includes('approved') ? t('View Closings') : t('Review / Approve'),
-                  actionCls: 'bg-[#8E335C] hover:bg-[#78284C] text-white',
+                  isActionable: !isClosingApproved,
+                  badge: isClosingApproved ? t('Closing Approved') : t('Step 1 • Cash Closing'),
+                  badgeCls: isClosingApproved
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
+                    : 'bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-900/50 dark:text-rose-200',
+                  borderCls: isClosingApproved ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-[#8E335C]',
+                  actionLabel: isClosingApproved ? t('View Closings') : canDirectApprove ? t('Approve') : t('Review / Approve'),
+                  actionCls: isClosingApproved
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-[#8E335C] hover:bg-[#78284C] text-white',
                   amount: rawAmt,
                   onAction: () => {
                     void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
-                    setActiveModule(titleLower.includes('approved') ? 'daily_cash_closing' : 'approvals');
+                    if (canDirectApprove && linkedClosing) {
+                      try {
+                        erpStore.approveDailyCash(linkedClosing.id, currentUser.name, currentUser.role);
+                        showToast('ok', `Closing ${linkedClosing.date} approved!`);
+                      } catch (err) {
+                        showToast('err', err instanceof Error ? err.message : 'Approve failed');
+                        setActiveModule('approvals');
+                      }
+                      return;
+                    }
+                    setActiveModule(isClosingApproved ? 'daily_cash_closing' : 'approvals');
                   },
                 };
               }
@@ -5630,19 +5837,51 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             };
           }
           if (titleLower.includes('closing') || n.type === 'daily_cash_closing') {
+            const linkedClosing = erpStore.dailyCashRecords.find(
+              (r) => r.id === n.targetRecordId || (n.relatedRequestId && r.driverCollectionId === n.relatedRequestId),
+            );
+            const linkedCol = erpStore.branchCashCollections.find(
+              (c) =>
+                c.status !== 'cancelled' &&
+                ((n.relatedRequestId && c.id === n.relatedRequestId) ||
+                  (n.targetRecordId && (c.id === n.targetRecordId || c.closingRecordId === n.targetRecordId))),
+            );
+            const isClosingApproved =
+              titleLower.includes('approved') ||
+              n.actionStatus === 'accepted' ||
+              n.actionStatus === 'confirmed' ||
+              n.currentStatus === 'APPROVED' ||
+              linkedClosing?.ownerApprovalStatus === 'approved' ||
+              linkedCol?.status === 'supervisor_received' ||
+              linkedCol?.status === 'completed';
+            const canDirectApprove = !isClosingApproved && Boolean(linkedClosing && linkedClosing.status !== 'pending');
             return {
               group: 'closing' as const,
-              isActionable: !titleLower.includes('approved'),
-              badge: titleLower.includes('approved') ? t('Closing Approved') : t('Step 1 • Cash Closing'),
-              badgeCls: 'bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-900/50 dark:text-rose-200',
-              borderCls: 'border-l-4 border-l-[#8E335C]',
-              actionLabel: titleLower.includes('approved') ? t('View Closings') : t('Review / Approve'),
-              actionCls: 'bg-[#8E335C] hover:bg-[#78284C] text-white',
+              isActionable: !isClosingApproved,
+              badge: isClosingApproved ? t('Closing Approved') : t('Step 1 • Cash Closing'),
+              badgeCls: isClosingApproved
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
+                : 'bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-900/50 dark:text-rose-200',
+              borderCls: isClosingApproved ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-[#8E335C]',
+              actionLabel: isClosingApproved ? t('View Closings') : canDirectApprove ? t('Approve') : t('Review / Approve'),
+              actionCls: isClosingApproved
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : 'bg-[#8E335C] hover:bg-[#78284C] text-white',
               amount: rawAmt,
               onAction: () => {
                 void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
                 setNotifPanelOpen(false);
-                setActiveModule(titleLower.includes('approved') ? 'daily_cash_closing' : 'approvals');
+                if (canDirectApprove && linkedClosing) {
+                  try {
+                    erpStore.approveDailyCash(linkedClosing.id, currentUser.name, currentUser.role);
+                    showToast('ok', `Closing ${linkedClosing.date} approved!`);
+                  } catch (err) {
+                    showToast('err', err instanceof Error ? err.message : 'Approve failed');
+                    setActiveModule('approvals');
+                  }
+                  return;
+                }
+                setActiveModule(isClosingApproved ? 'daily_cash_closing' : 'approvals');
               },
             };
           }

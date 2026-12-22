@@ -383,6 +383,62 @@ type MediaSettings = Pick<
   | 'silentPrint'
 >;
 
+const MEDIA_OVERRIDE_KEYS: (keyof MediaSettings)[] = [
+  'printMethod',
+  'mediaType',
+  'tearDivisionMode',
+  'gapMarkHeight',
+  'cutterMode',
+  'darkness',
+  'printDensity',
+  'preset',
+  'widthMm',
+  'heightMm',
+  'barcodeHeightPx',
+  'barcodeWidthScale',
+  'printScale',
+  'textAlignment',
+  'textOffsetYmm',
+  'marginTopMm',
+  'marginBottomMm',
+  'marginLeftMm',
+  'marginRightMm',
+  'showSellingPrice',
+  'showPriceCode',
+  'showItemCode',
+  'showSecondaryName',
+  'showDistributorName',
+  'fontSizePx',
+  'englishFontFamily',
+  'englishFontSizePx',
+  'arabicFontFamily',
+  'arabicFontSizePx',
+  'productNameFontWeight',
+  'distributorFontSizePx',
+  'priceFontSizePx',
+  'fontPresetVersion',
+  'fontSizeLockedByUser',
+  'gapMm',
+  'labelTopDots',
+  'labelShiftDots',
+  'printSpeed',
+  'connectionType',
+  'bridgeUrl',
+  'ipAddress',
+  'port',
+  'silentPrint',
+];
+
+function extractMediaOverridePatch(raw: Partial<ZebraGC420tConfig>): Partial<MediaSettings> {
+  const patch: Partial<MediaSettings> = {};
+  for (const k of MEDIA_OVERRIDE_KEYS) {
+    if (raw[k] !== undefined) {
+      (patch as any)[k] = raw[k];
+    }
+  }
+  return patch;
+}
+
 /** Media & darkness settings saved on this PC; they win over stale cloud snapshots until synced. */
 function readMediaOverride(): Partial<MediaSettings> {
   try {
@@ -537,6 +593,10 @@ class ZebraGC420tConfigStore {
   }
 
   setLocalPreview(nextRaw: Partial<ZebraGC420tConfig>) {
+    const overridePatch = extractMediaOverridePatch(nextRaw);
+    if (Object.keys(overridePatch).length > 0) {
+      writeMediaOverride(overridePatch);
+    }
     const next = sanitizeZebraGC420tConfig({ ...this.current, ...nextRaw });
     this.current = next;
     writeLocalCache(next);
@@ -708,57 +768,7 @@ class ZebraGC420tConfigStore {
 
     // Lock explicitly modified media/darkness/font keys locally first so stale onSnapshot events
     // arriving during or after an offline write NEVER revert the user's chosen value.
-    const overridePatch: Partial<MediaSettings> = {};
-    const overrideKeys: (keyof MediaSettings)[] = [
-      'printMethod',
-      'mediaType',
-      'tearDivisionMode',
-      'gapMarkHeight',
-      'cutterMode',
-      'darkness',
-      'printDensity',
-      'preset',
-      'widthMm',
-      'heightMm',
-      'barcodeHeightPx',
-      'barcodeWidthScale',
-      'printScale',
-      'textAlignment',
-      'textOffsetYmm',
-      'marginTopMm',
-      'marginBottomMm',
-      'marginLeftMm',
-      'marginRightMm',
-      'showSellingPrice',
-      'showPriceCode',
-      'showItemCode',
-      'showSecondaryName',
-      'showDistributorName',
-      'fontSizePx',
-      'englishFontFamily',
-      'englishFontSizePx',
-      'arabicFontFamily',
-      'arabicFontSizePx',
-      'productNameFontWeight',
-      'distributorFontSizePx',
-      'priceFontSizePx',
-      'fontPresetVersion',
-      'fontSizeLockedByUser',
-      'gapMm',
-      'labelTopDots',
-      'labelShiftDots',
-      'printSpeed',
-      'connectionType',
-      'bridgeUrl',
-      'ipAddress',
-      'port',
-      'silentPrint',
-    ];
-    for (const k of overrideKeys) {
-      if (nextRaw[k] !== undefined) {
-        (overridePatch as any)[k] = nextRaw[k];
-      }
-    }
+    const overridePatch = extractMediaOverridePatch(nextRaw);
     if (Object.keys(overridePatch).length > 0) {
       writeMediaOverride(overridePatch);
     }
