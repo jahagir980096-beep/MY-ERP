@@ -23,7 +23,7 @@ export const DEFAULT_UPDATE_CHANNEL: string = String(versionMeta.channel || 'sta
  * Default Firebase Hosting HTTPS update feed for MY ERP SHOP (Spark Free Plan Hosting-only project).
  * Firestore & Auth remain strictly on the existing ERP project (firebase-applet-config.json).
  */
-export const DEFAULT_UPDATE_FEED_URL = 'https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download';
+export const DEFAULT_UPDATE_FEED_URL = 'https://my-erp-shop-updates.web.app/updates';
 
 export const SEMVER_REGEX = /^\d+\.\d+\.\d+$/;
 
