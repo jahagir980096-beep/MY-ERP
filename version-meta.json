@@ -1,14 +1,14 @@
 {
   "buildNumber": "20261223.1100",
   "releaseDate": "2026-12-23",
-  "releaseNotes": "Unified v1.10.0 release (Web + Windows PC + Android APK): merges GitHub Releases feed & Cloudflare website deploy (#27-#29) with Android APK build pipeline, Admin-approved salesman invoice profit visibility, and app-wide Monthly Profit ON/OFF sync.",
+  "releaseNotes": "Auto-release v1.10.0: ci: generate fallback debug keystore for Android builds",
   "channel": "stable",
   "history": [
     {
       "version": "1.10.0",
       "buildNumber": "20261223.1100",
       "releaseDate": "2026-12-23",
-      "notes": "Unified v1.10.0 release (Web + Windows PC + Android APK): merges GitHub Releases feed & Cloudflare website deploy (#27-#29) with Android APK build pipeline, Admin-approved salesman invoice profit visibility, and app-wide Monthly Profit ON/OFF sync."
+      "notes": "Auto-release v1.10.0: ci: generate fallback debug keystore for Android builds"
     },
     {
       "version": "1.0.28",
