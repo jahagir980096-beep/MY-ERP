@@ -136,9 +136,10 @@ jobs:
                 }
               }
 
+              let buildNumber = current.buildNumber || "";
               if (!isExplicitlyNewOnPush) {
                 const releaseDate = new Date().toISOString().slice(0, 10);
-                const buildNumber = computeBuildNumber(nextVersion, releaseDate);
+                buildNumber = computeBuildNumber(nextVersion, releaseDate);
                 const notesInput = (process.env.RELEASE_NOTES_INPUT || "").trim();
                 const commitSummary = (process.env.COMMIT_MSG || "").split(/\r?\n/)[0].trim().slice(0, 240);
                 const releaseNotes = notesInput || (commitSummary ? `Auto-release v${nextVersion}: ${commitSummary}` : current.releaseNotes || `MY ERP SHOP v${nextVersion}`);
