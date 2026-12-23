@@ -1,14 +1,14 @@
 {
   "buildNumber": "20261223.1101",
   "releaseDate": "2026-12-23",
-  "releaseNotes": "Fixed all notification Open and Create flows across Super Admin, Salesman, Supervisor, and Driver portals with strict branch isolation, plus direct Cash Voucher and deep-link opening.",
+  "releaseNotes": "Auto-release v1.10.1: chore(release): bump version to 1.10.1 and cleanup AI studio assets",
   "channel": "stable",
   "history": [
     {
       "version": "1.10.1",
       "buildNumber": "20261223.1101",
       "releaseDate": "2026-12-23",
-      "notes": "Fixed all notification Open and Create flows across Super Admin, Salesman, Supervisor, and Driver portals with strict branch isolation, plus direct Cash Voucher and deep-link opening."
+      "notes": "Auto-release v1.10.1: chore(release): bump version to 1.10.1 and cleanup AI studio assets"
     },
     {
       "version": "1.10.0",
