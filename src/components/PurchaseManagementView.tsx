@@ -3129,6 +3129,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 setRowQuickSticker({
                                   item: buildUnifiedStickerItem(
                                     {
+                                      id: row.itemId,
                                       branchId: selectedBranchId,
                                       nameEn: row.description || row.model || row.itemCode || 'Product',
                                       localName: row.localName,
@@ -3138,6 +3139,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       purchasePrice: landed.newCostQr,
                                       sellingPrice: row.sellingPrice,
                                       barcodePrintPrice: row.barcodePrintPrice,
+                                      preferProvidedPrice: true,
                                       barcode: row.batchBarcode || row.barcode || row.itemCode || '000001',
                                       imei1: row.imei1,
                                       itemCode: row.itemCode,
@@ -4514,6 +4516,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
               : targetRow.priceCode;
           const sticker = buildUnifiedStickerItem(
             {
+              id: targetRow.itemId,
               branchId: selectedBranchId,
               nameEn: targetRow.description || targetRow.model || targetRow.itemCode || 'Product',
               localName: targetRow.localName,
@@ -4523,6 +4526,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
               purchasePrice: landed.newCostQr,
               sellingPrice: targetRow.sellingPrice,
               barcodePrintPrice: targetRow.barcodePrintPrice,
+              preferProvidedPrice: true,
               barcode: targetRow.batchBarcode || targetRow.barcode || targetRow.itemCode || '000001',
               imei1: targetRow.imei1,
               itemCode: targetRow.itemCode,

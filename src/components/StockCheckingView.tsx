@@ -154,6 +154,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
     setBarcodeStickerTarget(
       buildUnifiedStickerItem({
         id: it.itemId,
+        branchId: matched?.branchId || selectedBranchId,
         nameEn: matched?.nameEn || it.productName,
         localName: matched?.localName || matched?.nameSecondary || it.localName,
         ram: mob?.ram || watch?.ram || acc?.ram || it.ram,

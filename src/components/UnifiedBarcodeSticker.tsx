@@ -399,6 +399,7 @@ export function buildUnifiedStickerItem(
     unitPrice?: number;
     mrp?: number;
     barcodePrintPrice?: number;
+    preferProvidedPrice?: boolean;
     barcode?: string;
     imei1?: string;
     itemCode?: string;
@@ -445,9 +446,106 @@ export function buildUnifiedStickerItem(
   const rawBarcode = (raw.barcode || '').trim();
   const isRawImei = erpStore.isLikelyImei(rawBarcode, raw.imei1, undefined, Boolean(raw.imei1));
   let explicitBarcode = isRawImei ? '' : rawBarcode;
-  const liveMob = raw.id ? erpStore.mobilePhones.find((m) => m.id === raw.id) : undefined;
-  const liveWat = raw.id && !liveMob ? erpStore.watches.find((w) => w.id === raw.id) : undefined;
-  const liveAcc = raw.id && !liveMob && !liveWat ? erpStore.accessories.find((a) => a.id === raw.id) : undefined;
+  const safeItemCode = erpStore.isLikelyImei(itemCode, raw.imei1, undefined, Boolean(raw.imei1)) ? '' : itemCode;
+  // Strict branch-isolated live master & batch lookup (never leak another branch's price or metadata)
+  const isSameTargetBranch = (branchId?: string): boolean => {
+    if (!resolvedBranchId || resolvedBranchId === 'ALL') return true;
+    return erpStore.isSameBranch(branchId, resolvedBranchId);
+  };
+  const rawId = (raw.id || '').trim();
+  const lookupBarcodes = new Set<string>(
+    [explicitBarcode, rawBarcode]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter((v) => v.length > 0 && !erpStore.isLikelyImei(v, raw.imei1, undefined, Boolean(raw.imei1)))
+  );
+  const lookupCodeLow = safeItemCode.toLowerCase();
+  const lookupNameKey = erpStore.normalizeProductNameIdentity(nameEn);
+
+  const recMatchesBarcode = (rec: any): boolean => {
+    if (lookupBarcodes.size === 0) return false;
+    const rBc = String(rec?.barcode || '').trim().toLowerCase();
+    const rBatchBc = String(rec?.batchBarcode || '').trim().toLowerCase();
+    if ((rBc && lookupBarcodes.has(rBc)) || (rBatchBc && lookupBarcodes.has(rBatchBc))) return true;
+    if (Array.isArray(rec?.historicalBarcodes)) {
+      return rec.historicalBarcodes.some((hb: string) =>
+        lookupBarcodes.has(String(hb || '').trim().toLowerCase())
+      );
+    }
+    return false;
+  };
+  const recMatchesCode = (rec: any): boolean => {
+    if (!lookupCodeLow) return false;
+    const rCode = String(rec?.productCode || rec?.itemCode || rec?.sku || '').trim().toLowerCase();
+    return Boolean(rCode && rCode === lookupCodeLow);
+  };
+  const recMatchesExactName = (rec: any): boolean => {
+    if (!lookupNameKey || lookupBarcodes.size > 0) return false;
+    const rKey = erpStore.normalizeProductNameIdentity(rec?.nameEn || '', rec?.brand, rec?.model);
+    return Boolean(rKey && rKey === lookupNameKey);
+  };
+
+  const branchMobs = erpStore.mobilePhones.filter((m) => !m.isDeleted && isSameTargetBranch(m.branchId));
+  const branchWatches = erpStore.watches.filter((w) => !w.isDeleted && isSameTargetBranch(w.branchId));
+  const branchAccs = erpStore.accessories.filter((a) => !a.isDeleted && isSameTargetBranch(a.branchId));
+
+  const pickPreferredMobile = (matches: typeof branchMobs) => {
+    if (matches.length === 0) return undefined;
+    const inStock = matches.filter((m) => String(m.status || 'in_stock').toLowerCase() === 'in_stock');
+    if (inStock.length > 0) return inStock[inStock.length - 1];
+    const outOfStock = matches.filter((m) => String(m.status || '').toLowerCase() === 'out_of_stock');
+    if (outOfStock.length > 0) return outOfStock[outOfStock.length - 1];
+    return matches[matches.length - 1];
+  };
+
+  // Match across branches-isolated catalogs by strongest key first: id -> barcode -> itemCode -> exact name (when no barcode)
+  let liveMob = rawId ? branchMobs.find((m) => m.id === rawId) : undefined;
+  let liveWat = !liveMob && rawId ? branchWatches.find((w) => w.id === rawId) : undefined;
+  let liveAcc = !liveMob && !liveWat && rawId ? branchAccs.find((a) => a.id === rawId) : undefined;
+
+  // If a sold mobile was matched directly by id, prefer its active in_stock sibling in the same branch
+  if (liveMob) {
+    const mobBcSet = new Set<string>(lookupBarcodes);
+    [liveMob.barcode, liveMob.batchBarcode, ...(liveMob.historicalBarcodes || [])]
+      .map((v) => String(v || '').trim().toLowerCase())
+      .filter(Boolean)
+      .forEach((v) => mobBcSet.add(v));
+    const mobPcLow = lookupCodeLow || String(liveMob.productCode || '').trim().toLowerCase();
+    const siblingMobs = branchMobs.filter((m) => {
+      if (m.id === liveMob!.id) return true;
+      const mBc = String(m.barcode || '').trim().toLowerCase();
+      const mBatchBc = String(m.batchBarcode || '').trim().toLowerCase();
+      if (mobBcSet.size > 0 && ((mBc && mobBcSet.has(mBc)) || (mBatchBc && mobBcSet.has(mBatchBc)))) {
+        return true;
+      }
+      if (
+        mobBcSet.size > 0 &&
+        Array.isArray(m.historicalBarcodes) &&
+        m.historicalBarcodes.some((hb) => mobBcSet.has(String(hb || '').trim().toLowerCase()))
+      ) {
+        return true;
+      }
+      if (mobPcLow && String(m.productCode || '').trim().toLowerCase() === mobPcLow) return true;
+      return false;
+    });
+    liveMob = pickPreferredMobile(siblingMobs) || liveMob;
+  }
+
+  if (!liveMob && !liveWat && !liveAcc && lookupBarcodes.size > 0) {
+    liveMob = pickPreferredMobile(branchMobs.filter(recMatchesBarcode));
+    if (!liveMob) liveWat = branchWatches.find(recMatchesBarcode);
+    if (!liveMob && !liveWat) liveAcc = branchAccs.find(recMatchesBarcode);
+  }
+  if (!liveMob && !liveWat && !liveAcc && lookupCodeLow) {
+    liveMob = pickPreferredMobile(branchMobs.filter(recMatchesCode));
+    if (!liveMob) liveWat = branchWatches.find(recMatchesCode);
+    if (!liveMob && !liveWat) liveAcc = branchAccs.find(recMatchesCode);
+  }
+  if (!liveMob && !liveWat && !liveAcc && lookupNameKey && lookupBarcodes.size === 0) {
+    liveMob = pickPreferredMobile(branchMobs.filter(recMatchesExactName));
+    if (!liveMob) liveWat = branchWatches.find(recMatchesExactName);
+    if (!liveMob && !liveWat) liveAcc = branchAccs.find(recMatchesExactName);
+  }
+
   if (liveMob || liveWat || liveAcc) {
     if (!explicitBarcode) {
       const liveCode = (liveMob?.barcode || liveWat?.barcode || liveAcc?.barcode || '').trim();
@@ -468,12 +566,36 @@ export function buildUnifiedStickerItem(
   const parsedSpec = parseRamStorage(rawRam, rawStorage, rawStorageRam);
   const ram = parsedSpec.ram;
   const storage = parsedSpec.storage;
-  const safeItemCode = erpStore.isLikelyImei(itemCode, raw.imei1, undefined, Boolean(raw.imei1)) ? '' : itemCode;
   const canonicalBarcode = (
     explicitBarcode ||
     safeItemCode ||
     erpStore.generateUniqueBranchBarcode(resolvedBranchId)
   ).trim();
+
+  const matchedMasterId = (liveMob?.id || liveWat?.id || liveAcc?.id || rawId || '').trim();
+  const branchBatches = erpStore.stockBatches.filter((b) => !b.isDeleted && isSameTargetBranch(b.branchId));
+  const matchingBatches = branchBatches.filter((b) => {
+    if (matchedMasterId && b.itemId === matchedMasterId) return true;
+    if (lookupBarcodes.size > 0) {
+      const bBc = String(b.barcode || '').trim().toLowerCase();
+      const bBatchBc = String(b.batchBarcode || '').trim().toLowerCase();
+      if ((bBc && lookupBarcodes.has(bBc)) || (bBatchBc && lookupBarcodes.has(bBatchBc))) return true;
+    }
+    if (canonicalBarcode) {
+      const canonLow = canonicalBarcode.toLowerCase();
+      if (
+        String(b.barcode || '').trim().toLowerCase() === canonLow ||
+        String(b.batchBarcode || '').trim().toLowerCase() === canonLow
+      ) {
+        return true;
+      }
+    }
+    if (lookupCodeLow && String(b.productCode || '').trim().toLowerCase() === lookupCodeLow) return true;
+    return false;
+  });
+  const latestBatch =
+    matchingBatches.filter((b) => (b.remainingQty || 0) > 0).slice(-1)[0] ||
+    matchingBatches.slice(-1)[0];
 
   const forbiddenForPrice = [canonicalBarcode, itemCode, raw.barcode, raw.imei1, raw.productCode, raw.sku];
   const pickFirstPositivePrice = (...candidates: unknown[]): number => {
@@ -486,34 +608,61 @@ export function buildUnifiedStickerItem(
   const liveItemAny = (liveMob || liveWat || liveAcc) as
     | { sellingPrice?: number; barcodePrintPrice?: number; mrp?: number; unitPrice?: number }
     | undefined;
-  const sellingPrice = pickFirstPositivePrice(
-    raw.sellingPrice,
-    raw.unitPrice,
-    raw.barcodePrintPrice,
-    raw.mrp,
-    liveItemAny?.sellingPrice,
-    liveItemAny?.barcodePrintPrice,
-    liveItemAny?.mrp
-  );
-  const mrpVal = pickFirstPositivePrice(
-    raw.barcodePrintPrice,
-    raw.mrp,
-    liveItemAny?.barcodePrintPrice,
-    liveItemAny?.mrp
-  );
+  const masterHasLabelOrSellingPrice =
+    pickFirstPositivePrice(
+      liveItemAny?.barcodePrintPrice,
+      latestBatch?.barcodePrintPrice,
+      liveItemAny?.mrp,
+      liveItemAny?.sellingPrice,
+      latestBatch?.sellingPrice
+    ) > 0;
+  // Barcode label MUST show the item's master barcodePrintPrice / mrp / sellingPrice set at creation or purchase time,
+  // never a discounted invoice sold unitPrice (unless caller explicitly previews an unsaved row via preferProvidedPrice).
+  const sellingPrice = raw.preferProvidedPrice
+    ? pickFirstPositivePrice(
+        raw.barcodePrintPrice,
+        raw.mrp,
+        raw.sellingPrice,
+        liveItemAny?.barcodePrintPrice,
+        latestBatch?.barcodePrintPrice,
+        liveItemAny?.mrp,
+        liveItemAny?.sellingPrice,
+        latestBatch?.sellingPrice,
+        raw.unitPrice
+      )
+    : pickFirstPositivePrice(
+        liveItemAny?.barcodePrintPrice,
+        latestBatch?.barcodePrintPrice,
+        liveItemAny?.mrp,
+        raw.barcodePrintPrice,
+        liveItemAny?.sellingPrice,
+        latestBatch?.sellingPrice,
+        raw.mrp,
+        raw.sellingPrice,
+        raw.unitPrice
+      );
+  const mrpVal = raw.preferProvidedPrice
+    ? pickFirstPositivePrice(
+        raw.barcodePrintPrice,
+        raw.mrp,
+        liveItemAny?.barcodePrintPrice,
+        latestBatch?.barcodePrintPrice,
+        liveItemAny?.mrp
+      )
+    : masterHasLabelOrSellingPrice
+    ? pickFirstPositivePrice(
+        liveItemAny?.barcodePrintPrice,
+        latestBatch?.barcodePrintPrice,
+        liveItemAny?.mrp,
+        raw.barcodePrintPrice
+      )
+    : pickFirstPositivePrice(raw.barcodePrintPrice, raw.mrp);
 
   const liveDist = (liveMob?.distributorName || liveWat?.distributorName || liveAcc?.distributorName || '').trim();
   const rawDist = String((raw as { distributorName?: string }).distributorName || '').trim();
   const batchDist =
     !rawDist && !liveDist
-      ? (
-          erpStore.stockBatches.find(
-            (b) =>
-              !b.isDeleted &&
-              Boolean(b.distributorName?.trim()) &&
-              ((raw.id && b.itemId === raw.id) || (canonicalBarcode && b.barcode === canonicalBarcode))
-          )?.distributorName || ''
-        ).trim()
+      ? (matchingBatches.find((b) => Boolean(b.distributorName?.trim()))?.distributorName || '').trim()
       : '';
   const resolvedDistributorName = rawDist || liveDist || batchDist || undefined;
 
@@ -542,10 +691,10 @@ export function toZebraRenderableItem(
   canViewPricePoints = true
 ): ZebraRenderableLabelItem {
   const effectivePrice =
-    item.sellingPrice && item.sellingPrice > 0
-      ? item.sellingPrice
-      : item.mrp && item.mrp > 0
+    item.mrp && item.mrp > 0
       ? item.mrp
+      : item.sellingPrice && item.sellingPrice > 0
+      ? item.sellingPrice
       : 0;
   const branchName = resolveDynamicBarcodeBranchName(item.branchId, item.branchName);
   const strippedNameEn = stripVariantSpecFromTitle(item.nameEn, item.ram, item.storage);
@@ -1723,10 +1872,10 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   const ramStorage = formatRamStorageSpec(item.ram, item.storage);
   const displayNameEn = stripVariantSpecFromTitle(item.nameEn, item.ram, item.storage);
   const effectivePrice =
-    item.sellingPrice && item.sellingPrice > 0
-      ? item.sellingPrice
-      : item.mrp && item.mrp > 0
+    item.mrp && item.mrp > 0
       ? item.mrp
+      : item.sellingPrice && item.sellingPrice > 0
+      ? item.sellingPrice
       : 0;
   const priceText = cfg.showSellingPrice
     ? effectivePrice > 0

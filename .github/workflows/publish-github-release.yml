@@ -136,20 +136,22 @@ jobs:
                 }
               }
 
-              const releaseDate = new Date().toISOString().slice(0, 10);
-              const buildNumber = computeBuildNumber(nextVersion, releaseDate);
-              const notesInput = (process.env.RELEASE_NOTES_INPUT || "").trim();
-              const commitSummary = (process.env.COMMIT_MSG || "").split(/\r?\n/)[0].trim().slice(0, 240);
-              const releaseNotes = notesInput || (commitSummary ? `Auto-release v${nextVersion}: ${commitSummary}` : current.releaseNotes || `MY ERP SHOP v${nextVersion}`);
+              if (!isExplicitlyNewOnPush) {
+                const releaseDate = new Date().toISOString().slice(0, 10);
+                const buildNumber = computeBuildNumber(nextVersion, releaseDate);
+                const notesInput = (process.env.RELEASE_NOTES_INPUT || "").trim();
+                const commitSummary = (process.env.COMMIT_MSG || "").split(/\r?\n/)[0].trim().slice(0, 240);
+                const releaseNotes = notesInput || (commitSummary ? `Auto-release v${nextVersion}: ${commitSummary}` : current.releaseNotes || `MY ERP SHOP v${nextVersion}`);
 
-              syncAllVersionFiles(process.cwd(), {
-                version: nextVersion,
-                buildNumber,
-                releaseDate,
-                releaseNotes,
-                channel: current.channel || "stable",
-                appendHistory: true,
-              });
+                syncAllVersionFiles(process.cwd(), {
+                  version: nextVersion,
+                  buildNumber,
+                  releaseDate,
+                  releaseNotes,
+                  channel: current.channel || "stable",
+                  appendHistory: true,
+                });
+              }
               const audit = auditVersionSync(process.cwd());
               if (!audit.ok) {
                 console.error("Version sync audit failed:", audit.errors);
@@ -236,7 +238,7 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "${BUMPED}" = "true" ] || [ "${BUMP_TYPE}" != "none" ]; then
+          if [ "${BUMPED}" = "true" ]; then
             VERSION=$(node -p "require('./package.json').version")
             BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
             git config user.name "github-actions[bot]"

@@ -665,12 +665,13 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                                 type="button"
                                 onClick={() =>
                                   onPrintBarcode({
+                                    branchId: b.branchId || effectiveBranchFilter,
                                     nameEn: details.productName,
                                     localName: details.localName,
                                     barcode: b.batchBarcode || details.barcode,
                                     itemCode: details.itemCode,
                                     price: b.sellingPrice ?? details.sellingPrice,
-                                    barcodePrintPrice: details.barcodePrintPrice,
+                                    barcodePrintPrice: b.barcodePrintPrice ?? details.barcodePrintPrice,
                                     priceCode: b.priceCode,
                                     warrantyPeriod: b.warrantyPeriod || details.warrantyPeriod,
                                   })

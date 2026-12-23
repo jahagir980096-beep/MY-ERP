@@ -1639,6 +1639,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               barcode: res.barcode,
               sellingPrice: Math.max(0, Number(sellingPrice) || 0),
               barcodePrintPrice: !isWatch && mrp.trim() !== '' ? Math.max(0, Number(mrp) || 0) : undefined,
+              preferProvidedPrice: true,
               priceCode: res.priceCode,
             },
             priceMap

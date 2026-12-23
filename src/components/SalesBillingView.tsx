@@ -768,9 +768,42 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
       erpStore.mobilePhones.find((m) => !m.isDeleted && erpStore.isSameBranch(m.branchId, targetBranch) && m.id === item.itemId) ||
       erpStore.watches.find((w) => !w.isDeleted && erpStore.isSameBranch(w.branchId, targetBranch) && w.id === item.itemId) ||
       erpStore.accessories.find((a) => !a.isDeleted && erpStore.isSameBranch(a.branchId, targetBranch) && a.id === item.itemId);
+    const itemBcSet = new Set(
+      [item.batchBarcode, item.barcode, (prod as any)?.barcode]
+        .map((v) => String(v || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const matchingBatches = erpStore.stockBatches.filter(
+      (b) =>
+        !b.isDeleted &&
+        erpStore.isSameBranch(b.branchId, targetBranch) &&
+        ((prod && b.itemId === (prod as any).id) ||
+          (item.itemId && b.itemId === item.itemId) ||
+          (item.batchId && b.id === item.batchId) ||
+          (b.barcode && itemBcSet.has(String(b.barcode).trim().toLowerCase())) ||
+          (b.batchBarcode && itemBcSet.has(String(b.batchBarcode).trim().toLowerCase())))
+    );
+    const matchedBatch =
+      (item.batchId ? matchingBatches.find((b) => b.id === item.batchId) : undefined) ||
+      matchingBatches.filter((b) => (b.remainingQty || 0) > 0).slice(-1)[0] ||
+      matchingBatches.slice(-1)[0];
+    const masterBarcodePrintPrice =
+      Number((prod as any)?.barcodePrintPrice ?? matchedBatch?.barcodePrintPrice ?? 0) > 0
+        ? Number((prod as any)?.barcodePrintPrice ?? matchedBatch?.barcodePrintPrice)
+        : undefined;
+    const masterMrp =
+      Number((prod as any)?.mrp ?? 0) > 0 ? Number((prod as any)?.mrp) : undefined;
+    const masterSellingPrice =
+      Number((prod as any)?.sellingPrice ?? matchedBatch?.sellingPrice ?? 0) > 0
+        ? Number((prod as any)?.sellingPrice ?? matchedBatch?.sellingPrice)
+        : undefined;
+    const lineMasterFallback =
+      !masterBarcodePrintPrice && !masterMrp && !masterSellingPrice
+        ? item.barcodePrintPrice ?? item.mrp ?? item.sellingPrice ?? item.unitPrice
+        : undefined;
     const sticker = buildUnifiedStickerItem(
       {
-        id: item.itemId,
+        id: (prod as any)?.id || item.itemId,
         branchId: (prod as any)?.branchId || targetBranch,
         nameEn: (prod as any)?.nameEn || (prod ? `${(prod as any).brand || ''} ${(prod as any).model || ''}`.trim() : item.nameEn),
         localName: (prod as any)?.localName || (prod as any)?.nameSecondary || item.localName || item.nameSecondary,
@@ -778,8 +811,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
         storage: item.storage || (prod as any)?.storage || (prod as any)?.storageRam,
         purchasePrice: (prod as any)?.purchasePrice ?? item.purchaseCost,
         priceCode: liveResolved.priceCode || (prod as any)?.priceCode || item.priceCode || item.costCode,
-        sellingPrice: item.unitPrice || (prod as any)?.sellingPrice,
-        mrp: item.mrp ?? (prod as any)?.mrp,
+        barcodePrintPrice: masterBarcodePrintPrice ?? item.barcodePrintPrice,
+        mrp: masterBarcodePrintPrice ?? masterMrp,
+        sellingPrice: masterSellingPrice ?? lineMasterFallback,
         barcode: item.batchBarcode || item.barcode || (prod as any)?.barcode || item.productCode,
         imei1: item.imei1 || (prod as any)?.imei1,
         itemCode: item.productCode || (prod as any)?.productCode,

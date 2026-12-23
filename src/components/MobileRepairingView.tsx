@@ -388,7 +388,8 @@ export const MobileRepairingView: React.FC<MobileRepairingViewProps> = ({
       barcode: item.barcode || item.sku || item.id,
       itemCode: item.itemCode || item.sku,
       priceCode: item.priceCode || item.costCode,
-      sellingPrice: item.barcodePrintPrice ?? item.sellingPrice,
+      sellingPrice: item.sellingPrice,
+      barcodePrintPrice: item.barcodePrintPrice,
       mrp: item.mrp,
       warrantyPeriod: item.warrantyPeriod,
       currency: erpStore.settings.currency,
@@ -1376,12 +1377,14 @@ export const MobileRepairingView: React.FC<MobileRepairingViewProps> = ({
             setInspectItemId(null);
             setBarcodeStickerItem(
               buildUnifiedStickerItem({
+                id: inspectItemId,
                 branchId: payload.branchId || activeBranchId,
                 nameEn: payload.nameEn,
                 localName: payload.localName,
                 barcode: payload.barcode,
                 itemCode: payload.itemCode,
-                sellingPrice: payload.barcodePrintPrice ?? payload.price,
+                sellingPrice: payload.price,
+                barcodePrintPrice: payload.barcodePrintPrice,
                 priceCode: payload.priceCode,
                 warrantyPeriod: payload.warrantyPeriod,
                 currency: erpStore.settings.currency,
