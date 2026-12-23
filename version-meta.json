@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261223.1102",
+  "buildNumber": "20261223.1103",
   "releaseDate": "2026-12-23",
-  "releaseNotes": "Auto-release v1.10.2: fix(release): preserve existing build number in github workflow",
+  "releaseNotes": "Barcode Label Master Price Fix; 1-Click Direct Update & Auto-Restart + Login Header Update Button; Mobile View & Popover Clipping Fix; Unified Web, Mobile Web & Android Version Sync; AI Studio Proxy Host Support",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.3",
+      "buildNumber": "20261223.1103",
+      "releaseDate": "2026-12-23",
+      "notes": "Barcode Label Master Price Fix; 1-Click Direct Update & Auto-Restart + Login Header Update Button; Mobile View & Popover Clipping Fix; Unified Web, Mobile Web & Android Version Sync; AI Studio Proxy Host Support"
+    },
     {
       "version": "1.10.2",
       "buildNumber": "20261223.1102",

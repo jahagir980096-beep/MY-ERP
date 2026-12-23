@@ -35,6 +35,8 @@ import {
   Upload,
   RotateCcw,
   Loader2,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { EmployeeUser, Language, ThemeMode } from '../types/erp';
 import { erpStore } from '../services/erpStore';
@@ -46,6 +48,12 @@ import {
 } from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
 import { APP_VERSION } from '../config/appVersion';
+import {
+  checkForAppUpdates,
+  performOneClickDirectUpdate,
+  resolveUpdateVersionSummary,
+  useDesktopUpdater,
+} from '../services/appUpdateService';
 import {
   redirectResultReady,
   ensureCloudSession,
@@ -172,9 +180,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     initialHintRef.current ? Boolean(initialHintRef.current.rememberMe) : true
   );
 
-  // Header Quick Display Settings Popover & Fullscreen Control
+  // Header Quick Display Settings & Direct Update Popover, Fullscreen Control
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const [updatePopoverOpen, setUpdatePopoverOpen] = useState(false);
+  const [updateActionBusy, setUpdateActionBusy] = useState(false);
+  const [updateFeedback, setUpdateFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const updateRef = useRef<HTMLDivElement | null>(null);
+  const updater = useDesktopUpdater();
+  const loginUpdateSummary = resolveUpdateVersionSummary(updater);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [glassQuality, setGlassQuality] = useState<GlassQuality>(() => {
     if (typeof document === 'undefined') return 'on';
@@ -346,7 +360,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   useEffect(() => {
     if (!settingsOpen) return;
-    const handleOutside = (event: MouseEvent) => {
+    const handleOutside = (event: PointerEvent) => {
       if (settingsRef.current && !settingsRef.current.contains(event.target as Node)) {
         setSettingsOpen(false);
       }
@@ -354,13 +368,82 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const handleEsc = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setSettingsOpen(false);
     };
-    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside);
     document.addEventListener('keydown', handleEsc);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('pointerdown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
   }, [settingsOpen]);
+
+  useEffect(() => {
+    if (!updatePopoverOpen) return;
+    const handleOutside = (event: PointerEvent) => {
+      if (updateRef.current && !updateRef.current.contains(event.target as Node)) {
+        setUpdatePopoverOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setUpdatePopoverOpen(false);
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [updatePopoverOpen]);
+
+  // Lightweight silent update check on Login Screen (never interrupts offline usage)
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const timer = setTimeout(() => {
+      void checkForAppUpdates({ silent: true });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handleLoginHeaderCheckUpdate = async () => {
+    if (updateActionBusy) return;
+    setUpdateFeedback(null);
+    setUpdateActionBusy(true);
+    try {
+      const snap = await checkForAppUpdates({ force: true });
+      const sum = resolveUpdateVersionSummary(snap);
+      if (snap.phase === 'error' && snap.errorMessage) {
+        setUpdateFeedback({ type: 'err', text: snap.errorMessage });
+      } else if (sum.hasNewerVersion && sum.newerAvailableVersion) {
+        setUpdateFeedback({
+          type: 'ok',
+          text: `${t('Update Available')}: v${sum.newerAvailableVersion}`,
+        });
+      } else {
+        setUpdateFeedback({
+          type: 'ok',
+          text: `${t('Up to date')} (v${sum.installedVersion})`,
+        });
+      }
+    } finally {
+      setUpdateActionBusy(false);
+    }
+  };
+
+  const handleLoginHeaderDirectUpdate = async () => {
+    if (updateActionBusy || updater.phase === 'downloading' || updater.phase === 'installing') return;
+    setUpdateFeedback(null);
+    setUpdateActionBusy(true);
+    setUpdatePopoverOpen(true);
+    try {
+      const res = await performOneClickDirectUpdate({ forceCheck: false });
+      if (!res.ok) {
+        setUpdateFeedback({ type: 'err', text: res.error || t('Update failed.') });
+      } else if (res.message) {
+        setUpdateFeedback({ type: 'ok', text: res.message });
+      }
+    } finally {
+      setUpdateActionBusy(false);
+    }
+  };
 
   const applyGlassQuality = (next: GlassQuality) => {
     setGlassQuality(next);
@@ -764,7 +847,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       <div aria-hidden="true" className="login-glass-ribbon login-glass-ribbon--right" />
 
       {/* Top Navigation Header */}
-      <header className="relative z-20 w-full max-w-6xl mx-auto shrink-0 flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
+      <header className="relative z-30 w-full max-w-6xl mx-auto shrink-0 flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/90 dark:bg-white/15 p-0.5 shadow-lg shadow-pink-500/25 ring-1 ring-white/60 flex items-center justify-center shrink-0 overflow-hidden">
             <SoftwareBrandLogo
@@ -783,66 +866,227 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
         </div>
 
-        {/* Right Controls: Language, Dark Mode, Fullscreen, Settings */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <label className="login-glass-chip inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] sm:min-h-[40px] rounded-full text-xs font-semibold text-slate-800 dark:text-white cursor-pointer">
-            <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-sky-300 shrink-0" />
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as Language)}
-              aria-label={t('Interface Language')}
-              className="bg-transparent text-slate-900 dark:text-white font-semibold focus:outline-none text-xs cursor-pointer"
-            >
-              {supportedLanguages.map((lang) => (
-                <option key={lang.id} value={lang.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                  {lang.nativeLabel}
-                </option>
-              ))}
-            </select>
-          </label>
+        {/* Right Controls: Direct Update, Language, Dark Mode, Fullscreen, Settings */}
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
+          <div ref={updateRef} className="sm:relative">
+            {(() => {
+              const hasNew = loginUpdateSummary.hasNewerVersion || updater.restartRequired || updater.phase === 'downloaded';
+              const targetVer = loginUpdateSummary.newerAvailableVersion || loginUpdateSummary.latestAvailableVersion;
+              const isBusy =
+                updateActionBusy ||
+                updater.phase === 'checking' ||
+                updater.phase === 'downloading' ||
+                updater.phase === 'installing';
+              return (
+                <button
+                  type="button"
+                  data-testid="login-header-update-btn"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    if (hasNew && !isBusy) {
+                      void handleLoginHeaderDirectUpdate();
+                    } else {
+                      setUpdatePopoverOpen((prev) => !prev);
+                    }
+                  }}
+                  aria-label={t('Software Update')}
+                  aria-expanded={updatePopoverOpen}
+                  title={
+                    hasNew
+                      ? `${t('Update & Restart')} v${targetVer}`
+                      : `${t('Check Update')} (v${loginUpdateSummary.installedVersion})`
+                  }
+                  className={
+                    hasNew
+                      ? 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] sm:min-h-[40px] rounded-full text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/30 border border-emerald-400/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300'
+                      : 'login-glass-chip inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] sm:min-h-[40px] rounded-full text-xs font-semibold text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400'
+                  }
+                >
+                  {isBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : hasNew ? (
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5 text-cyan-600 dark:text-sky-300 shrink-0" />
+                  )}
+                  <span className="whitespace-nowrap ltr-keep text-[11px] sm:text-xs">
+                    {updater.phase === 'downloading'
+                      ? `${Math.round(updater.progressPercent)}%`
+                      : updater.phase === 'installing' || updater.restartRequired
+                      ? t('Restarting...')
+                      : hasNew
+                      ? `${t('Update')} v${targetVer}`
+                      : t('Update')}
+                  </span>
+                </button>
+              );
+            })()}
 
-          <button
-            type="button"
-            onClick={() => onToggleTheme(isDark ? 'light' : 'dark')}
-            aria-label={isDark ? t('Light Mode') : t('Dark Mode')}
-            title={isDark ? t('Light Mode') : t('Dark Mode')}
-            className="login-glass-chip inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            {isDark ? (
-              <Sun className="w-4 h-4 text-amber-300" />
-            ) : (
-              <Moon className="w-4 h-4 text-indigo-700" />
-            )}
-          </button>
-
-          {canUseFullscreen && (
-            <button
-              type="button"
-              onClick={() => void handleToggleFullscreen()}
-              aria-label={isFullscreen ? t('Exit Fullscreen') : t('Toggle Fullscreen')}
-              title={isFullscreen ? t('Exit Fullscreen') : t('Toggle Fullscreen')}
-              className="login-glass-chip hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-          )}
-
-          <div ref={settingsRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen((prev) => !prev)}
-              aria-label={t('Settings')}
-              aria-expanded={settingsOpen}
-              title={t('Login Display Settings')}
-              className="login-glass-chip inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            {settingsOpen && (
+            {updatePopoverOpen && (
               <div
-                className={`absolute ${isRtl ? 'left-0' : 'right-0'} mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-4 z-40 bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-sky-300/25 shadow-2xl text-xs space-y-3.5 text-slate-800 dark:text-slate-100`}
+                data-testid="login-header-update-popover"
+                className={`absolute left-0 right-0 sm:left-auto ${isRtl ? 'sm:left-0 sm:right-auto' : 'sm:right-0'} top-full mt-2 w-full sm:w-72 rounded-2xl p-3.5 z-40 bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-sky-300/25 shadow-2xl text-xs space-y-2.5 text-slate-800 dark:text-slate-100`}
               >
+                <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-2">
+                  <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <RefreshCw className="w-3.5 h-3.5 text-cyan-600 dark:text-sky-400" />
+                    {t('Software Update')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUpdatePopoverOpen(false)}
+                    aria-label={t('Close')}
+                    className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 dark:text-slate-400">{t('Current Version')}:</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white ltr-keep">
+                    v{loginUpdateSummary.installedVersion}
+                  </span>
+                </div>
+
+                {loginUpdateSummary.hasNewerVersion && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{t('New Version')}:</span>
+                    <span className="font-mono font-extrabold text-emerald-700 dark:text-emerald-300 ltr-keep">
+                      v{loginUpdateSummary.newerAvailableVersion}
+                    </span>
+                  </div>
+                )}
+
+                {updater.phase === 'downloading' && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10.5px] font-semibold text-cyan-700 dark:text-sky-300">
+                      <span>{t('Downloading & installing...')}</span>
+                      <span className="font-mono tabular-nums">{Math.round(updater.progressPercent)}%</span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-200"
+                        style={{ width: `${Math.min(100, Math.max(0, updater.progressPercent))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {(updateFeedback || updater.errorMessage) && (
+                  <div
+                    className={`p-2 rounded-xl text-[11px] font-semibold leading-snug ${
+                      updateFeedback?.type === 'err' || updater.phase === 'error'
+                        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-800'
+                        : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800'
+                    }`}
+                  >
+                    {updateFeedback?.text || updater.errorMessage}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5 pt-1">
+                  {(loginUpdateSummary.hasNewerVersion || updater.restartRequired || updater.phase === 'downloaded') && (
+                    <button
+                      type="button"
+                      disabled={updateActionBusy || updater.phase === 'downloading' || updater.phase === 'installing'}
+                      onClick={() => void handleLoginHeaderDirectUpdate()}
+                      className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition"
+                    >
+                      {updater.phase === 'downloading' || updater.phase === 'installing' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {updater.restartRequired || updater.phase === 'downloaded'
+                          ? `${t('Restart & Apply')} v${loginUpdateSummary.latestAvailableVersion}`
+                          : `${t('Update & Restart')} v${loginUpdateSummary.newerAvailableVersion}`}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={updateActionBusy || updater.phase === 'checking' || updater.phase === 'downloading'}
+                    onClick={() => void handleLoginHeaderCheckUpdate()}
+                    className="w-full py-1.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 font-semibold flex items-center justify-center gap-1.5 transition"
+                  >
+                    {updater.phase === 'checking' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    <span>{updater.phase === 'checking' ? t('Checking...') : t('Check for Updates')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <label className="login-glass-chip inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] sm:min-h-[40px] rounded-full text-xs font-semibold text-slate-800 dark:text-white cursor-pointer">
+              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-sky-300 shrink-0" />
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as Language)}
+                aria-label={t('Interface Language')}
+                className="bg-transparent text-slate-900 dark:text-white font-semibold focus:outline-none text-xs cursor-pointer"
+              >
+                {supportedLanguages.map((lang) => (
+                  <option key={lang.id} value={lang.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                    {lang.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => onToggleTheme(isDark ? 'light' : 'dark')}
+              aria-label={isDark ? t('Light Mode') : t('Dark Mode')}
+              title={isDark ? t('Light Mode') : t('Dark Mode')}
+              className="login-glass-chip inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            >
+              {isDark ? (
+                <Sun className="w-4 h-4 text-amber-300" />
+              ) : (
+                <Moon className="w-4 h-4 text-indigo-700" />
+              )}
+            </button>
+
+            {canUseFullscreen && (
+              <button
+                type="button"
+                onClick={() => void handleToggleFullscreen()}
+                aria-label={isFullscreen ? t('Exit Fullscreen') : t('Toggle Fullscreen')}
+                title={isFullscreen ? t('Exit Fullscreen') : t('Toggle Fullscreen')}
+                className="login-glass-chip hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            )}
+
+            <div ref={settingsRef} className="sm:relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdatePopoverOpen(false);
+                  setSettingsOpen((prev) => !prev);
+                }}
+                aria-label={t('Settings')}
+                aria-expanded={settingsOpen}
+                title={t('Login Display Settings')}
+                className="login-glass-chip inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-slate-800 dark:text-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              {settingsOpen && (
+                <div
+                  data-testid="login-header-settings-popover"
+                  className={`absolute left-0 right-0 sm:left-auto ${isRtl ? 'sm:left-0 sm:right-auto' : 'sm:right-0'} top-full mt-2 w-full sm:w-64 rounded-2xl p-4 z-40 bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-sky-300/25 shadow-2xl text-xs space-y-3.5 text-slate-800 dark:text-slate-100`}
+                >
                 <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-2">
                   <span className="font-bold text-slate-900 dark:text-white">
                     {t('Login Display Settings')}
@@ -967,7 +1211,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </button>
                 </div>
               </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -975,7 +1220,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       {/* Center Hero + Liquid Glass Portal Stage (Auto-Fits Single Screen on Desktop) */}
       <main
         ref={mainViewportRef}
-        className="relative z-10 w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-center py-2.5 sm:py-4 lg:py-2"
+        className="relative z-10 w-full max-w-6xl mx-auto flex-1 min-h-0 flex flex-col items-center justify-start sm:justify-center py-3 sm:py-4 lg:py-2"
       >
         <div
           className="w-full flex flex-col items-center justify-center"

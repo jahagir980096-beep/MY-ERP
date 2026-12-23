@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   LogOut,
   Moon,
+  RefreshCw,
   Search,
   Settings,
   ShoppingBag,
@@ -31,6 +32,8 @@ import { useLanguage } from '../../i18n/LanguageContext';
 import { useCostVisibility } from '../../contexts/CostVisibilityContext';
 import { NotificationBell } from '../NotificationBell';
 import { SoftwareBrandLogo } from '../SoftwareBrandLogo';
+import { DesktopUpdateBanner } from '../DesktopUpdateBanner';
+import { APP_VERSION } from '../../config/appVersion';
 import { triggerMobileTapFeedback } from '../../utils/mobileHaptics';
 import { MobileDashboardView } from './MobileDashboardView';
 import { MobileSalesPosView } from './MobileSalesPosView';
@@ -461,6 +464,14 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         </div>
       </header>
 
+      {/* Unified Live Update Notification Banner (Mobile Web & Android APK) */}
+      <DesktopUpdateBanner
+        currentUser={currentUser}
+        onOpenUpdates={() =>
+          onNavigate('settings', undefined, { settingsSection: 'desktop_updates' })
+        }
+      />
+
       {/* Main Scrollable Screen */}
       <main className="erp-mobile-main">{renderMobileScreen()}</main>
 
@@ -601,6 +612,23 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                   </select>
                 </div>
               )}
+
+              <div className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 text-xs">
+                <span className="font-bold text-slate-600 dark:text-slate-300">
+                  MY ERP SHOP · <span className="font-mono font-black text-slate-900 dark:text-white ltr-keep">v{APP_VERSION}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProfileOpen(false);
+                    onNavigate('settings', undefined, { settingsSection: 'desktop_updates' });
+                  }}
+                  className="px-2.5 py-1 rounded-xl bg-[#7D1747] text-white font-extrabold text-[11px] flex items-center gap-1 erp-m-tap"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>{t('Updates')}</span>
+                </button>
+              </div>
 
               <button
                 type="button"

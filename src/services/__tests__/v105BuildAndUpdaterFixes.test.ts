@@ -375,7 +375,13 @@ describe('MY ERP SHOP v1.0.5 — Icon, Offline ZIP Manifest & Version Detection 
     };
 
     await refreshOfflineUpdateState();
-    const snap = await checkForAppUpdates({ silent: true, force: false });
+    const offlineStaleFeedFetch = (async () =>
+      new Response('Not Found', { status: 404 })) as unknown as typeof fetch;
+    const snap = await checkForAppUpdates({
+      silent: true,
+      force: false,
+      fetchImpl: offlineStaleFeedFetch,
+    });
     expect(snap.currentVersion).toBe(APP_VERSION);
 
     // 3. Stale v1.0.2 cloud metadata NEVER displays as Latest Available when a newer version is installed

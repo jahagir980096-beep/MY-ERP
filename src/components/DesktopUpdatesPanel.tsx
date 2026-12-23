@@ -51,6 +51,7 @@ import {
   installAppUpdateAndRestart,
   installOfflineExeUpdate,
   installOfflineZipUpdate,
+  performOneClickDirectUpdate,
   publishAppRelease,
   refreshOfflineUpdateState,
   resolveUpdateVersionSummary,
@@ -220,6 +221,33 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
     try {
       const res = await downloadAppUpdate();
       if (!res.ok && res.error) {
+        setFormError(res.error);
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleOneClickUpdate = async () => {
+    setFormError(null);
+    setStatusMessage(null);
+    setBusyAction(true);
+    try {
+      const res = await performOneClickDirectUpdate({ forceCheck: false });
+      if (res.ok) {
+        if (res.action === 'downloaded-and-restarting' || res.action === 'restarted') {
+          erpStore.addAuditLog(
+            'ONE_CLICK_DIRECT_UPDATE',
+            'settings',
+            `v${res.version || ''}`,
+            `Downloaded, verified, installed, and restarted MY ERP SHOP into v${res.version || ''}`,
+            currentUser.name,
+            currentUser.role,
+            currentUser.branchId
+          );
+        }
+        if (res.message) setStatusMessage(res.message);
+      } else if (res.error) {
         setFormError(res.error);
       }
     } finally {
@@ -1401,13 +1429,28 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
               </button>
             ) : isNewerAvailable ? (
               <>
+                <button
+                  type="button"
+                  disabled={busyAction || updater.phase === 'downloading' || updater.phase === 'installing'}
+                  onClick={() => void handleOneClickUpdate()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs shadow-sm transition"
+                >
+                  {updater.phase === 'downloading' || updater.phase === 'installing' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-4 h-4" />
+                  )}
+                  {updater.phase === 'downloading'
+                    ? `${t('Updating')} ${updater.progressPercent.toFixed(0)}%`
+                    : `${t('Update & Restart')} v${availableVer}`}
+                </button>
                 {updater.hostedOnlineZip &&
                   compareSemver(updater.hostedOnlineZip.version, installedVersion) > 0 && (
                     <button
                       type="button"
                       disabled={busyAction || updater.phase === 'downloading'}
                       onClick={() => void handleDownloadOnlineZip()}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs shadow-sm transition"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition"
                     >
                       <Archive className="w-4 h-4" />
                       {t('Fast Online ZIP Update')} v{updater.hostedOnlineZip.version}
@@ -1417,7 +1460,7 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
                   type="button"
                   disabled={busyAction || updater.phase === 'downloading'}
                   onClick={() => void handleDownload()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-black text-xs shadow-sm transition"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition"
                 >
                   {updater.phase === 'downloading' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

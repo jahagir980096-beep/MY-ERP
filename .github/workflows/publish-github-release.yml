@@ -37,7 +37,7 @@ jobs:
   build-and-publish:
     name: Build Verified Windows x64 EXE, Offline ZIP & Android APK
     runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    if: "!contains(github.event.head_commit.message, '[skip ci]') && !startsWith(github.event.head_commit.message, 'chore(release): sync unified version')"
 
     steps:
       - name: Checkout repository
@@ -244,9 +244,9 @@ jobs:
             BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json package-lock.json version-meta.json public/manifest.json android/app/build.gradle
+            git add package.json package-lock.json version-meta.json public/manifest.json public/sw.js android/app/build.gradle
             if ! git diff --cached --quiet; then
-              git commit -m "chore(release): sync unified version to v${VERSION} (Build ${BUILD_NUM}) [skip ci]"
+              git commit -m "chore(release): sync unified version to v${VERSION} (Build ${BUILD_NUM})"
               git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
               git push origin "HEAD:${GITHUB_REF_NAME}"
             fi

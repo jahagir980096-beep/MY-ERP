@@ -2994,6 +2994,7 @@ export default function App() {
                     currentUser={currentUser}
                     isDarkActive={isDarkActive}
                     onToggleTheme={handleQuickThemeToggle}
+                    initialSection={settingsInitialSection}
                   />
                 );
               }

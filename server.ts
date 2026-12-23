@@ -1865,8 +1865,29 @@ async function startServer() {
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
+    let appUrlHost = '';
+    try {
+      if (process.env.APP_URL) {
+        appUrlHost = new URL(process.env.APP_URL).hostname;
+      }
+    } catch {
+      // ignore invalid APP_URL
+    }
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        allowedHosts: [
+          '.run.app',
+          '.aistudio.google.com',
+          '.googleusercontent.com',
+          '.workers.dev',
+          'localhost',
+          '127.0.0.1',
+          ...(appUrlHost ? [appUrlHost] : []),
+        ],
+      },
       appType: 'spa',
       plugins: [
         {

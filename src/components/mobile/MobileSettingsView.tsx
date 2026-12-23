@@ -18,18 +18,20 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { erpStore } from '../../services/erpStore';
-import { CurrencyCode, EmployeeUser, Language } from '../../types/erp';
+import { CurrencyCode, EmployeeUser, Language, SettingsSectionId } from '../../types/erp';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useCostVisibility } from '../../contexts/CostVisibilityContext';
 import { isAdminRole } from '../../services/security';
 import { isSoundAlertsEnabled, setSoundAlertsEnabled } from '../../services/notifySave';
 import { APP_VERSION } from '../../config/appVersion';
 import { SettingsView } from '../SettingsView';
+import { DesktopUpdatesPanel } from '../DesktopUpdatesPanel';
 
 export interface MobileSettingsViewProps {
   currentUser: EmployeeUser;
   isDarkActive: boolean;
   onToggleTheme: () => void;
+  initialSection?: SettingsSectionId;
 }
 
 const LANGUAGES: Array<{ id: Language; label: string; native: string }> = [
@@ -45,6 +47,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   currentUser,
   isDarkActive,
   onToggleTheme,
+  initialSection,
 }) => {
   const { t, language, setLanguage } = useLanguage();
   const {
@@ -61,6 +64,15 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   const [syncing, setSyncing] = useState(false);
   const [soundOn, setSoundOn] = useState<boolean>(() => isSoundAlertsEnabled());
   const [showFullDesktopSettings, setShowFullDesktopSettings] = useState(false);
+  const [showMobileUpdates, setShowMobileUpdates] = useState<boolean>(
+    initialSection === 'desktop_updates'
+  );
+
+  useEffect(() => {
+    if (initialSection === 'desktop_updates') {
+      setShowMobileUpdates(true);
+    }
+  }, [initialSection]);
 
   useEffect(() => erpStore.subscribe(() => setStoreTick((n) => n + 1)), []);
 
@@ -93,9 +105,24 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     }
   };
 
+  if (showMobileUpdates) {
+    return (
+      <div className="erp-m-page-enter erp-mobile-module-host px-2 pt-2 pb-8 space-y-2.5">
+        <button
+          type="button"
+          onClick={() => setShowMobileUpdates(false)}
+          className="px-3.5 py-2 rounded-xl bg-[#7D1747] text-white text-xs font-extrabold erp-m-tap"
+        >
+          ← {t('Back to Mobile Settings')}
+        </button>
+        <DesktopUpdatesPanel currentUser={currentUser} />
+      </div>
+    );
+  }
+
   if (showFullDesktopSettings && isAdmin) {
     return (
-      <div className="erp-m-page-enter px-2 pt-2 pb-8 space-y-2.5">
+      <div className="erp-m-page-enter erp-mobile-module-host px-2 pt-2 pb-8 space-y-2.5">
         <button
           type="button"
           onClick={() => setShowFullDesktopSettings(false)}
@@ -407,6 +434,15 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
         >
           <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
           <span>{syncing ? t('Syncing...') : t('Sync Cloud Data Now')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowMobileUpdates(true)}
+          className="w-full py-2.5 px-3 rounded-xl bg-[#7D1747] text-white text-xs font-extrabold flex items-center justify-center gap-2 erp-m-tap"
+        >
+          <RefreshCw className="w-4 h-4" />
+          <span>{t('Software Updates')} (v{APP_VERSION})</span>
         </button>
 
         {isAdmin && (

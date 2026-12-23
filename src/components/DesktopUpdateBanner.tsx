@@ -13,8 +13,8 @@ import { EmployeeUser } from '../types/erp';
 import {
   checkForAppUpdates,
   dismissUpdateBanner,
-  downloadAppUpdate,
   installAppUpdateAndRestart,
+  performOneClickDirectUpdate,
   resolveUpdateVersionSummary,
   useDesktopUpdater,
 } from '../services/appUpdateService';
@@ -174,11 +174,11 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
           {updater.phase === 'available' && (
             <button
               type="button"
-              onClick={() => void downloadAppUpdate()}
-              className="px-3 py-1 rounded-lg bg-white text-[#4A102D] hover:bg-[#F8E9EF] font-black text-[11px] flex items-center gap-1.5 shadow-sm transition"
+              onClick={() => void performOneClickDirectUpdate()}
+              className="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] flex items-center gap-1.5 shadow-sm transition"
             >
-              <Download className="w-3.5 h-3.5 text-[#7D1747]" />
-              {t('Download Update')}
+              <Download className="w-3.5 h-3.5" />
+              {t('Update & Restart')}
             </button>
           )}
 

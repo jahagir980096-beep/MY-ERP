@@ -2143,6 +2143,256 @@ export async function restartApplication(options?: {
   return { ok: true };
 }
 
+export function isAndroidNativeRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
+  if (cap?.isNativePlatform?.()) {
+    const plat = cap.getPlatform?.();
+    if (!plat || plat === 'android') return true;
+  }
+  return false;
+}
+
+/**
+ * Safely clears browser HTTP asset caches / service worker caches without touching
+ * IndexedDB, localStorage, Firestore offline cache, or user authentication, then reloads.
+ */
+export async function triggerWebCacheRefreshAndReload(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistrations === 'function') {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(
+        regs.map(async (reg) => {
+          try {
+            await reg.update();
+          } catch {
+            // ignore SW update error
+          }
+          try {
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+          } catch {
+            // ignore skipWaiting error
+          }
+        })
+      );
+    }
+    if ('caches' in window && typeof window.caches?.keys === 'function') {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+    }
+  } catch {
+    // non-fatal cache cleanup error
+  }
+  try {
+    window.location.reload();
+  } catch {
+    // ignore in non-browser test envs
+  }
+}
+
+export interface OneClickDirectUpdateResult {
+  ok: boolean;
+  action:
+    | 'restarted'
+    | 'downloaded-and-restarting'
+    | 'web-reloading'
+    | 'android-apk-download'
+    | 'installer-opened'
+    | 'up-to-date'
+    | 'blocked-billing'
+    | 'error';
+  version?: string;
+  blockedByActiveBilling?: boolean;
+  message?: string;
+  error?: string;
+}
+
+/**
+ * 1-Click Direct Update & Auto-Restart controller:
+ *  - Windows Desktop (Electron): auto-backup + download + SHA verification + silent ZIP install + auto-relaunch.
+ *  - Web (Cloudflare/PWA): clears HTTP asset cache / SW & reloads into the new release immediately.
+ *  - Android Native APK: starts verified HTTPS APK download (Android OS prompts single "Update/Install" tap).
+ */
+export async function performOneClickDirectUpdate(options?: {
+  forceCheck?: boolean;
+  forceRestart?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<OneClickDirectUpdateResult> {
+  wireElectronUpdaterEvents();
+
+  if (!options?.forceRestart && isActiveBillingInProgress()) {
+    const msg =
+      'Active POS billing or unsaved transaction detected. Complete or save your current entry before updating & restarting MY ERP SHOP.';
+    setState({ infoMessage: msg });
+    return { ok: false, action: 'blocked-billing', blockedByActiveBilling: true, error: msg };
+  }
+
+  if (options?.forceCheck || !state.lastCheckedAt || state.phase === 'idle' || state.phase === 'error') {
+    await checkForAppUpdates({
+      force: Boolean(options?.forceCheck),
+      silent: false,
+      fetchImpl: options?.fetchImpl,
+    });
+  }
+
+  const summary = resolveUpdateVersionSummary(state);
+
+  // If update is already downloaded/extracted and waiting for restart, apply & restart immediately
+  if (state.restartRequired || state.phase === 'downloaded') {
+    const installRes = await installAppUpdateAndRestart({ force: options?.forceRestart });
+    if (installRes.ok) {
+      return {
+        ok: true,
+        action: 'restarted',
+        version: summary.latestAvailableVersion,
+        message: `Restarting MY ERP SHOP into v${summary.latestAvailableVersion}...`,
+      };
+    }
+    return {
+      ok: false,
+      action: installRes.blockedByActiveBilling ? 'blocked-billing' : 'error',
+      blockedByActiveBilling: installRes.blockedByActiveBilling,
+      error: installRes.error || state.errorMessage || 'Unable to restart application.',
+    };
+  }
+
+  if (!summary.hasNewerVersion || !summary.newerAvailableVersion) {
+    return {
+      ok: true,
+      action: 'up-to-date',
+      version: summary.installedVersion,
+      message: `You are already on the latest version (v${summary.installedVersion}).`,
+    };
+  }
+
+  const targetVer = summary.newerAvailableVersion;
+  const bridge = getDesktopBridge();
+
+  // 1. Windows Desktop (Electron): download -> verify -> backup -> install -> auto-relaunch
+  if (bridge?.isDesktop && bridge.updater) {
+    const hasVerifiedOnlineZip = Boolean(
+      typeof bridge.updater.downloadOnlineZip === 'function' &&
+        state.hostedOnlineZip &&
+        state.hostedOnlineZip.downloadUrl &&
+        /^[a-f0-9]{64}$/i.test(String(state.hostedOnlineZip.sha256 || '').trim()) &&
+        compareSemver(state.hostedOnlineZip.version, state.currentVersion) > 0
+    );
+
+    if (hasVerifiedOnlineZip) {
+      const zipRes = await downloadAndInstallOnlineZipUpdate();
+      if (!zipRes.ok) {
+        return {
+          ok: false,
+          action: 'error',
+          error: zipRes.error || state.errorMessage || 'Online ZIP update failed.',
+        };
+      }
+      const restartRes = await installAppUpdateAndRestart({ force: options?.forceRestart });
+      if (!restartRes.ok) {
+        return {
+          ok: false,
+          action: restartRes.blockedByActiveBilling ? 'blocked-billing' : 'error',
+          blockedByActiveBilling: restartRes.blockedByActiveBilling,
+          version: zipRes.version || targetVer,
+          error: restartRes.error || state.errorMessage,
+        };
+      }
+      return {
+        ok: true,
+        action: 'downloaded-and-restarting',
+        version: zipRes.version || targetVer,
+        message: `Updated to v${zipRes.version || targetVer} and restarting now...`,
+      };
+    }
+
+    const dlRes = await downloadAppUpdate();
+    if (!dlRes.ok) {
+      return {
+        ok: false,
+        action: 'error',
+        error: dlRes.error || state.errorMessage || 'Update download failed.',
+      };
+    }
+
+    if (state.isPackagedDesktop) {
+      // Wait briefly if electron-updater finishes SHA-512 verification right after download resolves
+      const waitDeadline = Date.now() + 3000;
+      const readPhase = () => (state as UnifiedUpdaterSnapshot).phase;
+      while (readPhase() === 'downloading' && Date.now() < waitDeadline) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      if (readPhase() === 'downloaded' || (state as UnifiedUpdaterSnapshot).restartRequired) {
+        const restartRes = await installAppUpdateAndRestart({ force: options?.forceRestart });
+        if (!restartRes.ok) {
+          return {
+            ok: false,
+            action: restartRes.blockedByActiveBilling ? 'blocked-billing' : 'error',
+            blockedByActiveBilling: restartRes.blockedByActiveBilling,
+            version: targetVer,
+            error: restartRes.error || state.errorMessage,
+          };
+        }
+        return {
+          ok: true,
+          action: 'downloaded-and-restarting',
+          version: targetVer,
+          message: `Verified v${targetVer} and restarting to install...`,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      action: 'installer-opened',
+      version: targetVer,
+      message: state.infoMessage || `Started verified update v${targetVer}.`,
+    };
+  }
+
+  // 2. Android Native APK: trigger verified HTTPS APK download for OS package update prompt
+  if (isAndroidNativeRuntime()) {
+    const rawApkUrl =
+      state.hostedAndroidApk?.downloadUrl ||
+      `${DEFAULT_UPDATE_FEED_URL}/MY-ERP-SHOP-v${targetVer}.apk`;
+    const urlCheck = validateSecureUpdateUrl(rawApkUrl);
+    if (!urlCheck.ok) {
+      setState({ phase: 'error', errorMessage: urlCheck.error, diagnosticCode: 'INVALID_URL' });
+      return { ok: false, action: 'error', error: urlCheck.error };
+    }
+    if (typeof document !== 'undefined') {
+      const anchor = document.createElement('a');
+      anchor.href = urlCheck.url;
+      anchor.rel = 'noopener noreferrer';
+      anchor.download = state.hostedAndroidApk?.fileName || `MY-ERP-SHOP-v${targetVer}.apk`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    }
+    const msg = `Downloading Android APK v${targetVer} — tap Install / Update when Android prompts.`;
+    setState({ infoMessage: msg });
+    return {
+      ok: true,
+      action: 'android-apk-download',
+      version: targetVer,
+      message: msg,
+    };
+  }
+
+  // 3. Web Browser (Cloudflare / PWA): clear HTTP asset caches & reload cleanly into new version
+  const webMsg = `Applying web update v${targetVer} & reloading...`;
+  setState({ infoMessage: webMsg });
+  await triggerWebCacheRefreshAndReload();
+  return {
+    ok: true,
+    action: 'web-reloading',
+    version: targetVer,
+    message: webMsg,
+  };
+}
+
 export interface UpdateVersionSummary {
   installedVersion: string;
   latestAvailableVersion: string;

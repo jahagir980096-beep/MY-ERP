@@ -237,6 +237,21 @@ export function syncAllVersionFiles(
     }
   }
 
+  // 5b. public/sw.js (PWA Service Worker cache version so Mobile Web & Web never stick on old caches)
+  const swPath = path.join(rootDir, 'public', 'sw.js');
+  if (fs.existsSync(swPath)) {
+    const origSw = fs.readFileSync(swPath, 'utf8');
+    const expectedCache = `my-erp-shop-v${cleanVersion}`;
+    const nextSw = origSw.replace(
+      /const\s+CACHE_NAME\s*=\s*'[^']+';/,
+      `const CACHE_NAME = '${expectedCache}';`
+    );
+    if (nextSw !== origSw) {
+      fs.writeFileSync(swPath, nextSw, 'utf8');
+      updatedFiles.push('public/sw.js');
+    }
+  }
+
   // 6. Legacy literal compatibility (only if a file still contains hardcoded literals)
   const appVerPath = path.join(rootDir, 'src', 'config', 'appVersion.ts');
   if (fs.existsSync(appVerPath)) {
@@ -467,6 +482,23 @@ export function auditVersionSync(rootDir = ROOT) {
     );
   }
 
+  // 11. public/sw.js (Mobile Web & Web PWA Service Worker cache key)
+  const swAuditPath = path.join(rootDir, 'public', 'sw.js');
+  if (fs.existsSync(swAuditPath) && validPkgSemver) {
+    const swSrc = fs.readFileSync(swAuditPath, 'utf8');
+    const expectedCache = `my-erp-shop-v${pkgVersion}`;
+    const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*'([^']+)';/);
+    const actualCache = cacheMatch ? cacheMatch[1].trim() : '';
+    const okSw = actualCache === expectedCache;
+    addCheck(
+      'public/sw.js',
+      okSw,
+      okSw
+        ? `Service Worker cache synced at ${actualCache}`
+        : `Mismatch: CACHE_NAME="${actualCache}", expected="${expectedCache}"`
+    );
+  }
+
   return {
     ok: errors.length === 0,
     pkgVersion,
@@ -554,6 +586,7 @@ const TRANSACTIONAL_VERSION_FILES = [
   'package-lock.json',
   'version-meta.json',
   'public/manifest.json',
+  'public/sw.js',
   'android/app/build.gradle',
   'release/release-metadata.json',
 ];
