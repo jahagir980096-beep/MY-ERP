@@ -192,6 +192,23 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
+          if [ -z "${ANDROID_KEYSTORE_PATH}" ] || [ ! -f "${ANDROID_KEYSTORE_PATH}" ]; then
+            echo "No release keystore secret configured; generating CI debug keystore for APK signing..."
+            SIGN_DIR="${RUNNER_TEMP:-/tmp}/android-signing"
+            mkdir -p "${SIGN_DIR}"
+            export ANDROID_KEYSTORE_PATH="${SIGN_DIR}/debug.keystore"
+            export ANDROID_KEYSTORE_PASSWORD="android"
+            export ANDROID_KEY_ALIAS="androiddebugkey"
+            export ANDROID_KEY_PASSWORD="android"
+            rm -f "${ANDROID_KEYSTORE_PATH}"
+            keytool -genkeypair -noprompt \
+              -keystore "${ANDROID_KEYSTORE_PATH}" \
+              -storepass "${ANDROID_KEYSTORE_PASSWORD}" \
+              -alias "${ANDROID_KEY_ALIAS}" \
+              -keypass "${ANDROID_KEY_PASSWORD}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
           npx cap sync android
           cd android
           chmod +x gradlew
