@@ -272,6 +272,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       );
     }
   }, [initialSection]);
+
+  // Consume deep-link from NotificationBell / ToastContainer (e.g., Password Reset Request -> password_pin inbox)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('settings');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const hasPwdReq = erpStore.passwordRequests.some((r) => r.id === rawId);
+    if (hasPwdReq || rawId.toLowerCase().startsWith('pwd')) {
+      setActiveSection('password_pin');
+      setSectionHistory((prev) =>
+        prev[prev.length - 1] === 'password_pin' ? prev : [...prev.slice(-29), 'password_pin']
+      );
+    }
+  }, [erpStore.pendingDeepLink]);
   const [settings, setSettings] = useState<ShopSettings>({
     ...erpStore.settings,
     priceCodeMapping: { ...(erpStore.settings.priceCodeMapping || DEFAULT_PRICE_CODE_MAPPING) },

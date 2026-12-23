@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   ShieldCheck,
   Plus,
@@ -128,6 +128,31 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
     () => erpStore.employees.filter((e) => !e.isDeleted && e.status === 'active' && e.role === 'driver'),
     [erpStore.employees]
   );
+
+  // Consume deep-link from NotificationBell / ToastContainer (open exact Warranty Pickup task)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('warranty_collection');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const task = erpStore.warrantyCollectionTasks.find(
+      (wt) => wt.id === rawId || String(wt.warrantyRefNumber || '').toLowerCase() === rawId.toLowerCase()
+    );
+    if (!task) return;
+    if (canSwitchBranches && task.branchId) {
+      setBranchFilter(task.branchId);
+    }
+    setSearch(task.warrantyRefNumber || task.customerName || '');
+    const statusTabMap: Partial<Record<WarrantyCollectionStatus, WarrantyTab>> = {
+      created_by_branch: 'pending',
+      assigned_to_driver: 'assign',
+      collected_by_driver: 'driver_history',
+      submitted_to_supervisor: 'submitted_supervisor',
+      physically_verified: 'supervisor_verify',
+      sent_to_company: 'sent_company',
+      completed: 'completed',
+    };
+    setActiveTab(statusTabMap[task.status] || 'pending');
+  }, [canSwitchBranches, erpStore.pendingDeepLink]);
 
   const authorizedBranches = useMemo(() => {
     if (openedBranchId) {

@@ -38,6 +38,7 @@ import {
   CashClosingCategory,
   CashCollectorRole,
   DailyCashRecord,
+  DailyCashVoucher,
   EmployeeUser,
   PaymentMethod,
   ShiftSlot,
@@ -58,6 +59,11 @@ import {
   SoldItemsA4PrintPayload,
 } from './CashClosingPrintModal';
 import { BillProfilePaperSize } from '../services/printerProfileService';
+import { OfficialCashVoucherModal } from './OfficialCashVoucherModal';
+import {
+  isBranchAuthorizedForUser,
+  resolveBranchCashCollectionById,
+} from '../utils/notificationRouting';
 import { DailyCashCalculatorPanel } from './DailyCashCalculatorPanel';
 import { useCostVisibility } from '../contexts/CostVisibilityContext';
 import { addMoney, roundMoney, subMoney } from '../utils/moneyMath';
@@ -92,7 +98,7 @@ const ROLE_OPTIONS: { key: CashCollectorRole; label: string }[] = [
 
 export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = ({ currentUser, onBack, onDirtyChange }) => {
   const { t, dir, isRtl } = useLanguage();
-  const [, setStoreTick] = useState(0);
+  const [storeTick, setStoreTick] = useState(0);
   const isOwner = isSuperAdmin(currentUser.role);
   const canReopen = isAdminRole(currentUser.role);
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
@@ -125,6 +131,7 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
     initialPaperSize?: BillProfilePaperSize;
   } | null>(null);
   const [soldItemsPrintPayload, setSoldItemsPrintPayload] = useState<SoldItemsA4PrintPayload | null>(null);
+  const [previewVoucher, setPreviewVoucher] = useState<DailyCashVoucher | null>(null);
   const [showCalculator, setShowCalculator] = useState<boolean>(false);
   const cashStatementRef = useRef<HTMLDivElement>(null);
 
@@ -229,24 +236,84 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
     setStmtBranchId(nextBranch);
   }, [erpStore.activeBranchId, canSelectBranch, currentUser.branchId]);
 
-  // Consume deep-link from NotificationBell to jump directly to the linked Closing record's branch & date
+  // Consume deep-link from NotificationBell / ToastContainer to open a linked Closing record, Collection (DCR/SRV), or Branch Cash Voucher
   useEffect(() => {
     const link = erpStore.consumePendingDeepLink('daily_cash');
     if (link?.recordId) {
-      const targetRec = erpStore.dailyCashRecords.find((r) => r.id === link.recordId);
-      if (targetRec) {
+      const rawId = String(link.recordId).trim();
+      const rawIdLower = rawId.toLowerCase();
+
+      const targetRec =
+        erpStore.dailyCashRecords.find((r) => r.id === rawId) ||
+        erpStore.dailyCashRecords.find((r) => r.driverCollectionId === rawId) ||
+        erpStore.dailyCashRecords.find(
+          (r) => String(r.closingRefNumber || '').toLowerCase() === rawIdLower
+        );
+      if (targetRec && isBranchAuthorizedForUser(targetRec.branchId, currentUser)) {
         if (canSelectBranch && targetRec.branchId) {
           setDrawerBranchId(targetRec.branchId);
         }
         if (targetRec.date) {
-          setSelectedDate(normalizeToQatarYmd(targetRec.date));
-          setRangeEndDate(normalizeToQatarYmd(targetRec.date));
+          const ymd = normalizeToQatarYmd(targetRec.date);
+          setSelectedDate(ymd);
+          setRangeEndDate(ymd);
+          setRangeMode('single');
+        }
+        setActiveTab('closing');
+        return;
+      }
+
+      const targetVoucher =
+        erpStore.dailyCashVouchers.find((v) => v.id === rawId) ||
+        erpStore.dailyCashVouchers.find((v) => String(v.voucherNumber || '').toLowerCase() === rawIdLower);
+
+      if (
+        targetVoucher &&
+        isBranchAuthorizedForUser(targetVoucher.branchId, currentUser, [
+          targetVoucher.driverId,
+          targetVoucher.supervisorId,
+        ])
+      ) {
+        if (canSelectBranch && targetVoucher.branchId) {
+          setDrawerBranchId(targetVoucher.branchId);
+        }
+        if (targetVoucher.voucherDate) {
+          const ymd = normalizeToQatarYmd(targetVoucher.voucherDate);
+          setSelectedDate(ymd);
+          setRangeEndDate(ymd);
+          setRangeMode('single');
+        }
+        setActiveTab('closing');
+        setPreviewVoucher(targetVoucher);
+        return;
+      }
+
+      // Resolve BranchCashCollection deep-links (Driver Collected DCR-... / Cash Received SRV-...)
+      const targetCol = resolveBranchCashCollectionById(rawId);
+      if (
+        targetCol &&
+        isBranchAuthorizedForUser(targetCol.branchId, currentUser, [
+          targetCol.driverId,
+          targetCol.supervisorId,
+        ])
+      ) {
+        const linkedRec = targetCol.closingRecordId
+          ? erpStore.dailyCashRecords.find((r) => r.id === targetCol.closingRecordId)
+          : undefined;
+        if (canSelectBranch && (linkedRec?.branchId || targetCol.branchId)) {
+          setDrawerBranchId(linkedRec?.branchId || targetCol.branchId);
+        }
+        const rawDate = linkedRec?.date || targetCol.closingDate;
+        if (rawDate) {
+          const ymd = normalizeToQatarYmd(rawDate);
+          setSelectedDate(ymd);
+          setRangeEndDate(ymd);
           setRangeMode('single');
         }
         setActiveTab('closing');
       }
     }
-  }, [canSelectBranch, erpStore.pendingDeepLink]);
+  }, [canSelectBranch, erpStore.pendingDeepLink, storeTick, currentUser.role, currentUser.branchId, currentUser.id, authorizedBranches]);
 
   // Reset specific staff filter when collectorRole or branch changes
   useEffect(() => {
@@ -257,14 +324,14 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F9' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-        if (reopeningRecord || rejectingClosingId || closingPrintState) return;
+        if (reopeningRecord || rejectingClosingId || closingPrintState || previewVoucher) return;
         e.preventDefault();
         setShowCalculator((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [reopeningRecord, rejectingClosingId, closingPrintState]);
+  }, [reopeningRecord, rejectingClosingId, closingPrintState, previewVoucher]);
 
   const { isTotalSaleProfitVisible } = useCostVisibility();
   const canViewProfit = erpStore.canViewProfit(currentUser.role, currentUser);
@@ -3136,13 +3203,29 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
           onClose={() => setSoldItemsPrintPayload(null)}
         />
       )}
+      {previewVoucher && (
+        <OfficialCashVoucherModal
+          voucher={previewVoucher}
+          settings={erpStore.settings}
+          branch={
+            erpStore.branches.find(
+              (b) =>
+                erpStore.resolveCanonicalBranchId(b.id) ===
+                erpStore.resolveCanonicalBranchId(previewVoucher.branchId)
+            ) || null
+          }
+          currentUser={currentUser}
+          initialTemplate="official_bilingual"
+          onClose={() => setPreviewVoucher(null)}
+        />
+      )}
       </div>
 
       {showCalculator && (
         <DailyCashCalculatorPanel
           branchLabel={activeBranchDisplayName}
           onClose={() => setShowCalculator(false)}
-          disabledHotkeys={Boolean(reopeningRecord || rejectingClosingId || closingPrintState || soldItemsPrintPayload)}
+          disabledHotkeys={Boolean(reopeningRecord || rejectingClosingId || closingPrintState || soldItemsPrintPayload || previewVoucher)}
         />
       )}
     </div>

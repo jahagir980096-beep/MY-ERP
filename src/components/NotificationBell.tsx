@@ -16,11 +16,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
-import { EmployeeUser, ModuleId, StaffNotification } from '../types/erp';
+import { DailyCashVoucher, EmployeeUser, ModuleId, StaffNotification } from '../types/erp';
 import { isAdminRole, isSuperAdmin } from '../services/security';
 import { formatQatarDateTime } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatNotificationText, formatNotificationTitle } from '../utils/notificationFormatter';
+import { OfficialCashVoucherModal } from './OfficialCashVoucherModal';
+import {
+  findAuthorizedCashVoucherForNotification,
+  isCashVoucherNotification,
+  isModuleNavigationAuthorized,
+  resolveNotificationNavigationTarget,
+} from '../utils/notificationRouting';
 
 interface NotificationBellProps {
   currentUser: EmployeeUser;
@@ -43,6 +50,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
   const [reasonInput, setReasonInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [previewVoucher, setPreviewVoucher] = useState<DailyCashVoucher | null>(null);
   const bellButtonRef = useRef<HTMLButtonElement | null>(null);
   const [panelPos, setPanelPos] = useState<{
     top: number;
@@ -284,29 +292,39 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
     }
   };
 
-  const isNavigationAuthorized = (moduleId: ModuleId): boolean => {
-    if (isAdminRole(currentUser.role)) return true;
-    const adminOnlyModules: ModuleId[] = ['settings', 'employees', 'branch_management'];
-    if (adminOnlyModules.includes(moduleId)) return false;
-    if (currentUser.role === 'driver' && !['dashboard', 'driver_collection', 'warranty_collection', 'staff_chat'].includes(moduleId)) {
-      return false;
-    }
-    return true;
-  };
+  const isNavigationAuthorized = (moduleId: ModuleId): boolean =>
+    isModuleNavigationAuthorized(moduleId, currentUser);
 
   const handleOpenRelated = async (n: StaffNotification) => {
     if (!isRead(n)) {
       await erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id).catch(() => {});
     }
-    if (n.targetModule && onNavigate) {
-      if (!isNavigationAuthorized(n.targetModule)) {
+
+    // 1. If this notification refers to an issued Branch Cash Voucher (e.g. CV-2026-0003), open the Official Cash Voucher modal directly
+    const matchedVoucher = findAuthorizedCashVoucherForNotification(n, currentUser);
+    if (matchedVoucher) {
+      setIsOpen(false);
+      setHistoryOpen(false);
+      setPreviewVoucher(matchedVoucher);
+      return;
+    }
+
+    // 2. Resolve exact authorized module & deep-link target for the user's role
+    const target = resolveNotificationNavigationTarget(n, currentUser);
+    if (target && onNavigate) {
+      if (!isNavigationAuthorized(target.moduleId)) {
         setFeedback({ type: 'err', text: `${t('Access Restricted')}: ${t('your role cannot open this module.')}` });
         return;
       }
-      erpStore.setPendingDeepLink(n.targetModule, n.targetRecordId || n.relatedRequestId);
-      onNavigate(n.targetModule);
+      erpStore.setPendingDeepLink(target.moduleId, target.recordId);
+      onNavigate(target.moduleId);
       setIsOpen(false);
       setHistoryOpen(false);
+      return;
+    }
+
+    if (n.targetModule && !isNavigationAuthorized(n.targetModule)) {
+      setFeedback({ type: 'err', text: `${t('Access Restricted')}: ${t('your role cannot open this module.')}` });
     }
   };
 
@@ -437,14 +455,15 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
               ))}
           </div>
           <div className="flex items-center gap-1.5">
-            {n.targetModule && onNavigate && (
+            {(isCashVoucherNotification(n) ||
+              (n.targetModule && onNavigate && isNavigationAuthorized(n.targetModule))) && (
               <button
                 type="button"
                 onClick={() => handleOpenRelated(n)}
                 className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-white text-[11px] font-semibold transition"
               >
                 <ExternalLink className="w-3 h-3" />
-                {t('Open')}
+                {isCashVoucherNotification(n) ? t('Open Voucher') : t('Open')}
               </button>
             )}
             {!notifRead && (
@@ -829,6 +848,23 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ currentUser,
             </div>
           </div>
         </div>,
+        portalRoot
+      )}
+      {previewVoucher && portalRoot && createPortal(
+        <OfficialCashVoucherModal
+          voucher={previewVoucher}
+          settings={erpStore.settings}
+          branch={
+            erpStore.branches.find(
+              (b) =>
+                erpStore.resolveCanonicalBranchId(b.id) ===
+                erpStore.resolveCanonicalBranchId(previewVoucher.branchId)
+            ) || null
+          }
+          currentUser={currentUser}
+          initialTemplate="official_bilingual"
+          onClose={() => setPreviewVoucher(null)}
+        />,
         portalRoot
       )}
     </div>

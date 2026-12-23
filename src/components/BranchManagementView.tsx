@@ -157,6 +157,21 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Consume deep-link from NotificationBell / ToastContainer (open exact Branch approval/record)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('branch_management');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const matched = erpStore.branches.find(
+      (b) => b.id === rawId || String(b.branchCode || '').toLowerCase() === rawId.toLowerCase()
+    );
+    if (!matched) return;
+    if (matched.isDeleted || matched.approvalStatus === 'pending_approval' || matched.status === 'inactive') {
+      setBranchStatusFilter('all');
+    }
+    setBranchSearch(matched.branchCode || matched.name || '');
+  }, [erpStore.pendingDeepLink]);
+
   const handleSaveEditBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editBranchTarget) return;

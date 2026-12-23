@@ -3,7 +3,7 @@
   "description": "MY ERP SHOP — Multi-Branch POS & Retail ERP",
   "author": "MY ERP SHOP",
   "private": true,
-  "version": "1.10.0",
+  "version": "1.10.1",
   "main": "electron/main.cjs",
   "type": "module",
   "engines": {
@@ -32,7 +32,7 @@
     "export:project-zip": "node scripts/export-project-zip.mjs",
     "android:icons": "node scripts/sync-android-icons.mjs",
     "android:icons:verify": "node scripts/sync-android-icons.mjs --verify-only",
-    "android:sync": "npm run android:icons && npm run build && npx cap sync android",
+    "android:sync": "npm run android:icons && npm run build && npx cap sync android && node -e \"require('node:fs').rmSync('android/app/src/main/assets/public/assets/aistudio',{recursive:true,force:true})\"",
     "android:build:apk": "npm run version:check && npm run android:sync && node -e \"require('node:child_process').execSync(process.platform==='win32'?'gradlew.bat assembleRelease':'./gradlew assembleRelease',{cwd:'android',stdio:'inherit'})\""
   },
   "dependencies": {

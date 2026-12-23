@@ -239,6 +239,27 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
   const [docTypeFilter, setDocTypeFilter] = useState<DocTypeCode>('ALL');
   const [noOpForBalance, setNoOpForBalance] = useState<boolean>(false);
   const [selectedAccountName, setSelectedAccountName] = useState<string>(''); // '' = Complete List
+
+  // Consume deep-link from NotificationBell / ToastContainer (scopeKey = branchId::accountName::fromDate::toDate)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('party_statement');
+    if (!link?.recordId) return;
+    const parts = String(link.recordId).split('::');
+    const [linkBranchId, linkAccount, linkFrom, linkTo] = parts;
+    if (
+      isAdmin &&
+      linkBranchId &&
+      availableBranches.some((b) => erpStore.isSameBranch(b.id, linkBranchId))
+    ) {
+      setSelectedBranchId(erpStore.resolveCanonicalBranchId(linkBranchId));
+    }
+    if (linkAccount && linkAccount !== 'ALL') {
+      setSelectedAccountName(linkAccount);
+    }
+    if (linkFrom) setFromDate(linkFrom);
+    if (linkTo) setToDate(linkTo);
+    if (linkFrom || linkTo) setActiveDatePreset('custom');
+  }, [isAdmin, availableBranches, erpStore.pendingDeepLink]);
   const [accountNoFilter, setAccountNoFilter] = useState<string>('');
   const [accountCharSearch, setAccountCharSearch] = useState<string>('');
   const [particularsSearch, setParticularsSearch] = useState<string>('');

@@ -64,6 +64,16 @@ import type {
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
 import {
+  findAuthorizedCashVoucherForNotification,
+  isBranchAuthorizedForUser,
+  isCashReceivedNotification,
+  isCashVoucherNotification,
+  isClosingNotification,
+  isDriverCollectedNotification,
+  isHandoverPendingNotification,
+  resolveBranchCashCollectionById,
+} from '../utils/notificationRouting';
+import {
   buildBranchStockCheckRows,
   buildBranchWiseCashReceiveLedgers,
   buildFallbackDailyCashRecordFromCollection,
@@ -152,7 +162,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     },
     [ctxSetLanguage, currentUser.id, onLangChange],
   );
-  const [, setTick] = useState(0);
+  const [storeTick, setTick] = useState(0);
   const [activeModule, setActiveModuleState] = useState<SupModuleId>('dashboard');
   const [navHistory, setNavHistory] = useState<SupModuleId[]>(['dashboard']);
   const [navIndex, setNavIndex] = useState(0);
@@ -956,11 +966,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
   const selectedBranchLedger = useMemo(() => {
     if (closingVoucherBranchId) {
-      const exact = branchCashLedgers.find((b) => b.branchId === closingVoucherBranchId);
+      const targetCanon = resolveCanonBranch(closingVoucherBranchId);
+      const exact = branchCashLedgers.find(
+        (b) => b.branchId === closingVoucherBranchId || resolveCanonBranch(b.branchId) === targetCanon,
+      );
       if (exact) return exact;
     }
     return branchCashLedgers.find((b) => b.openEntriesCount > 0) || branchCashLedgers[0] || null;
-  }, [branchCashLedgers, closingVoucherBranchId]);
+  }, [branchCashLedgers, closingVoucherBranchId, resolveCanonBranch]);
 
   const selectedBranchCheckedEntries = useMemo(() => {
     if (!selectedBranchLedger) return [];
@@ -982,6 +995,86 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       );
     }
   }, [selectedReceivingCol?.id, selectedReceivingCol?.driverReceivedAmount, selectedReceivingCol?.supervisorReceivedAmount]);
+
+  // Consume deep-link from NotificationBell / ToastContainer (Super Admin or Supervisor opening a target record directly)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('supervisor_portal');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const rawLower = rawId.toLowerCase();
+
+    // 1. Branch Cash Voucher (ID or CV-YYYY-XXXX)
+    const matchedVoucher =
+      erpStore.dailyCashVouchers.find((v) => v.id === rawId) ||
+      erpStore.dailyCashVouchers.find((v) => String(v.voucherNumber || '').toLowerCase() === rawLower);
+    if (
+      matchedVoucher &&
+      isBranchAuthorizedForUser(matchedVoucher.branchId, scopeUser, [
+        matchedVoucher.driverId,
+        matchedVoucher.supervisorId,
+      ])
+    ) {
+      setPreviewTemplate('official_bilingual');
+      setPreviewVoucher(matchedVoucher);
+      setActiveModule('daily_vouchers');
+      return;
+    }
+
+    // 2. Branch Cash Collection (Handover Pending / SRV-... / DCR-...)
+    const matchedCol = resolveBranchCashCollectionById(rawId);
+    if (
+      matchedCol &&
+      isBranchAuthorizedForUser(matchedCol.branchId, scopeUser, [
+        matchedCol.driverId,
+        matchedCol.supervisorId,
+      ])
+    ) {
+      if (rawLower.startsWith('srv-')) {
+        setClosingVoucherBranchId(resolveCanonBranch(matchedCol.branchId));
+        setActiveModule('branch_voucher_closing');
+        return;
+      }
+      if (
+        matchedCol.status === 'supervisor_received' ||
+        matchedCol.status === 'completed'
+      ) {
+        setClosingVoucherBranchId(resolveCanonBranch(matchedCol.branchId));
+        setActiveModule(
+          matchedCol.status === 'supervisor_received'
+            ? 'branch_voucher_closing'
+            : 'daily_vouchers',
+        );
+        return;
+      }
+      setReceivingColId(matchedCol.id);
+      setActiveModule('supervisor_receiving');
+      return;
+    }
+
+    // 3. Daily Cash Closing record
+    const matchedClosing =
+      erpStore.dailyCashRecords.find((r) => r.id === rawId) ||
+      erpStore.dailyCashRecords.find((r) => String(r.closingRefNumber || '').toLowerCase() === rawLower);
+    if (matchedClosing && isBranchAuthorizedForUser(matchedClosing.branchId, scopeUser)) {
+      setActiveModule(
+        matchedClosing.ownerApprovalStatus === 'approved' ? 'daily_cash_closing' : 'approvals',
+      );
+      return;
+    }
+
+    // 4. Branch ID fallback (e.g., voucher creation for a specific branch)
+    const matchedBranch = authorizedBranches.find(
+      (b) => b.id === rawId || resolveCanonBranch(b.id) === resolveCanonBranch(rawId),
+    );
+    if (matchedBranch) {
+      setClosingVoucherBranchId(matchedBranch.id);
+      setActiveModule('branch_voucher_closing');
+      return;
+    }
+
+    setActiveModule('notifications');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeTick, erpStore.pendingDeepLink]);
 
   const openClosingSlipForRecord = useCallback((record: DailyCashRecord) => {
     const payload = buildCashClosingPayloadFromContext({ record });
@@ -4834,13 +4927,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {activeModule === 'notifications' && (() => {
             const classifyNotif = (n: (typeof myNotifications)[number]) => {
               const titleLower = String(n.title || '').toLowerCase();
-              const msgLower = String(n.message || '').toLowerCase();
               const rawAmt = Number(n.amount || 0);
 
-              if (titleLower.includes('voucher') || titleLower.includes('cv-') || msgLower.includes('voucher #cv-')) {
-                const matchedVoucher =
-                  erpStore.dailyCashVouchers.find((v) => v.id === n.targetRecordId) ||
-                  erpStore.dailyCashVouchers.find((v) => titleLower.includes(v.voucherNumber.toLowerCase()) || msgLower.includes(v.voucherNumber.toLowerCase()));
+              if (isCashVoucherNotification(n)) {
+                const matchedVoucher = findAuthorizedCashVoucherForNotification(n, scopeUser);
                 return {
                   group: 'voucher' as const,
                   isActionable: false,
@@ -4862,7 +4952,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 };
               }
 
-              if (titleLower.includes('cash received:') || titleLower.includes('srv-')) {
+              if (isCashReceivedNotification(n)) {
+                const matchedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
                 return {
                   group: 'voucher' as const,
                   isActionable: true,
@@ -4874,13 +4965,15 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   amount: rawAmt,
                   onAction: () => {
                     void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
-                    if (n.branchId) setClosingVoucherBranchId(n.branchId);
+                    const targetBr = matchedCol?.branchId || n.branchId;
+                    if (targetBr) setClosingVoucherBranchId(resolveCanonBranch(targetBr));
                     setActiveModule('branch_voucher_closing');
                   },
                 };
               }
 
-              if (titleLower.includes('handover pending') || titleLower.includes('handover')) {
+              if (isHandoverPendingNotification(n)) {
+                const matchedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
                 return {
                   group: 'action' as const,
                   isActionable: true,
@@ -4892,13 +4985,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   amount: rawAmt,
                   onAction: () => {
                     void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
-                    if (n.targetRecordId) setReceivingColId(n.targetRecordId);
+                    if (matchedCol) setReceivingColId(matchedCol.id);
+                    else if (n.targetRecordId) setReceivingColId(n.targetRecordId);
                     setActiveModule('supervisor_receiving');
                   },
                 };
               }
 
-              if (titleLower.includes('driver collected') || titleLower.includes('dcr-')) {
+              if (isDriverCollectedNotification(n)) {
                 return {
                   group: 'closing' as const,
                   isActionable: false,
@@ -4915,16 +5009,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 };
               }
 
-              if (titleLower.includes('closing') || n.type === 'daily_cash_closing') {
+              if (isClosingNotification(n)) {
                 const linkedClosing = erpStore.dailyCashRecords.find(
                   (r) => r.id === n.targetRecordId || (n.relatedRequestId && r.driverCollectionId === n.relatedRequestId),
                 );
-                const linkedCol = erpStore.branchCashCollections.find(
-                  (c) =>
-                    c.status !== 'cancelled' &&
-                    ((n.relatedRequestId && c.id === n.relatedRequestId) ||
-                      (n.targetRecordId && (c.id === n.targetRecordId || c.closingRecordId === n.targetRecordId))),
-                );
+                const linkedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
                 const isClosingApproved =
                   titleLower.includes('approved') ||
                   n.actionStatus === 'accepted' ||
@@ -4964,14 +5053,31 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 };
               }
 
+              if (n.targetModule === 'stock_checking') {
+                return {
+                  group: 'all' as const,
+                  isActionable: !isNotifRead(n),
+                  badge: t('Stock Check'),
+                  badgeCls: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200',
+                  borderCls: 'border-l-4 border-l-orange-500',
+                  actionLabel: t('Open Stock Check'),
+                  actionCls: 'bg-orange-600 hover:bg-orange-700 text-white',
+                  amount: rawAmt,
+                  onAction: () => {
+                    void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                    setActiveModule('stock_checking');
+                  },
+                };
+              }
+
               return {
                 group: 'all' as const,
                 isActionable: !isNotifRead(n),
                 badge: t('Update'),
                 badgeCls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
                 borderCls: 'border-l-4 border-l-slate-400',
-                actionLabel: '',
-                actionCls: '',
+                actionLabel: t('Mark Read'),
+                actionCls: 'bg-slate-600 hover:bg-slate-700 text-white',
                 amount: rawAmt,
                 onAction: () => void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id),
               };
@@ -5755,13 +5861,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       {notifPanelOpen && (() => {
         const classifyPopupNotif = (n: (typeof myNotifications)[number]) => {
           const titleLower = String(n.title || '').toLowerCase();
-          const msgLower = String(n.message || '').toLowerCase();
           const rawAmt = Number(n.amount || 0);
 
-          if (titleLower.includes('voucher') || titleLower.includes('cv-') || msgLower.includes('voucher #cv-')) {
-            const matchedVoucher =
-              erpStore.dailyCashVouchers.find((v) => v.id === n.targetRecordId) ||
-              erpStore.dailyCashVouchers.find((v) => titleLower.includes(v.voucherNumber.toLowerCase()) || msgLower.includes(v.voucherNumber.toLowerCase()));
+          if (isCashVoucherNotification(n)) {
+            const matchedVoucher = findAuthorizedCashVoucherForNotification(n, scopeUser);
             return {
               group: 'voucher' as const,
               isActionable: false,
@@ -5783,7 +5886,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               },
             };
           }
-          if (titleLower.includes('cash received:') || titleLower.includes('srv-')) {
+          if (isCashReceivedNotification(n)) {
+            const matchedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
             return {
               group: 'voucher' as const,
               isActionable: true,
@@ -5796,12 +5900,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               onAction: () => {
                 void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
                 setNotifPanelOpen(false);
-                if (n.branchId) setClosingVoucherBranchId(n.branchId);
+                const targetBr = matchedCol?.branchId || n.branchId;
+                if (targetBr) setClosingVoucherBranchId(resolveCanonBranch(targetBr));
                 setActiveModule('branch_voucher_closing');
               },
             };
           }
-          if (titleLower.includes('handover pending') || titleLower.includes('handover')) {
+          if (isHandoverPendingNotification(n)) {
+            const matchedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
             return {
               group: 'action' as const,
               isActionable: true,
@@ -5814,12 +5920,13 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               onAction: () => {
                 void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
                 setNotifPanelOpen(false);
-                if (n.targetRecordId) setReceivingColId(n.targetRecordId);
+                if (matchedCol) setReceivingColId(matchedCol.id);
+                else if (n.targetRecordId) setReceivingColId(n.targetRecordId);
                 setActiveModule('supervisor_receiving');
               },
             };
           }
-          if (titleLower.includes('driver collected') || titleLower.includes('dcr-')) {
+          if (isDriverCollectedNotification(n)) {
             return {
               group: 'closing' as const,
               isActionable: false,
@@ -5836,16 +5943,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               },
             };
           }
-          if (titleLower.includes('closing') || n.type === 'daily_cash_closing') {
+          if (isClosingNotification(n)) {
             const linkedClosing = erpStore.dailyCashRecords.find(
               (r) => r.id === n.targetRecordId || (n.relatedRequestId && r.driverCollectionId === n.relatedRequestId),
             );
-            const linkedCol = erpStore.branchCashCollections.find(
-              (c) =>
-                c.status !== 'cancelled' &&
-                ((n.relatedRequestId && c.id === n.relatedRequestId) ||
-                  (n.targetRecordId && (c.id === n.targetRecordId || c.closingRecordId === n.targetRecordId))),
-            );
+            const linkedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
             const isClosingApproved =
               titleLower.includes('approved') ||
               n.actionStatus === 'accepted' ||
@@ -5885,18 +5987,36 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               },
             };
           }
+          if (n.targetModule === 'stock_checking') {
+            return {
+              group: 'all' as const,
+              isActionable: !isNotifRead(n),
+              badge: t('Stock Check'),
+              badgeCls: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200',
+              borderCls: 'border-l-4 border-l-orange-500',
+              actionLabel: t('Open Stock Check'),
+              actionCls: 'bg-orange-600 hover:bg-orange-700 text-white',
+              amount: rawAmt,
+              onAction: () => {
+                void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                setNotifPanelOpen(false);
+                setActiveModule('stock_checking');
+              },
+            };
+          }
           return {
             group: 'all' as const,
             isActionable: !isNotifRead(n),
             badge: t('Update'),
             badgeCls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
             borderCls: 'border-l-4 border-l-slate-400',
-            actionLabel: '',
-            actionCls: '',
+            actionLabel: t('View Details'),
+            actionCls: 'bg-slate-600 hover:bg-slate-700 text-white',
             amount: rawAmt,
             onAction: () => {
               void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
               setNotifPanelOpen(false);
+              setActiveModule('notifications');
             },
           };
         };

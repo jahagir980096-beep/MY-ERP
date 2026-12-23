@@ -210,6 +210,7 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
           npx cap sync android
+          node -e "require('node:fs').rmSync('android/app/src/main/assets/public/assets/aistudio',{recursive:true,force:true})"
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease

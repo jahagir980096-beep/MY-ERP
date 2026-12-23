@@ -224,6 +224,24 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
   const [showResetNew, setShowResetNew] = useState(false);
   const [resetPwdBusy, setResetPwdBusy] = useState(false);
 
+  // Consume deep-link from NotificationBell / ToastContainer (open exact Staff approval/record)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('employees');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const matched = erpStore.employees.find(
+      (e) => e.id === rawId || String(e.username || '').toLowerCase() === rawId.toLowerCase()
+    );
+    if (!matched) return;
+    setActiveTab('employees');
+    setStaffBranchFilter('ALL');
+    setStaffRoleFilter('ALL');
+    if (matched.isDeleted || matched.approvalStatus === 'pending_approval' || matched.status === 'inactive') {
+      setStaffStatusFilter('all');
+    }
+    setStaffSearch(matched.username || matched.name || '');
+  }, [erpStore.pendingDeepLink]);
+
   // Custom Role Management State (Super Admin Only)
   const isSuper = isSuperAdmin(currentUser.role);
   const [customRoleModalOpen, setCustomRoleModalOpen] = useState(false);

@@ -150,6 +150,31 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const [taskDisputeReason, setTaskDisputeReason] = useState('');
   const [taskBusy, setTaskBusy] = useState(false);
 
+  // Consume deep-link from NotificationBell / ToastContainer (open exact Driver Task or Handover record)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('driver_collection');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const task = erpStore.driverCollectionTasks.find((t) => t.id === rawId);
+    if (task) {
+      if (canViewAllBranches && task.branchId) {
+        setBranchFilter(task.branchId);
+      }
+      setActiveTab('tasks');
+      setSearchDriver(task.taskNumber || task.driverName || '');
+      return;
+    }
+    const handover = erpStore.driverCollections.find((c) => c.id === rawId);
+    if (handover) {
+      if (canViewAllBranches && handover.branchId) {
+        setBranchFilter(handover.branchId);
+      }
+      setActiveTab('handover');
+      setFilterPeriod('all');
+      setSearchDriver(handover.billNumber || handover.driverName || '');
+    }
+  }, [canViewAllBranches, erpStore.pendingDeepLink]);
+
   const computedTotalBill = Number(totalBillAmount) || 0;
   const computedCashSales = Number(cashSales) || 0;
   const computedCardSales = Number(cardSales) || 0;

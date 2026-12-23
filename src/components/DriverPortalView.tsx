@@ -47,6 +47,16 @@ import type {
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
 import {
+  findAuthorizedCashVoucherForNotification,
+  isBranchAuthorizedForUser,
+  isCashReceivedNotification,
+  isCashVoucherNotification,
+  isClosingNotification,
+  isDriverCollectedNotification,
+  isHandoverPendingNotification,
+  resolveBranchCashCollectionById,
+} from '../utils/notificationRouting';
+import {
   buildFallbackDailyCashRecordFromCollection,
   computeDriverCashMetrics,
   filterRecordsBySelectedBranches,
@@ -113,7 +123,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   themeMode,
   onToggleTheme,
 }) => {
-  const [, setTick] = useState(0);
+  const [storeTick, setTick] = useState(0);
   const [activeNav, setActiveNavState] = useState<DriverNavModule>('dashboard');
   const [navHistory, setNavHistory] = useState<DriverNavModule[]>(['dashboard']);
   const [navIndex, setNavIndex] = useState(0);
@@ -519,6 +529,72 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       );
     }
   }, [activeCollection?.id, activeCollection?.remainingPendingAmount]);
+
+  // Consume deep-link from NotificationBell / ToastContainer (Driver or inspecting Super Admin)
+  useEffect(() => {
+    const link = erpStore.consumePendingDeepLink('driver_collection');
+    if (!link?.recordId) return;
+    const rawId = String(link.recordId).trim();
+    const rawLower = rawId.toLowerCase();
+
+    if (rawLower.startsWith('warranty:')) {
+      setActiveNav('warranty_pickups');
+      return;
+    }
+
+    // 1. Branch Cash Voucher (ID or CV-YYYY-XXXX)
+    const matchedVoucher =
+      erpStore.dailyCashVouchers.find((v) => v.id === rawId) ||
+      erpStore.dailyCashVouchers.find((v) => String(v.voucherNumber || '').toLowerCase() === rawLower);
+    if (
+      matchedVoucher &&
+      isBranchAuthorizedForUser(matchedVoucher.branchId, scopeUser, [
+        matchedVoucher.driverId,
+        matchedVoucher.supervisorId,
+      ])
+    ) {
+      setPreviewVoucher(matchedVoucher);
+      setActiveNav('completed_handover');
+      return;
+    }
+
+    // 2. Branch Cash Collection (Closing / DCR-... / Handover / SRV-...)
+    const matchedCol = resolveBranchCashCollectionById(rawId);
+    if (
+      matchedCol &&
+      isBranchAuthorizedForUser(matchedCol.branchId, scopeUser, [
+        matchedCol.driverId,
+        matchedCol.supervisorId,
+      ])
+    ) {
+      setActiveCollectionId(matchedCol.id);
+      setExpandedCollectionId(matchedCol.id);
+      if (
+        rawLower.startsWith('srv-') ||
+        matchedCol.status === 'supervisor_received' ||
+        matchedCol.status === 'completed'
+      ) {
+        setActiveNav('completed_handover');
+      } else if (matchedCol.status === 'handover_pending') {
+        setActiveNav('pending_confirmation');
+      } else if (matchedCol.status === 'driver_received') {
+        setActiveNav('handover_to_supervisor');
+      } else {
+        setActiveNav('pending_collection');
+      }
+      return;
+    }
+
+    // 3. Warranty task ID fallback
+    const matchedWarranty = erpStore.warrantyCollectionTasks.find((wt) => wt.id === rawId);
+    if (matchedWarranty) {
+      setActiveNav('warranty_pickups');
+      return;
+    }
+
+    setActiveNav('notifications');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeTick, erpStore.pendingDeepLink]);
 
   // Keyboard shortcuts (Part 4: Preserve F2, F3, F5, F7, F8, F9, F10, F11, Esc)
   useEffect(() => {
@@ -2624,19 +2700,28 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                   <p className="text-xs text-slate-400 py-6 text-center">{t('No notifications yet.')}</p>
                 ) : (
                   myNotifications.slice(0, 40).map((n) => {
-                    const titleLower = String(n.title || '').toLowerCase();
                     const amt = Number(n.amount || 0);
-                    const isVoucher = titleLower.includes('voucher') || titleLower.includes('cv-');
-                    const isReceived = titleLower.includes('cash received') || titleLower.includes('srv-');
-                    const isClosing = titleLower.includes('closing') || n.type === 'daily_cash_closing';
+                    const isWarranty = n.type === 'warranty_collection' || n.targetModule === 'warranty_collection';
+                    const isVoucher = isCashVoucherNotification(n);
+                    const isReceived = isCashReceivedNotification(n);
+                    const isHandover = isHandoverPendingNotification(n);
+                    const isCollected = isDriverCollectedNotification(n);
+                    const isClosing = isClosingNotification(n);
                     const matchedVoucher = isVoucher
-                      ? erpStore.dailyCashVouchers.find((v) => v.id === n.targetRecordId || titleLower.includes(v.voucherNumber.toLowerCase()))
-                      : undefined;
+                      ? findAuthorizedCashVoucherForNotification(n, scopeUser)
+                      : null;
+                    const matchedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
 
                     const badge = isVoucher
                       ? t('Voucher Issued')
                       : isReceived
                       ? t('Supervisor Received')
+                      : isHandover
+                      ? t('Handover Pending')
+                      : isWarranty
+                      ? t('Warranty Pickup')
+                      : isCollected
+                      ? t('Cash Collected')
                       : isClosing
                       ? t('Branch Cash Ready')
                       : t('Update');
@@ -2644,6 +2729,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
                       : isReceived
                       ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200'
+                      : isHandover
+                      ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200'
+                      : isWarranty
+                      ? 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200'
+                      : isCollected
+                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200'
                       : isClosing
                       ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
                       : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
@@ -2651,6 +2742,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                       ? 'border-l-4 border-l-emerald-500'
                       : isReceived
                       ? 'border-l-4 border-l-purple-500'
+                      : isHandover
+                      ? 'border-l-4 border-l-indigo-500'
+                      : isWarranty
+                      ? 'border-l-4 border-l-violet-500'
+                      : isCollected
+                      ? 'border-l-4 border-l-blue-500'
                       : isClosing
                       ? 'border-l-4 border-l-amber-500'
                       : 'border-l-4 border-l-[#8E335C]';
@@ -2712,11 +2809,71 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                             >
                               {t('Open Voucher')} <ArrowRight className="w-3 h-3" />
                             </button>
+                          ) : isReceived ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                                if (matchedCol) {
+                                  setActiveCollectionId(matchedCol.id);
+                                  setExpandedCollectionId(matchedCol.id);
+                                }
+                                setActiveNav('completed_handover');
+                              }}
+                              className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1"
+                            >
+                              {t('View Receipt')} <ArrowRight className="w-3 h-3" />
+                            </button>
+                          ) : isHandover ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                                if (matchedCol) {
+                                  setActiveCollectionId(matchedCol.id);
+                                  setExpandedCollectionId(matchedCol.id);
+                                }
+                                setActiveNav('pending_confirmation');
+                              }}
+                              className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1"
+                            >
+                              {t('View Handover')} <ArrowRight className="w-3 h-3" />
+                            </button>
+                          ) : isWarranty ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                                setActiveNav('warranty_pickups');
+                              }}
+                              className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1"
+                            >
+                              {t('Open Warranty')} <ArrowRight className="w-3 h-3" />
+                            </button>
+                          ) : isCollected ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                                if (matchedCol) {
+                                  setActiveCollectionId(matchedCol.id);
+                                  setExpandedCollectionId(matchedCol.id);
+                                }
+                                setActiveNav('handover_to_supervisor');
+                              }}
+                              className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1"
+                            >
+                              {t('Submit Handover')} <ArrowRight className="w-3 h-3" />
+                            </button>
                           ) : isClosing ? (
                             <button
                               type="button"
                               onClick={() => {
                                 void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
+                                if (matchedCol) {
+                                  setActiveCollectionId(matchedCol.id);
+                                  setExpandedCollectionId(matchedCol.id);
+                                }
                                 setActiveNav('pending_collection');
                               }}
                               className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1"
@@ -3109,18 +3266,27 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                 <p className="text-xs text-slate-400 py-8 text-center">{t('No notifications yet.')}</p>
               ) : (
                 myNotifications.slice(0, 30).map((n) => {
-                  const titleLower = String(n.title || '').toLowerCase();
                   const amt = Number(n.amount || 0);
-                  const isVoucher = titleLower.includes('voucher') || titleLower.includes('cv-');
-                  const isReceived = titleLower.includes('cash received') || titleLower.includes('srv-');
-                  const isClosing = titleLower.includes('closing') || n.type === 'daily_cash_closing';
+                  const isWarranty = n.type === 'warranty_collection' || n.targetModule === 'warranty_collection';
+                  const isVoucher = isCashVoucherNotification(n);
+                  const isReceived = isCashReceivedNotification(n);
+                  const isHandover = isHandoverPendingNotification(n);
+                  const isCollected = isDriverCollectedNotification(n);
+                  const isClosing = isClosingNotification(n);
                   const matchedVoucher = isVoucher
-                    ? erpStore.dailyCashVouchers.find((v) => v.id === n.targetRecordId || titleLower.includes(v.voucherNumber.toLowerCase()))
-                    : undefined;
+                    ? findAuthorizedCashVoucherForNotification(n, scopeUser)
+                    : null;
+                  const matchedCol = resolveBranchCashCollectionById(n.targetRecordId, n.relatedRequestId);
                   const badge = isVoucher
                     ? t('Voucher Issued')
                     : isReceived
                     ? t('Supervisor Received')
+                    : isHandover
+                    ? t('Handover Pending')
+                    : isWarranty
+                    ? t('Warranty Pickup')
+                    : isCollected
+                    ? t('Cash Collected')
                     : isClosing
                     ? t('Branch Cash Ready')
                     : t('Update');
@@ -3128,6 +3294,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
                     : isReceived
                     ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200'
+                    : isHandover
+                    ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200'
+                    : isWarranty
+                    ? 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200'
+                    : isCollected
+                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200'
                     : isClosing
                     ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
                     : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
@@ -3135,6 +3307,12 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     ? 'border-l-4 border-l-emerald-500'
                     : isReceived
                     ? 'border-l-4 border-l-purple-500'
+                    : isHandover
+                    ? 'border-l-4 border-l-indigo-500'
+                    : isWarranty
+                    ? 'border-l-4 border-l-violet-500'
+                    : isCollected
+                    ? 'border-l-4 border-l-blue-500'
                     : isClosing
                     ? 'border-l-4 border-l-amber-500'
                     : 'border-l-4 border-l-[#8E335C]';
@@ -3145,8 +3323,34 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                     if (isVoucher) {
                       if (matchedVoucher) setPreviewVoucher(matchedVoucher);
                       else setActiveNav('completed_handover');
+                    } else if (isReceived) {
+                      if (matchedCol) {
+                        setActiveCollectionId(matchedCol.id);
+                        setExpandedCollectionId(matchedCol.id);
+                      }
+                      setActiveNav('completed_handover');
+                    } else if (isHandover) {
+                      if (matchedCol) {
+                        setActiveCollectionId(matchedCol.id);
+                        setExpandedCollectionId(matchedCol.id);
+                      }
+                      setActiveNav('pending_confirmation');
+                    } else if (isWarranty) {
+                      setActiveNav('warranty_pickups');
+                    } else if (isCollected) {
+                      if (matchedCol) {
+                        setActiveCollectionId(matchedCol.id);
+                        setExpandedCollectionId(matchedCol.id);
+                      }
+                      setActiveNav('handover_to_supervisor');
                     } else if (isClosing) {
+                      if (matchedCol) {
+                        setActiveCollectionId(matchedCol.id);
+                        setExpandedCollectionId(matchedCol.id);
+                      }
                       setActiveNav('pending_collection');
+                    } else {
+                      setActiveNav('notifications');
                     }
                   };
 
