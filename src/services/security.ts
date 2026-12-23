@@ -321,13 +321,28 @@ export function canViewProfitPolicy(
   customRoles?: import('../types/erp').CustomRole[]
 ): boolean {
   if (isSuperAdmin(user.role)) return true;
+  if (user.canViewProfit === true) return true;
   const customRole = getCustomRoleForUser(user, customRoles);
   if (customRole) {
-    if (hideProfitFromStaff) return false;
-    return Boolean(customRole.canViewProfit);
+    if (customRole.canViewProfit) return true;
+    return false;
   }
   if (hideProfitFromStaff) return false;
   return user.role === 'branch_admin' || user.role === 'accountant';
+}
+
+export function canViewInvoiceProfitPolicy(
+  user: EmployeeUser | null | undefined,
+  hideProfitFromStaff: boolean,
+  customRoles?: import('../types/erp').CustomRole[]
+): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user.role) || user.role === 'branch_admin') return true;
+  if (user.canViewProfit === true) return true;
+  const customRole = getCustomRoleForUser(user, customRoles);
+  if (customRole && customRole.canViewProfit) return true;
+  if (hideProfitFromStaff) return false;
+  return user.role === 'accountant';
 }
 
 export function canViewProfitAndCost(

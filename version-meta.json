@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261222.1028",
-  "releaseDate": "2026-12-22",
-  "releaseNotes": "Auto-release v1.0.28: fix: deploy Cloudflare website with each desktop release (#29)",
+  "buildNumber": "20261223.1100",
+  "releaseDate": "2026-12-23",
+  "releaseNotes": "Unified v1.10.0 release (Web + Windows PC + Android APK): merges GitHub Releases feed & Cloudflare website deploy (#27-#29) with Android APK build pipeline, Admin-approved salesman invoice profit visibility, and app-wide Monthly Profit ON/OFF sync.",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.0",
+      "buildNumber": "20261223.1100",
+      "releaseDate": "2026-12-23",
+      "notes": "Unified v1.10.0 release (Web + Windows PC + Android APK): merges GitHub Releases feed & Cloudflare website deploy (#27-#29) with Android APK build pipeline, Admin-approved salesman invoice profit visibility, and app-wide Monthly Profit ON/OFF sync."
+    },
     {
       "version": "1.0.28",
       "buildNumber": "20261222.1028",

@@ -16,7 +16,7 @@ import { EmployeeUser, ModuleId, PaymentMethod } from '../../types/erp';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useCostVisibility, MASKED_COST_TEXT } from '../../contexts/CostVisibilityContext';
 import { useShopTodayYmd } from '../../hooks/useShopToday';
-import { isReadOnlySupervisor } from '../../services/security';
+import { canViewProfitAndCost, isReadOnlySupervisor } from '../../services/security';
 import { getQatarMonthKey, getRecordQatarDateKey } from '../../utils/qatarDate';
 import { addMoney, roundMoney } from '../../utils/moneyMath';
 
@@ -31,6 +31,8 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
 }) => {
   const { t } = useLanguage();
   const { isTotalSaleProfitVisible } = useCostVisibility();
+  const canViewProfit = canViewProfitAndCost(currentUser, erpStore.settings.hideProfitFromStaff, erpStore.customRoles);
+  const canShowMonthlyProfit = canViewProfit && isTotalSaleProfitVisible;
   const todayStr = useShopTodayYmd();
   const monthKey = getQatarMonthKey();
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
@@ -141,7 +143,7 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
             <TrendingUp className="w-4 h-4 text-[#7D1747]" />
           </div>
           <div className="text-base font-black font-mono text-slate-900 dark:text-white ltr-keep mt-1.5">
-            {isTotalSaleProfitVisible ? `${currency} ${summary.monthly.monthlyProfit.toFixed(2)}` : MASKED_COST_TEXT}
+            {canShowMonthlyProfit ? `${currency} ${summary.monthly.monthlyProfit.toFixed(2)}` : MASKED_COST_TEXT}
           </div>
           <div className="text-[10px] text-slate-400 mt-0.5 font-mono ltr-keep">{monthKey}</div>
         </div>

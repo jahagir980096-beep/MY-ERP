@@ -30,6 +30,7 @@ import React, {
 } from 'react';
 import { EmployeeUser } from '../types/erp';
 import { isAdminRole, isReadOnlySupervisor } from '../services/security';
+import { erpStore } from '../services/erpStore';
 
 export const MASKED_COST_TEXT = '****';
 const COST_REVEALED_STORAGE_KEY = 'myshoperp_cost_revealed_v1';
@@ -58,6 +59,9 @@ function writeStoredCostRevealed(revealed: boolean): void {
 }
 
 function readStoredTotalSaleProfitVisible(): boolean {
+  if (typeof erpStore.settings?.totalSaleProfitVisible === 'boolean') {
+    return erpStore.settings.totalSaleProfitVisible;
+  }
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
     const raw = window.localStorage.getItem(TOTAL_SALE_PROFIT_STORAGE_KEY);
@@ -65,6 +69,16 @@ function readStoredTotalSaleProfitVisible(): boolean {
     return false;
   } catch {
     return false;
+  }
+}
+
+function writeStoredTotalSaleProfitVisible(visible: boolean): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(TOTAL_SALE_PROFIT_STORAGE_KEY, visible ? 'true' : 'false');
+    }
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -127,7 +141,7 @@ export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
     readStoredCostRevealed(Boolean(defaultRevealed))
   );
 
-  // Axis 2: Aggregate Total Sale Profit visibility (independent Admin ON/OFF switch)
+  // Axis 2: Aggregate Total Sale Profit visibility (independent Admin ON/OFF switch synced across app & devices)
   const [isTotalSaleProfitVisible, setIsTotalSaleProfitVisibleState] = useState<boolean>(
     readStoredTotalSaleProfitVisible
   );
@@ -140,6 +154,19 @@ export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
   );
   const canManageTotalSaleProfitRef = useRef(canManageTotalSaleProfit);
   canManageTotalSaleProfitRef.current = canManageTotalSaleProfit;
+
+  // Live sync from erpStore (Firestore settings updates propagate to every PC & mobile immediately)
+  useEffect(() => {
+    const syncFromStore = () => {
+      if (typeof erpStore.settings?.totalSaleProfitVisible === 'boolean') {
+        const nextVal = erpStore.settings.totalSaleProfitVisible;
+        setIsTotalSaleProfitVisibleState((prev) => (prev === nextVal ? prev : nextVal));
+        writeStoredTotalSaleProfitVisible(nextVal);
+      }
+    };
+    syncFromStore();
+    return erpStore.subscribe(syncFromStore);
+  }, []);
 
   // Sync Cost & Total Sale Profit across browser tabs if changed in another window
   useEffect(() => {
@@ -175,28 +202,36 @@ export const CostVisibilityProvider: React.FC<CostVisibilityProviderProps> = ({
     });
   }, []);
 
+  const persistTotalSaleProfitSetting = useCallback((visible: boolean) => {
+    writeStoredTotalSaleProfitVisible(visible);
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return;
+    try {
+      erpStore.updateSettings(
+        { totalSaleProfitVisible: visible },
+        activeUser.name,
+        activeUser.role,
+        'general'
+      );
+    } catch {
+      // Keep local update active even if offline/restricted
+    }
+  }, []);
+
   const setTotalSaleProfitVisible = useCallback((visible: boolean) => {
     if (!canManageTotalSaleProfitRef.current) return;
     setIsTotalSaleProfitVisibleState(visible);
-    try {
-      window.localStorage.setItem(TOTAL_SALE_PROFIT_STORAGE_KEY, visible ? 'true' : 'false');
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, []);
+    persistTotalSaleProfitSetting(visible);
+  }, [persistTotalSaleProfitSetting]);
 
   const toggleTotalSaleProfit = useCallback(() => {
     if (!canManageTotalSaleProfitRef.current) return;
     setIsTotalSaleProfitVisibleState((prev) => {
       const next = !prev;
-      try {
-        window.localStorage.setItem(TOTAL_SALE_PROFIT_STORAGE_KEY, next ? 'true' : 'false');
-      } catch {
-        // Ignore storage quota errors
-      }
+      persistTotalSaleProfitSetting(next);
       return next;
     });
-  }, []);
+  }, [persistTotalSaleProfitSetting]);
 
   // Kept as instant no-passcode alias so existing callers reveal Purchase Cost immediately without any modal
   const openPasscodeModal = showCost;

@@ -16,3 +16,10 @@ release-exports/
 !.env.example
 bun.lock
 bun.lockb
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/local.properties
+*.jks
+*.keystore

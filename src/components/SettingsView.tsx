@@ -2944,7 +2944,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 label={t('Total Sale Profit Summaries (ON / OFF)')}
                 desc={t('Show or hide aggregate Total Sale Profit summaries (Dashboard, Reports, Daily Cash & Branch KPIs). Turning OFF keeps per-item profit ON and remains completely separate from Purchase Cost (F11).')}
                 value={isTotalSaleProfitVisible}
-                onChange={(v) => setTotalSaleProfitVisible(v)}
+                onChange={(v) => {
+                  setSettings({ ...settings, totalSaleProfitVisible: v });
+                  setTotalSaleProfitVisible(v);
+                }}
                 disabled={!canManageTotalSaleProfit || !canEditCurrentSection}
               />
               <ToggleRow label={t('Owner Profit Block (Hide Profit from Staff)')} desc={t('Masks profit figures from non-admin staff roles independently of Purchase Cost (F11)')} value={settings.hideProfitFromStaff} onChange={(v) => setSettings({ ...settings, hideProfitFromStaff: v })} disabled={!canEditCurrentSection} />

@@ -59,6 +59,15 @@ export interface AvailableOnlineZipPackage {
   downloadUrl: string;
 }
 
+export interface AvailableAndroidApkPackage {
+  fileName: string;
+  version: string;
+  buildNumber: string;
+  sizeBytes: number;
+  sha256: string;
+  downloadUrl: string;
+}
+
 export interface HostedUpdateManifestResult {
   ok: boolean;
   diagnosticCode:
@@ -73,6 +82,7 @@ export interface HostedUpdateManifestResult {
   error: string;
   release: AppReleaseRecord | null;
   onlineZip: AvailableOnlineZipPackage | null;
+  androidApk: AvailableAndroidApkPackage | null;
 }
 
 export interface UnifiedUpdaterSnapshot {
@@ -86,6 +96,7 @@ export interface UnifiedUpdaterSnapshot {
   availableVersion: string;
   latestRelease: AppReleaseRecord | null;
   hostedOnlineZip: AvailableOnlineZipPackage | null;
+  hostedAndroidApk: AvailableAndroidApkPackage | null;
   desktopStatus: DesktopUpdaterStatus | null;
   hasNewerVersion: boolean;
   progressPercent: number;
@@ -159,6 +170,7 @@ function getInitialSnapshot(): UnifiedUpdaterSnapshot {
     availableVersion: '',
     latestRelease: null,
     hostedOnlineZip: null,
+    hostedAndroidApk: null,
     desktopStatus: null,
     hasNewerVersion: false,
     progressPercent: 0,
@@ -557,6 +569,7 @@ export async function fetchHostedUpdateManifest(
       error: urlCheck.error,
       release: null,
       onlineZip: null,
+      androidApk: null,
     };
   }
   const fn = typeof fetchImpl === 'function' ? fetchImpl : typeof fetch === 'function' ? fetch : null;
@@ -568,6 +581,7 @@ export async function fetchHostedUpdateManifest(
       error: 'Network fetch unavailable.',
       release: null,
       onlineZip: null,
+      androidApk: null,
     };
   }
 
@@ -585,11 +599,12 @@ export async function fetchHostedUpdateManifest(
       }
     }
   } catch {
-    // Fall through to latest.yml check or offline error
+    // Fall through to latest.yml check, CORS-safe GitHub Releases API fallback, or offline error
   }
 
   let parsedYml: ReturnType<typeof parseLatestYmlClient> | null = null;
   let ymlStatus = 0;
+  let ymlNetworkErr: unknown = null;
   try {
     const yResp = await fn(`${base}/latest.yml`, { method: 'GET', cache: 'no-store' });
     ymlStatus = yResp.status;
@@ -607,18 +622,136 @@ export async function fetchHostedUpdateManifest(
           error: `Remote latest.yml at ${base}/latest.yml is missing required version, path, or sha512 fields.`,
           release: null,
           onlineZip: null,
+          androidApk: null,
         };
       }
     }
   } catch (err) {
-    if (!manifestJson) {
+    ymlNetworkErr = err;
+  }
+
+  // Browser / Capacitor WebView CORS-safe fallback: GitHub redirects `/releases/latest/download/*`
+  // across domains without Access-Control-Allow-Origin, whereas `api.github.com/repos/.../releases/latest`
+  // supports browser CORS and exposes the exact tag, notes, and `.exe` / `.zip` / `.apk` assets.
+  if (!manifestJson && !parsedYml) {
+    const ghMatch = base.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/latest\/download\/?$/i);
+    if (ghMatch) {
+      try {
+        const [, ghOwner, ghRepo] = ghMatch;
+        const ghApiUrl = `https://api.github.com/repos/${ghOwner}/${ghRepo}/releases/latest`;
+        const ghResp = await fn(ghApiUrl, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (ghResp.ok) {
+          const ghData = (await ghResp.json()) as {
+            tag_name?: string;
+            name?: string;
+            body?: string;
+            published_at?: string;
+            html_url?: string;
+            assets?: Array<{
+              name?: string;
+              browser_download_url?: string;
+              size?: number;
+              digest?: string;
+            }>;
+          };
+          const ghVersion = normalizeSemver(String(ghData?.tag_name || ghData?.name || ''));
+          if (isValidSemver(ghVersion)) {
+            const assets = Array.isArray(ghData.assets) ? ghData.assets : [];
+            const exeAsset = assets.find((a) => /\.exe$/i.test(String(a?.name || '')) && !/\.blockmap$/i.test(String(a?.name || '')));
+            const zipAsset = assets.find((a) => /\.zip$/i.test(String(a?.name || '')));
+            const apkAsset = assets.find((a) => /\.apk$/i.test(String(a?.name || '')));
+            const extractSha256 = (digest?: string) => {
+              const raw = String(digest || '').replace(/^sha256:/i, '').trim().toLowerCase();
+              return /^[a-f0-9]{64}$/.test(raw) ? raw : '';
+            };
+            const publishedAt = String(ghData.published_at || new Date().toISOString());
+            const exeUrl =
+              String(exeAsset?.browser_download_url || '').trim() ||
+              String(ghData.html_url || '').trim() ||
+              base;
+
+            const ghRelease: AppReleaseRecord = {
+              id: formatReleaseDocId(ghVersion),
+              version: ghVersion,
+              channel: 'stable',
+              status: 'active',
+              title: String(ghData.name || `MY ERP SHOP v${ghVersion}`),
+              releaseNotes:
+                String(ghData.body || '').trim() ||
+                `MY ERP SHOP v${ghVersion} verified release on GitHub.`,
+              feedUrl: base,
+              downloadUrl: exeUrl,
+              sha512: '',
+              fileSizeBytes: Number(exeAsset?.size || 0),
+              mandatory: false,
+              signatureRequired: false,
+              publisherName: 'MY ERP SHOP',
+              minSupportedVersion: '1.0.0',
+              publishedBy: 'GitHub Releases API',
+              publishedByRole: 'super_admin',
+              publishedAt,
+              updatedAt: publishedAt,
+            };
+
+            const zipSha = extractSha256(zipAsset?.digest);
+            const zipUrl = String(zipAsset?.browser_download_url || '').trim();
+            const ghOnlineZip: AvailableOnlineZipPackage | null =
+              zipAsset?.name && zipUrl && zipSha && validateSecureUpdateUrl(zipUrl).ok
+                ? {
+                    fileName: String(zipAsset.name),
+                    version: ghVersion,
+                    buildNumber: '',
+                    sizeBytes: Number(zipAsset.size || 0),
+                    sha256: zipSha,
+                    downloadUrl: zipUrl,
+                  }
+                : null;
+
+            const apkUrl = String(apkAsset?.browser_download_url || '').trim();
+            const ghAndroidApk: AvailableAndroidApkPackage | null =
+              apkAsset?.name && apkUrl && validateSecureUpdateUrl(apkUrl).ok
+                ? {
+                    fileName: String(apkAsset.name),
+                    version: ghVersion,
+                    buildNumber: '',
+                    sizeBytes: Number(apkAsset.size || 0),
+                    sha256: extractSha256(apkAsset.digest),
+                    downloadUrl: apkUrl,
+                  }
+                : null;
+
+            return {
+              ok: true,
+              diagnosticCode: 'MISSING_LATEST_YML',
+              httpStatus: 200,
+              error: '',
+              release: ghRelease,
+              onlineZip: ghOnlineZip,
+              androidApk: ghAndroidApk,
+            };
+          }
+        }
+      } catch {
+        // Fall through to standard error reporting
+      }
+    }
+
+    if (ymlNetworkErr) {
       return {
         ok: false,
         diagnosticCode: 'NETWORK_OFFLINE',
         httpStatus: 0,
-        error: err instanceof Error ? err.message : 'Unable to reach Firebase Hosting update server.',
+        error:
+          ymlNetworkErr instanceof Error
+            ? ymlNetworkErr.message
+            : 'Unable to reach Firebase Hosting update server.',
         release: null,
         onlineZip: null,
+        androidApk: null,
       };
     }
   }
@@ -633,6 +766,7 @@ export async function fetchHostedUpdateManifest(
         error: `No update manifest found at ${base}/latest.yml (HTTP 404 — Firebase Hosting not yet deployed or release not uploaded).`,
         release: null,
         onlineZip: null,
+        androidApk: null,
       };
     }
     if (ymlStatus === 403 || lastStatus === 403) {
@@ -643,6 +777,7 @@ export async function fetchHostedUpdateManifest(
         error: `Update server returned HTTP 403 Forbidden at ${base}.`,
         release: null,
         onlineZip: null,
+        androidApk: null,
       };
     }
     return {
@@ -652,16 +787,17 @@ export async function fetchHostedUpdateManifest(
       error: `Unable to read release metadata from ${base}.`,
       release: null,
       onlineZip: null,
+      androidApk: null,
     };
   }
 
-  const fileName = parsedYml?.fileName || String(manifestJson?.fileName || '');
+  const fileName = parsedYml?.fileName || String(manifestJson?.fileName || manifestJson?.exeFileName || '');
   const sha512 = parsedYml?.sha512 || String(manifestJson?.sha512 || '');
   const downloadUrl =
     String(manifestJson?.downloadUrl || '').trim() || (fileName ? `${base}/${fileName}` : '');
-  const sizeBytes = parsedYml?.sizeBytes || Number(manifestJson?.sizeBytes || 0);
+  const sizeBytes = parsedYml?.sizeBytes || Number(manifestJson?.sizeBytes || manifestJson?.exeSizeBytes || 0);
   const publishedAt =
-    parsedYml?.releaseDate || String(manifestJson?.verifiedAt || new Date().toISOString());
+    parsedYml?.releaseDate || String(manifestJson?.verifiedAt || manifestJson?.publishedAt || new Date().toISOString());
 
   const release: AppReleaseRecord = {
     id: formatReleaseDocId(resolvedVersion),
@@ -702,6 +838,22 @@ export async function fetchHostedUpdateManifest(
     };
   }
 
+  let androidApk: AvailableAndroidApkPackage | null = null;
+  const apkFileName = String(manifestJson?.apkFileName || '').trim();
+  const apkSha256 = String(manifestJson?.apkSha256 || '').trim().toLowerCase();
+  const apkDownloadUrl =
+    String(manifestJson?.apkDownloadUrl || '').trim() || (apkFileName ? `${base}/${apkFileName}` : '');
+  if (apkFileName && validateSecureUpdateUrl(apkDownloadUrl).ok) {
+    androidApk = {
+      fileName: apkFileName,
+      version: resolvedVersion,
+      buildNumber: String(manifestJson?.buildNumber || ''),
+      sizeBytes: Number(manifestJson?.apkSizeBytes || 0),
+      sha256: /^[a-f0-9]{64}$/.test(apkSha256) ? apkSha256 : '',
+      downloadUrl: apkDownloadUrl,
+    };
+  }
+
   return {
     ok: true,
     diagnosticCode: parsedYml ? 'OK' : 'MISSING_LATEST_YML',
@@ -711,6 +863,7 @@ export async function fetchHostedUpdateManifest(
       : `latest.yml returned HTTP ${ymlStatus || 404}; using verified release-manifest.json metadata.`,
     release,
     onlineZip,
+    androidApk,
   };
 }
 
@@ -897,6 +1050,7 @@ export async function checkForAppUpdates(options?: {
     lastCheckedAt: checkedAt,
     cloudCheckError: cloudError,
     hostedOnlineZip: hostedResult?.onlineZip || null,
+    hostedAndroidApk: hostedResult?.androidApk || null,
     diagnosticCode: hostedResult?.diagnosticCode || state.diagnosticCode,
   });
 

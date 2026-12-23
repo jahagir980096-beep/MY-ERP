@@ -509,6 +509,7 @@ export interface ShopSettings {
   globalSalesEnabled: boolean;
   dailyCashManagementEnforced: boolean;
   hideProfitFromStaff: boolean; // Owner Profit Block
+  totalSaleProfitVisible?: boolean; // Global Monthly / Total Sale Profit ON/OFF synced across devices
   minProfitQar: number; // Minimum profit protection (default QAR 1)
   cardProcessingFeePercent?: number; // ATM / Card machine fee % (default 2.5)
   cardServiceChargeEnabled?: boolean; // Optional QAR 1 additional card service charge

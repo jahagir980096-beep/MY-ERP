@@ -31,6 +31,7 @@ import { useShopTodayYmd } from '../../hooks/useShopToday';
 import { getQatarMonthKey, getRecordQatarDateKey } from '../../utils/qatarDate';
 import { addMoney, roundMoney } from '../../utils/moneyMath';
 import { triggerMobileTapFeedback } from '../../utils/mobileHaptics';
+import { canViewProfitAndCost } from '../../services/security';
 
 export interface MobileDashboardViewProps {
   currentUser: EmployeeUser;
@@ -47,6 +48,8 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
 }) => {
   const { t, isRtl } = useLanguage();
   const { isTotalSaleProfitVisible, isCostRevealed } = useCostVisibility();
+  const canViewProfit = canViewProfitAndCost(currentUser, erpStore.settings.hideProfitFromStaff, erpStore.customRoles);
+  const canShowMonthlyProfit = canViewProfit && isTotalSaleProfitVisible;
   const todayStr = useShopTodayYmd();
   const monthKey = getQatarMonthKey();
   const currency = erpStore.settings.currency || 'QAR';
@@ -222,7 +225,7 @@ export const MobileDashboardView: React.FC<MobileDashboardViewProps> = ({
     {
       id: 'monthly_profit',
       label: t('Monthly Profit'),
-      value: isTotalSaleProfitVisible ? fmt(metrics.monthlyProfit) : MASKED_COST_TEXT,
+      value: canShowMonthlyProfit ? fmt(metrics.monthlyProfit) : MASKED_COST_TEXT,
       sub: monthKey,
       icon: TrendingUp,
       accent: 'from-amber-600 to-orange-600',

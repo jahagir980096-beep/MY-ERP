@@ -86,6 +86,14 @@ export function computeBuildNumber(version, releaseDate = new Date().toISOString
 }
 
 /**
+ * Computes strictly monotonic Android versionCode from semver (major*10000 + minor*100 + patch).
+ */
+export function computeAndroidVersionCode(version) {
+  const { major, minor, patch } = parseSemver(version);
+  return major * 10000 + minor * 100 + patch;
+}
+
+/**
  * Reads current canonical version state from package.json and version-meta.json.
  */
 export function readCurrentVersionState(rootDir = ROOT) {
@@ -215,7 +223,21 @@ export function syncAllVersionFiles(
     updatedFiles.push('public/manifest.json');
   }
 
-  // 5. Legacy literal compatibility (only if a file still contains hardcoded literals)
+  // 5. android/app/build.gradle (Capacitor Android APK versionCode & versionName)
+  const androidGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
+  if (fs.existsSync(androidGradlePath)) {
+    const origGradle = fs.readFileSync(androidGradlePath, 'utf8');
+    const targetCode = computeAndroidVersionCode(cleanVersion);
+    let nextGradle = origGradle
+      .replace(/versionCode\s+\d+/, `versionCode ${targetCode}`)
+      .replace(/versionName\s+"[^"]+"/, `versionName "${cleanVersion}"`);
+    if (nextGradle !== origGradle) {
+      fs.writeFileSync(androidGradlePath, nextGradle, 'utf8');
+      updatedFiles.push('android/app/build.gradle');
+    }
+  }
+
+  // 6. Legacy literal compatibility (only if a file still contains hardcoded literals)
   const appVerPath = path.join(rootDir, 'src', 'config', 'appVersion.ts');
   if (fs.existsSync(appVerPath)) {
     const orig = fs.readFileSync(appVerPath, 'utf8');
@@ -426,6 +448,25 @@ export function auditVersionSync(rootDir = ROOT) {
     );
   }
 
+  // 10. android/app/build.gradle (Capacitor Android APK versionName & versionCode)
+  const androidGradleAuditPath = path.join(rootDir, 'android', 'app', 'build.gradle');
+  if (fs.existsSync(androidGradleAuditPath) && validPkgSemver) {
+    const gradleSrc = fs.readFileSync(androidGradleAuditPath, 'utf8');
+    const expectedCode = computeAndroidVersionCode(pkgVersion);
+    const codeMatch = gradleSrc.match(/versionCode\s+(\d+)/);
+    const nameMatch = gradleSrc.match(/versionName\s+"([^"]+)"/);
+    const actualCode = codeMatch ? Number(codeMatch[1]) : -1;
+    const actualName = nameMatch ? nameMatch[1].trim() : '';
+    const okAndroid = actualCode === expectedCode && actualName === pkgVersion;
+    addCheck(
+      'android/app/build.gradle',
+      okAndroid,
+      okAndroid
+        ? `Android APK synced at v${actualName} (versionCode ${actualCode})`
+        : `Mismatch: versionName="${actualName}", versionCode=${actualCode}, expected="${pkgVersion}" (${expectedCode})`
+    );
+  }
+
   return {
     ok: errors.length === 0,
     pkgVersion,
@@ -513,6 +554,7 @@ const TRANSACTIONAL_VERSION_FILES = [
   'package-lock.json',
   'version-meta.json',
   'public/manifest.json',
+  'android/app/build.gradle',
   'release/release-metadata.json',
 ];
 

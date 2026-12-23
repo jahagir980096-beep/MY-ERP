@@ -3,7 +3,7 @@
   "description": "MY ERP SHOP — Multi-Branch POS & Retail ERP",
   "author": "MY ERP SHOP",
   "private": true,
-  "version": "1.0.28",
+  "version": "1.10.0",
   "main": "electron/main.cjs",
   "type": "module",
   "engines": {
@@ -29,9 +29,16 @@
     "release:patch": "node scripts/version-manager.mjs --release --bump=patch",
     "release:minor": "node scripts/version-manager.mjs --release --bump=minor",
     "release:major": "node scripts/version-manager.mjs --release --bump=major",
-    "export:project-zip": "node scripts/export-project-zip.mjs"
+    "export:project-zip": "node scripts/export-project-zip.mjs",
+    "android:icons": "node scripts/sync-android-icons.mjs",
+    "android:icons:verify": "node scripts/sync-android-icons.mjs --verify-only",
+    "android:sync": "npm run android:icons && npm run build && npx cap sync android",
+    "android:build:apk": "npm run version:check && npm run android:sync && node -e \"require('node:child_process').execSync(process.platform==='win32'?'gradlew.bat assembleRelease':'./gradlew assembleRelease',{cwd:'android',stdio:'inherit'})\""
   },
   "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/jsbarcode": "^3.11.4",
     "@vitejs/plugin-react": "^6.1.1",

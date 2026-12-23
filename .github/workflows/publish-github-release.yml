@@ -1,4 +1,4 @@
-name: Build & Publish MY ERP SHOP Release (EXE + Offline ZIP)
+name: Build & Publish MY ERP SHOP Release (EXE + Offline ZIP + Android APK)
 
 on:
   push:
@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   build-and-publish:
-    name: Build Verified Windows x64 EXE & Offline ZIP
+    name: Build Verified Windows x64 EXE, Offline ZIP & Android APK
     runs-on: ubuntu-latest
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
 
@@ -51,6 +51,12 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
+      - name: Setup Java 17 (for Capacitor Android APK build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Install native NSIS (makensis) & ImageMagick for Windows EXE build
         run: |
           sudo apt-get update -y
@@ -59,7 +65,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Auto-bump unique version (never reuses an existing release version)
+      - name: Auto-bump unique version (uses exact new version if unreleased; never reuses an existing release version)
+        id: version-step
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
@@ -79,7 +86,8 @@ jobs:
               EFFECTIVE_BUMP="patch"
             fi
             EXISTING_GH_TAGS=$(gh release list --limit 200 --json tagName --jq '.[].tagName' 2>/dev/null || true)
-            EFFECTIVE_BUMP="${EFFECTIVE_BUMP}" EXISTING_GH_TAGS="${EXISTING_GH_TAGS}" node --input-type=module -e '
+            EFFECTIVE_BUMP="${EFFECTIVE_BUMP}" EXISTING_GH_TAGS="${EXISTING_GH_TAGS}" EVENT_NAME="${EVENT_NAME}" node --input-type=module -e '
+              import fs from "node:fs";
               import { execFileSync } from "node:child_process";
               import { readCurrentVersionState, incrementSemver, computeBuildNumber, syncAllVersionFiles, auditVersionSync } from "./scripts/version-manager.mjs";
 
@@ -105,22 +113,34 @@ jobs:
 
               const current = readCurrentVersionState(process.cwd());
               const currentTuple = parseTuple(current.version);
-              let baseVersion = current.version;
-              if (highest && (!currentTuple || cmpTuple(highest, currentTuple) > 0)) {
-                baseVersion = `${highest[0]}.${highest[1]}.${highest[2]}`;
-              }
+              const isExplicitlyNewOnPush =
+                process.env.EVENT_NAME === "push" &&
+                currentTuple &&
+                !existingSet.has(current.version) &&
+                (!highest || cmpTuple(currentTuple, highest) > 0);
 
-              const bump = process.env.EFFECTIVE_BUMP || "patch";
-              let nextVersion = incrementSemver(baseVersion, bump);
-              while (existingSet.has(nextVersion)) {
-                nextVersion = incrementSemver(nextVersion, "patch");
+              let nextVersion = current.version;
+              let bumped = "false";
+              if (isExplicitlyNewOnPush) {
+                nextVersion = current.version;
+              } else {
+                bumped = "true";
+                let baseVersion = current.version;
+                if (highest && (!currentTuple || cmpTuple(highest, currentTuple) > 0)) {
+                  baseVersion = `${highest[0]}.${highest[1]}.${highest[2]}`;
+                }
+                const bump = process.env.EFFECTIVE_BUMP || "patch";
+                nextVersion = incrementSemver(baseVersion, bump);
+                while (existingSet.has(nextVersion)) {
+                  nextVersion = incrementSemver(nextVersion, "patch");
+                }
               }
 
               const releaseDate = new Date().toISOString().slice(0, 10);
               const buildNumber = computeBuildNumber(nextVersion, releaseDate);
               const notesInput = (process.env.RELEASE_NOTES_INPUT || "").trim();
               const commitSummary = (process.env.COMMIT_MSG || "").split(/\r?\n/)[0].trim().slice(0, 240);
-              const releaseNotes = notesInput || (commitSummary ? `Auto-release v${nextVersion}: ${commitSummary}` : `MY ERP SHOP v${nextVersion} (${bump} auto-release)`);
+              const releaseNotes = notesInput || (commitSummary ? `Auto-release v${nextVersion}: ${commitSummary}` : current.releaseNotes || `MY ERP SHOP v${nextVersion}`);
 
               syncAllVersionFiles(process.cwd(), {
                 version: nextVersion,
@@ -135,7 +155,10 @@ jobs:
                 console.error("Version sync audit failed:", audit.errors);
                 process.exit(1);
               }
-              console.log(`Auto-bumped version: v${current.version} (base v${baseVersion}) -> v${nextVersion} (Build ${buildNumber})`);
+              if (process.env.GITHUB_OUTPUT) {
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, `bumped=${bumped}\nversion=${nextVersion}\n`);
+              }
+              console.log(`Resolved unified release version: v${current.version} -> v${nextVersion} (Build ${buildNumber}, bumped=${bumped})`);
             '
           else
             npm run version:check
@@ -145,6 +168,8 @@ jobs:
         run: |
           npm run icons:generate
           npm run icons:verify
+          npm run android:icons
+          npm run android:icons:verify
           npm run lint
           npm run build
 
@@ -152,27 +177,55 @@ jobs:
         run: npm run desktop:package-zip -- --skip-build
 
       - name: Run test suite
-        run: npx vitest run --exclude src/services/__tests__/systemAuditConsistencyAndHosting.test.ts
+        run: npx vitest run --maxWorkers=2 --exclude src/services/__tests__/systemAuditConsistencyAndHosting.test.ts
 
       - name: Build & verify Windows x64 NSIS EXE Installer (SHA-512)
         run: |
           node scripts/build-win-nsis-linux.mjs
 
+      - name: Sync & build Android APK (unified version from package.json)
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cd ..
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "${APK_SRC}" ]; then
+            APK_SRC="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
+          if [ ! -f "${APK_SRC}" ]; then
+            echo "::error::Android APK output file not found after assembleRelease!"
+            exit 1
+          fi
+          APK_DEST="release/MY-ERP-SHOP-v${VERSION}.apk"
+          cp "${APK_SRC}" "${APK_DEST}"
+          sha256sum "${APK_DEST}" | awk -v f="$(basename "${APK_DEST}")" '{print $1 "  " f}' > "${APK_DEST}.sha256"
+          ls -lh "${APK_DEST}" "${APK_DEST}.sha256"
+
       - name: Commit bumped version files back to repo (anti-loop [skip ci])
         env:
           EVENT_NAME: ${{ github.event_name }}
           BUMP_TYPE: ${{ github.event.inputs.bump || 'patch' }}
+          BUMPED: ${{ steps.version-step.outputs.bumped || 'false' }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [ "${EVENT_NAME}" = "push" ] || [ "${BUMP_TYPE}" != "none" ]; then
+          if [ "${BUMPED}" = "true" ] || [ "${BUMP_TYPE}" != "none" ]; then
             VERSION=$(node -p "require('./package.json').version")
             BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json package-lock.json version-meta.json public/manifest.json
+            git add package.json package-lock.json version-meta.json public/manifest.json android/app/build.gradle
             if ! git diff --cached --quiet; then
-              git commit -m "chore(release): auto-bump version to v${VERSION} (Build ${BUILD_NUM}) [skip ci]"
+              git commit -m "chore(release): sync unified version to v${VERSION} (Build ${BUILD_NUM}) [skip ci]"
               git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
               git push origin "HEAD:${GITHUB_REF_NAME}"
             fi
@@ -192,7 +245,7 @@ jobs:
           npm run build
           wrangler deploy --config wrangler.jsonc
 
-      - name: Generate SHA-512 checksum file & publish GitHub Release assets
+      - name: Generate checksums & publish GitHub Release assets (EXE + ZIP + Android APK)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_INPUT: ${{ github.event.inputs.tag || '' }}
@@ -209,11 +262,13 @@ jobs:
           EXE_SHA512_FILE="${EXE_FILE}.sha512"
           ZIP_FILE="release/MY-ERP-SHOP-Update-v${VERSION}-build-${BUILD_NUM}.zip"
           ZIP_SHA256_FILE="${ZIP_FILE}.sha256"
+          APK_FILE="release/MY-ERP-SHOP-v${VERSION}.apk"
+          APK_SHA256_FILE="${APK_FILE}.sha256"
 
           sha512sum "${EXE_FILE}" | awk -v f="$(basename "${EXE_FILE}")" '{print $1 "  " f}' > "${EXE_SHA512_FILE}"
 
           RELEASE_MANIFEST_FILE="release/release-manifest.json"
-          EXE_FILE="${EXE_FILE}" ZIP_FILE="${ZIP_FILE}" node -e '
+          EXE_FILE="${EXE_FILE}" ZIP_FILE="${ZIP_FILE}" APK_FILE="${APK_FILE}" node -e '
             const fs = require("fs");
             const crypto = require("crypto");
             const path = require("path");
@@ -221,13 +276,17 @@ jobs:
             const meta = JSON.parse(fs.readFileSync("version-meta.json", "utf8"));
             const exePath = process.env.EXE_FILE;
             const zipPath = process.env.ZIP_FILE;
+            const apkPath = process.env.APK_FILE;
             const exeBuf = fs.readFileSync(exePath);
             const zipBuf = fs.readFileSync(zipPath);
+            const apkBuf = fs.readFileSync(apkPath);
             const exeSha512Base64 = crypto.createHash("sha512").update(exeBuf).digest("base64");
             const zipSha256Hex = crypto.createHash("sha256").update(zipBuf).digest("hex");
+            const apkSha256Hex = crypto.createHash("sha256").update(apkBuf).digest("hex");
             const feedUrl = "https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download";
             const exeName = path.basename(exePath);
             const zipName = path.basename(zipPath);
+            const apkName = path.basename(apkPath);
             const manifest = {
               appId: "com.myshoperp.desktop",
               appName: "MY ERP SHOP",
@@ -240,6 +299,7 @@ jobs:
               mandatory: false,
               feedUrl,
               latestYmlUrl: `${feedUrl}/latest.yml`,
+              fileName: exeName,
               exeFileName: exeName,
               downloadUrl: `${feedUrl}/${exeName}`,
               sha512: exeSha512Base64,
@@ -248,11 +308,15 @@ jobs:
               zipDownloadUrl: `${feedUrl}/${zipName}`,
               zipSha256: zipSha256Hex,
               zipSizeBytes: zipBuf.length,
+              apkFileName: apkName,
+              apkDownloadUrl: `${feedUrl}/${apkName}`,
+              apkSha256: apkSha256Hex,
+              apkSizeBytes: apkBuf.length,
             };
             fs.writeFileSync("release/release-manifest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
           '
 
-          ASSETS=("${EXE_FILE}" "${BLOCKMAP_FILE}" "${EXE_SHA512_FILE}" "${ZIP_FILE}" "${ZIP_SHA256_FILE}" "${RELEASE_MANIFEST_FILE}")
+          ASSETS=("${EXE_FILE}" "${BLOCKMAP_FILE}" "${EXE_SHA512_FILE}" "${ZIP_FILE}" "${ZIP_SHA256_FILE}" "${APK_FILE}" "${APK_SHA256_FILE}" "${RELEASE_MANIFEST_FILE}")
           [ -f "release/latest.yml" ] && ASSETS+=("release/latest.yml")
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
@@ -260,6 +324,6 @@ jobs:
           else
             gh release create "${TAG}" \
               --title "MY ERP SHOP v${VERSION} (Build ${BUILD_NUM})" \
-              --notes "Verified MY ERP SHOP v${VERSION} Windows x64 EXE Installer (SHA-512), Offline/Online Update ZIP (SHA-256), latest.yml, and release-manifest.json for automatic online updates." \
+              --notes "Verified MY ERP SHOP v${VERSION} unified release: Windows x64 EXE Installer (SHA-512), Offline/Online Update ZIP (SHA-256), Android APK (SHA-256), latest.yml, and release-manifest.json." \
               "${ASSETS[@]}"
           fi

@@ -95,6 +95,12 @@ jobs:
             --pattern "*.exe.blockmap" \
             --pattern "${ZIP_NAME}" \
             --pattern "${ZIP_NAME}.sha256"
+          gh release download "${TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --dir firebase-updates/updates \
+            --clobber \
+            --pattern "*.apk" \
+            --pattern "*.apk.sha256" || echo "No APK asset attached to ${TAG}; continuing with desktop/ZIP update files."
           ls -lh firebase-updates/updates/
 
           BASE="https://${RAW_PROJECT_ID}.web.app/updates"
@@ -111,6 +117,9 @@ jobs:
             if (manifest.blockmapFile) manifest.blockmapDownloadUrl = `${base}/${manifest.blockmapFile}`;
             if (manifest.zipFileName) {
               manifest.zipDownloadUrl = `${base}/${manifest.zipFileName}`;
+            }
+            if (manifest.apkFileName && fs.existsSync(path.join(dir, manifest.apkFileName))) {
+              manifest.apkDownloadUrl = `${base}/${manifest.apkFileName}`;
             }
             fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
           '
@@ -158,6 +167,18 @@ jobs:
               }
               fs.appendFileSync(process.env.GITHUB_OUTPUT, `zip_file=${manifest.zipFileName}\n`);
               console.log(`ZIP Verified OK: ${manifest.zipFileName} (${actualSha256})`);
+            }
+            if (manifest.apkFileName) {
+              const apkPath = path.join(updatesDir, manifest.apkFileName);
+              const apkShaPath = `${apkPath}.sha256`;
+              if (fs.existsSync(apkPath) && fs.existsSync(apkShaPath)) {
+                const actualApkSha256 = crypto.createHash("sha256").update(fs.readFileSync(apkPath)).digest("hex");
+                const recordedApkSha256 = fs.readFileSync(apkShaPath, "utf8").trim().split(/\s+/)[0].toLowerCase();
+                if (actualApkSha256 !== recordedApkSha256 || (manifest.apkSha256 && actualApkSha256 !== String(manifest.apkSha256).toLowerCase())) {
+                  throw new Error(`APK SHA-256 mismatch! actual=${actualApkSha256}, file=${recordedApkSha256}, manifest=${manifest.apkSha256}`);
+                }
+                console.log(`APK Verified OK: ${manifest.apkFileName} (${actualApkSha256})`);
+              }
             }
             console.log(`Manifest Verified OK: v${manifest.version} (Build ${manifest.buildNumber || "n/a"})`);
           '

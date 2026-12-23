@@ -64,6 +64,7 @@ import {
   encodeCostCode,
   normalizeDisplayedPriceCode,
   canEditSellingPrice,
+  canViewInvoiceProfitPolicy,
 } from '../services/security';
 import { resolveTranslatedName, getEffectiveLocalLang } from '../services/autoTranslate';
 import { InvoiceCopyMode, InvoiceModal } from './InvoiceModal';
@@ -142,16 +143,11 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     erpStore.settings.fixedSellingPriceEnabled,
     'pos'
   );
-  const isSuper = isSuperAdmin(currentUser.role);
-  const userCustomRole = currentUser.customRoleId
-    ? erpStore.customRoles.find((r) => r.id === currentUser.customRoleId)
-    : undefined;
-  const canSeeItemWiseProfit =
-    isSuper ||
-    isAdmin ||
-    (userCustomRole
-      ? !erpStore.settings.hideProfitFromStaff && Boolean(userCustomRole.canViewProfit)
-      : !erpStore.settings.hideProfitFromStaff);
+  const canSeeItemWiseProfit = canViewInvoiceProfitPolicy(
+    currentUser,
+    erpStore.settings.hideProfitFromStaff,
+    erpStore.customRoles
+  );
   const canSeePricePoints = erpStore.canViewPricePoints(currentUser);
   const canSeeSellingPrice = erpStore.canViewSellingPrice(currentUser);
   const cardEnabled = erpStore.settings.cardPaymentEnabled !== false;
@@ -4942,13 +4938,23 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   placeholder={t('Warranty notes, delivery info, or bill remarks...')}
                   className="w-full h-8 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 focus:border-cyan-500 rounded-lg px-2.5 text-[11px] text-slate-900 dark:text-white outline-none disabled:opacity-55"
                 />
-                <div className="flex items-center justify-between font-mono text-[10px] tabular-nums px-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[10px] tabular-nums px-0.5">
                   <span className="text-slate-500 dark:text-slate-400 truncate">
                     {t('Cost')}: <span className="ltr-keep">{canRevealCost ? `QAR ${totalCartCost.toFixed(2)}` : MASKED_COST_TEXT}</span>
                   </span>
                   {canSeeItemWiseProfit && (
+                    <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                      {t('Sale')}: <span className="ltr-keep">QAR {Math.max(0, taxable - cartCardDeduction).toFixed(2)}</span>
+                    </span>
+                  )}
+                  {canSeeItemWiseProfit && (
                     <span className={`font-medium truncate ${totalCartProfit < minProfitQar ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                      {t('Est. Profit')}: <span className="ltr-keep">QAR {totalCartProfit.toFixed(2)}</span>
+                      {totalCartProfit < 0
+                        ? `${t('Loss')}: `
+                        : `${t('Est. Profit')}: `}
+                      <span className="ltr-keep">
+                        {totalCartProfit < 0 ? `-QAR ${Math.abs(totalCartProfit).toFixed(2)}` : `QAR ${totalCartProfit.toFixed(2)}`}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -5156,7 +5162,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                       />
                     </div>
 
-                    {(isSuper || isAdmin) && (
+                    {isAdmin && (
                       <div className="flex flex-wrap items-center gap-1 pt-0.5">
                         <input
                           type="number"
@@ -5178,7 +5184,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         />
                       </div>
                     )}
-                    {!isAdmin && !isSuper && parsedManualCardNet !== undefined && (
+                    {!isAdmin && parsedManualCardNet !== undefined && (
                       <input
                         type="password"
                         disabled={isLockedViewOnly}

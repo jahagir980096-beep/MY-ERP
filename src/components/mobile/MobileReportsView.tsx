@@ -19,6 +19,7 @@ import { addMoney, roundMoney } from '../../utils/moneyMath';
 import { UnifiedPrintHeader } from '../UnifiedPrintHeader';
 import { printElementInHiddenIframe } from '../../utils/directPrint';
 import { computeMobileStockCalculation } from '../../services/mobileWebStockService';
+import { canViewProfitAndCost } from '../../services/security';
 
 export interface MobileReportsViewProps {
   currentUser: EmployeeUser;
@@ -26,9 +27,11 @@ export interface MobileReportsViewProps {
 
 type ReportTab = 'sales' | 'purchase' | 'stock' | 'profit' | 'branch';
 
-export const MobileReportsView: React.FC<MobileReportsViewProps> = () => {
+export const MobileReportsView: React.FC<MobileReportsViewProps> = ({ currentUser }) => {
   const { t, dir } = useLanguage();
   const { isTotalSaleProfitVisible, isCostRevealed } = useCostVisibility();
+  const canViewProfit = canViewProfitAndCost(currentUser, erpStore.settings.hideProfitFromStaff, erpStore.customRoles);
+  const canShowMonthlyProfit = canViewProfit && isTotalSaleProfitVisible;
   const todayStr = useShopTodayYmd();
   const monthKey = getQatarMonthKey();
   const currency = erpStore.settings.currency || 'QAR';
@@ -280,11 +283,11 @@ export const MobileReportsView: React.FC<MobileReportsViewProps> = () => {
             </div>
             <div className="flex justify-between"><span>{t('Net Sales Revenue')}:</span><strong>{currency} {reportData.monthlyProfit.salesNetRevenue.toFixed(2)}</strong></div>
             <div className="flex justify-between"><span>{t('COGS')}:</span><strong>{isCostRevealed ? `${currency} ${reportData.monthlyProfit.totalCogs.toFixed(2)}` : MASKED_COST_TEXT}</strong></div>
-            <div className="flex justify-between"><span>{t('Gross Profit')}:</span><strong>{isTotalSaleProfitVisible ? `${currency} ${reportData.monthlyProfit.grossProfit.toFixed(2)}` : MASKED_COST_TEXT}</strong></div>
+            <div className="flex justify-between"><span>{t('Gross Profit')}:</span><strong>{canShowMonthlyProfit ? `${currency} ${reportData.monthlyProfit.grossProfit.toFixed(2)}` : MASKED_COST_TEXT}</strong></div>
             <div className="flex justify-between"><span>{t('Operating Expenses')}:</span><strong className="text-rose-600">-{currency} {reportData.monthlyProfit.operatingExpenses.toFixed(2)}</strong></div>
             <div className="flex justify-between text-base font-black text-emerald-700 dark:text-emerald-400 pt-2 border-t border-slate-200 dark:border-slate-700">
               <span>{t('Net Monthly Profit')}:</span>
-              <span>{isTotalSaleProfitVisible ? `${currency} ${reportData.monthlyProfit.monthlyProfit.toFixed(2)}` : MASKED_COST_TEXT}</span>
+              <span>{canShowMonthlyProfit ? `${currency} ${reportData.monthlyProfit.monthlyProfit.toFixed(2)}` : MASKED_COST_TEXT}</span>
             </div>
           </div>
         )}

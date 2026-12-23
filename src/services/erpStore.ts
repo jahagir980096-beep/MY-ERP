@@ -414,6 +414,7 @@ import {
   canModifySettingSection,
   canViewProfitAndCost,
   canViewProfitPolicy,
+  canViewInvoiceProfitPolicy,
   canViewCostPolicy,
   canViewSellingPricePolicy,
   canViewPricePointsPolicy,
@@ -22203,6 +22204,11 @@ class ErpDataStore {
     if (isSuperAdmin(userRole)) return true;
     if (this.settings.hideProfitFromStaff) return false;
     return userRole === 'branch_admin' || userRole === 'accountant';
+  }
+
+  canViewInvoiceProfit(user?: EmployeeUser): boolean {
+    if (!user) return false;
+    return canViewInvoiceProfitPolicy(user, this.settings.hideProfitFromStaff, this.customRoles);
   }
 
   // --- Catalog Product Add / Edit with Duplicate Prevention ---

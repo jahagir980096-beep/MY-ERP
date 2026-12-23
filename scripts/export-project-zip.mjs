@@ -170,14 +170,23 @@ function collectProjectFiles(rootDir, currentRel = '', acc = []) {
 
     if (item.isDirectory()) {
       if (EXCLUDED_DIRS.has(item.name)) continue;
-      if (relPath === 'public/assets/aistudio') continue;
+      if (
+        relPath === 'public/assets/aistudio' ||
+        relPath === 'android/.gradle' ||
+        relPath === 'android/build' ||
+        relPath === 'android/app/build' ||
+        relPath === 'android/app/src/main/assets/public'
+      ) {
+        continue;
+      }
       collectProjectFiles(rootDir, relPath, acc);
       continue;
     }
 
     if (item.isFile()) {
       if (EXCLUDED_FILES.has(item.name)) continue;
-      if (item.name.endsWith('.log')) continue;
+      if (item.name.endsWith('.log') || item.name.endsWith('.jks') || item.name.endsWith('.keystore')) continue;
+      if (relPath === 'android/local.properties') continue;
       if (item.name.startsWith('.env.') && item.name !== '.env.example') continue;
       const stat = fs.statSync(absPath);
       acc.push({

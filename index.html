@@ -38,13 +38,19 @@
   <body class="bg-slate-50 text-slate-900 dark:bg-[#0b1220] dark:text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
     <div id="root"></div>
     <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-            .then((reg) => console.log('[PWA] Service Worker registered:', reg.scope))
-            .catch((err) => console.warn('[PWA] Service Worker registration skipped:', err));
-        });
-      }
+      (function () {
+        var isNativeCap = false;
+        try {
+          isNativeCap = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+        } catch (e) {}
+        if (!isNativeCap && 'serviceWorker' in navigator) {
+          window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+              .then((reg) => console.log('[PWA] Service Worker registered:', reg.scope))
+              .catch((err) => console.warn('[PWA] Service Worker registration skipped:', err));
+          });
+        }
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

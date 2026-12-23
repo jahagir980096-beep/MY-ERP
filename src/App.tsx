@@ -521,6 +521,12 @@ export default function App() {
             prev.status !== found.status ||
             prevMods !== nextMods ||
             prev.customRoleId !== found.customRoleId ||
+            prev.canViewProfit !== found.canViewProfit ||
+            prev.canViewCostPrice !== found.canViewCostPrice ||
+            prev.canViewSellingPrice !== found.canViewSellingPrice ||
+            prev.canViewPricePoints !== found.canViewPricePoints ||
+            prev.canEditSellingPrice !== found.canEditSellingPrice ||
+            prev.canEditCostPrice !== found.canEditCostPrice ||
             (nextTheme && prevTheme !== nextTheme)
           ) {
             return { ...found, preferences: found.preferences ? { ...found.preferences } : prev.preferences };
@@ -1907,7 +1913,7 @@ export default function App() {
     ) {
       return true;
     }
-    if (moduleId === 'profit_reports' && !erpStore.canViewProfit(user.role)) return false;
+    if (moduleId === 'profit_reports' && !erpStore.canViewProfit(user.role, user)) return false;
     if ((moduleId === 'settings' || moduleId === 'software_updates') && canUseLocalUpdateCenter(user)) {
       return true;
     }

@@ -34,9 +34,9 @@ import {
   resolveNoStockTargetCategory,
 } from '../../utils/categoryIsolation';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { useCostVisibility } from '../../contexts/CostVisibilityContext';
+import { useCostVisibility, MASKED_COST_TEXT } from '../../contexts/CostVisibilityContext';
 import { useShopTodayYmd } from '../../hooks/useShopToday';
-import { isReadOnlySupervisor } from '../../services/security';
+import { canViewInvoiceProfitPolicy, isReadOnlySupervisor } from '../../services/security';
 import { addMoney, roundMoney, subMoney } from '../../utils/moneyMath';
 import { triggerMobileTapFeedback } from '../../utils/mobileHaptics';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
@@ -84,6 +84,11 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
   const { isCostRevealed } = useCostVisibility();
   const todayStr = useShopTodayYmd();
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
+  const canSeeItemWiseProfit = canViewInvoiceProfitPolicy(
+    currentUser,
+    erpStore.settings.hideProfitFromStaff,
+    erpStore.customRoles
+  );
   const currency = erpStore.settings.currency || 'QAR';
   const activeBranchId =
     erpStore.activeBranchId === 'ALL'
@@ -505,6 +510,14 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
     return erpStore.calculateCardSettlement(grandTotal, undefined, cardTipsVal);
   }, [paymentMethod, grandTotal, cardTipsVal]);
 
+  const billCardDeduction = cardPreview ? roundMoney(Math.max(0, cardPreview.cardTotalDeduction || 0)) : 0;
+  const totalBillCost = useMemo(
+    () => roundMoney(billLines.reduce((sum, l) => addMoney(sum, roundMoney(Number(l.product.purchaseCost || 0) * l.qty)), 0)),
+    [billLines]
+  );
+  const totalBillNetSale = Math.max(0, subMoney(grandTotal, billCardDeduction));
+  const totalBillProfit = subMoney(totalBillNetSale, totalBillCost);
+
   const handleCompleteSale = async () => {
     if (isReadOnly || billLines.length === 0 || submitting) return;
     setSubmitting(true);
@@ -851,6 +864,18 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
                       {isCostRevealed && line.product.purchaseCost > 0
                         ? ` · ${t('Cost')}: ${currency} ${line.product.purchaseCost.toFixed(2)}`
                         : ''}
+                      {canSeeItemWiseProfit && (() => {
+                        const rawLineSale = roundMoney(line.qty * line.unitPrice);
+                        const share = subtotal > 0 ? rawLineSale / subtotal : 0;
+                        const netLine = Math.max(0, rawLineSale - (discountVal + billCardDeduction) * share);
+                        const lineCost = roundMoney(Number(line.product.purchaseCost || 0) * line.qty);
+                        const lineProfit = roundMoney(netLine - lineCost);
+                        return (
+                          <span className={`ml-1.5 font-bold ${lineProfit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                            · {lineProfit < 0 ? `${t('Loss')}: -${currency} ${Math.abs(lineProfit).toFixed(2)}` : `${t('Profit')}: ${currency} ${lineProfit.toFixed(2)}`}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
                   <button
@@ -1063,6 +1088,21 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
               {currency} {grandTotal.toFixed(2)}
             </span>
           </div>
+          {canSeeItemWiseProfit && billLines.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 font-mono text-[10.5px] ltr-keep">
+              <span className="text-slate-600 dark:text-slate-300">
+                {t('Cost')}: {isCostRevealed ? `${currency} ${totalBillCost.toFixed(2)}` : MASKED_COST_TEXT}
+              </span>
+              <span className="text-slate-700 dark:text-slate-200 font-bold">
+                {t('Sale')}: {currency} {totalBillNetSale.toFixed(2)}
+              </span>
+              <span className={`font-black ${totalBillProfit < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                {totalBillProfit < 0
+                  ? `${t('Loss')}: -${currency} ${Math.abs(totalBillProfit).toFixed(2)}`
+                  : `${t('Profit')}: ${currency} ${totalBillProfit.toFixed(2)}`}
+              </span>
+            </div>
+          )}
           {paymentMethod === 'cash' && returnChange > 0 && (
             <div className="flex items-center justify-between text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 ltr-keep">
               <span>{t('Return Change')}:</span>
