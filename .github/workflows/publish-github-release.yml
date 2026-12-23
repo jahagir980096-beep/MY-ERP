@@ -51,11 +51,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Setup Java 17 (for Capacitor Android APK build)
+      - name: Setup Java 21 (for Capacitor 7 Android APK build)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Install native NSIS (makensis) & ImageMagick for Windows EXE build
         run: |
