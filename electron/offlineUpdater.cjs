@@ -1721,10 +1721,14 @@ function rollbackFromBackup(appDataDir, options = {}) {
  * }} options
  */
 function installOfflineZipPackage(zipInput, options) {
+  const isOnlineZip = options && options.method === 'online-zip';
+  const historyMethod = isOnlineZip ? 'online' : (options?.method || 'offline-zip');
+  const packageLabel = isOnlineZip ? 'Online Update ZIP' : 'Offline ZIP';
+
   const emit = (stage, percent, message) => {
     if (typeof options.onProgress === 'function') {
       try {
-        options.onProgress({ method: 'offline-zip', stage, percent, message });
+        options.onProgress({ method: historyMethod, stage, percent, message });
       } catch {
         // Ignore progress listener errors
       }
@@ -1734,7 +1738,7 @@ function installOfflineZipPackage(zipInput, options) {
   const paths = getUpdatePaths(options.appDataDir);
   const currentState = getInstalledUpdateState(options.appDataDir, options.fallbackInfo);
 
-  emit('validating', 10, 'Validating Offline ZIP package structure, manifest, and SHA-256 checksums...');
+  emit('validating', 10, `Validating ${packageLabel} package structure, manifest, and SHA-256 checksums...`);
   const validation = validateOfflineZipPackage(zipInput, {
     currentVersion: currentState.installedVersion,
     currentBuildNumber: currentState.buildNumber,
@@ -1849,7 +1853,7 @@ function installOfflineZipPackage(zipInput, options) {
     });
 
     appendUpdateHistory(options.appDataDir, {
-      method: 'offline-zip',
+      method: historyMethod,
       fromVersion: currentState.installedVersion,
       fromBuildNumber: currentState.buildNumber,
       toVersion: targetManifest.version,
@@ -1857,7 +1861,7 @@ function installOfflineZipPackage(zipInput, options) {
       status: 'installed',
       fileName: validation.fileName,
       backupPath: backupMeta.backupPath,
-      message: `Offline ZIP v${targetManifest.version} (Build ${targetManifest.buildNumber}) installed and verified.`,
+      message: `${packageLabel} v${targetManifest.version} (Build ${targetManifest.buildNumber}) installed and verified.`,
       rolledBack: false,
     });
 
@@ -1923,7 +1927,7 @@ function installOfflineZipPackage(zipInput, options) {
     }
 
     appendUpdateHistory(options.appDataDir, {
-      method: 'offline-zip',
+      method: historyMethod,
       fromVersion: currentState.installedVersion,
       fromBuildNumber: currentState.buildNumber,
       toVersion: targetManifest.version,

@@ -13,17 +13,20 @@ import {
   GitBranch,
   UserCheck,
   Tag,
+  Wallet,
+  FileText,
 } from 'lucide-react';
 import {
   EmployeeUser,
   PaymentMethod,
   DriverCollection,
   DriverCollectionTask,
+  DailyCashVoucher,
   Language,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
 import { isAdminRole, isReadOnlySupervisor, isSuperAdmin } from '../services/security';
-import { resolveUserBranchScope } from '../services/supervisorDriverStoreService';
+import { resolveUserBranchScope, roundMoney } from '../services/supervisorDriverStoreService';
 import { UI_LANGUAGES_ORDERED } from '../i18n/translations';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getQatarTimeString, getQatarTodayYmd, shiftYmdDate } from '../utils/qatarDate';
@@ -32,6 +35,7 @@ import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintFooter, UnifiedPrintHeader } from './UnifiedPrintHeader';
 import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
+import { OfficialCashVoucherModal } from './OfficialCashVoucherModal';
 
 interface DriverCollectionViewProps {
   currentUser: EmployeeUser;
@@ -142,7 +146,9 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const [allocRemarks, setAllocRemarks] = useState('');
 
   // Tab Switcher + Assigned Tasks Workflow State
-  const [activeTab, setActiveTab] = useState<'tasks' | 'handover'>('tasks');
+  const [, setLiveTick] = useState(0);
+  const [previewVoucher, setPreviewVoucher] = useState<DailyCashVoucher | null>(null);
+  const [activeTab, setActiveTab] = useState<'branch_cash' | 'tasks' | 'handover'>('branch_cash');
   const [taskActionModal, setTaskActionModal] = useState<{
     task: DriverCollectionTask;
     mode: 'confirm' | 'dispute';
@@ -150,6 +156,29 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
   const [taskCashInput, setTaskCashInput] = useState('');
   const [taskDisputeReason, setTaskDisputeReason] = useState('');
   const [taskBusy, setTaskBusy] = useState(false);
+
+  useEffect(() => {
+    erpStore.ensureModuleCollectionsBound('driver_collection');
+    erpStore.ensureModuleCollectionsBound('supervisor_portal');
+    const unsub = erpStore.subscribe(() => setLiveTick((v) => v + 1));
+    return () => unsub();
+  }, []);
+
+  const closedDailyCashSig = useMemo(
+    () =>
+      erpStore.dailyCashRecords
+        .filter((r) => r.status !== 'pending')
+        .map((r) => `${r.id}:${r.closedAt || ''}:${r.actualCountedCash || 0}:${r.status}`)
+        .sort()
+        .join('|'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.dailyCashRecords, erpStore.storeVersion],
+  );
+
+  useEffect(() => {
+    erpStore.reconcileClosedDailyCashCollections(userBranchScope.allowedBranchIds, userBranchScope.mode === 'all');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closedDailyCashSig, userBranchScope.mode, userBranchScope.allowedBranchIds.join(',')]);
 
   // Consume deep-link from NotificationBell / ToastContainer (open exact Driver Task or Handover record)
   useEffect(() => {
@@ -305,8 +334,71 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
     return true;
   });
 
-  const totalCollected = rows.reduce((s, r) => s + (r.amountGivenToSupervisor ?? r.actualAmountReceived), 0);
-  const totalPendingDriver = rows.reduce((s, r) => s + (r.pendingDriverBalance ?? Math.max(0, -r.difference)), 0);
+  const branchCashRows = (branchFilter === 'ALL' && canViewAllBranches
+    ? erpStore.branchCashCollections
+    : erpStore.branchCashCollections.filter((c) => erpStore.isSameBranch(c.branchId, branchFilter))
+  )
+    .filter((c) => c.status !== 'cancelled')
+    .filter((c) => {
+      const q = searchDriver.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        (c.closingRefNumber || '').toLowerCase().includes(q) ||
+        (c.collectionRefNumber || '').toLowerCase().includes(q) ||
+        (c.branchShopName || c.branchName || '').toLowerCase().includes(q) ||
+        (c.driverName || '').toLowerCase().includes(q) ||
+        (c.salesmanName || '').toLowerCase().includes(q) ||
+        (c.supervisorName || '').toLowerCase().includes(q) ||
+        (c.voucherNumber || '').toLowerCase().includes(q) ||
+        (c.closingDate || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => String(b.createdAt || b.closingDate || '').localeCompare(String(a.createdAt || a.closingDate || '')));
+
+  const driverCashSummary = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        driverName: string;
+        count: number;
+        collected: number;
+        withDriver: number;
+        confirmed: number;
+        pendingPickup: number;
+      }
+    >();
+    branchCashRows.forEach((c) => {
+      const name = String(c.driverName || '').trim() || t('Unassigned / Pending Pickup');
+      const cur = map.get(name) || {
+        driverName: name,
+        count: 0,
+        collected: 0,
+        withDriver: 0,
+        confirmed: 0,
+        pendingPickup: 0,
+      };
+      cur.count += 1;
+      cur.collected = roundMoney(cur.collected + (c.driverReceivedAmount || 0));
+      cur.confirmed = roundMoney(cur.confirmed + (c.supervisorReceivedAmount || 0));
+      cur.withDriver = roundMoney(cur.withDriver + Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0)));
+      cur.pendingPickup = roundMoney(cur.pendingPickup + Math.max(0, c.remainingPendingAmount || 0));
+      map.set(name, cur);
+    });
+    return Array.from(map.values()).sort((a, b) => b.collected - a.collected || b.pendingPickup - a.pendingPickup);
+  }, [branchCashRows, t]);
+
+  const branchCashDriverPickedUp = roundMoney(branchCashRows.reduce((s, c) => s + (c.driverReceivedAmount || 0), 0));
+  const branchCashSupConfirmed = roundMoney(branchCashRows.reduce((s, c) => s + (c.supervisorReceivedAmount || 0), 0));
+  const branchCashWithDriver = roundMoney(
+    branchCashRows.reduce((s, c) => s + Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0)), 0),
+  );
+  const branchCashPendingPickup = roundMoney(
+    branchCashRows.reduce((s, c) => s + Math.max(0, c.remainingPendingAmount || 0), 0),
+  );
+
+  const legacyRowsCollected = rows.reduce((s, r) => s + (r.amountGivenToSupervisor ?? r.actualAmountReceived), 0);
+  const legacyRowsDriverPicked = rows.reduce((s, r) => s + (r.totalCashCollected ?? r.expectedCollection ?? 0), 0);
+  const legacyRowsPendingDriver = rows.reduce((s, r) => s + (r.pendingDriverBalance ?? Math.max(0, -r.difference)), 0);
 
   const driverTasks = (branchFilter === 'ALL' && canViewAllBranches
     ? erpStore.driverCollectionTasks
@@ -329,7 +421,29 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
     );
   });
 
-  const awaitingConfirmCount = driverTasks.filter((t) => t.status === 'submitted_to_supervisor').length;
+  const tasksDriverPicked = roundMoney(
+    driverTasks.reduce((s, tk) => s + Number(tk.collectedCash ?? 0), 0),
+  );
+  const tasksSupConfirmed = roundMoney(
+    driverTasks
+      .filter((tk) => tk.status === 'challan_approved' || tk.status === 'received_confirmed')
+      .reduce((s, tk) => s + Number(tk.physicalCashReceived ?? tk.collectedCash ?? 0), 0),
+  );
+  const tasksPendingDriver = roundMoney(
+    driverTasks
+      .filter((tk) => tk.status !== 'challan_approved' && tk.status !== 'received_confirmed')
+      .reduce((s, tk) => s + Number(tk.collectedCash ?? tk.collectionAmount ?? 0), 0),
+  );
+
+  const totalDriverCollectedAll = roundMoney(branchCashDriverPickedUp + legacyRowsDriverPicked + tasksDriverPicked);
+  const totalCollected = roundMoney(branchCashSupConfirmed + legacyRowsCollected + tasksSupConfirmed);
+  const totalPendingDriver = roundMoney(
+    branchCashWithDriver + branchCashPendingPickup + legacyRowsPendingDriver + tasksPendingDriver,
+  );
+
+  const awaitingConfirmCount =
+    driverTasks.filter((t) => t.status === 'submitted_to_supervisor').length +
+    branchCashRows.filter((c) => c.status === 'handover_pending').length;
 
   const brandSummary = useMemo(() => {
     const map: Record<string, number> = {};
@@ -470,6 +584,10 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
           </div>
 
           <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono">
+            <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-sans">{t('Driver Collected')}</span>
+            <span className="font-bold tabular-nums text-cyan-700 dark:text-cyan-400 ltr-keep">QAR {totalDriverCollectedAll.toFixed(2)}</span>
+          </div>
+          <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono">
             <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-sans">{t('Given to Supervisor')}</span>
             <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400 ltr-keep">QAR {totalCollected.toFixed(2)}</span>
           </div>
@@ -484,28 +602,45 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
 
       {canViewAllBranches && erpStore.getAuthorizedBranches(currentUser).length > 1 && (() => {
         const authBranches = erpStore.getAuthorizedBranches(currentUser);
+        const allBranchCols = erpStore.branchCashCollections.filter((c) => c.status !== 'cancelled');
         const allTasks = erpStore.driverCollectionTasks;
         const allCols = erpStore.driverCollections;
         let totTasks = 0;
         let totPending = 0;
         let totAmt = 0;
         const items: BranchSelectorBoxItem[] = authBranches.map((b) => {
+          const bBranchCols = allBranchCols.filter((c) => erpStore.isSameBranch(c.branchId, b.id));
           const bTasks = allTasks.filter((tk) => erpStore.isSameBranch(tk.branchId, b.id));
           const bCols = allCols.filter((c) => erpStore.isSameBranch(c.branchId, b.id));
+          const pendingBranchCols = bBranchCols.filter(
+            (c) =>
+              roundMoney(Math.max(0, c.remainingPendingAmount || 0)) > 0.009 ||
+              roundMoney(Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0))) > 0.009,
+          );
           const pendingTasks = bTasks.filter((tk) => tk.status !== 'challan_approved' && tk.status !== 'received_confirmed');
-          const pendingAmt = pendingTasks.reduce((s, tk) => s + Number(tk.collectedCash ?? tk.collectionAmount ?? 0), 0);
-          totTasks += bCols.length + bTasks.length;
-          totPending += pendingTasks.length;
-          totAmt += pendingAmt;
+          const pendingAmt = roundMoney(
+            pendingBranchCols.reduce(
+              (s, c) =>
+                s +
+                Math.max(0, c.remainingPendingAmount || 0) +
+                Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0)),
+              0,
+            ) + pendingTasks.reduce((s, tk) => s + Number(tk.collectedCash ?? tk.collectionAmount ?? 0), 0),
+          );
+          const recCount = bBranchCols.length + bCols.length + bTasks.length;
+          const pendCount = pendingBranchCols.length + pendingTasks.length;
+          totTasks += recCount;
+          totPending += pendCount;
+          totAmt = roundMoney(totAmt + pendingAmt);
           return {
             id: b.id,
             name: b.shopName || b.name,
             code: b.branchCode,
             metric1Label: t('Records'),
-            metric1Value: bCols.length + bTasks.length,
+            metric1Value: recCount,
             metric2Label: t('Pending'),
-            metric2Value: pendingTasks.length,
-            metric2Alert: pendingTasks.length > 0,
+            metric2Value: pendCount,
+            metric2Alert: pendCount > 0,
             amountLabel: t('Amount'),
             amountValue: `QAR ${pendingAmt.toFixed(2)}`,
           };
@@ -551,6 +686,23 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={() => setActiveTab('branch_cash')}
+            className={`px-4 py-2 rounded-xl font-bold flex items-center gap-2 transition ${
+              activeTab === 'branch_cash'
+                ? 'bg-[#8E335C] text-white shadow'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>{t('Branch Cash Collections (Driver Portal)')} ({branchCashRows.length})</span>
+            {(branchCashWithDriver > 0.009 || branchCashPendingPickup > 0.009) && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-black tabular-nums">
+                QAR {(branchCashWithDriver + branchCashPendingPickup).toFixed(0)}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('tasks')}
             className={`px-4 py-2 rounded-xl font-bold flex items-center gap-2 transition ${
               activeTab === 'tasks'
@@ -591,7 +743,164 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
         </div>
       </div>
 
-      {activeTab === 'tasks' ? (
+      {activeTab === 'branch_cash' ? (
+        <div className="space-y-4">
+          {driverCashSummary.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2.5">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#7D1747] dark:text-rose-300 flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5" />
+                {t('Driver-Wise Cash Summary (Branch Closings)')}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                {driverCashSummary.map((ds) => (
+                  <div
+                    key={ds.driverName}
+                    className="rounded-xl border border-[#E6B8C8] dark:border-slate-700 bg-[#FFF9FB] dark:bg-slate-950 p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-slate-900 dark:text-white truncate">{ds.driverName}</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FCE7EF] text-[#7D1747] dark:bg-rose-950 dark:text-rose-200 tabular-nums">
+                        {ds.count} {t('Entries')}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono tabular-nums">
+                      <div>
+                        <span className="font-sans text-[10px] text-slate-500 block">{t('Driver Collected')}</span>
+                        <span className="font-bold text-cyan-700 dark:text-cyan-400">QAR {ds.collected.toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="font-sans text-[10px] text-slate-500 block">{t('Supervisor Confirmed')}</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">QAR {ds.confirmed.toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="font-sans text-[10px] text-slate-500 block">{t('Cash in Hand (Driver)')}</span>
+                        <span className={`font-bold ${ds.withDriver > 0.009 ? 'text-amber-600' : 'text-slate-500'}`}>
+                          QAR {ds.withDriver.toFixed(2)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-sans text-[10px] text-slate-500 block">{t('Remaining Pickup')}</span>
+                        <span className={`font-bold ${ds.pendingPickup > 0.009 ? 'text-rose-600' : 'text-slate-500'}`}>
+                          QAR {ds.pendingPickup.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  {t('All Branch Cash Collections (Driver Portal & Daily Closing)')}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('Shows every branch Daily Cash Closing picked up by drivers, cash in driver hand, supervisor confirmations, and official cash vouchers.')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold tabular-nums">
+                <span className="text-cyan-700 dark:text-cyan-400">
+                  {t('Picked Up')}: QAR {branchCashDriverPickedUp.toFixed(2)}
+                </span>
+                <span className="text-amber-600">
+                  {t('With Driver')}: QAR {branchCashWithDriver.toFixed(2)}
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  {t('Confirmed')}: QAR {branchCashSupConfirmed.toFixed(2)}
+                </span>
+              </div>
+            </div>
+
+            {branchCashRows.length === 0 ? (
+              <div className="p-8 text-center text-slate-500 bg-slate-50 dark:bg-slate-950 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                {t('No Branch Cash Collection records found for the selected branch/filter.')}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className={`w-full ${isRtl ? 'text-right' : 'text-left'} text-[11px]`}>
+                  <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="p-2.5">{t('Closing / Date')}</th>
+                      <th className="p-2.5">{t('Branch')}</th>
+                      <th className="p-2.5">{t('Driver / Salesman')}</th>
+                      <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('Closing Amt')}</th>
+                      <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('Driver Collected')}</th>
+                      <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('With Driver')}</th>
+                      <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('Sup. Confirmed')}</th>
+                      <th className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'}`}>{t('Remaining')}</th>
+                      <th className="p-2.5">{t('Status / Voucher')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {branchCashRows.map((c) => {
+                      const withDrv = roundMoney(Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0)));
+                      const voucher = c.voucherId ? erpStore.dailyCashVouchers.find((v) => v.id === c.voucherId) : undefined;
+                      return (
+                        <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="p-2.5 font-mono">
+                            <div className="font-bold text-[#7D1747] dark:text-rose-300">{c.closingRefNumber}</div>
+                            {c.collectionRefNumber && <div className="text-[10px] text-slate-500">{c.collectionRefNumber}</div>}
+                            <div className="text-[10px] text-slate-400">{c.closingDate} {c.closingTime || ''}</div>
+                          </td>
+                          <td className="p-2.5 font-bold text-slate-900 dark:text-white">
+                            {c.branchShopName || c.branchName || erpStore.getBranchName(c.branchId)}
+                          </td>
+                          <td className="p-2.5">
+                            <div className="font-bold text-slate-900 dark:text-white">{c.driverName || '—'}</div>
+                            <div className="text-[10px] text-slate-500">{t('Salesman')}: {c.salesmanName || '—'}</div>
+                          </td>
+                          <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold ltr-keep`}>
+                            QAR {roundMoney(c.closingAmount || 0).toFixed(2)}
+                          </td>
+                          <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold text-cyan-700 dark:text-cyan-400 ltr-keep`}>
+                            QAR {roundMoney(c.driverReceivedAmount || 0).toFixed(2)}
+                          </td>
+                          <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold ltr-keep ${withDrv > 0.009 ? 'text-amber-600' : 'text-slate-400'}`}>
+                            QAR {withDrv.toFixed(2)}
+                          </td>
+                          <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400 ltr-keep`}>
+                            QAR {roundMoney(c.supervisorReceivedAmount || 0).toFixed(2)}
+                          </td>
+                          <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold ltr-keep ${(c.remainingPendingAmount || 0) > 0.009 ? 'text-rose-600' : 'text-slate-400'}`}>
+                            QAR {roundMoney(Math.max(0, c.remainingPendingAmount || 0)).toFixed(2)}
+                          </td>
+                          <td className="p-2.5 space-y-1">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                Boolean(c.voucherId) || c.status === 'completed' || c.status === 'supervisor_received'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                                  : c.status === 'handover_pending'
+                                  ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                                  : 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
+                              }`}
+                            >
+                              {t(c.status.replace(/_/g, ' '))}
+                            </span>
+                            {voucher && (
+                              <div>
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewVoucher(voucher)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[10px] font-bold"
+                                >
+                                  <FileText className="w-3 h-3" /> {voucher.voucherNumber}
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : activeTab === 'tasks' ? (
         <div className="space-y-4">
           {/* Brand-Wise Cash Summary Strip */}
           {brandSummary.length > 0 && (
@@ -1539,6 +1848,16 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
             </div>
           </form>
         </div>
+      )}
+
+      {previewVoucher && (
+        <OfficialCashVoucherModal
+          voucher={previewVoucher}
+          settings={erpStore.settings}
+          branch={erpStore.branches.find((b) => b.id === previewVoucher.branchId) || null}
+          currentUser={currentUser}
+          onClose={() => setPreviewVoucher(null)}
+        />
       )}
     </div>
   );

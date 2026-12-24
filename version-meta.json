@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261224.1104",
+  "buildNumber": "20261224.1105",
   "releaseDate": "2026-12-24",
-  "releaseNotes": "Unified single-line clickable BranchSelectorBoxes with pinned All Branches and scroll arrows across Supervisor/Store Portal, Driver Portal (All/Individual/Multiple + manual entry), Admin Dashboard, Driver Collection, Warranty Collection, and Daily Cash Management; Branch Cash Voucher print cleanup (removed Included Cash Receipts from print/preview, QAR. format, selective medium-bold); Daily Cash close auto-sync fix; live Arabic/Hindi/Nepali portal translation fixes.",
+  "releaseNotes": "Driver Collection & Dashboard full Branch Cash Collections sync (including single-branch Salesman auto-reconciliation); Online Update ZIP history label fix",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.5",
+      "buildNumber": "20261224.1105",
+      "releaseDate": "2026-12-24",
+      "notes": "Driver Collection & Dashboard full Branch Cash Collections sync (including single-branch Salesman auto-reconciliation); Online Update ZIP history label fix"
+    },
     {
       "version": "1.10.4",
       "buildNumber": "20261224.1104",

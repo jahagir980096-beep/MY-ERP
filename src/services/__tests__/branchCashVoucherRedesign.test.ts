@@ -202,7 +202,16 @@ describe('Branch Cash Voucher Redesign — Combined Voucher & Isolation', () => 
     expect(driverSrc).not.toContain('value={selectedBranchId}\n                onChange={(e) => setSelectedBranchId');
     expect(driverSrc).not.toContain('value={manualBranchId}\n                    onChange={(e) => setManualBranchId');
     expect(dashSrc).toContain('<BranchSelectorBoxes');
+    expect(dashSrc).toContain('erpStore.branchCashCollections');
     expect(storeSrc).toContain('Math.max(linkedCollection.driverReceivedAmount || 0, linkedCollection.supervisorReceivedAmount || 0)');
+
+    const drvColSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/DriverCollectionView.tsx'), 'utf8');
+    expect(drvColSrc).toContain('erpStore.branchCashCollections');
+    expect(drvColSrc).toContain('driverCashSummary');
+    expect(drvColSrc).toContain("activeTab === 'branch_cash'");
+    expect(drvColSrc).toContain('<OfficialCashVoucherModal');
+    expect(drvColSrc).toContain('closedDailyCashSig');
+    expect(drvColSrc).toContain('reconcileClosedDailyCashCollections');
   });
 
   it('OfficialCashVoucherModal removes Included Cash Receipts from printing, replaces QRs. with QAR., and uses selective medium-bold', () => {

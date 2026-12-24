@@ -185,6 +185,7 @@ describe('MY ERP SHOP — Mobile Repairing Billing Isolation, Cash Closing 0.50 
 
     const offCjs = fs.readFileSync(path.join(ROOT, 'electron/offlineUpdater.cjs'), 'utf8');
     expect(offCjs).toContain("method: options.method || 'offline-zip'");
+    expect(offCjs).toContain("const historyMethod = isOnlineZip ? 'online' : (options?.method || 'offline-zip')");
     expect(offCjs).toContain('fs.cpSync(srcPath, destPath');
   });
 

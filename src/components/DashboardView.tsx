@@ -387,21 +387,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
     const _netProfit = subMoney(addMoney(_totalSalesProfit, _serviceProfit, _rechargeProfit), _totalExpenses);
 
+    const _scopedBranchCash = erpStore
+      .filterByBranch(erpStore.branchCashCollections)
+      .filter((c) => c.status !== 'cancelled');
+    const _pendingBranchCashCols = _scopedBranchCash.filter(
+      (c) =>
+        Math.max(0, c.remainingPendingAmount || 0) > 0.009 ||
+        Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0)) > 0.009,
+    );
+    const _periodConfirmedBranchCash = _scopedBranchCash.filter(
+      (c) => (c.supervisorReceivedAmount || 0) > 0 && inRange(c.closingDate, c.supervisorConfirmedAt || c.updatedAt || c.createdAt),
+    );
+
     const _twoMonth = erpStore.getTwoMonthComparison();
-    const _pendingDriverCount = _scopedDriverCollections.filter((d) => d.status === 'pending' && inRange(d.collectionDate, d.createdAt)).length +
+    const _pendingDriverCount =
+      _pendingBranchCashCols.length +
+      _scopedDriverCollections.filter((d) => d.status === 'pending' && inRange(d.collectionDate, d.createdAt)).length +
       _scopedDriverTasks.filter((t) => ['assigned_to_driver', 'collected_by_driver', 'submitted_to_supervisor', 'challan_created'].includes(t.status) && inRange(t.createdAt)).length;
-    const _pendingDriverCash = _scopedDriverCollections
-      .filter((d) => d.status === 'pending' && inRange(d.collectionDate, d.createdAt))
-      .reduce((s, d) => s + (d.totalCashCollected || d.expectedCollection || 0), 0) +
-      _scopedDriverTasks
-        .filter((t) => ['assigned_to_driver', 'collected_by_driver', 'submitted_to_supervisor', 'challan_created'].includes(t.status) && inRange(t.createdAt))
-        .reduce((s, t) => s + (t.collectedCash || t.collectionAmount || 0), 0);
-    const _supervisorCashReceived = _scopedDriverCollections
-      .filter((d) => d.status === 'verified' && inRange(d.collectionDate, d.createdAt))
-      .reduce((s, d) => s + (d.actualAmountReceived || 0), 0) +
-      _scopedDriverTasks
-        .filter((t) => (t.status === 'challan_approved' || t.status === 'received_confirmed') && inRange(t.confirmedAt || t.createdAt))
-        .reduce((s, t) => s + (t.physicalCashReceived || 0), 0);
+    const _pendingDriverCash = roundMoney(
+      _pendingBranchCashCols.reduce(
+        (s, c) =>
+          s +
+          Math.max(0, c.remainingPendingAmount || 0) +
+          Math.max(0, (c.driverReceivedAmount || 0) - (c.supervisorReceivedAmount || 0)),
+        0,
+      ) +
+        _scopedDriverCollections
+          .filter((d) => d.status === 'pending' && inRange(d.collectionDate, d.createdAt))
+          .reduce((s, d) => s + (d.totalCashCollected || d.expectedCollection || 0), 0) +
+        _scopedDriverTasks
+          .filter((t) => ['assigned_to_driver', 'collected_by_driver', 'submitted_to_supervisor', 'challan_created'].includes(t.status) && inRange(t.createdAt))
+          .reduce((s, t) => s + (t.collectedCash || t.collectionAmount || 0), 0),
+    );
+    const _supervisorCashReceived = roundMoney(
+      _periodConfirmedBranchCash.reduce((s, c) => s + (c.supervisorReceivedAmount || 0), 0) +
+        _scopedDriverCollections
+          .filter((d) => d.status === 'verified' && inRange(d.collectionDate, d.createdAt))
+          .reduce((s, d) => s + (d.actualAmountReceived || 0), 0) +
+        _scopedDriverTasks
+          .filter((t) => (t.status === 'challan_approved' || t.status === 'received_confirmed') && inRange(t.confirmedAt || t.createdAt))
+          .reduce((s, t) => s + (t.physicalCashReceived || 0), 0),
+    );
     const _warrantyPendingCount = _scopedWarranties.filter((w) => w.status !== 'completed').length;
     const _pendingDailyClosingCount = _periodDailyCash.filter((r) => r.status === 'pending').length;
 
