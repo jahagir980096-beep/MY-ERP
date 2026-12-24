@@ -31,6 +31,7 @@ import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintFooter, UnifiedPrintHeader } from './UnifiedPrintHeader';
 import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
+import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
 
 interface DriverCollectionViewProps {
   currentUser: EmployeeUser;
@@ -480,6 +481,57 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
           </div>
         </div>
       </div>
+
+      {canViewAllBranches && erpStore.getAuthorizedBranches(currentUser).length > 1 && (() => {
+        const authBranches = erpStore.getAuthorizedBranches(currentUser);
+        const allTasks = erpStore.driverCollectionTasks;
+        const allCols = erpStore.driverCollections;
+        let totTasks = 0;
+        let totPending = 0;
+        let totAmt = 0;
+        const items: BranchSelectorBoxItem[] = authBranches.map((b) => {
+          const bTasks = allTasks.filter((tk) => erpStore.isSameBranch(tk.branchId, b.id));
+          const bCols = allCols.filter((c) => erpStore.isSameBranch(c.branchId, b.id));
+          const pendingTasks = bTasks.filter((tk) => tk.status !== 'challan_approved' && tk.status !== 'received_confirmed');
+          const pendingAmt = pendingTasks.reduce((s, tk) => s + Number(tk.collectedCash ?? tk.collectionAmount ?? 0), 0);
+          totTasks += bCols.length + bTasks.length;
+          totPending += pendingTasks.length;
+          totAmt += pendingAmt;
+          return {
+            id: b.id,
+            name: b.shopName || b.name,
+            code: b.branchCode,
+            metric1Label: t('Records'),
+            metric1Value: bCols.length + bTasks.length,
+            metric2Label: t('Pending'),
+            metric2Value: pendingTasks.length,
+            metric2Alert: pendingTasks.length > 0,
+            amountLabel: t('Amount'),
+            amountValue: `QAR ${pendingAmt.toFixed(2)}`,
+          };
+        });
+        return (
+          <BranchSelectorBoxes
+            compact
+            items={items}
+            showAllBox
+            allLabel={tUi.allBranches}
+            allItem={{
+              metric1Label: t('Records'),
+              metric1Value: totTasks,
+              metric2Label: t('Pending'),
+              metric2Value: totPending,
+              metric2Alert: totPending > 0,
+              amountLabel: t('Amount'),
+              amountValue: `QAR ${totAmt.toFixed(2)}`,
+            }}
+            mode={branchFilter === 'ALL' ? 'ALL' : 'SINGLE'}
+            selectedBranchId={branchFilter}
+            onSelectAll={() => setBranchFilter('ALL')}
+            onSelectSingle={(id) => setBranchFilter(id)}
+          />
+        );
+      })()}
 
       {errorMsg && (
         <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs flex justify-between">

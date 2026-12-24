@@ -40,6 +40,7 @@ import { useShopTodayYmd } from '../hooks/useShopToday';
 import { UnifiedAddProductModal } from './UnifiedAddProductModal';
 import { MASKED_COST_TEXT, useCostVisibility } from '../contexts/CostVisibilityContext';
 import { LiveClockBadge } from './LiveClockBadge';
+import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
 import {
   addMoney,
   computeSalesReturnPnlImpact,
@@ -508,6 +509,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .filter((row) => allowedIds.has(row.branchId));
   }, [erpStore.storeVersion, accessibleBranches, dateFrom, dateTo, branchFilter, erpStore.sales, erpStore.parties, erpStore.employees]);
 
+  const allBranchesBoxData = useMemo(() => {
+    const allowedIds = new Set(accessibleBranches.map((b) => b.id));
+    const allRows = erpStore
+      .getBranchWiseSalesAndCollectionReport(dateFrom, dateTo, 'ALL')
+      .filter((row) => allowedIds.has(row.branchId));
+    const rowById = new Map(allRows.map((r) => [r.branchId, r]));
+    const items: BranchSelectorBoxItem[] = accessibleBranches.map((b) => {
+      const r = rowById.get(b.id);
+      const pending = roundMoney(r?.pendingCustomerCollections || 0);
+      return {
+        id: b.id,
+        name: b.shopName || b.name,
+        code: b.branchCode,
+        metric1Label: t('Bills'),
+        metric1Value: r?.invoiceCount || 0,
+        metric2Label: t('Pending'),
+        metric2Value: `QAR ${pending.toFixed(0)}`,
+        metric2Alert: pending > 0.01,
+        amountLabel: t('Sales'),
+        amountValue: erpStore.formatMoney(r?.totalSales || 0),
+      };
+    });
+    const totalBills = allRows.reduce((s, r) => s + r.invoiceCount, 0);
+    const totalPending = roundMoney(allRows.reduce((s, r) => s + r.pendingCustomerCollections, 0));
+    const totalSales = roundMoney(allRows.reduce((s, r) => s + r.totalSales, 0));
+    return {
+      items,
+      allItem: {
+        metric1Label: t('Bills'),
+        metric1Value: totalBills,
+        metric2Label: t('Pending'),
+        metric2Value: `QAR ${totalPending.toFixed(0)}`,
+        metric2Alert: totalPending > 0.01,
+        amountLabel: t('Sales'),
+        amountValue: erpStore.formatMoney(totalSales),
+      },
+    };
+  }, [erpStore.storeVersion, accessibleBranches, dateFrom, dateTo, erpStore.sales, erpStore.parties, erpStore.employees, t]);
+
   const consolidatedOverview = useMemo(() => {
     return branchSalesReport.reduce(
       (acc, row) => ({
@@ -687,6 +727,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </select>
             </div>
           </div>
+
+          {accessibleBranches.length > 0 && (
+            <BranchSelectorBoxes
+              compact
+              items={allBranchesBoxData.items}
+              showAllBox={accessibleBranches.length > 1}
+              allLabel={tr.allBranches}
+              allItem={allBranchesBoxData.allItem}
+              mode={branchFilter === 'ALL' ? 'ALL' : 'SINGLE'}
+              selectedBranchId={branchFilter}
+              onSelectAll={() => setBranchFilter('ALL')}
+              onSelectSingle={(id) => setBranchFilter(id)}
+            />
+          )}
         </div>
 
         {/* 2. CONSOLIDATED BRANCH KPI STRIP */}

@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261223.1103",
-  "releaseDate": "2026-12-23",
-  "releaseNotes": "Barcode Label Master Price Fix; 1-Click Direct Update & Auto-Restart + Login Header Update Button; Mobile View & Popover Clipping Fix; Unified Web, Mobile Web & Android Version Sync; AI Studio Proxy Host Support",
+  "buildNumber": "20261224.1104",
+  "releaseDate": "2026-12-24",
+  "releaseNotes": "Unified single-line clickable BranchSelectorBoxes with pinned All Branches and scroll arrows across Supervisor/Store Portal, Driver Portal (All/Individual/Multiple + manual entry), Admin Dashboard, Driver Collection, Warranty Collection, and Daily Cash Management; Branch Cash Voucher print cleanup (removed Included Cash Receipts from print/preview, QAR. format, selective medium-bold); Daily Cash close auto-sync fix; live Arabic/Hindi/Nepali portal translation fixes.",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.4",
+      "buildNumber": "20261224.1104",
+      "releaseDate": "2026-12-24",
+      "notes": "Unified single-line clickable BranchSelectorBoxes with pinned All Branches and scroll arrows across Supervisor/Store Portal, Driver Portal (All/Individual/Multiple + manual entry), Admin Dashboard, Driver Collection, Warranty Collection, and Daily Cash Management; Branch Cash Voucher print cleanup (removed Included Cash Receipts from print/preview, QAR. format, selective medium-bold); Daily Cash close auto-sync fix; live Arabic/Hindi/Nepali portal translation fixes."
+    },
     {
       "version": "1.10.3",
       "buildNumber": "20261223.1103",

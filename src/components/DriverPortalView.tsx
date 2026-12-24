@@ -67,6 +67,7 @@ import {
   roundMoney,
 } from '../services/supervisorDriverStoreService';
 import { OfficialCashVoucherModal } from './OfficialCashVoucherModal';
+import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
 import {
   buildCashClosingPayloadFromContext,
   CashClosingPrintModal,
@@ -228,7 +229,11 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scopeUser, erpStore.branches.length],
   );
+  const [branchFilterMode, setBranchFilterMode] = useState<'ALL' | 'SINGLE' | 'MULTIPLE'>(
+    branchScope.canSelectAll ? 'ALL' : 'SINGLE',
+  );
   const [selectedBranchId, setSelectedBranchId] = useState<string>(branchScope.defaultBranchId || 'ALL');
+  const [selectedMultiBranchIds, setSelectedMultiBranchIds] = useState<string[]>(branchScope.allowedBranchIds);
 
   // Right-hand interactive workflow panel state
   const [activeCollectionId, setActiveCollectionId] = useState<string>('');
@@ -277,19 +282,42 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     return () => unsub();
   }, []);
 
+  const closedDailyCashSig = useMemo(
+    () =>
+      erpStore.dailyCashRecords
+        .filter((r) => r.status !== 'pending')
+        .map((r) => `${r.id}:${r.closedAt || ''}:${r.actualCountedCash || 0}:${r.status}`)
+        .sort()
+        .join('|'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.dailyCashRecords, erpStore.storeVersion],
+  );
+
   useEffect(() => {
     erpStore.reconcileClosedDailyCashCollections(branchScope.allowedBranchIds, branchScope.mode === 'all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erpStore.dailyCashRecords.length, branchScope.mode, branchScope.allowedBranchIds.join(',')]);
+  }, [closedDailyCashSig, branchScope.mode, branchScope.allowedBranchIds.join(',')]);
 
   useEffect(() => {
-    if (!branchScope.canSelectAll && selectedBranchId === 'ALL') {
+    if (!branchScope.canSelectAll && branchFilterMode === 'ALL') {
+      setBranchFilterMode('SINGLE');
       setSelectedBranchId(branchScope.allowedBranchIds[0] || '');
+    }
+    if (!branchScope.canSelectMultiple && branchFilterMode === 'MULTIPLE') {
+      setBranchFilterMode('SINGLE');
+      setSelectedBranchId(branchScope.allowedBranchIds[0] || '');
+    }
+    if (
+      branchFilterMode === 'SINGLE' &&
+      (!selectedBranchId || selectedBranchId === 'ALL') &&
+      branchScope.allowedBranchIds[0]
+    ) {
+      setSelectedBranchId(branchScope.allowedBranchIds[0]);
     }
     if (!manualBranchId && branchScope.allowedBranchIds[0]) {
       setManualBranchId(branchScope.allowedBranchIds[0]);
     }
-  }, [branchScope, selectedBranchId, manualBranchId]);
+  }, [branchScope, branchFilterMode, selectedBranchId, manualBranchId]);
 
   const authorizedBranches = useMemo(() => {
     const driverAuthorized = inspectedDriver
@@ -300,6 +328,82 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     return driverAuthorized.filter((b) => set.has(b.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branchScope, inspectedDriver, currentUser, erpStore.branches, erpStore.storeVersion]);
+
+  const activeBranchFilter: 'ALL' | string | string[] = useMemo(() => {
+    if (branchFilterMode === 'ALL' && branchScope.canSelectAll) return 'ALL';
+    if (branchFilterMode === 'MULTIPLE' && branchScope.canSelectMultiple) {
+      const validIds = selectedMultiBranchIds.filter((id) =>
+        authorizedBranches.some((b) => b.id === id),
+      );
+      return validIds.length > 0 ? validIds : authorizedBranches.map((b) => b.id);
+    }
+    return selectedBranchId && selectedBranchId !== 'ALL'
+      ? selectedBranchId
+      : branchScope.defaultBranchId || authorizedBranches[0]?.id || '';
+  }, [branchFilterMode, branchScope, selectedBranchId, selectedMultiBranchIds, authorizedBranches]);
+
+  const driverBranchBoxData = useMemo(() => {
+    const allCols = filterRecordsBySelectedBranches(
+      erpStore.branchCashCollections,
+      'ALL',
+      branchScope.allowedBranchIds,
+      branchScope.mode === 'all',
+      (id) => erpStore.resolveCanonicalBranchId(id),
+    ).filter((c) => c.status !== 'cancelled');
+    const allVchs = filterRecordsBySelectedBranches(
+      erpStore.dailyCashVouchers,
+      'ALL',
+      branchScope.allowedBranchIds,
+      branchScope.mode === 'all',
+      (id) => erpStore.resolveCanonicalBranchId(id),
+    ).filter((v) => v.approvalStatus !== 'cancelled');
+
+    const items: BranchSelectorBoxItem[] = authorizedBranches.map((b) => {
+      const canon = erpStore.resolveCanonicalBranchId(b.id);
+      const bVchs = allVchs.filter((v) => erpStore.resolveCanonicalBranchId(v.branchId) === canon);
+      const bPendingCols = allCols.filter(
+        (c) =>
+          erpStore.resolveCanonicalBranchId(c.branchId) === canon &&
+          roundMoney(Math.max(0, c.remainingPendingAmount || 0)) > 0.009,
+      );
+      const pendingAmt = roundMoney(
+        bPendingCols.reduce((s, c) => s + roundMoney(Math.max(0, c.remainingPendingAmount || 0)), 0),
+      );
+      return {
+        id: b.id,
+        name: b.shopName || b.name,
+        code: b.branchCode,
+        metric1Label: t('Vouchers'),
+        metric1Value: bVchs.length,
+        metric2Label: t('Pending'),
+        metric2Value: bPendingCols.length,
+        metric2Alert: bPendingCols.length > 0,
+        amountLabel: t('Amount'),
+        amountValue: `QAR ${pendingAmt.toFixed(2)}`,
+      };
+    });
+
+    const totalVouchers = allVchs.length;
+    const totalPendingCount = allCols.filter(
+      (c) => roundMoney(Math.max(0, c.remainingPendingAmount || 0)) > 0.009,
+    ).length;
+    const totalPendingAmt = roundMoney(
+      allCols.reduce((s, c) => s + roundMoney(Math.max(0, c.remainingPendingAmount || 0)), 0),
+    );
+    return {
+      items,
+      allItem: {
+        metric1Label: t('Vouchers'),
+        metric1Value: totalVouchers,
+        metric2Label: t('Pending'),
+        metric2Value: totalPendingCount,
+        metric2Alert: totalPendingCount > 0,
+        amountLabel: t('Amount'),
+        amountValue: `QAR ${totalPendingAmt.toFixed(2)}`,
+      },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authorizedBranches, erpStore.branchCashCollections, erpStore.dailyCashVouchers, erpStore.storeVersion, branchScope, t]);
 
   const supervisors = useMemo(
     () =>
@@ -319,10 +423,9 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
   // Scoped Branch Cash Collections (strictly enforcing Admin's single / multiple / all permission)
   const scopedCollections = useMemo(() => {
-    const filterVal = selectedBranchId === 'ALL' && branchScope.canSelectAll ? 'ALL' : selectedBranchId || branchScope.defaultBranchId;
     const branchFiltered = filterRecordsBySelectedBranches(
       erpStore.branchCashCollections,
-      filterVal,
+      activeBranchFilter,
       branchScope.allowedBranchIds,
       branchScope.mode === 'all',
       (id) => erpStore.resolveCanonicalBranchId(id),
@@ -338,11 +441,10 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       : branchFiltered;
     return driverFiltered.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erpStore.branchCashCollections, erpStore.storeVersion, selectedBranchId, branchScope, inspectedDriver]);
+  }, [erpStore.branchCashCollections, erpStore.storeVersion, activeBranchFilter, branchScope, inspectedDriver]);
 
   // Scoped COD invoice tasks (preserved legacy workflow)
   const scopedCodTasks = useMemo(() => {
-    const filterVal = selectedBranchId === 'ALL' && branchScope.canSelectAll ? 'ALL' : selectedBranchId || branchScope.defaultBranchId;
     const allowedCanon = new Set(branchScope.allowedBranchIds.map((id) => erpStore.resolveCanonicalBranchId(id)));
     const base = erpStore.driverCollectionTasks.filter(
       (t) =>
@@ -352,33 +454,28 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     );
     return filterRecordsBySelectedBranches(
       base,
-      filterVal,
+      activeBranchFilter,
       branchScope.allowedBranchIds,
       branchScope.mode === 'all',
       (id) => erpStore.resolveCanonicalBranchId(id),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erpStore.driverCollectionTasks, erpStore.storeVersion, selectedBranchId, branchScope, scopeUser.id]);
+  }, [erpStore.driverCollectionTasks, erpStore.storeVersion, activeBranchFilter, branchScope, scopeUser.id]);
 
   // Scoped Daily Cash Vouchers (for completed handover voucher print)
   const scopedVouchers = useMemo(() => {
-    const filterVal = selectedBranchId === 'ALL' && branchScope.canSelectAll ? 'ALL' : selectedBranchId || branchScope.defaultBranchId;
     return filterRecordsBySelectedBranches(
       erpStore.dailyCashVouchers,
-      filterVal,
+      activeBranchFilter,
       branchScope.allowedBranchIds,
       branchScope.mode === 'all',
       (id) => erpStore.resolveCanonicalBranchId(id),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erpStore.dailyCashVouchers, erpStore.storeVersion, selectedBranchId, branchScope]);
+  }, [erpStore.dailyCashVouchers, erpStore.storeVersion, activeBranchFilter, branchScope]);
 
-  // Scoped Notifications (strictly filtered by active driver scope & selected branch)
+  // Scoped Notifications (strictly filtered by active driver scope & selected branch(es))
   const myNotifications = useMemo(() => {
-    const filterVal =
-      selectedBranchId === 'ALL' && branchScope.canSelectAll
-        ? 'ALL'
-        : selectedBranchId || branchScope.defaultBranchId;
     const rawBase = erpStore.getNotificationsForUser(scopeUser);
     const base =
       scopeUser.role === 'driver'
@@ -386,7 +483,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         : rawBase.filter((n) => Boolean(n.targetRoles?.includes('driver')));
     const allowedSet = new Set(branchScope.allowedBranchIds.map((b) => erpStore.resolveCanonicalBranchId(b)));
     return base.filter((n) => {
-      if (filterVal === 'ALL') {
+      if (activeBranchFilter === 'ALL') {
         if (branchScope.mode === 'all') return true;
         if (!n.branchId || n.branchId === 'ALL') {
           return (
@@ -396,10 +493,13 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         }
         return allowedSet.has(erpStore.resolveCanonicalBranchId(n.branchId));
       }
-      return erpStore.notificationMatchesBranch(n, filterVal);
+      if (Array.isArray(activeBranchFilter)) {
+        return activeBranchFilter.some((bId) => erpStore.notificationMatchesBranch(n, bId));
+      }
+      return erpStore.notificationMatchesBranch(n, activeBranchFilter);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeUser, selectedBranchId, branchScope, erpStore.staffNotifications, erpStore.storeVersion]);
+  }, [scopeUser, activeBranchFilter, branchScope, erpStore.staffNotifications, erpStore.storeVersion]);
   const isNotifRead = useCallback(
     (n: { read: boolean; readByUserIds?: string[] }) =>
       erpStore.isNotificationReadByUser(n as any, currentUser),
@@ -411,11 +511,11 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
   const myWarrantyTasks = useMemo(() => {
     const canon = (id?: string) => (id ? erpStore.resolveCanonicalBranchId(id) : '');
     const allowedCanon = new Set(branchScope.allowedBranchIds.map(canon));
-    const filterVal =
-      selectedBranchId === 'ALL' && branchScope.canSelectAll
-        ? 'ALL'
-        : selectedBranchId || branchScope.defaultBranchId;
-    const filterCanon = filterVal && filterVal !== 'ALL' ? canon(filterVal) : '';
+    const filterCanonSet = Array.isArray(activeBranchFilter)
+      ? new Set(activeBranchFilter.map(canon).filter(Boolean))
+      : activeBranchFilter && activeBranchFilter !== 'ALL'
+      ? new Set([canon(activeBranchFilter)].filter(Boolean))
+      : null;
     const statusOrder: Record<string, number> = {
       assigned_to_driver: 0,
       created_by_branch: 1,
@@ -433,7 +533,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           branchScope.mode === 'all' ||
           allowedCanon.has(wCanon);
         if (!inScope) return false;
-        if (filterCanon && wCanon !== filterCanon) return false;
+        if (filterCanonSet && filterCanonSet.size > 0 && !filterCanonSet.has(wCanon)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -443,7 +543,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
         return (b.createdAt || '').localeCompare(a.createdAt || '');
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erpStore.warrantyCollectionTasks, erpStore.storeVersion, scopeUser.id, branchScope, selectedBranchId]);
+  }, [erpStore.warrantyCollectionTasks, erpStore.storeVersion, scopeUser.id, branchScope, activeBranchFilter]);
 
   // Metrics
   const metrics = useMemo(
@@ -843,7 +943,16 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
   const branchSummaryRows = useMemo(() => {
     const canon = (id?: string) => (id ? erpStore.resolveCanonicalBranchId(id) : '');
-    return authorizedBranches.map((br) => {
+    const visibleBranches =
+      activeBranchFilter === 'ALL'
+        ? authorizedBranches
+        : Array.isArray(activeBranchFilter)
+        ? authorizedBranches.filter((br) => {
+            const set = new Set(activeBranchFilter.map(canon));
+            return set.has(canon(br.id));
+          })
+        : authorizedBranches.filter((br) => canon(br.id) === canon(activeBranchFilter));
+    return visibleBranches.map((br) => {
       const brCanon = canon(br.id);
       const list = scopedCollections.filter(
         (c) => c.status !== 'cancelled' && (c.branchId === br.id || canon(c.branchId) === brCanon),
@@ -874,7 +983,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authorizedBranches, scopedCollections, erpStore.storeVersion]);
+  }, [authorizedBranches, activeBranchFilter, scopedCollections, erpStore.storeVersion]);
 
   const fmtDt = (iso?: string) => {
     if (!iso) return '—';
@@ -1414,75 +1523,144 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
             </div>
           )}
 
-          {/* Top Filter Bar: Branch Selector (Permission-Gated) + Date + Refresh */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
-                <Building2 className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
-                <span>{t('Branch:')}</span>
-              </div>
-              <select
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                disabled={!branchScope.canSelectAll && authorizedBranches.length <= 1}
-                className="max-w-full min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
-              >
-                {branchScope.canSelectAll && (
-                  <option value="ALL">
-                    {branchScope.mode === 'all' ? t('All Branches (Full Access)') : `${t('All Authorized')} (${authorizedBranches.length})`}
-                  </option>
-                )}
-                {authorizedBranches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.shopName || b.name} ({b.branchCode})
-                  </option>
-                ))}
-              </select>
+          {/* Top Branch Scope Bar (Matching Store & Supervisor Portal: All / Individual / Multiple + Live Branch Boxes) */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2.5 shadow-sm space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <Building2 className="w-4 h-4 text-[#8E335C] dark:text-rose-300" />
+                  <span>{t('Branch View:')}</span>
+                </div>
 
-              <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1">
-                <Calendar className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300" />
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
-                />
-              </div>
+                <div className="inline-flex rounded-lg border border-[#E6B8C8] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+                  {branchScope.canSelectAll && (
+                    <button
+                      type="button"
+                      onClick={() => setBranchFilterMode('ALL')}
+                      className={`px-2.5 py-1 rounded-md border transition-colors ${
+                        branchFilterMode === 'ALL'
+                          ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                          : 'border-transparent text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t('All Branches')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBranchFilterMode('SINGLE');
+                      if ((!selectedBranchId || selectedBranchId === 'ALL') && authorizedBranches[0]) {
+                        setSelectedBranchId(authorizedBranches[0].id);
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-md border transition-colors ${
+                      branchFilterMode === 'SINGLE'
+                        ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                        : 'border-transparent text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {t('Individual')}
+                  </button>
+                  {branchScope.canSelectMultiple && authorizedBranches.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchFilterMode('MULTIPLE');
+                        if (selectedMultiBranchIds.length === 0) {
+                          setSelectedMultiBranchIds(authorizedBranches.map((b) => b.id));
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
+                        branchFilterMode === 'MULTIPLE'
+                          ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                          : 'border-transparent text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t('Multiple')} ({selectedMultiBranchIds.length})
+                    </button>
+                  )}
+                </div>
 
-              <button
-                type="button"
-                onClick={() => setTick((v) => v + 1)}
-                className="p-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white"
-                title={t('Refresh Live Data')}
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            </div>
+                <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1">
+                  <Calendar className="w-3.5 h-3.5 text-[#8E335C] dark:text-rose-300" />
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:flex-initial">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder={t('Search branch / ref...')}
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C06C92] w-full sm:w-48"
-                />
-              </div>
-              {canCollectCash && (
                 <button
                   type="button"
                   onClick={() => {
-                    setNewEntryMode(true);
-                    setActiveNav('new_collection');
+                    erpStore.reconcileClosedDailyCashCollections(branchScope.allowedBranchIds, branchScope.mode === 'all');
+                    setTick((v) => v + 1);
                   }}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-bold shadow-sm"
+                  className="p-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white"
+                  title={t('Refresh Live Data')}
                 >
-                  <PlusCircle className="w-3.5 h-3.5" /> {t('F5 New Entry')}
+                  <RefreshCw className="w-3.5 h-3.5" />
                 </button>
-              )}
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder={t('Search branch / ref...')}
+                    className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#C06C92] w-full sm:w-48"
+                  />
+                </div>
+                {canCollectCash && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewEntryMode(true);
+                      setActiveNav('new_collection');
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-bold shadow-sm"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" /> {t('F5 New Entry')}
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Unified Clickable Branch Boxes (Live Vouchers / Pending / Amount) */}
+            {authorizedBranches.length > 0 && (
+              <BranchSelectorBoxes
+                compact
+                items={driverBranchBoxData.items}
+                showAllBox={branchScope.canSelectAll && authorizedBranches.length > 1}
+                allLabel={t('All Branches')}
+                allItem={driverBranchBoxData.allItem}
+                mode={
+                  branchFilterMode === 'ALL' && branchScope.canSelectAll
+                    ? 'ALL'
+                    : branchFilterMode === 'MULTIPLE' && branchScope.canSelectMultiple
+                    ? 'MULTIPLE'
+                    : 'SINGLE'
+                }
+                selectedBranchId={selectedBranchId}
+                selectedBranchIds={selectedMultiBranchIds}
+                onSelectAll={() => setBranchFilterMode('ALL')}
+                onSelectSingle={(id) => {
+                  setBranchFilterMode('SINGLE');
+                  setSelectedBranchId(id);
+                }}
+                onToggleMultiple={(id) => {
+                  setBranchFilterMode('MULTIPLE');
+                  setSelectedMultiBranchIds((prev) =>
+                    prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+                  );
+                }}
+              />
+            )}
           </div>
 
           {/* ============================================================== */}
@@ -2044,6 +2222,7 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          setBranchFilterMode('SINGLE');
                           setSelectedBranchId(row.branch.id);
                           setActiveNav('dashboard');
                         }}
@@ -2094,19 +2273,16 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
               <form onSubmit={handleManualNewCollection} className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-bold mb-1">{t('Authorized Branch *')}</label>
-                  <select
-                    value={manualBranchId}
-                    onChange={(e) => setManualBranchId(e.target.value)}
-                    required
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold"
-                  >
-                    {authorizedBranches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shopName || b.name} ({b.branchCode})
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block font-bold mb-1.5">{t('Authorized Branch *')}</label>
+                  <BranchSelectorBoxes
+                    compact
+                    showAllBox={false}
+                    mode="SINGLE"
+                    selectedBranchId={manualBranchId}
+                    onSelectSingle={(id) => setManualBranchId(id)}
+                    items={driverBranchBoxData.items}
+                    className="sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2"
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -2516,7 +2692,9 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {/* MODULE 12: BRANCH-WISE COLLECTION */}
           {/* ============================================================== */}
           {activeNav === 'branch_wise' && (() => {
-            const activeBranchRow = branchSummaryRows.find((r) => r.branch.id === branchDetailId);
+            const activeBranchRow =
+              branchSummaryRows.find((r) => r.branch.id === branchDetailId) ||
+              (branchSummaryRows.length === 1 ? branchSummaryRows[0] : undefined);
             return (
               <div className="space-y-4">
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">

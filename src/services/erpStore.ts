@@ -21000,7 +21000,13 @@ class ErpDataStore {
       this.branchCashCollections = [linkedCollection, ...this.branchCashCollections];
     } else {
       linkedCollection.closingAmount = countedCash;
-      linkedCollection.remainingPendingAmount = roundMoney(Math.max(0, countedCash - linkedCollection.driverReceivedAmount));
+      linkedCollection.remainingPendingAmount = roundMoney(
+        Math.max(
+          0,
+          countedCash -
+            Math.max(linkedCollection.driverReceivedAmount || 0, linkedCollection.supervisorReceivedAmount || 0),
+        ),
+      );
       Object.assign(linkedCollection, breakdownSnapshot);
       linkedCollection.updatedAt = nowIso;
     }

@@ -88,6 +88,7 @@ import {
   roundMoney,
 } from '../services/supervisorDriverStoreService';
 import { OfficialCashVoucherModal, type VoucherTemplateStyle } from './OfficialCashVoucherModal';
+import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
 import {
   buildCashClosingPayloadFromContext,
   CashClosingPrintModal,
@@ -272,6 +273,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   // Selected Voucher / Closing Slip Modals
   const [previewVoucher, setPreviewVoucher] = useState<DailyCashVoucher | null>(null);
   const [previewTemplate, setPreviewTemplate] = useState<VoucherTemplateStyle>('official_bilingual');
+  const [detailVoucher, setDetailVoucher] = useState<DailyCashVoucher | null>(null);
+  const [voucherViewTab, setVoucherViewTab] = useState<'ALL' | 'PENDING' | 'COMPLETED'>('ALL');
   const [closingSlipPayload, setClosingSlipPayload] = useState<CashClosingPrintPayload | null>(null);
 
   // Password-verified Edit Modal state (Part 5)
@@ -485,10 +488,21 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     return () => unsub();
   }, []);
 
+  const closedDailyCashSig = useMemo(
+    () =>
+      erpStore.dailyCashRecords
+        .filter((r) => r.status !== 'pending')
+        .map((r) => `${r.id}:${r.closedAt || ''}:${r.actualCountedCash || 0}:${r.status}`)
+        .sort()
+        .join('|'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.dailyCashRecords, erpStore.storeVersion],
+  );
+
   useEffect(() => {
     erpStore.reconcileClosedDailyCashCollections(branchScope.allowedBranchIds, branchScope.mode === 'all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erpStore.dailyCashRecords.length, branchScope.mode, branchScope.allowedBranchIds.join(',')]);
+  }, [closedDailyCashSig, branchScope.mode, branchScope.allowedBranchIds.join(',')]);
 
   const authorizedBranches = useMemo(() => {
     const active = erpStore.branches.filter((b) => !b.isDeleted && b.isActive !== false);
@@ -954,6 +968,149 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     [visibleBranchesForClosing, scopedCollections, scopedVouchers, resolveCanonBranch],
   );
 
+  // All-authorized branch boxes data (stays visible & live even when SINGLE or MULTIPLE filter is active)
+  const allAuthorizedCollections = useMemo(
+    () =>
+      filterRecordsBySelectedBranches(
+        erpStore.branchCashCollections,
+        'ALL',
+        branchScope.allowedBranchIds,
+        branchScope.mode === 'all',
+        resolveCanonBranch,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.branchCashCollections, erpStore.storeVersion, branchScope, resolveCanonBranch],
+  );
+
+  const allAuthorizedVouchers = useMemo(
+    () =>
+      filterRecordsBySelectedBranches(
+        erpStore.dailyCashVouchers,
+        'ALL',
+        branchScope.allowedBranchIds,
+        branchScope.mode === 'all',
+        resolveCanonBranch,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [erpStore.dailyCashVouchers, erpStore.storeVersion, branchScope, resolveCanonBranch],
+  );
+
+  const allBranchBoxData = useMemo(() => {
+    const ledgers = buildBranchWiseCashReceiveLedgers(
+      authorizedBranches,
+      allAuthorizedCollections,
+      allAuthorizedVouchers,
+      resolveCanonBranch,
+    );
+
+    const colVoucherSum = new Map<string, number>();
+    const refVoucherSum = new Map<string, number>();
+    const coveredColIds = new Set<string>();
+    const coveredClosingRefs = new Set<string>();
+    for (const v of allAuthorizedVouchers) {
+      if (v.approvalStatus === 'cancelled') continue;
+      const canonBr = resolveCanonBranch(v.branchId);
+      const addCol = (colId: string | undefined, amt: number) => {
+        if (!colId) return;
+        coveredColIds.add(colId);
+        colVoucherSum.set(colId, roundMoney((colVoucherSum.get(colId) || 0) + amt));
+      };
+      const addRef = (ref: string | undefined, amt: number) => {
+        if (!ref) return;
+        const key = `${canonBr}::${ref.trim().toUpperCase()}`;
+        coveredClosingRefs.add(key);
+        refVoucherSum.set(key, roundMoney((refVoucherSum.get(key) || 0) + amt));
+      };
+      if (v.includedReceiveDetails && v.includedReceiveDetails.length > 0) {
+        for (const d of v.includedReceiveDetails) addRef(d.closingRefNumber, roundMoney(d.amount || 0));
+      }
+      if (v.includedCollectionIds && v.includedCollectionIds.length > 0) {
+        for (const cid of v.includedCollectionIds) {
+          coveredColIds.add(cid);
+          if (!v.includedReceiveDetails || v.includedReceiveDetails.length === 0) {
+            addCol(cid, roundMoney(v.supervisorReceivedAmount || 0));
+          }
+        }
+      }
+      if (v.collectionId) {
+        coveredColIds.add(v.collectionId);
+        if (!v.includedReceiveDetails || v.includedReceiveDetails.length === 0) {
+          addCol(v.collectionId, roundMoney(v.supervisorReceivedAmount || 0));
+        }
+      }
+      if (v.closingRefNumber && (!v.includedReceiveDetails || v.includedReceiveDetails.length === 0)) {
+        addRef(v.closingRefNumber, roundMoney(v.supervisorReceivedAmount || 0));
+      }
+    }
+
+    let totalVouchers = 0;
+    let totalPendingCount = 0;
+    let totalPendingAmt = 0;
+
+    const items: BranchSelectorBoxItem[] = ledgers.map((br) => {
+      const targetCanon = resolveCanonBranch(br.branchId);
+      const openColIds = new Set(br.openEntries.map((e) => e.collectionId));
+      let extraPendingCount = 0;
+      let extraPendingAmt = 0;
+
+      for (const c of allAuthorizedCollections) {
+        if (resolveCanonBranch(c.branchId) !== targetCanon || c.status === 'cancelled') continue;
+        if (openColIds.has(c.id)) continue;
+        const refKey = `${targetCanon}::${(c.closingRefNumber || '').trim().toUpperCase()}`;
+        const hasDirectLink = Boolean(c.voucherId || (c.voucherIds && c.voucherIds.length > 0));
+        const vouchedAmt = roundMoney(Math.max(refVoucherSum.get(refKey) || 0, colVoucherSum.get(c.id) || 0));
+        const closingAmt = roundMoney(c.closingAmount || 0);
+        if (hasDirectLink && roundMoney(c.remainingPendingAmount || 0) <= 0.009) continue;
+        if (
+          (coveredColIds.has(c.id) || coveredClosingRefs.has(refKey)) &&
+          (vouchedAmt >= closingAmt - 0.01 || closingAmt <= 0.009)
+        ) {
+          continue;
+        }
+        const unconfirmedDriver = roundMoney(Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount));
+        const remainingBill = roundMoney(Math.max(0, c.remainingPendingAmount || 0));
+        const netPending = roundMoney(
+          Math.max(0, unconfirmedDriver > 0.009 ? unconfirmedDriver : remainingBill - Math.max(0, vouchedAmt - c.supervisorReceivedAmount)),
+        );
+        if (netPending <= 0.009) continue;
+        extraPendingCount += 1;
+        extraPendingAmt = roundMoney(extraPendingAmt + netPending);
+      }
+
+      const brPendingCount = br.openEntriesCount + extraPendingCount;
+      const brPendingAmt = roundMoney(br.openTotalReceived + extraPendingAmt);
+      totalVouchers += br.voucheredCount;
+      totalPendingCount += brPendingCount;
+      totalPendingAmt = roundMoney(totalPendingAmt + brPendingAmt);
+
+      return {
+        id: br.branchId,
+        name: br.branchName,
+        code: br.branchCode,
+        metric1Label: t('Vouchers'),
+        metric1Value: br.voucheredCount,
+        metric2Label: t('Pending'),
+        metric2Value: brPendingCount,
+        metric2Alert: brPendingCount > 0,
+        amountLabel: t('Amount'),
+        amountValue: `QAR ${brPendingAmt.toFixed(2)}`,
+      };
+    });
+
+    return {
+      items,
+      allItem: {
+        metric1Label: t('Vouchers'),
+        metric1Value: totalVouchers,
+        metric2Label: t('Pending'),
+        metric2Value: totalPendingCount,
+        metric2Alert: totalPendingCount > 0,
+        amountLabel: t('Amount'),
+        amountValue: `QAR ${totalPendingAmt.toFixed(2)}`,
+      },
+    };
+  }, [authorizedBranches, allAuthorizedCollections, allAuthorizedVouchers, resolveCanonBranch, t]);
+
   const totalOpenCashEntriesCount = useMemo(
     () => branchCashLedgers.reduce((sum, b) => sum + b.openEntriesCount, 0),
     [branchCashLedgers],
@@ -984,6 +1141,198 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     () => roundMoney(selectedBranchCheckedEntries.reduce((s, e) => s + roundMoney(e.receivedAmount), 0)),
     [selectedBranchCheckedEntries],
   );
+
+  // Strictly branch-isolated vouchers & remaining un-received closing balances for the selected branch card
+  const selectedBranchAllVouchers = useMemo(() => {
+    if (!selectedBranchLedger) return [];
+    const targetCanon = resolveCanonBranch(selectedBranchLedger.branchId);
+    return scopedVouchers
+      .filter((v) => resolveCanonBranch(v.branchId) === targetCanon)
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }, [selectedBranchLedger, scopedVouchers, resolveCanonBranch]);
+
+  const selectedBranchCompletedCount = useMemo(
+    () => selectedBranchAllVouchers.filter((v) => v.approvalStatus !== 'cancelled').length,
+    [selectedBranchAllVouchers],
+  );
+
+  // Compute active-voucher coverage per branch so already-vouchered bills NEVER falsely appear as PENDING
+  const activeVoucherCoverage = useMemo(() => {
+    const colVoucherSum = new Map<string, number>();
+    const refVoucherSum = new Map<string, number>();
+    const coveredColIds = new Set<string>();
+    const coveredClosingRefs = new Set<string>();
+
+    for (const v of scopedVouchers) {
+      if (v.approvalStatus === 'cancelled') continue;
+      const canonBr = resolveCanonBranch(v.branchId);
+      const addCol = (colId: string | undefined, amt: number) => {
+        if (!colId) return;
+        coveredColIds.add(colId);
+        colVoucherSum.set(colId, roundMoney((colVoucherSum.get(colId) || 0) + amt));
+      };
+      const addRef = (ref: string | undefined, amt: number) => {
+        if (!ref) return;
+        const key = `${canonBr}::${ref.trim().toUpperCase()}`;
+        coveredClosingRefs.add(key);
+        refVoucherSum.set(key, roundMoney((refVoucherSum.get(key) || 0) + amt));
+      };
+
+      if (v.includedReceiveDetails && v.includedReceiveDetails.length > 0) {
+        for (const d of v.includedReceiveDetails) {
+          addRef(d.closingRefNumber, roundMoney(d.amount || 0));
+        }
+      }
+      if (v.includedCollectionIds && v.includedCollectionIds.length > 0) {
+        for (const cid of v.includedCollectionIds) {
+          coveredColIds.add(cid);
+          if (!v.includedReceiveDetails || v.includedReceiveDetails.length === 0) {
+            addCol(cid, roundMoney(v.supervisorReceivedAmount || 0));
+          }
+        }
+      }
+      if (v.collectionId) {
+        coveredColIds.add(v.collectionId);
+        if (!v.includedReceiveDetails || v.includedReceiveDetails.length === 0) {
+          addCol(v.collectionId, roundMoney(v.supervisorReceivedAmount || 0));
+        }
+      }
+      if (v.closingRefNumber && (!v.includedReceiveDetails || v.includedReceiveDetails.length === 0)) {
+        addRef(v.closingRefNumber, roundMoney(v.supervisorReceivedAmount || 0));
+      }
+    }
+    return { colVoucherSum, refVoucherSum, coveredColIds, coveredClosingRefs };
+  }, [scopedVouchers, resolveCanonBranch]);
+
+  // Helper returning unified selectable Pending Voucher rows for any branch:
+  // 1) Open received entries waiting for voucher (kind: 'entry')
+  // 2) Un-vouchered pending branch collections NOT already covered by an active voucher (kind: 'collection')
+  const pendingRowsByBranch = useMemo(() => {
+    type UnifiedPendingRow = {
+      rowId: string;
+      kind: 'entry' | 'collection';
+      branchId: string;
+      collectionId: string;
+      entryId?: string;
+      closingRefNumber: string;
+      receiveRefNumber?: string;
+      date: string;
+      time: string;
+      description: string;
+      subLabel: string;
+      amount: number;
+      billRemaining: number;
+      paymentMode: string;
+      linkedCol?: BranchCashCollection;
+      sortKey: string;
+    };
+
+    const map = new Map<string, UnifiedPendingRow[]>();
+    for (const ledger of branchCashLedgers) {
+      const targetCanon = resolveCanonBranch(ledger.branchId);
+      const rows: UnifiedPendingRow[] = [];
+      const colIdsWithOpenEntry = new Set<string>();
+
+      for (const entry of ledger.openEntries) {
+        colIdsWithOpenEntry.add(entry.collectionId);
+        const linkedCol = scopedCollections.find((c) => c.id === entry.collectionId);
+        rows.push({
+          rowId: entry.id,
+          kind: 'entry',
+          branchId: ledger.branchId,
+          collectionId: entry.collectionId,
+          entryId: entry.id,
+          closingRefNumber: entry.closingRefNumber || entry.receiveRefNumber,
+          receiveRefNumber: entry.receiveRefNumber,
+          date: entry.receivedDate,
+          time: entry.receivedTime,
+          description: entry.remarks?.trim() || 'Cash Collection',
+          subLabel:
+            entry.driverName && entry.driverName !== 'Direct Branch Handover'
+              ? `Driver: ${entry.driverName}`
+              : `Staff: ${entry.salesmanName || 'Branch Staff'}`,
+          amount: roundMoney(entry.receivedAmount),
+          billRemaining: linkedCol ? roundMoney(Math.max(0, linkedCol.remainingPendingAmount || 0)) : 0,
+          paymentMode: entry.paymentMode || 'cash',
+          linkedCol,
+          sortKey: entry.receivedAt || `${entry.receivedDate} ${entry.receivedTime}`,
+        });
+      }
+
+      for (const c of scopedCollections) {
+        if (resolveCanonBranch(c.branchId) !== targetCanon || c.status === 'cancelled') continue;
+        if (colIdsWithOpenEntry.has(c.id)) continue;
+
+        const refKey = `${targetCanon}::${(c.closingRefNumber || '').trim().toUpperCase()}`;
+        const hasDirectVoucherLink = Boolean(c.voucherId || (c.voucherIds && c.voucherIds.length > 0));
+        const vouchedByRef = activeVoucherCoverage.refVoucherSum.get(refKey) || 0;
+        const vouchedByCol = activeVoucherCoverage.colVoucherSum.get(c.id) || 0;
+        const vouchedAmt = roundMoney(Math.max(vouchedByRef, vouchedByCol));
+        const closingAmt = roundMoney(c.closingAmount || 0);
+
+        // Skip bills already fully covered by an active (non-cancelled) voucher!
+        if (hasDirectVoucherLink && roundMoney(c.remainingPendingAmount || 0) <= 0.009) continue;
+        if (
+          (activeVoucherCoverage.coveredColIds.has(c.id) || activeVoucherCoverage.coveredClosingRefs.has(refKey)) &&
+          (vouchedAmt >= closingAmt - 0.01 || closingAmt <= 0.009)
+        ) {
+          continue;
+        }
+
+        const unconfirmedDriver = roundMoney(Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount));
+        const remainingBill = roundMoney(Math.max(0, c.remainingPendingAmount || 0));
+        const netPendingAfterVoucher = roundMoney(
+          Math.max(0, unconfirmedDriver > 0.009 ? unconfirmedDriver : remainingBill - Math.max(0, vouchedAmt - c.supervisorReceivedAmount)),
+        );
+        if (netPendingAfterVoucher <= 0.009) continue;
+
+        rows.push({
+          rowId: `col_${c.id}`,
+          kind: 'collection',
+          branchId: ledger.branchId,
+          collectionId: c.id,
+          closingRefNumber: c.closingRefNumber,
+          receiveRefNumber: c.collectionRefNumber,
+          date: c.closingDate,
+          time: c.closingTime,
+          description: c.remarks?.trim() || 'Branch Cash Closing',
+          subLabel:
+            c.driverName && c.driverName !== 'Direct Branch Handover'
+              ? `Driver: ${c.driverName}`
+              : `Staff: ${c.salesmanName || 'Branch Staff'}`,
+          amount: netPendingAfterVoucher,
+          billRemaining: remainingBill,
+          paymentMode: 'cash',
+          linkedCol: c,
+          sortKey: c.createdAt || `${c.closingDate} ${c.closingTime}`,
+        });
+      }
+
+      rows.sort((a, b) => (b.sortKey || '').localeCompare(a.sortKey || ''));
+      map.set(ledger.branchId, rows);
+    }
+    return map;
+  }, [branchCashLedgers, scopedCollections, activeVoucherCoverage, resolveCanonBranch]);
+
+  const selectedBranchPendingRows = useMemo(() => {
+    if (!selectedBranchLedger) return [];
+    return pendingRowsByBranch.get(selectedBranchLedger.branchId) || [];
+  }, [selectedBranchLedger, pendingRowsByBranch]);
+
+  const selectedBranchCheckedPendingRows = useMemo(
+    () => selectedBranchPendingRows.filter((r) => !excludedReceiveEntryIds[r.rowId]),
+    [selectedBranchPendingRows, excludedReceiveEntryIds],
+  );
+
+  const selectedBranchCheckedPendingTotal = useMemo(
+    () => roundMoney(selectedBranchCheckedPendingRows.reduce((s, r) => s + roundMoney(r.amount), 0)),
+    [selectedBranchCheckedPendingRows],
+  );
+
+  const activeDetailVoucher = useMemo(() => {
+    if (!detailVoucher) return null;
+    return scopedVouchers.find((v) => v.id === detailVoucher.id) || detailVoucher;
+  }, [detailVoucher, scopedVouchers]);
 
   useEffect(() => {
     if (selectedReceivingCol) {
@@ -1122,6 +1471,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         } else if (previewVoucher) {
           e.preventDefault();
           setPreviewVoucher(null);
+        } else if (detailVoucher) {
+          e.preventDefault();
+          setDetailVoucher(null);
         } else if (editTarget) {
           e.preventDefault();
           setEditTarget(null);
@@ -1158,6 +1510,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     notifPanelOpen,
     newEntryMode,
     previewVoucher,
+    detailVoucher,
     editTarget,
     cancelTarget,
     scopedVouchers,
@@ -1261,12 +1614,71 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     }
   };
 
-  const handleCreateBranchClosingVoucher = (branchId: string) => {
+  const handleCreateBranchClosingVoucher = (branchId: string, options?: { openDetailAfter?: boolean }) => {
     if (!canReceiveCash) {
       showToast('err', 'Supervisor Cash Receiving permission not enabled.');
       return;
     }
     const ledger = branchCashLedgers.find((b) => b.branchId === branchId);
+    const branchRows = options?.openDetailAfter ? pendingRowsByBranch.get(branchId) || [] : [];
+    const chosenRows = options?.openDetailAfter
+      ? branchRows.filter((r) => !excludedReceiveEntryIds[r.rowId])
+      : [];
+
+    if (options?.openDetailAfter) {
+      if (chosenRows.length === 0) {
+        showToast('err', t('Select at least one pending bill/entry to create a voucher.'));
+        return;
+      }
+      try {
+        const receiveEntryIds: string[] = [];
+        for (const row of chosenRows) {
+          if (row.kind === 'entry' && row.entryId) {
+            receiveEntryIds.push(row.entryId);
+          } else if (row.kind === 'collection') {
+            const receivedRes = erpStore.supervisorReceiveBranchCashOnly({
+              collectionId: row.collectionId,
+              actualCashReceived: row.amount,
+              paymentMode: closeVoucherPayMode,
+              chequeNumber: closeVoucherChequeNo,
+              remarks: closeVoucherRemarks || row.description,
+              supervisorUser: currentUser,
+            });
+            receiveEntryIds.push(receivedRes.receiveEntry.id);
+          }
+        }
+        const uniqueEntryIds = Array.from(new Set(receiveEntryIds));
+        if (uniqueEntryIds.length === 0) {
+          showToast('err', t('No open cash receipts to close for this branch.'));
+          return;
+        }
+        const { voucher } = erpStore.createBranchClosingCashVoucher({
+          branchId,
+          receiveEntryIds: uniqueEntryIds,
+          voucherDate: closeVoucherDate,
+          paymentMode: closeVoucherPayMode,
+          chequeNumber: closeVoucherChequeNo,
+          remarks: closeVoucherRemarks,
+          supervisorUser: currentUser,
+        });
+        setCloseVoucherChequeNo('');
+        setCloseVoucherRemarks('');
+        setExcludedReceiveEntryIds((prev) => {
+          const next = { ...prev };
+          for (const r of chosenRows) delete next[r.rowId];
+          return next;
+        });
+        setDetailVoucher(voucher);
+        showToast(
+          'ok',
+          `Voucher ${voucher.voucherNumber} created for ${voucher.branchName} (${uniqueEntryIds.length} bills • QAR ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
+        );
+      } catch (err) {
+        showToast('err', err instanceof Error ? err.message : 'Failed to create combined voucher');
+      }
+      return;
+    }
+
     if (!ledger || ledger.openEntries.length === 0) {
       showToast('err', t('No open cash receipts to close for this branch.'));
       return;
@@ -1907,137 +2319,133 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             </div>
           )}
 
-          {/* Top Branch Scope Bar (Clean White Card with Pink Primary Accent — matching Driver Portal) */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                <Building2 className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Branch View:')}
-              </span>
+          {/* Top Branch Scope Bar + Unified Clickable Branch Boxes (Applies across ALL 20 Modules) */}
+          <div className="space-y-2.5">
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                  <Building2 className="w-4 h-4 text-[#8E335C] dark:text-rose-300" /> {t('Branch View:')}
+                </span>
 
-              <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
-                {branchScope.canSelectAll && (
+                <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-bold">
+                  {branchScope.canSelectAll && (
+                    <button
+                      type="button"
+                      onClick={() => setBranchFilterMode('ALL')}
+                      className={`px-2.5 py-1 rounded-md border transition-colors ${
+                        branchFilterMode === 'ALL'
+                          ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                          : 'border-transparent text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t('All Branches')}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setBranchFilterMode('ALL')}
+                    onClick={() => setBranchFilterMode('SINGLE')}
                     className={`px-2.5 py-1 rounded-md border transition-colors ${
-                      branchFilterMode === 'ALL'
+                      branchFilterMode === 'SINGLE'
                         ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
                         : 'border-transparent text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {t('All Branches')}
+                    {t('Individual')}
                   </button>
-                )}
+                  {branchScope.canSelectMultiple && authorizedBranches.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchFilterMode('MULTIPLE');
+                        setMultiBranchDropdownOpen(true);
+                      }}
+                      className={`px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
+                        branchFilterMode === 'MULTIPLE'
+                          ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
+                          : 'border-transparent text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t('Multiple')} ({selectedMultiBranchIds.length})
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold"
+                />
+
                 <button
                   type="button"
-                  onClick={() => setBranchFilterMode('SINGLE')}
-                  className={`px-2.5 py-1 rounded-md border transition-colors ${
-                    branchFilterMode === 'SINGLE'
-                      ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
-                      : 'border-transparent text-slate-600 dark:text-slate-300'
-                  }`}
+                  onClick={() => {
+                    erpStore.reconcileClosedDailyCashCollections(branchScope.allowedBranchIds, branchScope.mode === 'all');
+                    setTick((v) => v + 1);
+                  }}
+                  className="p-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white"
+                  title={t('Refresh Live Data')}
                 >
-                  {t('Individual')}
+                  <RefreshCw className="w-3.5 h-3.5" />
                 </button>
-                {branchScope.canSelectMultiple && authorizedBranches.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBranchFilterMode('MULTIPLE');
-                      setMultiBranchDropdownOpen((v) => !v);
-                    }}
-                    className={`px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
-                      branchFilterMode === 'MULTIPLE'
-                        ? 'bg-[#FCE7EF] text-[#7D1747] border-[#DFACC0] shadow-2xs dark:bg-rose-950/60 dark:text-rose-100 dark:border-rose-700'
-                        : 'border-transparent text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {t('Multiple')} ({selectedMultiBranchIds.length}) <ChevronDown className="w-3 h-3" />
-                  </button>
-                )}
               </div>
 
-              {branchFilterMode === 'SINGLE' && (
-                <select
-                  value={selectedSingleBranchId}
-                  onChange={(e) => setSelectedSingleBranchId(e.target.value)}
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold"
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder={t('Search branch / voucher...')}
+                    className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportMasterExcel}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
                 >
-                  {authorizedBranches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.shopName || b.name} ({b.branchCode})
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold"
-              />
-
-              <button
-                type="button"
-                onClick={() => setTick((v) => v + 1)}
-                className="p-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white"
-                title={t('Refresh Live Data')}
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:flex-initial">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder={t('Search branch / voucher...')}
-                  className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
-                />
+                  <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleExportMasterExcel}
-                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
-              </button>
             </div>
-          </div>
 
-          {/* Multi-Branch Checkbox Picker */}
-          {branchFilterMode === 'MULTIPLE' && multiBranchDropdownOpen && (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#E6B8C8] dark:border-rose-800 p-3 flex flex-wrap gap-2 text-xs">
-              {authorizedBranches.map((b) => {
-                const checked = selectedMultiBranchIds.includes(b.id);
-                return (
-                  <label
-                    key={b.id}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer font-semibold ${
-                      checked
-                        ? 'bg-[#FDF2F6] border-[#DFACC0] text-[#7D1747] dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-700'
-                        : 'border-slate-300 dark:border-slate-700'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelectedMultiBranchIds((prev) =>
-                          prev.includes(b.id) ? prev.filter((id) => id !== b.id) : [...prev, b.id],
-                        )
-                      }
-                    />
-                    {b.shopName || b.name}
-                  </label>
-                );
-              })}
-            </div>
-          )}
+            {authorizedBranches.length > 0 && (
+              <BranchSelectorBoxes
+                compact
+                items={allBranchBoxData.items}
+                showAllBox={branchScope.canSelectAll && authorizedBranches.length > 1}
+                allLabel={t('All Branches')}
+                allItem={allBranchBoxData.allItem}
+                mode={
+                  branchFilterMode === 'ALL' && branchScope.canSelectAll
+                    ? 'ALL'
+                    : branchFilterMode === 'MULTIPLE' && branchScope.canSelectMultiple
+                    ? 'MULTIPLE'
+                    : 'SINGLE'
+                }
+                selectedBranchId={selectedSingleBranchId || closingVoucherBranchId}
+                selectedBranchIds={selectedMultiBranchIds}
+                onSelectAll={() => {
+                  setBranchFilterMode('ALL');
+                  setVoucherViewTab('ALL');
+                }}
+                onSelectSingle={(id) => {
+                  setBranchFilterMode('SINGLE');
+                  setSelectedSingleBranchId(id);
+                  setClosingVoucherBranchId(id);
+                  setVoucherViewTab('ALL');
+                }}
+                onToggleMultiple={(id) => {
+                  setBranchFilterMode('MULTIPLE');
+                  setSelectedMultiBranchIds((prev) =>
+                    prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+                  );
+                }}
+              />
+            )}
+          </div>
 
           {/* ============================================================== */}
           {/* MODULE 1: SUPERVISOR DASHBOARD */}
@@ -3860,139 +4268,545 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {/* ============================================================== */}
           {/* MODULE 9: BRANCH CASH VOUCHERS */}
           {/* ============================================================== */}
-          {activeModule === 'daily_vouchers' && (
-            <div className="space-y-3">
-              {totalOpenCashEntriesCount > 0 && (
-                <div className="rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-purple-900 dark:text-purple-200">
-                    <ClipboardCheck className="w-4 h-4 text-purple-600 shrink-0" />
-                    <span>
-                      <strong>{totalOpenCashEntriesCount}</strong> {t('received cash entries')} (
-                      <strong className="tabular-nums">QAR {totalOpenCashAmount.toFixed(2)}</strong>){' '}
-                      {t('are waiting to be closed into Cash Vouchers.')}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModule('branch_voucher_closing')}
-                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-extrabold inline-flex items-center gap-1"
-                  >
-                    <Receipt className="w-3.5 h-3.5" /> {t('Close & Create Voucher Now')}
-                  </button>
-                </div>
-              )}
+          {activeModule === 'daily_vouchers' && (() => {
+            const activePendingRows = selectedBranchPendingRows;
+            const allPendingChecked =
+              activePendingRows.length > 0 &&
+              activePendingRows.every((r) => !excludedReceiveEntryIds[r.rowId]);
+            const selectedTimeNumbers = activePendingRows
+              .map((r, idx) => (!excludedReceiveEntryIds[r.rowId] ? idx + 1 : null))
+              .filter((n): n is number => n !== null);
+            const selectedTimesLabel = selectedTimeNumbers.length > 0 ? selectedTimeNumbers.join(', ') : '—';
+            const selectedBranchPendingTotal = roundMoney(
+              activePendingRows.reduce((sum, r) => sum + roundMoney(r.amount), 0),
+            );
+            const totalBranchVouchersDisplay =
+              selectedBranchCompletedCount + activePendingRows.length;
 
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-                  <h2 className="text-sm font-extrabold">{t('Branch Cash Receipt Vouchers')} ({scopedVouchers.length})</h2>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setActiveModule('branch_voucher_closing')}
-                      className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
-                    >
-                      <ClipboardCheck className="w-3.5 h-3.5" /> {t('Close & Create Voucher')}
-                      {totalOpenCashEntriesCount > 0 && ` (${totalOpenCashEntriesCount})`}
-                    </button>
-                    <span className="text-xs text-slate-500">{t('Edit requires Password (F2) • Cancel requires CANCEL + Reason + Password')}</span>
+            const resolveVoucherBillCount = (v: DailyCashVoucher): number => {
+              if (v.includedReceiveDetails && v.includedReceiveDetails.length > 0) {
+                return v.includedReceiveDetails.length;
+              }
+              if (v.includedCollectionIds && v.includedCollectionIds.length > 0) {
+                return v.includedCollectionIds.length;
+              }
+              return 1;
+            };
+
+            return (
+              <div className="space-y-3">
+                {/* 1. Selected Branch Workspace (Branch switching uses the unified Branch Boxes strip at the top!) */}
+                {branchCashLedgers.length === 0 ? (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center text-xs text-slate-500">
+                    {t('No authorized branches found for Branch Cash Voucher.')}
                   </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800">
-                      <tr>
-                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher # / Book #')}</th>
-                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date')}</th>
-                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Branch')}</th>
-                        <th className="px-3 py-2 text-left whitespace-nowrap">{t('Driver / Supervisor')}</th>
-                        <th className="px-3 py-2 text-right whitespace-nowrap">{t('Received Amt')}</th>
-                        <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
-                        <th className="px-3 py-2 text-right whitespace-nowrap">{t('Actions')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {scopedVouchers.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
-                            {totalOpenCashEntriesCount > 0
-                              ? t('No finalized vouchers yet — click "Close & Create Voucher Now" above to generate vouchers for received cash.')
-                              : t('No branch cash vouchers found for the selected branches.')}
-                          </td>
-                        </tr>
-                      ) : (
-                        scopedVouchers.map((v) => (
-                          <tr key={v.id} className={v.approvalStatus === 'cancelled' ? 'opacity-60 bg-rose-50/30' : ''}>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <div className="font-mono font-extrabold text-blue-700 dark:text-blue-400">{v.voucherNumber}</div>
-                              <div className="text-[10px] text-slate-400">
-                                No. {resolveVoucherSerialNumber(v)}
-                                {v.includedReceiveDetails && v.includedReceiveDetails.length > 0 && (
-                                  <span className="ml-1.5 px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-200 font-bold">
-                                    {v.includedReceiveDetails.length} {t('Receipts')}
+                ) : null}
+
+                {/* 2. Selected Branch Detail Workspace + Right Summary Sidebar */}
+                {selectedBranchLedger && (
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
+                    {/* LEFT (9 cols): Selected Branch Pending + Completed Lists */}
+                    <div className="xl:col-span-9 space-y-3.5 min-w-0">
+                      {/* Active Branch Header & Pending Vouchers Card */}
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                              <span>{t('Branch')}: {selectedBranchLedger.branchName}</span>
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-200">
+                                {selectedBranchLedger.branchCode}
+                              </span>
+                            </h2>
+                            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded-lg inline-flex items-center gap-1">
+                              <Lock className="w-3 h-3" /> {t('Branch Isolation: ON')}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            {/* Tab Toggle Pills */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setVoucherViewTab(voucherViewTab === 'PENDING' ? 'ALL' : 'PENDING')}
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors border ${
+                                  voucherViewTab === 'PENDING' || voucherViewTab === 'ALL'
+                                    ? 'bg-[#8E335C] text-white border-[#8E335C] shadow-sm'
+                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-[#8E335C]/60'
+                                }`}
+                              >
+                                <ClipboardCheck className="w-3.5 h-3.5" />
+                                {t('Pending Vouchers')} ({activePendingRows.length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setVoucherViewTab(voucherViewTab === 'COMPLETED' ? 'ALL' : 'COMPLETED')}
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors border ${
+                                  voucherViewTab === 'COMPLETED'
+                                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-600/60'
+                                }`}
+                              >
+                                <CheckCircle2
+                                  className="w-3.5 h-3.5 text-emerald-600"
+                                  style={voucherViewTab === 'COMPLETED' ? { color: '#ffffff' } : undefined}
+                                />
+                                {t('Completed Vouchers')} ({selectedBranchCompletedCount})
+                              </button>
+                            </div>
+
+                            {/* Quick Voucher Time Checkboxes (1, 2, 3, 4, 5...) */}
+                            {activePendingRows.length > 0 && (voucherViewTab === 'ALL' || voucherViewTab === 'PENDING') && (
+                              <div className="flex items-center gap-2 flex-wrap text-xs">
+                                <span className="font-bold text-slate-600 dark:text-slate-300">{t('Voucher Time:')}</span>
+                                {activePendingRows.slice(0, 8).map((row, idx) => {
+                                  const isChecked = !excludedReceiveEntryIds[row.rowId];
+                                  return (
+                                    <label
+                                      key={row.rowId}
+                                      className="inline-flex items-center gap-1 cursor-pointer select-none font-bold text-slate-700 dark:text-slate-200"
+                                      title={`${row.closingRefNumber} • QAR ${row.amount.toFixed(2)}`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() =>
+                                          setExcludedReceiveEntryIds((prev) => {
+                                            const next = { ...prev };
+                                            if (isChecked) next[row.rowId] = true;
+                                            else delete next[row.rowId];
+                                            return next;
+                                          })
+                                        }
+                                        className="w-3.5 h-3.5 accent-[#8E335C] rounded"
+                                      />
+                                      <span className="tabular-nums">{idx + 1}</span>
+                                    </label>
+                                  );
+                                })}
+                                {activePendingRows.length > 8 && (
+                                  <span className="text-[10px] text-slate-400 font-bold">
+                                    +{activePendingRows.length - 8}
                                   </span>
                                 )}
                               </div>
-                            </td>
-                            <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">{v.voucherDate} • {v.voucherTime}</td>
-                            <td className="px-3 py-2.5 font-bold whitespace-nowrap">{v.branchName}</td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <div>{t('Driver:')} {v.driverName}</div>
-                              <div className="text-[10px] text-slate-500">{t('Supervisor:')} {v.supervisorName}</div>
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-black text-emerald-700 tabular-nums">
-                              QAR {v.supervisorReceivedAmount.toFixed(2)}
-                            </td>
-                            <td className="px-3 py-2.5 text-center">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${v.approvalStatus === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}`}>
-                                {t(v.approvalStatus)}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2.5 text-right space-x-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPreviewTemplate('official_bilingual');
-                                  setPreviewVoucher(v);
-                                }}
-                                className="px-2 py-1 rounded bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-bold"
-                              >
-                                {t('Print')}
-                              </button>
-                              {v.approvalStatus !== 'cancelled' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditVoucherModal(v)}
-                                    className="px-2 py-1 rounded bg-amber-500 text-white text-[11px] font-bold inline-flex items-center gap-0.5"
-                                  >
-                                    <Edit3 className="w-3 h-3" /> {t('Edit')}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setCancelTarget({
-                                        kind: 'voucher',
-                                        id: v.id,
-                                        ref: v.voucherNumber,
-                                        summary: `${v.branchName} • QAR ${v.supervisorReceivedAmount.toFixed(2)}`,
-                                      })
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Unified Pending Vouchers Table & CREATE ALL VOUCHER Bar */}
+                        {(voucherViewTab === 'ALL' || voucherViewTab === 'PENDING') && (
+                          <div>
+                            <div className="overflow-x-auto">
+                              <table className="w-full min-w-[700px] text-xs">
+                                <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                                  <tr>
+                                    <th className="px-3 py-2 text-center w-10">
+                                      <input
+                                        type="checkbox"
+                                        checked={allPendingChecked}
+                                        disabled={activePendingRows.length === 0}
+                                        onChange={() => {
+                                          setExcludedReceiveEntryIds((prev) => {
+                                            const next = { ...prev };
+                                            if (allPendingChecked) {
+                                              for (const r of activePendingRows) next[r.rowId] = true;
+                                            } else {
+                                              for (const r of activePendingRows) delete next[r.rowId];
+                                            }
+                                            return next;
+                                          });
+                                        }}
+                                        aria-label="Select all pending vouchers"
+                                        className="w-4 h-4 accent-[#8E335C] rounded cursor-pointer"
+                                      />
+                                    </th>
+                                    <th className="px-2 py-2 text-left w-10">#</th>
+                                    <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher / Bill No.')}</th>
+                                    <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher Time')}</th>
+                                    <th className="px-3 py-2 text-left whitespace-nowrap">{t('Description')}</th>
+                                    <th className="px-3 py-2 text-right whitespace-nowrap">{t('Amount (QAR)')}</th>
+                                    <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                  {activePendingRows.length === 0 ? (
+                                    <tr>
+                                      <td colSpan={7} className="px-4 py-7 text-center text-slate-500 dark:text-slate-400">
+                                        {t('All bills for this branch are already vouchered!')}
+                                      </td>
+                                    </tr>
+                                  ) : (
+                                    activePendingRows.map((row, idx) => {
+                                      const isChecked = !excludedReceiveEntryIds[row.rowId];
+                                      const toggleRow = () =>
+                                        setExcludedReceiveEntryIds((prev) => {
+                                          const next = { ...prev };
+                                          if (isChecked) next[row.rowId] = true;
+                                          else delete next[row.rowId];
+                                          return next;
+                                        });
+
+                                      return (
+                                        <tr
+                                          key={row.rowId}
+                                          onClick={toggleRow}
+                                          className={`cursor-pointer transition-colors ${
+                                            isChecked
+                                              ? 'bg-[#8E335C]/[0.04] dark:bg-[#8E335C]/10 hover:bg-[#8E335C]/[0.08]'
+                                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                                          }`}
+                                        >
+                                          <td className="px-3 py-2.5 text-center" onClick={(ev) => ev.stopPropagation()}>
+                                            <input
+                                              type="checkbox"
+                                              checked={isChecked}
+                                              onChange={toggleRow}
+                                              aria-label={`Select ${row.closingRefNumber}`}
+                                              className="w-4 h-4 accent-[#8E335C] rounded cursor-pointer"
+                                            />
+                                          </td>
+                                          <td className="px-2 py-2.5 font-semibold text-slate-500 tabular-nums">{idx + 1}</td>
+                                          <td className="px-3 py-2.5 whitespace-nowrap">
+                                            <div className="font-mono font-bold text-slate-900 dark:text-white">
+                                              {row.closingRefNumber}
+                                            </div>
+                                            <div className="text-[10px] font-mono text-slate-500">
+                                              {row.receiveRefNumber || ''}
+                                              {row.linkedCol && (
+                                                <button
+                                                  type="button"
+                                                  onClick={(ev) => {
+                                                    ev.stopPropagation();
+                                                    openClosingSlipForCollection(row.linkedCol!);
+                                                  }}
+                                                  className={`${row.receiveRefNumber ? 'ml-2' : ''} text-[#8E335C] hover:underline font-sans font-semibold`}
+                                                >
+                                                  {t('Bill Slip')}
+                                                </button>
+                                              )}
+                                            </div>
+                                          </td>
+                                          <td className="px-3 py-2.5 whitespace-nowrap">
+                                            <div className="text-slate-800 dark:text-slate-200 font-medium">
+                                              {t('Time')} {idx + 1}
+                                            </div>
+                                            <div className="text-[10px] text-slate-500 tabular-nums">
+                                              {row.date} • {row.time}
+                                            </div>
+                                          </td>
+                                          <td className="px-3 py-2.5">
+                                            <div className="text-slate-800 dark:text-slate-200">
+                                              {row.description}
+                                            </div>
+                                            <div className="text-[10px] text-slate-500">
+                                              {row.subLabel} • {row.paymentMode.toUpperCase()}
+                                              {row.kind === 'collection' && ` • ${t('Direct Receive & Voucher')}`}
+                                            </div>
+                                          </td>
+                                          <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
+                                            <div className="font-bold text-slate-900 dark:text-white">
+                                              {row.amount.toFixed(2)}
+                                            </div>
+                                            {row.kind === 'entry' && row.billRemaining > 0.009 && (
+                                              <div className="text-[10px] text-rose-600">
+                                                {t('Remaining:')} {row.billRemaining.toFixed(2)}
+                                              </div>
+                                            )}
+                                          </td>
+                                          <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                              {t('PENDING')}
+                                            </span>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            {/* Selected Bar + CREATE ALL VOUCHER Button */}
+                            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-2">
+                                  <span className="px-3 py-1 rounded-full bg-[#8E335C]/10 dark:bg-[#8E335C]/25 text-[#78284C] dark:text-rose-200 text-xs font-extrabold tabular-nums">
+                                    {t('Selected:')} {selectedBranchCheckedPendingRows.length}
+                                  </span>
+                                  {activePendingRows.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExcludedReceiveEntryIds((prev) => {
+                                          const next = { ...prev };
+                                          for (const r of activePendingRows) next[r.rowId] = true;
+                                          return next;
+                                        })
+                                      }
+                                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
+                                    >
+                                      {t('Clear')}
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="text-sm font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                                  {t('Total Amount (Selected):')}{' '}
+                                  <span className="text-[#78284C] dark:text-rose-200 font-extrabold">
+                                    QAR {selectedBranchCheckedPendingTotal.toFixed(2)}
+                                  </span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={!canReceiveCash || selectedBranchCheckedPendingRows.length === 0}
+                                  onClick={() =>
+                                    handleCreateBranchClosingVoucher(selectedBranchLedger.branchId, {
+                                      openDetailAfter: true,
+                                    })
+                                  }
+                                  className="px-5 py-2 rounded-xl bg-[#8E335C] hover:bg-[#78284C] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-extrabold tracking-wide shadow-sm inline-flex items-center gap-2 transition-colors"
+                                >
+                                  <Receipt className="w-4 h-4" />
+                                  {t('CREATE ALL VOUCHER')}
+                                </button>
+                              </div>
+
+                              {/* Optional compact voucher metadata inputs */}
+                              {activePendingRows.length > 0 && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/60">
+                                  <input
+                                    type="date"
+                                    value={closeVoucherDate}
+                                    onChange={(e) => setCloseVoucherDate(e.target.value)}
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                    aria-label="Voucher date"
+                                  />
+                                  <select
+                                    value={closeVoucherPayMode}
+                                    onChange={(e) =>
+                                      setCloseVoucherPayMode(e.target.value as 'cash' | 'cheque' | 'bank_transfer')
                                     }
-                                    className="px-2 py-1 rounded bg-rose-600 text-white text-[11px] font-bold inline-flex items-center gap-0.5"
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                    aria-label="Voucher payment mode"
                                   >
-                                    <Ban className="w-3 h-3" /> {t('Cancel')}
-                                  </button>
-                                </>
+                                    <option value="cash">Cash</option>
+                                    <option value="bank_transfer">Bank Transfer</option>
+                                    <option value="cheque">Cheque</option>
+                                  </select>
+                                  {closeVoucherPayMode === 'cheque' ? (
+                                    <input
+                                      type="text"
+                                      value={closeVoucherChequeNo}
+                                      onChange={(e) => setCloseVoucherChequeNo(e.target.value)}
+                                      placeholder="Cheque #"
+                                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                    />
+                                  ) : (
+                                    <div className="hidden md:block" />
+                                  )}
+                                  <input
+                                    type="text"
+                                    value={closeVoucherRemarks}
+                                    onChange={(e) => setCloseVoucherRemarks(e.target.value)}
+                                    placeholder={`Remarks for ${selectedBranchLedger.branchName}`}
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                                  />
+                                </div>
                               )}
-                            </td>
-                          </tr>
-                        ))
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Completed Vouchers Card */}
+                      {(voucherViewTab === 'ALL' || voucherViewTab === 'COMPLETED') && (
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
+                            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                              {t('Completed Vouchers')} ({selectedBranchCompletedCount})
+                            </h3>
+                            <span className="text-[11px] text-slate-500">
+                              {t('Click any row or View to open full Voucher & Bills')}
+                            </span>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full min-w-[700px] text-xs">
+                              <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                                <tr>
+                                  <th className="px-3 py-2 text-left w-10">#</th>
+                                  <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher No.')}</th>
+                                  <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date & Time')}</th>
+                                  <th className="px-3 py-2 text-center whitespace-nowrap">{t('Bills (Count)')}</th>
+                                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Amount (QAR)')}</th>
+                                  <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
+                                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Action')}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                {selectedBranchAllVouchers.length === 0 ? (
+                                  <tr>
+                                    <td colSpan={7} className="px-4 py-7 text-center text-slate-500 dark:text-slate-400">
+                                      {t('No completed vouchers yet for')} {selectedBranchLedger.branchName}.
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  selectedBranchAllVouchers.map((v, idx) => {
+                                    const isCancelled = v.approvalStatus === 'cancelled';
+                                    const billCount = resolveVoucherBillCount(v);
+                                    return (
+                                      <tr
+                                        key={v.id}
+                                        onClick={() => setDetailVoucher(v)}
+                                        className={`cursor-pointer transition-colors ${
+                                          isCancelled
+                                            ? 'opacity-65 bg-rose-50/30 dark:bg-rose-950/20 hover:bg-rose-50/60'
+                                            : 'hover:bg-[#8E335C]/[0.04] dark:hover:bg-slate-800/50'
+                                        }`}
+                                      >
+                                        <td className="px-3 py-2.5 text-slate-500 tabular-nums">{idx + 1}</td>
+                                        <td className="px-3 py-2.5 whitespace-nowrap">
+                                          <div className="font-mono font-bold text-[#78284C] dark:text-rose-200">
+                                            {v.voucherNumber}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400">
+                                            No. {resolveVoucherSerialNumber(v)}
+                                            {v.isBranchClosingVoucher && (
+                                              <span className="ml-1.5 text-[#8E335C]">{t('Combined')}</span>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
+                                          {v.voucherDate} {v.voucherTime}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-center tabular-nums text-slate-900 dark:text-white">
+                                          {billCount}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                          {roundMoney(v.supervisorReceivedAmount).toFixed(2)}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                                          <span
+                                            className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                              isCancelled
+                                                ? 'bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
+                                                : 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                                            }`}
+                                          >
+                                            {isCancelled ? t('CANCELLED') : t('COMPLETED')}
+                                          </span>
+                                        </td>
+                                        <td
+                                          className="px-3 py-2.5 text-right whitespace-nowrap space-x-1"
+                                          onClick={(ev) => ev.stopPropagation()}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => setDetailVoucher(v)}
+                                            className="px-2.5 py-1 rounded-lg border border-[#8E335C]/40 text-[#78284C] dark:text-rose-200 hover:bg-[#8E335C]/10 text-[11px] font-semibold inline-flex items-center gap-1"
+                                          >
+                                            <Eye className="w-3.5 h-3.5" /> {t('View')}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setPreviewTemplate('official_bilingual');
+                                              setPreviewVoucher(v);
+                                            }}
+                                            className="px-2 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                                            title={t('Print Voucher')}
+                                          >
+                                            <Printer className="w-3 h-3" />
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
                       )}
-                    </tbody>
-                  </table>
-                </div>
+                    </div>
+
+                    {/* RIGHT (3 cols): Branch Summary & Selected Voucher Preview Sidebar */}
+                    <div className="xl:col-span-3 space-y-3.5">
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
+                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                          <FileBarChart2 className="w-4 h-4 text-[#8E335C]" />
+                          {t('Branch Summary')}
+                        </h3>
+                        <div className="space-y-2 text-xs tabular-nums">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Total Voucher')}</span>
+                            <span className="font-bold text-slate-900 dark:text-white">{totalBranchVouchersDisplay}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Completed')}</span>
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400">{selectedBranchCompletedCount}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Pending')}</span>
+                            <span className="font-bold text-rose-700 dark:text-rose-400">{activePendingRows.length}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Pending Amount')}</span>
+                            <span className="px-2 py-0.5 rounded-lg bg-[#8E335C]/10 dark:bg-[#8E335C]/25 text-[#78284C] dark:text-rose-200 font-bold">
+                              QAR {selectedBranchPendingTotal.toFixed(2)}
+                            </span>
+                          </div>
+                          {activePendingRows.length === 0 && (
+                            <div className="pt-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> {t('All branch cash vouchered')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-3">
+                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+                          <FileText className="w-4 h-4 text-[#8E335C]" />
+                          {t('Selected Voucher Preview')}
+                        </h3>
+                        <div className="space-y-2 text-xs tabular-nums">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Total Bills')}</span>
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {selectedBranchCheckedPendingRows.length}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Total Amount')}</span>
+                            <span className="font-bold text-[#78284C] dark:text-rose-200">
+                              QAR {selectedBranchCheckedPendingTotal.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Voucher Type')}</span>
+                            <span className="text-slate-900 dark:text-white font-medium">
+                              {selectedBranchCheckedPendingRows.length > 1
+                                ? t('Combined Voucher')
+                                : selectedBranchCheckedPendingRows.length === 1
+                                  ? t('Single Voucher')
+                                  : '—'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-300">{t('Voucher Time')}</span>
+                            <span className="text-slate-900 dark:text-white truncate max-w-[140px]">
+                              {selectedTimesLabel}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ============================================================== */}
           {/* MODULE 9: STORE ACCOUNT MANAGEMENT */}
@@ -6174,6 +6988,314 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               </div>
             </div>
           </>
+        );
+      })()}
+
+      {/* Full Completed / Combined Voucher & Linked Bills Detail Modal */}
+      {activeDetailVoucher && (() => {
+        const dv = activeDetailVoucher;
+        const isCancelled = dv.approvalStatus === 'cancelled';
+        const hasIncludedDetails = Boolean(dv.includedReceiveDetails && dv.includedReceiveDetails.length > 0);
+        const linkedColsFallback = !hasIncludedDetails
+          ? scopedCollections.filter(
+              (c) =>
+                c.id === dv.collectionId ||
+                (dv.includedCollectionIds && dv.includedCollectionIds.includes(c.id)),
+            )
+          : [];
+        const detailsTotal = hasIncludedDetails
+          ? roundMoney(dv.includedReceiveDetails!.reduce((s, d) => s + roundMoney(d.amount), 0))
+          : roundMoney(dv.supervisorReceivedAmount);
+
+        return (
+          <div
+            className="fixed inset-0 z-[90] bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4"
+            onClick={() => setDetailVoucher(null)}
+          >
+            <div
+              className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden"
+              onClick={(ev) => ev.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-3.5 bg-[#8E335C] text-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Receipt className="w-4 h-4 shrink-0" />
+                    <h3 className="text-sm sm:text-base font-black tracking-tight">
+                      {dv.voucherNumber}
+                    </h3>
+                    <span className="text-[11px] font-mono bg-white/20 px-2 py-0.5 rounded">
+                      No. {resolveVoucherSerialNumber(dv)}
+                    </span>
+                    <span
+                      className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                        isCancelled ? 'bg-rose-200 text-rose-900' : 'bg-emerald-200 text-emerald-950'
+                      }`}
+                    >
+                      {isCancelled ? t('CANCELLED') : t('COMPLETED')}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-rose-100 mt-0.5">
+                    {dv.branchName} • {dv.voucherDate} • {dv.voucherTime}
+                    {(dv.includedReceiveDetails?.length || 0) > 1 && ` • ${t('Combined Voucher')}`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailVoucher(null)}
+                  className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 transition-colors"
+                  aria-label="Close voucher details"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+                {/* Summary Info Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">{t('Grand Total')}</div>
+                    <div className="text-base font-black text-[#78284C] dark:text-rose-200 tabular-nums mt-0.5">
+                      QAR {roundMoney(dv.supervisorReceivedAmount).toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">{t('Payment Mode')}</div>
+                    <div className="text-sm font-extrabold uppercase text-slate-900 dark:text-white mt-0.5">
+                      {dv.paymentMode.replace('_', ' ')}
+                    </div>
+                    {dv.chequeNumber && (
+                      <div className="text-[10px] text-slate-500 font-mono">Chq: {dv.chequeNumber}</div>
+                    )}
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">{t('Driver / Staff')}</div>
+                    <div className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
+                      {dv.driverName || dv.salesmanName || '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">{t('Supervisor')}</div>
+                    <div className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
+                      {dv.supervisorName || '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Remarks / Settlement */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 bg-slate-50/70 dark:bg-slate-800/30">
+                  <span className="font-bold text-slate-500 mr-2">{t('Remarks / Settlement:')}</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {dv.remarks || dv.inSettlementOf || '—'}
+                  </span>
+                </div>
+
+                {/* All Included Bills & Receipts Table */}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                    <h4 className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-[#8E335C]" />
+                      {t('Included Bills & Receipts')} (
+                      {hasIncludedDetails ? dv.includedReceiveDetails!.length : linkedColsFallback.length || 1})
+                    </h4>
+                    <span className="text-[11px] font-bold text-[#78284C] dark:text-rose-200 tabular-nums">
+                      {t('Sum:')} QAR {detailsTotal.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[660px] text-xs">
+                      <thead className="bg-slate-50/60 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                        <tr>
+                          <th className="px-3 py-2 text-left w-8">#</th>
+                          <th className="px-3 py-2 text-left whitespace-nowrap">{t('Bill / Closing Ref')}</th>
+                          <th className="px-3 py-2 text-left whitespace-nowrap">{t('Receipt Ref')}</th>
+                          <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date')}</th>
+                          <th className="px-3 py-2 text-left whitespace-nowrap">{t('Driver / Salesman')}</th>
+                          <th className="px-3 py-2 text-center whitespace-nowrap">{t('Mode')}</th>
+                          <th className="px-3 py-2 text-right whitespace-nowrap">{t('Amount (QAR)')}</th>
+                          <th className="px-3 py-2 text-right whitespace-nowrap">{t('Slip')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {hasIncludedDetails ? (
+                          dv.includedReceiveDetails!.map((d, idx) => {
+                            const matchedCol = scopedCollections.find(
+                              (c) =>
+                                c.closingRefNumber === d.closingRefNumber &&
+                                resolveCanonBranch(c.branchId) === resolveCanonBranch(dv.branchId),
+                            );
+                            return (
+                              <tr key={`${d.receiveRefNumber}_${idx}`}>
+                                <td className="px-3 py-2 font-bold text-slate-500 tabular-nums">{idx + 1}</td>
+                                <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                  {d.closingRefNumber}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                  {d.receiveRefNumber}
+                                </td>
+                                <td className="px-3 py-2 tabular-nums whitespace-nowrap text-slate-600 dark:text-slate-300">
+                                  {d.receivedDate || d.closingDate}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                    {d.driverName || d.salesmanName || '—'}
+                                  </div>
+                                  {d.remarks && (
+                                    <div className="text-[10px] text-slate-500 truncate max-w-[180px]">{d.remarks}</div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-2 text-center uppercase text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                  {d.paymentMode}
+                                </td>
+                                <td className="px-3 py-2 text-right font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                                  {roundMoney(d.amount).toFixed(2)}
+                                </td>
+                                <td className="px-3 py-2 text-right whitespace-nowrap">
+                                  {matchedCol ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openClosingSlipForCollection(matchedCol)}
+                                      className="px-2 py-0.5 rounded border border-[#8E335C]/40 text-[#78284C] dark:text-rose-200 hover:bg-[#8E335C]/10 text-[10px] font-bold"
+                                    >
+                                      Closing Slip
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400">—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : linkedColsFallback.length > 0 ? (
+                          linkedColsFallback.map((c, idx) => (
+                            <tr key={c.id}>
+                              <td className="px-3 py-2 font-bold text-slate-500 tabular-nums">{idx + 1}</td>
+                              <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                {c.closingRefNumber}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                {c.collectionRefNumber || dv.collectionRefNumber || '—'}
+                              </td>
+                              <td className="px-3 py-2 tabular-nums whitespace-nowrap text-slate-600 dark:text-slate-300">
+                                {c.closingDate}
+                              </td>
+                              <td className="px-3 py-2">
+                                <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                  {c.driverName || c.salesmanName || '—'}
+                                </div>
+                                {c.remainingPendingAmount > 0.009 && (
+                                  <div className="text-[10px] text-rose-600 font-bold">
+                                    Remaining: QAR {roundMoney(c.remainingPendingAmount).toFixed(2)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-center uppercase text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                {dv.paymentMode}
+                              </td>
+                              <td className="px-3 py-2 text-right font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                                {roundMoney(dv.supervisorReceivedAmount).toFixed(2)}
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => openClosingSlipForCollection(c)}
+                                  className="px-2 py-0.5 rounded border border-[#8E335C]/40 text-[#78284C] dark:text-rose-200 hover:bg-[#8E335C]/10 text-[10px] font-bold"
+                                >
+                                  Closing Slip
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td className="px-3 py-2 font-bold text-slate-500">1</td>
+                            <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-white">
+                              {dv.closingRefNumber || '—'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-300">
+                              {dv.collectionRefNumber || '—'}
+                            </td>
+                            <td className="px-3 py-2 tabular-nums text-slate-600 dark:text-slate-300">
+                              {dv.voucherDate}
+                            </td>
+                            <td className="px-3 py-2">{dv.driverName || dv.salesmanName || '—'}</td>
+                            <td className="px-3 py-2 text-center uppercase text-[10px] font-bold">{dv.paymentMode}</td>
+                            <td className="px-3 py-2 text-right font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                              {roundMoney(dv.supervisorReceivedAmount).toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2 text-right text-slate-400">—</td>
+                          </tr>
+                        )}
+                      </tbody>
+                      <tfoot className="bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-700 font-black">
+                        <tr>
+                          <td colSpan={6} className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">
+                            Total Combined Voucher Amount
+                          </td>
+                          <td className="px-3 py-2 text-right text-[#78284C] dark:text-rose-200 tabular-nums">
+                            QAR {detailsTotal.toFixed(2)}
+                          </td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Footer Actions */}
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewTemplate('official_bilingual');
+                      setPreviewVoucher(dv);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Print Voucher
+                  </button>
+                  {!isCancelled && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailVoucher(null);
+                          openEditVoucherModal(dv);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCancelTarget({
+                            kind: 'voucher',
+                            id: dv.id,
+                            ref: dv.voucherNumber,
+                            summary: `${dv.branchName} • QAR ${roundMoney(dv.supervisorReceivedAmount).toFixed(2)}`,
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <Ban className="w-3.5 h-3.5" /> Cancel
+                      </button>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailVoucher(null)}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-bold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
         );
       })()}
 

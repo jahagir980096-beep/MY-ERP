@@ -25,6 +25,7 @@ import { getQatarTodayYmd } from '../utils/qatarDate';
 import { InvoiceModal } from './InvoiceModal';
 import { PhoneNumberInput } from './PhoneNumberInput';
 import { DEFAULT_PHONE_COUNTRY_CODE } from '../utils/phoneCountryCode';
+import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
 
 interface WarrantyCollectionViewProps {
   currentUser: EmployeeUser;
@@ -499,6 +500,54 @@ export const WarrantyCollectionView: React.FC<WarrantyCollectionViewProps> = ({ 
           </select>
         </div>
       </div>
+
+      {canSwitchBranches && authorizedBranches.length > 1 && (() => {
+        const allW = erpStore.warrantyCollectionTasks;
+        let totAll = 0;
+        let totPending = 0;
+        let totCompleted = 0;
+        const items: BranchSelectorBoxItem[] = authorizedBranches.map((b) => {
+          const bw = allW.filter((w) => erpStore.isSameBranch(w.branchId, b.id));
+          const pending = bw.filter((w) => w.status !== 'completed').length;
+          const completed = bw.filter((w) => w.status === 'completed').length;
+          totAll += bw.length;
+          totPending += pending;
+          totCompleted += completed;
+          return {
+            id: b.id,
+            name: b.shopName || b.name,
+            code: b.branchCode,
+            metric1Label: t('Total'),
+            metric1Value: bw.length,
+            metric2Label: t('Pending'),
+            metric2Value: pending,
+            metric2Alert: pending > 0,
+            amountLabel: t('Completed'),
+            amountValue: String(completed),
+          };
+        });
+        return (
+          <BranchSelectorBoxes
+            compact
+            items={items}
+            showAllBox
+            allLabel={tr.allBranches}
+            allItem={{
+              metric1Label: t('Total'),
+              metric1Value: totAll,
+              metric2Label: t('Pending'),
+              metric2Value: totPending,
+              metric2Alert: totPending > 0,
+              amountLabel: t('Completed'),
+              amountValue: String(totCompleted),
+            }}
+            mode={branchFilter === 'ALL' ? 'ALL' : 'SINGLE'}
+            selectedBranchId={branchFilter}
+            onSelectAll={() => setBranchFilter('ALL')}
+            onSelectSingle={(id) => setBranchFilter(id)}
+          />
+        );
+      })()}
 
       {/* Stage KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 no-print">

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AtmCardClosingReceivePanel } from './AtmCardClosingReceivePanel';
+import { BranchSelectorBoxes, type BranchSelectorBoxItem } from './BranchSelectorBoxes';
 import {
   Wallet,
   ShieldCheck,
@@ -1049,6 +1050,58 @@ export const DailyCashManagementView: React.FC<DailyCashManagementViewProps> = (
           <span>{actionError}</span>
         </div>
       )}
+
+      {canSelectBranch && authorizedBranches.length > 1 && (() => {
+        const allDc = erpStore.dailyCashRecords.filter((r) =>
+          rangeMode === 'single' ? (normalizeToQatarYmd(r.date) || r.date) === selectedDate : true,
+        );
+        let totClosings = 0;
+        let totOpen = 0;
+        let totCash = 0;
+        const items: BranchSelectorBoxItem[] = authorizedBranches.map((b) => {
+          const recs = allDc.filter((r) => erpStore.isSameBranch(r.branchId, b.id));
+          const openCnt = recs.filter((r) => r.status === 'pending').length;
+          const cashSum = recs.reduce((s, r) => s + Number(r.actualCountedCash || 0), 0);
+          totClosings += recs.length;
+          totOpen += openCnt;
+          totCash += cashSum;
+          return {
+            id: b.id,
+            name: b.shopName || b.name,
+            code: b.branchCode,
+            metric1Label: t('Closings'),
+            metric1Value: recs.length,
+            metric2Label: t('Pending'),
+            metric2Value: openCnt,
+            metric2Alert: openCnt > 0,
+            amountLabel: t('Amount'),
+            amountValue: `QAR ${cashSum.toFixed(2)}`,
+          };
+        });
+        return (
+          <div className="no-print">
+            <BranchSelectorBoxes
+              compact
+              items={items}
+              showAllBox
+              allLabel={t('All Branches')}
+              allItem={{
+                metric1Label: t('Closings'),
+                metric1Value: totClosings,
+                metric2Label: t('Pending'),
+                metric2Value: totOpen,
+                metric2Alert: totOpen > 0,
+                amountLabel: t('Amount'),
+                amountValue: `QAR ${totCash.toFixed(2)}`,
+              }}
+              mode={drawerBranchId === 'ALL' ? 'ALL' : 'SINGLE'}
+              selectedBranchId={drawerBranchId}
+              onSelectAll={() => setDrawerBranchId('ALL')}
+              onSelectSingle={(id) => setDrawerBranchId(id)}
+            />
+          </div>
+        );
+      })()}
 
       {activeTab === 'closing' ? (
         <>

@@ -1311,8 +1311,8 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       expect(supSrc).toContain('handleConfirmSupervisorCash');
       expect(supSrc).toContain("'branch_voucher_closing'");
       expect(modalSrc).toContain('includedReceiveDetails');
-      expect(modalSrc).toContain('Included Cash Receipts Breakdown');
-      expect(modalSrc).toContain('esc(d.receiveRefNumber)');
+      expect(modalSrc).toContain('wsDetails');
+      expect(modalSrc).toContain('buildEpsonTmU220VoucherText');
     });
   });
 

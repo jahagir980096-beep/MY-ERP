@@ -294,96 +294,9 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     const safeDd = esc(dd || '--');
     const safeMm = esc(mm || '--');
     const safeYyyy = esc(yyyy || '----');
-    const includedDetails = voucher.includedReceiveDetails || [];
-    const thermalIncludedHtml =
-      includedDetails.length > 0
-        ? `<div class="hr"></div>
-  <div class="bold" style="font-size:10px;margin-bottom:2px">INCLUDED RECEIPTS (${includedDetails.length})</div>
-  <table>
-    ${includedDetails
-      .map((d) => {
-        const person =
-          d.driverName && d.driverName !== 'Direct Branch Handover' ? d.driverName : d.salesmanName || 'Staff';
-        return `<tr><td style="font-size:10px">${esc(d.receiveRefNumber)} • ${esc(person)}</td><td style="font-size:10px">QAR ${Number(d.amount || 0).toFixed(2)}</td></tr>`;
-      })
-      .join('')}
-  </table>`
-        : '';
-    const officialIncludedHtml =
-      includedDetails.length > 0
-        ? `<div class="inc-box">
-      <div class="inc-title">
-        <span>Included Cash Receipts Breakdown (${includedDetails.length} Entries)</span>
-        <span class="ar">تفصيل إيصالات النقد المجمّعة</span>
-      </div>
-      <table class="inc-table">
-        <thead>
-          <tr>
-            <th>Receive Ref</th>
-            <th>Closing Ref</th>
-            <th>Date</th>
-            <th>Given By (Driver / Staff)</th>
-            <th style="text-align:right">Amount (QAR)</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${includedDetails
-            .map((d) => {
-              const person =
-                d.driverName && d.driverName !== 'Direct Branch Handover' ? d.driverName : d.salesmanName || 'Staff';
-              return `<tr>
-                <td style="font-family:monospace;font-weight:700">${esc(d.receiveRefNumber)}</td>
-                <td style="font-family:monospace">${esc(d.closingRefNumber)}</td>
-                <td>${esc(d.receivedDate)}</td>
-                <td>${esc(person)}${d.salesmanName && d.salesmanName !== person ? ` (${esc(d.salesmanName)})` : ''}</td>
-                <td style="text-align:right;font-weight:800">QAR ${Number(d.amount || 0).toFixed(2)}</td>
-              </tr>`;
-            })
-            .join('')}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="4" style="text-align:right;font-weight:800;color:#9E0B57">Total Voucher Cash (${includedDetails.length} Receipts)</td>
-            <td style="text-align:right;font-weight:900;color:#111">QAR ${voucher.supervisorReceivedAmount.toFixed(2)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>`
-        : '';
-    const detailedIncludedHtml =
-      includedDetails.length > 0
-        ? `<div style="margin-top:10px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden">
-        <div style="background:#eff6ff;padding:5px 10px;font-size:11px;font-weight:800;color:#1e3a8a;border-bottom:1px solid #cbd5e1">
-          Included Cash Receipts Breakdown (${includedDetails.length} Entries)
-        </div>
-        <table style="margin:0;font-size:11px">
-          <thead>
-            <tr style="background:#f8fafc">
-              <th>Receive Ref</th>
-              <th>Closing Ref</th>
-              <th>Date</th>
-              <th>Given By (Driver / Staff)</th>
-              <th style="text-align:right">Amount (QAR)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${includedDetails
-              .map((d) => {
-                const person =
-                  d.driverName && d.driverName !== 'Direct Branch Handover' ? d.driverName : d.salesmanName || 'Staff';
-                return `<tr>
-                  <td style="font-family:monospace;font-weight:700">${esc(d.receiveRefNumber)}</td>
-                  <td style="font-family:monospace">${esc(d.closingRefNumber)}</td>
-                  <td>${esc(d.receivedDate)}</td>
-                  <td>${esc(person)}${d.salesmanName && d.salesmanName !== person ? ` (${esc(d.salesmanName)})` : ''}</td>
-                  <td class="num">QAR ${Number(d.amount || 0).toFixed(2)}</td>
-                </tr>`;
-              })
-              .join('')}
-          </tbody>
-        </table>
-      </div>`
-        : '';
+    const thermalIncludedHtml = '';
+    const officialIncludedHtml = '';
+    const detailedIncludedHtml = '';
 
     if (printerTarget === 'epson_tm_u220') {
       return `<!DOCTYPE html>
@@ -446,17 +359,18 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm}; margin: 0 auto; padding: 0; background: #fff; color: #000; font-family: ${getPrintFontStack()}; font-size: ${baseFontPx}; line-height: 1.3; }
   .receipt { width: 100%; padding: 1.5mm; }
   .center { text-align: center; }
-  .bold { font-weight: 700; }
+  .bold { font-weight: 600; }
   .ar { direction: rtl; font-family: 'Noto Sans Arabic', ${getPrintFontStack()}; }
   .hr { border-top: 1px dashed #000; margin: 5px 0; }
   .hr-solid { border-top: 1.5px solid #000; margin: 5px 0; }
   .amt-box { border: 1.5px solid #000; padding: 4px 6px; margin: 5px 0; display: flex; justify-content: space-between; align-items: center; }
   .kv { width: 100%; border-collapse: collapse; font-size: ${baseFontPx}; }
   .kv td { padding: 2px 0; vertical-align: top; }
-  .kv td:last-child { text-align: right; font-weight: 700; }
+  .kv td:last-child { text-align: right; font-weight: 400; }
   .field { border-bottom: 1px dotted #444; padding: 3px 0; font-size: 10px; }
-  .field-lbl { display: flex; justify-content: space-between; font-weight: 700; font-size: 9.5px; }
-  .field-val { font-weight: 700; margin-top: 1px; word-break: break-word; }
+  .field-lbl { display: flex; justify-content: space-between; font-weight: 400; font-size: 9.5px; }
+  .field-val { font-weight: 400; margin-top: 1px; word-break: break-word; }
+  .field-val-em { font-weight: 600; margin-top: 1px; word-break: break-word; }
   .sigs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 14px; text-align: center; font-size: 8.5px; }
   .sig-line { border-top: 1px dashed #000; padding-top: 2px; margin-top: 14px; }
   ${buildUnifiedPrintCss()}
@@ -467,7 +381,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   ${safeLogoUrl ? `<div class="center" style="margin-bottom:3px"><img src="${safeLogoUrl}" alt="${safeShopEn}" style="max-height:36px;max-width:96px;object-fit:contain;margin:0 auto" /></div>` : ''}
   <div class="center bold" style="font-size:13px">${safeShopEn}</div>
   ${safeShopAr ? `<div class="center ar bold" style="font-size:12px">${safeShopAr}</div>` : ''}
-  ${safeDivisionEn ? `<div class="center" style="font-size:9px;font-weight:700">${safeDivisionEn}</div>` : ''}
+  ${safeDivisionEn ? `<div class="center" style="font-size:9px;font-weight:400">${safeDivisionEn}</div>` : ''}
   ${safeAddress ? `<div class="center" style="font-size:9.5px">${safeAddress}</div>` : ''}
   ${safePhone ? `<div class="center" style="font-size:9.5px">Tel: ${safePhone}</div>` : ''}
   ${safeCrNumber ? `<div class="center" style="font-size:9px">CR: ${safeCrNumber}</div>` : ''}
@@ -476,22 +390,22 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <div class="center ar bold" style="font-size:11px">سند قبض نقداً / شيك</div>
   <div class="hr"></div>
   <table class="kv">
-    <tr><td>Serial No. / الرقم</td><td>No. ${safeReceiptBookNo}</td></tr>
+    <tr><td>Serial No. / الرقم</td><td style="font-weight:600">No. ${safeReceiptBookNo}</td></tr>
     <tr><td>Voucher Ref</td><td>${safeVoucherNo}</td></tr>
     <tr><td>Date / التاريخ</td><td>${safeDd}/${safeMm}/${safeYyyy} ${safeVoucherTime}</td></tr>
-    <tr><td>Branch / الفرع</td><td>${safeBranchName}</td></tr>
+    <tr><td>Branch / الفرع</td><td style="font-weight:600">${safeBranchName}</td></tr>
   </table>
   <div class="amt-box">
-    <span class="bold">QAR ${safeRiyals}.${safeDirhams}</span>
-    <span class="ar bold">المبلغ</span>
+    <span class="bold">QAR ${voucher.supervisorReceivedAmount.toFixed(2)}</span>
+    <span class="ar" style="font-weight:400">المبلغ</span>
   </div>
   <div class="field">
     <div class="field-lbl"><span>Received From</span><span class="ar">استلمنا من</span></div>
-    <div class="field-val">${safeReceivedFrom}</div>
+    <div class="field-val-em">${safeReceivedFrom}</div>
   </div>
   <div class="field">
-    <div class="field-lbl"><span>Sum of QRs.</span><span class="ar">مبلغ وقدره</span></div>
-    <div class="field-val">${safeAmountWords}</div>
+    <div class="field-lbl"><span>The Sum of QAR.</span><span class="ar">مبلغ وقدره</span></div>
+    <div class="field-val-em">${safeAmountWords}</div>
   </div>
   <div class="field">
     <div class="field-lbl"><span>Cash / Cheque</span><span class="ar">نقداً / شيك</span></div>
@@ -499,7 +413,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   </div>
   <div class="field">
     <div class="field-lbl"><span>Drawn On</span><span class="ar">مسحوب على</span></div>
-    <div class="field-val">${safeDrawnOn}</div>
+    <div class="field-val-em">${safeDrawnOn}</div>
   </div>
   <div class="field" style="border-bottom:none">
     <div class="field-lbl"><span>In Settlement Of</span><span class="ar">وذلك عن</span></div>
@@ -529,12 +443,12 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm}; margin: 0 auto; padding: 0; background: #fff; color: #000; font-family: ${getPrintFontStack()}; font-size: ${baseFontPx}; line-height: 1.3; }
   .receipt { width: 100%; padding: 1.5mm; }
   .center { text-align: center; }
-  .bold { font-weight: 700; }
+  .bold { font-weight: 600; }
   .ar { direction: rtl; font-family: 'Noto Sans Arabic', ${getPrintFontStack()}; }
   .hr { border-top: 1px dashed #000; margin: 5px 0; }
   table { width: 100%; border-collapse: collapse; font-size: ${baseFontPx}; }
-  td { padding: 2px 0; vertical-align: top; }
-  td:last-child { text-align: right; font-weight: 700; }
+  td { padding: 2px 0; vertical-align: top; font-weight: 400; }
+  td:last-child { text-align: right; font-weight: 400; }
   .bc { text-align: center; margin-top: 6px; }
   .bc svg { max-width: 100%; height: auto; }
   ${buildUnifiedPrintCss()}
@@ -545,7 +459,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   ${safeLogoUrl ? `<div class="center" style="margin-bottom:3px"><img src="${safeLogoUrl}" alt="${safeShopEn}" style="max-height:36px;max-width:96px;object-fit:contain;margin:0 auto" /></div>` : ''}
   <div class="center bold" style="font-size:13px">${safeShopEn}</div>
   ${safeShopAr ? `<div class="center ar bold" style="font-size:12px">${safeShopAr}</div>` : ''}
-  ${safeDivisionEn ? `<div class="center" style="font-size:9px;font-weight:700">${safeDivisionEn}</div>` : ''}
+  ${safeDivisionEn ? `<div class="center" style="font-size:9px;font-weight:400">${safeDivisionEn}</div>` : ''}
   ${safeAddress ? `<div class="center" style="font-size:9.5px">${safeAddress}</div>` : ''}
   ${safePhone ? `<div class="center" style="font-size:9.5px">Tel: ${safePhone}</div>` : ''}
   ${safeCrNumber ? `<div class="center" style="font-size:9px">CR: ${safeCrNumber}</div>` : ''}
@@ -554,10 +468,10 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <div class="center" style="font-size:9.5px">(Accounting Detail • ${widthMm})</div>
   <div class="hr"></div>
   <table>
-    <tr><td>Serial No</td><td>No. ${safeReceiptBookNo}</td></tr>
+    <tr><td>Serial No</td><td style="font-weight:600">No. ${safeReceiptBookNo}</td></tr>
     <tr><td>Voucher No</td><td>${safeVoucherNo}</td></tr>
     <tr><td>Date / Time</td><td>${safeVoucherDate} ${safeVoucherTime}</td></tr>
-    <tr><td>Branch</td><td>${safeBranchName}</td></tr>
+    <tr><td>Branch</td><td style="font-weight:600">${safeBranchName}</td></tr>
     <tr><td>Closing Ref</td><td>${safeClosingRef}</td></tr>
     <tr><td>Salesman</td><td>${safeSalesmanName}</td></tr>
     <tr><td>Driver</td><td>${safeDriverName}</td></tr>
@@ -567,7 +481,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <table>
     <tr><td>Cash Closing</td><td>QAR ${voucher.cashClosingAmount.toFixed(2)}</td></tr>
     <tr><td>Driver Recv</td><td>QAR ${voucher.driverReceivedAmount.toFixed(2)}</td></tr>
-    <tr><td>Supervisor Recv</td><td>QAR ${voucher.supervisorReceivedAmount.toFixed(2)}</td></tr>
+    <tr><td style="font-weight:600">Total Received</td><td style="font-weight:600">QAR ${voucher.supervisorReceivedAmount.toFixed(2)}</td></tr>
     <tr><td>Prev Pending</td><td>QAR ${voucher.previousPendingAmount.toFixed(2)}</td></tr>
     <tr><td>Remaining</td><td>QAR ${voucher.remainingAmount.toFixed(2)}</td></tr>
     ${Math.abs(voucher.cashDifference) > 0.009 ? `<tr><td>Difference</td><td>QAR ${voucher.cashDifference.toFixed(2)}</td></tr>` : ''}
@@ -601,37 +515,33 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   .sheet { border: 2px solid #9E0B57; border-radius: 6px; padding: 14px 20px; max-width: 268mm; margin: 0 auto; position: relative; }
   .ar { direction: rtl; font-family: 'Noto Sans Arabic', ${getPrintFontStack()}; }
   .header { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 10px; align-items: start; }
-  .shop-en { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; }
-  .shop-ar { font-size: 20px; font-weight: 800; text-align: right; }
-  .sub { font-size: 11px; margin-top: 2px; }
-  .meta-lines { font-size: 11px; line-height: 1.45; margin-top: 6px; }
+  .shop-en { font-size: 18px; font-weight: 600; letter-spacing: 0.25px; }
+  .shop-ar { font-size: 20px; font-weight: 600; text-align: right; }
+  .sub { font-size: 11px; font-weight: 400; margin-top: 2px; }
+  .meta-lines { font-size: 11px; font-weight: 400; line-height: 1.45; margin-top: 6px; }
+  .meta-em { font-weight: 600; color: #111; }
   .logo-box { text-align: center; }
   .logo-box img { max-height: 68px; max-width: 108px; object-fit: contain; }
-  .logo-fallback { background: #9E0B57; color: #fff; font-weight: 900; font-size: 20px; padding: 12px 10px; border-radius: 4px; }
+  .logo-fallback { background: #9E0B57; color: #fff; font-weight: 600; font-size: 20px; padding: 12px 10px; border-radius: 4px; }
   .title-block { text-align: center; margin-top: 4px; }
-  .title-ar { font-size: 17px; font-weight: 800; }
-  .title-en { font-size: 15px; font-weight: 800; border-bottom: 2px solid #9E0B57; display: inline-block; padding-bottom: 2px; }
+  .title-ar { font-size: 17px; font-weight: 600; }
+  .title-en { font-size: 15px; font-weight: 600; border-bottom: 1.5px solid #9E0B57; display: inline-block; padding-bottom: 2px; }
   .amount-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px; gap: 12px; }
   .amt-table { border-collapse: collapse; }
-  .amt-table th { font-size: 11px; padding: 2px 10px; font-weight: 700; }
-  .amt-table td { border: 1.5px solid #9E0B57; padding: 6px 12px; font-size: 15px; font-weight: 800; color: #111; text-align: center; min-width: 54px; }
-  .amt-label { color: #9E0B57 !important; font-style: italic; font-size: 13px !important; }
-  .vno { font-size: 20px; font-weight: 800; color: #DC2626; }
-  .vno-prefix { color: #9E0B57; font-size: 16px; margin-right: 4px; }
-  .date-box { font-size: 13px; font-weight: 700; }
-  .date-val { color: #111; border-bottom: 1.5px solid #9E0B57; padding: 0 8px; }
-  .body-box { border: 2px solid #9E0B57; padding: 10px 14px; margin-top: 10px; }
-  .field-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px dotted #9E0B57; font-size: 13px; }
-  .field-val { flex: 1; text-align: center; color: #111; font-weight: 700; font-size: 13.5px; }
-  .sig-box { border: 1.5px solid #9E0B57; margin-top: 10px; padding: 10px 14px 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: center; font-size: 12px; font-weight: 700; }
-  .sig-line { border-bottom: 1px dashed #9E0B57; height: 26px; margin-top: 4px; color: #111; font-size: 11px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; }
-  .inc-box { border: 1.5px solid #9E0B57; margin-top: 8px; padding: 6px 10px; }
-  .inc-title { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; margin-bottom: 4px; color: #9E0B57; }
-  .inc-table { width: 100%; border-collapse: collapse; font-size: 10.5px; color: #111; }
-  .inc-table th { border-bottom: 1px solid #9E0B57; color: #9E0B57; padding: 2px 5px; text-align: left; font-weight: 700; }
-  .inc-table td { border-bottom: 1px dotted #d8b4c8; padding: 2.5px 5px; }
-  .inc-table tfoot td { border-top: 1.5px solid #9E0B57; border-bottom: none; padding-top: 4px; }
-  .watermark { position: absolute; top: 45%; left: 50%; transform: translate(-50%,-50%) rotate(-18deg); font-size: 56px; font-weight: 900; color: rgba(220,38,38,0.18); pointer-events: none; }
+  .amt-table th { font-size: 11px; padding: 2px 10px; font-weight: 400; }
+  .amt-table td { border: 1.5px solid #9E0B57; padding: 6px 12px; font-size: 15px; font-weight: 600; color: #111; text-align: center; min-width: 54px; font-variant-numeric: tabular-nums; }
+  .amt-label { color: #9E0B57 !important; font-style: italic; font-weight: 400 !important; font-size: 13px !important; }
+  .vno { font-size: 20px; font-weight: 600; color: #DC2626; font-variant-numeric: tabular-nums; }
+  .vno-prefix { color: #9E0B57; font-size: 16px; font-weight: 400; margin-right: 4px; }
+  .date-box { font-size: 13px; font-weight: 400; }
+  .date-val { color: #111; font-weight: 400; border-bottom: 1px solid #9E0B57; padding: 0 8px; font-variant-numeric: tabular-nums; }
+  .body-box { border: 1.5px solid #9E0B57; padding: 10px 14px; margin-top: 10px; }
+  .field-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px dotted #9E0B57; font-size: 13px; font-weight: 400; }
+  .field-val { flex: 1; text-align: center; color: #111; font-weight: 400; font-size: 13px; }
+  .field-val-em { flex: 1; text-align: center; color: #111; font-weight: 600; font-size: 13.5px; }
+  .sig-box { border: 1.5px solid #9E0B57; margin-top: 10px; padding: 10px 14px 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: center; font-size: 12px; font-weight: 400; }
+  .sig-line { border-bottom: 1px dashed #9E0B57; height: 26px; margin-top: 4px; color: #111; font-size: 11px; font-weight: 400; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; }
+  .watermark { position: absolute; top: 45%; left: 50%; transform: translate(-50%,-50%) rotate(-18deg); font-size: 56px; font-weight: 700; color: rgba(220,38,38,0.18); pointer-events: none; }
   ${buildUnifiedPrintCss()}
 </style>
 </head>
@@ -646,15 +556,15 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
           ${safePhone ? `<div>Mob.: ${safePhone}</div>` : ''}
           ${safeAddress ? `<div>${safeAddress}</div>` : ''}
           ${safeCrNumber ? `<div>CR No.: ${safeCrNumber}</div>` : ''}
-          ${safeStoreSupervisor ? `<div>Supervisor: <strong>${safeStoreSupervisor}</strong></div>` : ''}
-          <div>Branch: <strong>${safeBranchName}</strong></div>
+          ${safeStoreSupervisor ? `<div>Supervisor: <span class="meta-em">${safeStoreSupervisor}</span></div>` : ''}
+          <div>Branch: <span class="meta-em">${safeBranchName}</span></div>
         </div>
       </div>
       <div class="logo-box">
         ${safeLogoUrl ? `<img src="${safeLogoUrl}" alt="${safeShopEn}" />` : `<div class="logo-fallback">${safeFallbackMonogram}</div>`}
-        ${safeDivisionAr ? `<div class="ar" style="font-size:11px;font-weight:800;margin-top:4px">${safeDivisionAr}</div>` : ''}
-        ${safeDivisionEn ? `<div style="font-size:10px;font-weight:800;font-style:italic">${safeDivisionEn}</div>` : ''}
-        <div style="font-size:10.5px;font-weight:800;margin-top:3px">${safeVoucherNo}</div>
+        ${safeDivisionAr ? `<div class="ar" style="font-size:11px;font-weight:600;margin-top:4px">${safeDivisionAr}</div>` : ''}
+        ${safeDivisionEn ? `<div style="font-size:10px;font-weight:400;font-style:italic">${safeDivisionEn}</div>` : ''}
+        <div style="font-size:10.5px;font-weight:400;margin-top:3px">${safeVoucherNo}</div>
       </div>
       <div class="ar">
         ${safeShopAr ? `<div class="shop-ar">${safeShopAr}</div>` : `<div class="shop-ar">${safeShopEn}</div>`}
@@ -663,8 +573,8 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
           ${safePhone ? `<div>جوال : ${safePhone}</div>` : ''}
           ${safeAddress ? `<div>${safeAddress}</div>` : ''}
           ${safeCrNumber ? `<div>س.ت رقم : ${safeCrNumber}</div>` : ''}
-          ${safeStoreSupervisor ? `<div>المشرف : <strong>${safeStoreSupervisor}</strong></div>` : ''}
-          <div>الفرع : <strong>${safeBranchName}</strong></div>
+          ${safeStoreSupervisor ? `<div>المشرف : <span class="meta-em">${safeStoreSupervisor}</span></div>` : ''}
+          <div>الفرع : <span class="meta-em">${safeBranchName}</span></div>
         </div>
       </div>
     </div>
@@ -676,7 +586,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
 
     <div class="amount-row">
       <table class="amt-table">
-        <tr><th></th><th>QR ريال</th><th>Dh درهم</th><th></th></tr>
+        <tr><th></th><th>QAR ريال</th><th>Dh درهم</th><th></th></tr>
         <tr>
           <td class="amt-label">Amount</td>
           <td>${safeRiyals}</td>
@@ -690,29 +600,29 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
 
     <div class="body-box">
       <div class="field-row">
-        <strong>Received from Mr./Messrs.</strong>
-        <span class="field-val">${safeReceivedFrom}</span>
-        <strong class="ar">استلمنا من السيد / السادة</strong>
+        <span>Received from Mr./Messrs.</span>
+        <span class="field-val-em">${safeReceivedFrom}</span>
+        <span class="ar">استلمنا من السيد / السادة</span>
       </div>
       <div class="field-row">
-        <strong>The Sum of QRs.</strong>
-        <span class="field-val">${safeAmountWords}</span>
-        <strong class="ar">مبلغ و قدره</strong>
+        <span>The Sum of QAR.</span>
+        <span class="field-val-em">${safeAmountWords}</span>
+        <span class="ar">مبلغ و قدره</span>
       </div>
       <div class="field-row">
-        <strong>By Cash / Cheque No.</strong>
+        <span>By Cash / Cheque No.</span>
         <span class="field-val">${safePaymentDetail} &nbsp;|&nbsp; Date: ${safeChequeDate}</span>
-        <strong class="ar">نقداً / شيك رقم</strong>
+        <span class="ar">نقداً / شيك رقم</span>
       </div>
       <div class="field-row">
-        <strong>Drawn on</strong>
-        <span class="field-val">${safeDrawnOn}</span>
-        <strong class="ar">مسحوب على</strong>
+        <span>Drawn on</span>
+        <span class="field-val-em">${safeDrawnOn}</span>
+        <span class="ar">مسحوب على</span>
       </div>
       <div class="field-row" style="border-bottom:none">
-        <strong>In Settlement of</strong>
+        <span>In Settlement of</span>
         <span class="field-val">${safeSettlement}${Math.abs(voucher.cashDifference) > 0.009 ? ` (Diff: QAR ${voucher.cashDifference.toFixed(2)} — ${safeDiffReason})` : ''}</span>
-        <strong class="ar">وذلك عن</strong>
+        <span class="ar">وذلك عن</span>
       </div>
     </div>
     ${officialIncludedHtml}
@@ -752,11 +662,12 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   .content { padding: 14px 18px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 13px; }
-  th, td { padding: 6px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-  td.num { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; font-weight: 400; }
+  td.num { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+  td.num-em { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
   .summary { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; }
-  .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 12px; }
-  .sig-l { border-top: 1px solid #475569; padding-top: 6px; margin-top: 24px; font-weight: 700; }
+  .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 12px; font-weight: 400; }
+  .sig-l { border-top: 1px solid #475569; padding-top: 6px; margin-top: 24px; font-weight: 400; }
   ${buildUnifiedPrintCss()}
 </style>
 </head>
@@ -764,21 +675,21 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <div class="card">
     <div class="top">
       ${safeLogoUrl ? `<div style="margin-bottom:6px"><img src="${safeLogoUrl}" alt="${safeShopEn}" style="max-height:46px;max-width:110px;object-fit:contain;background:#fff;padding:3px 6px;border-radius:6px" /></div>` : ''}
-      <div style="font-size:19px;font-weight:800">${safeShopEn}</div>
-      ${safeShopAr ? `<div style="font-size:15px;direction:rtl">${safeShopAr}</div>` : ''}
-      ${safeDivisionEn ? `<div style="font-size:11px;opacity:0.95;font-weight:700;margin-top:2px">${safeDivisionEn}</div>` : ''}
+      <div style="font-size:19px;font-weight:600">${safeShopEn}</div>
+      ${safeShopAr ? `<div style="font-size:15px;font-weight:600;direction:rtl">${safeShopAr}</div>` : ''}
+      ${safeDivisionEn ? `<div style="font-size:11px;opacity:0.95;font-weight:400;margin-top:2px">${safeDivisionEn}</div>` : ''}
       <div style="font-size:11px;opacity:0.9;margin-top:4px">${safeAddress} ${safePhone ? `• Tel: ${safePhone}` : ''}${safeCrNumber ? ` • CR: ${safeCrNumber}` : ''}</div>
-      <div style="margin-top:6px;font-size:14px;font-weight:800;letter-spacing:0.8px">CASH RECEIPT VOUCHER (Driver Collection &amp; Supervisor Receipt)</div>
+      <div style="margin-top:6px;font-size:14px;font-weight:600;letter-spacing:0.5px">CASH RECEIPT VOUCHER (Accounting Detail)</div>
     </div>
     <div class="subhead">
-      <div><strong>Voucher No:</strong> ${safeVoucherNo}</div>
-      <div><strong>Date:</strong> ${safeVoucherDate} ${safeVoucherTime}</div>
-      <div><strong>Status:</strong> ${safeStatus}</div>
+      <div>Voucher No: <span style="font-weight:600">${safeVoucherNo}</span> &nbsp;|&nbsp; Serial: <span style="font-weight:600;color:#DC2626">No. ${safeReceiptBookNo}</span></div>
+      <div>Date: ${safeVoucherDate} ${safeVoucherTime}</div>
+      <div>Status: ${safeStatus}</div>
     </div>
     <div class="content">
       <div class="grid-2">
         <table>
-          <tr><td>Branch</td><td class="num">${safeBranchName}</td></tr>
+          <tr><td>Branch</td><td class="num-em">${safeBranchName}</td></tr>
           <tr><td>Closing / Collection Ref</td><td class="num">${safeClosingRef} / ${safeCollectionRef}</td></tr>
           <tr><td>Salesman</td><td class="num">${safeSalesmanName}</td></tr>
           <tr><td>Driver</td><td class="num">${safeDriverName}</td></tr>
@@ -788,7 +699,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
           <table style="margin:0">
             <tr><td>Cash Closing Amount</td><td class="num">QAR ${voucher.cashClosingAmount.toFixed(2)}</td></tr>
             <tr><td>Driver Received Amount</td><td class="num">QAR ${voucher.driverReceivedAmount.toFixed(2)}</td></tr>
-            <tr><td>Supervisor Received Amount</td><td class="num" style="color:#047857;font-size:15px">QAR ${voucher.supervisorReceivedAmount.toFixed(2)}</td></tr>
+            <tr><td style="font-weight:600">Total Received Amount</td><td class="num-em" style="color:#047857;font-size:15px">QAR ${voucher.supervisorReceivedAmount.toFixed(2)}</td></tr>
             <tr><td>Previous Pending</td><td class="num">QAR ${voucher.previousPendingAmount.toFixed(2)}</td></tr>
             <tr><td>Remaining Amount</td><td class="num">QAR ${voucher.remainingAmount.toFixed(2)}</td></tr>
             ${Math.abs(voucher.cashDifference) > 0.009 ? `<tr><td>Cash Difference</td><td class="num" style="color:#dc2626">QAR ${voucher.cashDifference.toFixed(2)}</td></tr>` : ''}
@@ -796,9 +707,9 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
         </div>
       </div>
       ${detailedIncludedHtml}
-      <p style="font-size:12px;margin-top:8px"><strong>In Words:</strong> ${safeAmountWords}</p>
-      <p style="font-size:12px"><strong>Remarks:</strong> ${safeRemarks}</p>
-      ${voucher.differenceReason ? `<p style="font-size:12px;color:#b91c1c"><strong>Difference Reason:</strong> ${safeDiffReason}</p>` : ''}
+      <p style="font-size:12px;margin-top:8px">The Sum of QAR.: <span style="font-weight:600">${safeAmountWords}</span></p>
+      <p style="font-size:12px">Remarks: ${safeRemarks}</p>
+      ${voucher.differenceReason ? `<p style="font-size:12px;color:#b91c1c">Difference Reason: ${safeDiffReason}</p>` : ''}
       <div class="sigs">
         <div class="sig-l">Driver Signature (${safeDriverName})</div>
         <div class="sig-l">Supervisor Signature (${safeSupervisorName})</div>
@@ -1118,51 +1029,51 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                   <div className="space-y-1.5 text-[10.5px]">
                     <div className="flex justify-between">
                       <span className="text-slate-600">Serial No.:</span>
-                      <span className="font-black text-red-600 tabular-nums">No. {serialNumber}</span>
+                      <span className="font-semibold text-red-600 tabular-nums">No. {serialNumber}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Voucher Ref:</span>
-                      <span className="font-mono font-bold">{voucher.voucherNumber}</span>
+                      <span className="font-mono font-normal">{voucher.voucherNumber}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Date:</span>
-                      <span className="font-semibold tabular-nums">{dd || '--'}/{mm || '--'}/{yyyy || '----'} {voucher.voucherTime}</span>
+                      <span className="font-normal tabular-nums">{dd || '--'}/{mm || '--'}/{yyyy || '----'} {voucher.voucherTime}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Branch:</span>
-                      <span className="font-bold text-right">{voucher.branchName}</span>
+                      <span className="font-semibold text-right">{voucher.branchName}</span>
                     </div>
 
                     <div className="border border-slate-900 rounded px-2 py-1.5 my-1.5 flex items-center justify-between bg-slate-50">
-                      <span className="text-xs font-black tabular-nums">QAR {riyals}.{dirhams}</span>
-                      <span className="text-[10.5px] font-bold" dir="rtl">المبلغ</span>
+                      <span className="text-xs font-semibold tabular-nums">QAR {voucher.supervisorReceivedAmount.toFixed(2)}</span>
+                      <span className="text-[10.5px] font-normal" dir="rtl">المبلغ</span>
                     </div>
 
                     <div className="border-b border-dotted border-slate-400 pb-1">
-                      <div className="flex justify-between text-[9.5px] font-bold text-slate-600">
+                      <div className="flex justify-between text-[9.5px] font-normal text-slate-600">
                         <span>Received From</span>
                         <span dir="rtl">استلمنا من</span>
                       </div>
-                      <div className="font-bold text-slate-900 leading-snug">
+                      <div className="font-semibold text-slate-900 leading-snug">
                         {voucher.receivedFromLabel ||
                           `${voucher.branchName} — ${voucher.driverName} (${voucher.salesmanName})`}
                       </div>
                     </div>
 
                     <div className="border-b border-dotted border-slate-400 pb-1">
-                      <div className="flex justify-between text-[9.5px] font-bold text-slate-600">
-                        <span>Sum of QRs.</span>
+                      <div className="flex justify-between text-[9.5px] font-normal text-slate-600">
+                        <span>The Sum of QAR.</span>
                         <span dir="rtl">مبلغ وقدره</span>
                       </div>
-                      <div className="font-bold text-slate-900 leading-snug">{amountWords}</div>
+                      <div className="font-semibold text-slate-900 leading-snug">{amountWords}</div>
                     </div>
 
                     <div className="border-b border-dotted border-slate-400 pb-1">
-                      <div className="flex justify-between text-[9.5px] font-bold text-slate-600">
+                      <div className="flex justify-between text-[9.5px] font-normal text-slate-600">
                         <span>Cash / Cheque</span>
                         <span dir="rtl">نقداً / شيك</span>
                       </div>
-                      <div className="font-bold text-slate-900">
+                      <div className="font-normal text-slate-900">
                         {voucher.paymentMode === 'cash'
                           ? 'CASH'
                           : `${voucher.paymentMode.toUpperCase()} ${voucher.chequeNumber || ''}`}{' '}
@@ -1171,30 +1082,14 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                     </div>
 
                     <div className="border-b border-dotted border-slate-400 pb-1">
-                      <div className="flex justify-between text-[9.5px] font-bold text-slate-600">
+                      <div className="flex justify-between text-[9.5px] font-normal text-slate-600">
                         <span>In Settlement Of</span>
                         <span dir="rtl">وذلك عن</span>
                       </div>
-                      <div className="font-semibold text-slate-900 leading-snug">{voucher.inSettlementOf}</div>
+                      <div className="font-normal text-slate-900 leading-snug">{voucher.inSettlementOf}</div>
                     </div>
 
-                    {voucher.includedReceiveDetails && voucher.includedReceiveDetails.length > 0 && (
-                      <div className="pt-1">
-                        <div className="text-[9.5px] font-extrabold uppercase mb-1">
-                          Included Receipts ({voucher.includedReceiveDetails.length})
-                        </div>
-                        <div className="space-y-0.5 text-[10px]">
-                          {voucher.includedReceiveDetails.map((d, idx) => (
-                            <div key={`${d.receiveRefNumber}_${idx}`} className="flex justify-between gap-1">
-                              <span className="truncate font-mono">{d.receiveRefNumber}</span>
-                              <span className="font-bold tabular-nums shrink-0">QAR {Number(d.amount || 0).toFixed(2)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="border-t border-dashed border-slate-800 pt-3 mt-2 grid grid-cols-3 gap-2 text-center text-[9px] font-bold">
+                    <div className="border-t border-dashed border-slate-800 pt-3 mt-2 grid grid-cols-3 gap-2 text-center text-[9px] font-normal">
                       <div>
                         <div className="border-b border-dashed border-slate-500 pb-0.5 truncate">{voucher.confirmedBy}</div>
                         <div className="text-slate-500 mt-0.5">Manager</div>
@@ -1213,85 +1108,70 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                   <div className="space-y-1.5 text-[10.5px]">
                     <div className="flex justify-between">
                       <span className="text-slate-600">Serial No:</span>
-                      <span className="font-black text-red-600 tabular-nums">No. {serialNumber}</span>
+                      <span className="font-bold text-red-600 tabular-nums">No. {serialNumber}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Voucher No:</span>
-                      <span className="font-mono font-bold">{voucher.voucherNumber}</span>
+                      <span className="font-mono">{voucher.voucherNumber}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Date / Time:</span>
-                      <span className="tabular-nums font-semibold">{voucher.voucherDate} {voucher.voucherTime}</span>
+                      <span className="tabular-nums">{voucher.voucherDate} {voucher.voucherTime}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Branch:</span>
-                      <span className="font-bold text-right">{voucher.branchName}</span>
+                      <span className="text-right">{voucher.branchName}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Salesman:</span>
-                      <span className="font-semibold text-right">{voucher.salesmanName}</span>
+                      <span className="text-right">{voucher.salesmanName}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Driver:</span>
-                      <span className="font-semibold text-right">{voucher.driverName}</span>
+                      <span className="text-right">{voucher.driverName}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Supervisor:</span>
-                      <span className="font-semibold text-right">{voucher.supervisorName}</span>
+                      <span className="text-right">{voucher.supervisorName}</span>
                     </div>
 
                     <div className="border-t border-dashed border-slate-800 my-1.5" />
 
                     <div className="flex justify-between">
                       <span>Cash Closing:</span>
-                      <span className="font-bold tabular-nums">QAR {voucher.cashClosingAmount.toFixed(2)}</span>
+                      <span className="tabular-nums">QAR {voucher.cashClosingAmount.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Driver Recv:</span>
-                      <span className="font-bold tabular-nums">QAR {voucher.driverReceivedAmount.toFixed(2)}</span>
+                      <span className="tabular-nums">QAR {voucher.driverReceivedAmount.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between text-xs font-black">
-                      <span>Supervisor Recv:</span>
+                    <div className="flex justify-between text-xs font-semibold">
+                      <span>Total Received:</span>
                       <span className="tabular-nums text-emerald-700">QAR {voucher.supervisorReceivedAmount.toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Prev Pending:</span>
-                      <span className="font-bold tabular-nums">QAR {voucher.previousPendingAmount.toFixed(2)}</span>
+                      <span className="tabular-nums">QAR {voucher.previousPendingAmount.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between font-bold">
+                    <div className="flex justify-between">
                       <span>Remaining:</span>
                       <span className="tabular-nums">QAR {voucher.remainingAmount.toFixed(2)}</span>
                     </div>
                     {Math.abs(voucher.cashDifference) > 0.009 && (
-                      <div className="flex justify-between text-rose-700 font-bold">
+                      <div className="flex justify-between text-rose-700">
                         <span>Difference:</span>
                         <span className="tabular-nums">QAR {voucher.cashDifference.toFixed(2)}</span>
                       </div>
                     )}
 
-                    {voucher.includedReceiveDetails && voucher.includedReceiveDetails.length > 0 && (
-                      <>
-                        <div className="border-t border-dashed border-slate-800 my-1.5" />
-                        <div className="text-[9.5px] font-extrabold uppercase">
-                          Included Receipts ({voucher.includedReceiveDetails.length})
-                        </div>
-                        {voucher.includedReceiveDetails.map((d, idx) => (
-                          <div key={`${d.receiveRefNumber}_${idx}`} className="flex justify-between text-[10px]">
-                            <span className="font-mono truncate">{d.receiveRefNumber}</span>
-                            <span className="font-bold tabular-nums">QAR {Number(d.amount || 0).toFixed(2)}</span>
-                          </div>
-                        ))}
-                      </>
-                    )}
-
                     <div className="border-t border-dashed border-slate-800 my-1.5" />
                     <div className="text-[9.5px] leading-snug">
-                      <strong>In Words:</strong> {amountWords}
+                      The Sum of QAR.: <span className="font-semibold">{amountWords}</span>
                     </div>
                     <div className="text-[9.5px]">
-                      <strong>Status:</strong> {voucher.approvalStatus.toUpperCase()}
+                      Status: {voucher.approvalStatus.toUpperCase()}
                     </div>
-                    <div className="flex justify-between pt-4 text-[9.5px] font-bold">
+                    <div className="flex justify-between pt-4 text-[9.5px] font-normal">
                       <span>Driver Sign</span>
                       <span>Supervisor Sign</span>
                     </div>
@@ -1320,20 +1200,20 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
               {/* Bilingual Store Header */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
                 <div>
-                  <h2 className="text-lg font-extrabold tracking-tight leading-tight uppercase">
+                  <h2 className="text-lg font-semibold tracking-tight leading-tight uppercase">
                     {headerInfo.shopEn}
                   </h2>
                   {headerInfo.subtitleEn && (
-                    <p className="text-[11px] font-semibold">{headerInfo.subtitleEn}</p>
+                    <p className="text-[11px] font-normal">{headerInfo.subtitleEn}</p>
                   )}
-                  <div className="mt-2 text-[11px] leading-relaxed space-y-0.5">
+                  <div className="mt-2 text-[11px] leading-relaxed space-y-0.5 font-normal">
                     {headerInfo.phone && <div>Mob.: {headerInfo.phone}</div>}
                     {headerInfo.address && <div>{headerInfo.address}</div>}
                     {headerInfo.crNumber && <div>CR No.: {headerInfo.crNumber}</div>}
                     {headerInfo.supervisorName && (
-                      <div>Supervisor: <strong className="text-slate-900">{headerInfo.supervisorName}</strong></div>
+                      <div>Supervisor: <span className="font-semibold text-slate-900">{headerInfo.supervisorName}</span></div>
                     )}
-                    <div>Branch: <strong className="text-slate-900">{voucher.branchName}</strong></div>
+                    <div>Branch: <span className="font-semibold text-slate-900">{voucher.branchName}</span></div>
                   </div>
                 </div>
 
@@ -1345,41 +1225,41 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                       className="max-h-16 max-w-[120px] object-contain"
                     />
                   ) : (
-                    <div className="bg-[#9E0B57] text-white font-black text-xl px-4 py-2.5 rounded tracking-wide">
+                    <div className="bg-[#9E0B57] text-white font-semibold text-xl px-4 py-2.5 rounded tracking-wide">
                       {headerInfo.fallbackMonogram}
                     </div>
                   )}
                   {headerInfo.divisionAr && (
-                    <div className="mt-1.5 text-sm font-extrabold" dir="rtl">{headerInfo.divisionAr}</div>
+                    <div className="mt-1.5 text-sm font-semibold" dir="rtl">{headerInfo.divisionAr}</div>
                   )}
                   {headerInfo.divisionEn && (
-                    <div className="text-xs font-extrabold italic">{headerInfo.divisionEn}</div>
+                    <div className="text-xs font-normal italic">{headerInfo.divisionEn}</div>
                   )}
                 </div>
 
                 <div className="text-right" dir="rtl">
-                  <h2 className="text-xl font-extrabold leading-tight">
+                  <h2 className="text-xl font-semibold leading-tight">
                     {headerInfo.shopAr || headerInfo.shopEn}
                   </h2>
                   {headerInfo.subtitleAr && (
-                    <p className="text-[11px] font-semibold">{headerInfo.subtitleAr}</p>
+                    <p className="text-[11px] font-normal">{headerInfo.subtitleAr}</p>
                   )}
-                  <div className="mt-2 text-[11px] leading-relaxed space-y-0.5">
+                  <div className="mt-2 text-[11px] leading-relaxed space-y-0.5 font-normal">
                     {headerInfo.phone && <div>جوال : {headerInfo.phone}</div>}
                     {headerInfo.address && <div>{headerInfo.address}</div>}
                     {headerInfo.crNumber && <div>س.ت رقم : {headerInfo.crNumber}</div>}
                     {headerInfo.supervisorName && (
-                      <div>المشرف : <strong className="text-slate-900">{headerInfo.supervisorName}</strong></div>
+                      <div>المشرف : <span className="font-semibold text-slate-900">{headerInfo.supervisorName}</span></div>
                     )}
-                    <div>الفرع : <strong className="text-slate-900">{voucher.branchName}</strong></div>
+                    <div>الفرع : <span className="font-semibold text-slate-900">{voucher.branchName}</span></div>
                   </div>
                 </div>
               </div>
 
               {/* Center Title */}
               <div className="text-center mt-2">
-                <div className="text-base font-extrabold" dir="rtl">سند قبض نقداً / شيك</div>
-                <div className="inline-block text-sm font-extrabold border-b-2 border-[#9E0B57] pb-0.5">
+                <div className="text-base font-semibold" dir="rtl">سند قبض نقداً / شيك</div>
+                <div className="inline-block text-sm font-semibold border-b border-[#9E0B57] pb-0.5">
                   Cash/Cheque Receipt Voucher
                 </div>
               </div>
@@ -1388,83 +1268,83 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
               <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
                 <table className="border-collapse">
                   <thead>
-                    <tr className="text-[11px] font-bold">
+                    <tr className="text-[11px] font-normal">
                       <th></th>
-                      <th className="px-2 pb-0.5">QR ريال</th>
-                      <th className="px-2 pb-0.5">Dh درهم</th>
+                      <th className="px-2 pb-0.5 font-normal">QAR ريال</th>
+                      <th className="px-2 pb-0.5 font-normal">Dh درهم</th>
                       <th></th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="border border-[#9E0B57] px-2.5 py-1.5 text-xs italic font-bold">Amount</td>
-                      <td className="border border-[#9E0B57] px-4 py-1.5 text-base font-black text-slate-900 tabular-nums text-center min-w-[76px]">
+                      <td className="border border-[#9E0B57] px-2.5 py-1.5 text-xs italic font-normal">Amount</td>
+                      <td className="border border-[#9E0B57] px-4 py-1.5 text-base font-semibold text-slate-900 tabular-nums text-center min-w-[76px]">
                         {riyals}
                       </td>
-                      <td className="border border-[#9E0B57] px-3 py-1.5 text-base font-black text-slate-900 tabular-nums text-center min-w-[46px]">
+                      <td className="border border-[#9E0B57] px-3 py-1.5 text-base font-semibold text-slate-900 tabular-nums text-center min-w-[46px]">
                         {dirhams}
                       </td>
-                      <td className="border border-[#9E0B57] px-2.5 py-1.5 text-xs font-bold" dir="rtl">المبلغ</td>
+                      <td className="border border-[#9E0B57] px-2.5 py-1.5 text-xs font-normal" dir="rtl">المبلغ</td>
                     </tr>
                   </tbody>
                 </table>
 
-                <div className="text-lg font-extrabold">
-                  <span>No. </span>
-                  <span className="text-red-600 tabular-nums">
+                <div className="text-lg">
+                  <span className="font-normal">No. </span>
+                  <span className="font-semibold text-red-600 tabular-nums">
                     {serialNumber}
                   </span>
-                  <div className="text-[10px] font-semibold text-slate-600 text-center">{voucher.voucherNumber}</div>
+                  <div className="text-[10px] font-normal text-slate-600 text-center">{voucher.voucherNumber}</div>
                 </div>
 
-                <div className="text-xs font-bold flex items-center gap-1.5">
+                <div className="text-xs font-normal flex items-center gap-1.5">
                   <span>Date :</span>
-                  <span className="text-slate-900 border-b border-[#9E0B57] px-2 tabular-nums">
+                  <span className="text-slate-900 border-b border-[#9E0B57] px-2 tabular-nums font-normal">
                     {dd || '--'} / {mm || '--'} / {yyyy || '----'}
                   </span>
                   <span dir="rtl">: التاريخ</span>
                 </div>
               </div>
 
-              {/* Main Receipt Lines */}
-              <div className="mt-4 border-2 border-[#9E0B57] p-3.5 space-y-2.5 text-xs">
+              {/* Main Receipt Lines (Selective medium-bold ONLY on key values) */}
+              <div className="mt-4 border-[1.5px] border-[#9E0B57] p-3.5 space-y-2.5 text-xs font-normal">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dotted border-[#9E0B57] pb-1.5">
-                  <span className="font-bold">Received from Mr./Messrs.</span>
-                  <span className="flex-1 text-center font-bold text-slate-900 text-sm">
+                  <span>Received from Mr./Messrs.</span>
+                  <span className="flex-1 text-center text-slate-900 text-sm font-semibold">
                     {voucher.receivedFromLabel ||
                       `${voucher.branchName} — Driver: ${voucher.driverName} (Salesman: ${voucher.salesmanName})`}
                   </span>
-                  <span className="font-bold" dir="rtl">استلمنا من السيد / السادة</span>
+                  <span dir="rtl">استلمنا من السيد / السادة</span>
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dotted border-[#9E0B57] pb-1.5">
-                  <span className="font-bold">The Sum of QRs.</span>
-                  <span className="flex-1 text-center font-bold text-slate-900 text-sm">{amountWords}</span>
-                  <span className="font-bold" dir="rtl">مبلغ و قدره</span>
+                  <span>The Sum of QAR.</span>
+                  <span className="flex-1 text-center text-slate-900 text-sm font-semibold">{amountWords}</span>
+                  <span dir="rtl">مبلغ و قدره</span>
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dotted border-[#9E0B57] pb-1.5">
-                  <span className="font-bold">By Cash / Cheque No.</span>
-                  <span className="flex-1 text-center font-bold text-slate-900">
+                  <span>By Cash / Cheque No.</span>
+                  <span className="flex-1 text-center text-slate-900 font-normal">
                     {voucher.paymentMode === 'cash'
                       ? 'CASH'
                       : `${voucher.paymentMode.toUpperCase()} ${voucher.chequeNumber || ''}`}{' '}
                     &nbsp;|&nbsp; Date: {voucher.chequeDate || voucher.voucherDate}
                   </span>
-                  <span className="font-bold" dir="rtl">نقداً / شيك رقم</span>
+                  <span dir="rtl">نقداً / شيك رقم</span>
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dotted border-[#9E0B57] pb-1.5">
-                  <span className="font-bold">Drawn on</span>
-                  <span className="flex-1 text-center font-bold text-slate-900">
+                  <span>Drawn on</span>
+                  <span className="flex-1 text-center text-slate-900 font-semibold">
                     {voucher.drawnOn || `${voucher.branchName} • Closing Ref: ${voucher.closingRefNumber || voucher.voucherNumber}`}
                   </span>
-                  <span className="font-bold" dir="rtl">مسحوب على</span>
+                  <span dir="rtl">مسحوب على</span>
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-bold">In Settlement of</span>
-                  <span className="flex-1 text-center font-bold text-slate-900">
+                  <span>In Settlement of</span>
+                  <span className="flex-1 text-center text-slate-900 font-normal">
                     {voucher.inSettlementOf}
                     {Math.abs(voucher.cashDifference) > 0.009 && (
                       <span className="ml-2 text-red-600">
@@ -1472,82 +1352,27 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                       </span>
                     )}
                   </span>
-                  <span className="font-bold" dir="rtl">وذلك عن</span>
+                  <span dir="rtl">وذلك عن</span>
                 </div>
               </div>
 
-              {/* Included Cash Receipts Breakdown (Branch Closing Consolidated Voucher) */}
-              {voucher.includedReceiveDetails && voucher.includedReceiveDetails.length > 0 && (
-                <div className="mt-3 border border-[#9E0B57] p-2.5 text-[11px]">
-                  <div className="flex items-center justify-between font-extrabold mb-1.5">
-                    <span>Included Cash Receipts Breakdown ({voucher.includedReceiveDetails.length} Entries)</span>
-                    <span dir="rtl">تفصيل إيصالات النقد المجمّعة</span>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-slate-900 border-collapse">
-                      <thead>
-                        <tr className="border-b border-[#9E0B57] text-[#9E0B57] text-[10px]">
-                          <th className="py-1 px-1.5 text-left">Receive Ref</th>
-                          <th className="py-1 px-1.5 text-left">Closing Ref</th>
-                          <th className="py-1 px-1.5 text-left">Date</th>
-                          <th className="py-1 px-1.5 text-left">Given By (Driver / Staff)</th>
-                          <th className="py-1 px-1.5 text-right">Amount (QAR)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {voucher.includedReceiveDetails.map((d, idx) => {
-                          const person =
-                            d.driverName && d.driverName !== 'Direct Branch Handover'
-                              ? d.driverName
-                              : d.salesmanName || 'Staff';
-                          return (
-                            <tr key={`${d.receiveRefNumber}_${idx}`} className="border-b border-dotted border-pink-200">
-                              <td className="py-1 px-1.5 font-mono font-bold">{d.receiveRefNumber}</td>
-                              <td className="py-1 px-1.5 font-mono text-slate-600">{d.closingRefNumber}</td>
-                              <td className="py-1 px-1.5 tabular-nums">{d.receivedDate}</td>
-                              <td className="py-1 px-1.5 font-semibold">
-                                {person}
-                                {d.salesmanName && d.salesmanName !== person ? ` (${d.salesmanName})` : ''}
-                              </td>
-                              <td className="py-1 px-1.5 text-right font-black tabular-nums">
-                                QAR {Number(d.amount || 0).toFixed(2)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot>
-                        <tr className="border-t-2 border-[#9E0B57]">
-                          <td colSpan={4} className="py-1 px-1.5 text-right font-extrabold text-[#9E0B57]">
-                            Total Voucher Cash ({voucher.includedReceiveDetails.length} Receipts)
-                          </td>
-                          <td className="py-1 px-1.5 text-right font-black tabular-nums text-slate-900">
-                            QAR {voucher.supervisorReceivedAmount.toFixed(2)}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                </div>
-              )}
-
               {/* 3 Signature Columns */}
-              <div className="mt-3 border border-[#9E0B57] p-3 grid grid-cols-3 gap-4 text-center text-xs font-bold">
+              <div className="mt-3 border border-[#9E0B57] p-3 grid grid-cols-3 gap-4 text-center text-xs font-normal">
                 <div>
                   <div>Manager Sign. <span dir="rtl">توقيع المدير</span></div>
-                  <div className="mt-6 border-b border-dashed border-[#9E0B57] text-slate-900 pb-0.5 text-[11px]">
+                  <div className="mt-6 border-b border-dashed border-[#9E0B57] text-slate-900 pb-0.5 text-[11px] font-normal">
                     {voucher.confirmedBy}
                   </div>
                 </div>
                 <div>
                   <div>Accountant Sign. <span dir="rtl">توقيع المحاسب</span></div>
-                  <div className="mt-6 border-b border-dashed border-[#9E0B57] text-slate-900 pb-0.5 text-[11px]">
+                  <div className="mt-6 border-b border-dashed border-[#9E0B57] text-slate-900 pb-0.5 text-[11px] font-normal">
                     {voucher.supervisorName}
                   </div>
                 </div>
                 <div>
                   <div>Receiver Sign. <span dir="rtl">توقيع المستلم</span></div>
-                  <div className="mt-6 border-b border-dashed border-[#9E0B57] text-slate-900 pb-0.5 text-[11px]">
+                  <div className="mt-6 border-b border-dashed border-[#9E0B57] text-slate-900 pb-0.5 text-[11px] font-normal">
                     {voucher.driverName}
                   </div>
                 </div>
@@ -1568,115 +1393,84 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                     className="max-h-12 max-w-[110px] object-contain mx-auto mb-1.5"
                   />
                 )}
-                <div className="text-lg font-black text-blue-950">{headerInfo.shopEn}</div>
-                {headerInfo.shopAr && <div className="text-sm font-bold text-blue-900" dir="rtl">{headerInfo.shopAr}</div>}
+                <div className="text-lg font-semibold text-blue-950">{headerInfo.shopEn}</div>
+                {headerInfo.shopAr && <div className="text-sm font-semibold text-blue-900" dir="rtl">{headerInfo.shopAr}</div>}
                 {headerInfo.divisionEn && (
-                  <div className="text-[11px] font-bold text-blue-700 mt-0.5">{headerInfo.divisionEn}</div>
+                  <div className="text-[11px] font-normal text-blue-700 mt-0.5">{headerInfo.divisionEn}</div>
                 )}
-                <div className="text-[11px] text-slate-600 mt-0.5">
+                <div className="text-[11px] text-slate-600 mt-0.5 font-normal">
                   {headerInfo.address} {headerInfo.phone ? `• Tel: ${headerInfo.phone}` : ''}
                   {headerInfo.crNumber ? ` • CR: ${headerInfo.crNumber}` : ''}
                 </div>
               </div>
               <div className="bg-blue-950 text-white py-2 px-4 text-center">
-                <div className="text-sm font-extrabold tracking-wide">CASH RECEIPT VOUCHER</div>
-                <div className="text-[11px] text-blue-200">(Driver Collection &amp; Supervisor Receipt)</div>
+                <div className="text-sm font-semibold tracking-wide">CASH RECEIPT VOUCHER</div>
+                <div className="text-[11px] text-blue-200 font-normal">(Accounting Detail)</div>
               </div>
-              <div className="p-4 space-y-3 text-xs">
+              <div className="p-4 space-y-3 text-xs font-normal">
                 <div className="grid grid-cols-2 gap-y-1.5 border-b border-slate-200 pb-3">
-                  <span className="text-slate-500 font-semibold">Serial No.:</span>
-                  <span className="font-black text-red-600 text-right tabular-nums">No. {serialNumber}</span>
-                  <span className="text-slate-500 font-semibold">Voucher No.:</span>
-                  <span className="font-bold text-right tabular-nums">{voucher.voucherNumber}</span>
-                  <span className="text-slate-500 font-semibold">Voucher Date:</span>
-                  <span className="font-semibold text-right tabular-nums">{voucher.voucherDate} | {voucher.voucherTime}</span>
-                  <span className="text-slate-500 font-semibold">Branch:</span>
-                  <span className="font-bold text-right">{voucher.branchName}</span>
-                  <span className="text-slate-500 font-semibold">Closing Ref:</span>
-                  <span className="font-semibold text-right tabular-nums">{voucher.closingRefNumber || '—'}</span>
-                  <span className="text-slate-500 font-semibold">Salesman:</span>
-                  <span className="font-semibold text-right">{voucher.salesmanName}</span>
-                  <span className="text-slate-500 font-semibold">Driver:</span>
-                  <span className="font-semibold text-right">{voucher.driverName}</span>
-                  <span className="text-slate-500 font-semibold">Supervisor:</span>
-                  <span className="font-semibold text-right">{voucher.supervisorName}</span>
+                  <span className="text-slate-500">Serial No.:</span>
+                  <span className="font-semibold text-red-600 text-right tabular-nums">No. {serialNumber}</span>
+                  <span className="text-slate-500">Voucher No.:</span>
+                  <span className="text-right tabular-nums">{voucher.voucherNumber}</span>
+                  <span className="text-slate-500">Voucher Date:</span>
+                  <span className="text-right tabular-nums">{voucher.voucherDate} | {voucher.voucherTime}</span>
+                  <span className="text-slate-500">Branch:</span>
+                  <span className="font-semibold text-right">{voucher.branchName}</span>
+                  <span className="text-slate-500">Closing Ref:</span>
+                  <span className="text-right tabular-nums">{voucher.closingRefNumber || '—'}</span>
+                  <span className="text-slate-500">Salesman:</span>
+                  <span className="text-right">{voucher.salesmanName}</span>
+                  <span className="text-slate-500">Driver:</span>
+                  <span className="text-right">{voucher.driverName}</span>
+                  <span className="text-slate-500">Supervisor:</span>
+                  <span className="text-right">{voucher.supervisorName}</span>
                 </div>
 
                 <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1.5">
                   <div className="flex justify-between">
-                    <span className="font-semibold text-slate-600">Cash Closing Amount</span>
-                    <span className="font-bold tabular-nums">QAR {voucher.cashClosingAmount.toFixed(2)}</span>
+                    <span className="text-slate-600">Cash Closing Amount</span>
+                    <span className="tabular-nums">QAR {voucher.cashClosingAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="font-semibold text-slate-600">Driver Received Amount</span>
-                    <span className="font-bold tabular-nums">QAR {voucher.driverReceivedAmount.toFixed(2)}</span>
+                    <span className="text-slate-600">Driver Received Amount</span>
+                    <span className="tabular-nums">QAR {voucher.driverReceivedAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="font-semibold text-slate-600">Supervisor Received Amount</span>
-                    <span className="font-extrabold text-emerald-700 tabular-nums text-sm">
+                    <span className="font-semibold text-slate-800">Total Received Amount</span>
+                    <span className="font-semibold text-emerald-700 tabular-nums text-sm">
                       QAR {voucher.supervisorReceivedAmount.toFixed(2)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="font-semibold text-slate-600">Previous Pending</span>
-                    <span className="font-bold tabular-nums">QAR {voucher.previousPendingAmount.toFixed(2)}</span>
+                    <span className="text-slate-600">Previous Pending</span>
+                    <span className="tabular-nums">QAR {voucher.previousPendingAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between border-t border-slate-200 pt-1.5">
-                    <span className="font-bold text-slate-800">Remaining Amount</span>
-                    <span className="font-extrabold text-blue-900 tabular-nums">
+                    <span className="text-slate-700">Remaining Amount</span>
+                    <span className="text-blue-900 tabular-nums">
                       QAR {voucher.remainingAmount.toFixed(2)}
                     </span>
                   </div>
                   {Math.abs(voucher.cashDifference) > 0.009 && (
                     <div className="flex justify-between text-rose-700 pt-1">
-                      <span className="font-bold flex items-center gap-1">
+                      <span className="flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5" /> Cash Difference
                       </span>
-                      <span className="font-extrabold tabular-nums">QAR {voucher.cashDifference.toFixed(2)}</span>
+                      <span className="tabular-nums">QAR {voucher.cashDifference.toFixed(2)}</span>
                     </div>
                   )}
                 </div>
 
-                {voucher.includedReceiveDetails && voucher.includedReceiveDetails.length > 0 && (
-                  <div className="rounded-lg border border-slate-200 overflow-hidden">
-                    <div className="bg-blue-50 px-2.5 py-1.5 text-[11px] font-extrabold text-blue-900 border-b border-slate-200">
-                      Included Cash Receipts ({voucher.includedReceiveDetails.length})
-                    </div>
-                    <table className="w-full text-[11px]">
-                      <thead className="bg-slate-50 text-slate-600">
-                        <tr>
-                          <th className="px-2 py-1 text-left">Ref</th>
-                          <th className="px-2 py-1 text-left">Date</th>
-                          <th className="px-2 py-1 text-left">Given By</th>
-                          <th className="px-2 py-1 text-right">QAR</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {voucher.includedReceiveDetails.map((d, idx) => {
-                          const person =
-                            d.driverName && d.driverName !== 'Direct Branch Handover'
-                              ? d.driverName
-                              : d.salesmanName || 'Staff';
-                          return (
-                            <tr key={`${d.receiveRefNumber}_${idx}`}>
-                              <td className="px-2 py-1 font-mono font-bold text-blue-800">{d.receiveRefNumber}</td>
-                              <td className="px-2 py-1 tabular-nums">{d.receivedDate}</td>
-                              <td className="px-2 py-1 font-semibold">{person}</td>
-                              <td className="px-2 py-1 text-right font-black tabular-nums">
-                                {Number(d.amount || 0).toFixed(2)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <div className="text-[11px] text-slate-700">
+                  <span>The Sum of QAR.: </span>
+                  <span className="font-semibold text-slate-900">{amountWords}</span>
+                </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="font-semibold text-slate-600">Status:</span>
+                  <span className="text-slate-600">Status:</span>
                   <span
-                    className={`px-3 py-1 rounded-md text-xs font-bold ${
+                    className={`px-3 py-1 rounded-md text-xs font-semibold ${
                       voucher.approvalStatus === 'approved'
                         ? 'bg-emerald-600 text-white'
                         : voucher.approvalStatus === 'cancelled'
@@ -1689,18 +1483,18 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                 </div>
 
                 <div className="text-[11px] text-slate-600">
-                  <strong>Remarks:</strong> {voucher.remarks || voucher.inSettlementOf}
+                  Remarks: {voucher.remarks || voucher.inSettlementOf}
                 </div>
 
-                <div className="grid grid-cols-2 gap-6 pt-4 text-center">
+                <div className="grid grid-cols-2 gap-6 pt-4 text-center font-normal">
                   <div>
-                    <div className="border-b border-slate-400 h-7 flex items-end justify-center text-[11px] font-semibold pb-0.5">
+                    <div className="border-b border-slate-400 h-7 flex items-end justify-center text-[11px] pb-0.5">
                       {voucher.driverName}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-1">Driver Signature</div>
                   </div>
                   <div>
-                    <div className="border-b border-slate-400 h-7 flex items-end justify-center text-[11px] font-semibold pb-0.5">
+                    <div className="border-b border-slate-400 h-7 flex items-end justify-center text-[11px] pb-0.5">
                       {voucher.supervisorName}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-1">Supervisor Signature</div>

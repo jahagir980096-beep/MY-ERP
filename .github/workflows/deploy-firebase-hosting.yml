@@ -1,15 +1,17 @@
 name: Deploy MY ERP SHOP Updates to Firebase Hosting
 
 on:
+  workflow_run:
+    workflows:
+      - 'Build & Publish MY ERP SHOP Release (EXE + Offline ZIP + Android APK)'
+    types:
+      - completed
   push:
     branches:
       - main
       - master
     paths:
       - 'firebase-updates/**'
-      - 'package.json'
-      - 'version-meta.json'
-      - '.github/workflows/deploy-firebase-hosting.yml'
   workflow_dispatch:
     inputs:
       project_id:
@@ -25,7 +27,6 @@ on:
         type: boolean
         required: false
         default: false
-  # Auto-run on push disabled: requires a published GitHub Release. Run manually via workflow_dispatch.
 
 permissions:
   contents: read
@@ -39,6 +40,7 @@ jobs:
   deploy-hosting:
     name: Verify & Deploy Firebase Hosting (Spark Free Plan)
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     env:
       RAW_PROJECT_ID: ${{ github.event.inputs.project_id || vars.FIREBASE_HOSTING_PROJECT_ID || 'my-erp-shop-updates' }}
       RAW_SITE_ID: ${{ github.event.inputs.site_id || vars.FIREBASE_HOSTING_SITE_ID || '' }}
