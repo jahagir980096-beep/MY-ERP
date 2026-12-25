@@ -15,8 +15,8 @@ export interface CommonPrintHeaderData {
   phone: string;
   crNumber: string;
   vatNumber?: string;
-  printRegLabel: string;
-  printTaxLabel: string;
+  printRegLabel?: string;
+  printTaxLabel?: string;
   logoUrl: string;
 }
 

@@ -406,6 +406,7 @@ export function buildUnifiedStickerItem(
     itemCode?: string;
     productCode?: string;
     sku?: string;
+    model?: string;
     color?: string;
     warrantyPeriod?: string;
     distributorName?: string;
