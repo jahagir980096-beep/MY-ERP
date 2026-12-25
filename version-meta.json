@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261225.1108",
+  "buildNumber": "20261225.1109",
   "releaseDate": "2026-12-25",
-  "releaseNotes": "Auto-release v1.10.8: ci: handle unpublished releases gracefully and exclude heavy binaries from hosting",
+  "releaseNotes": "Auto-release v1.10.9: fix(backup): handle Firestore quota limits and adjust chunk sizes",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.9",
+      "buildNumber": "20261225.1109",
+      "releaseDate": "2026-12-25",
+      "notes": "Auto-release v1.10.9: fix(backup): handle Firestore quota limits and adjust chunk sizes"
+    },
     {
       "version": "1.10.8",
       "buildNumber": "20261225.1108",
