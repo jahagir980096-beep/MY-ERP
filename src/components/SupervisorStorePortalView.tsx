@@ -1073,13 +1073,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           continue;
         }
         const unconfirmedDriver = roundMoney(Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount));
-        const remainingBill = roundMoney(Math.max(0, c.remainingPendingAmount || 0));
-        const netPending = roundMoney(
-          Math.max(0, unconfirmedDriver > 0.009 ? unconfirmedDriver : remainingBill - Math.max(0, vouchedAmt - c.supervisorReceivedAmount)),
-        );
-        if (netPending <= 0.009) continue;
+        // Only show driver-collected / supervisor-received cash waiting for voucher — NEVER uncollected pending_collection closings
+        if (unconfirmedDriver <= 0.009) continue;
         extraPendingCount += 1;
-        extraPendingAmt = roundMoney(extraPendingAmt + netPending);
+        extraPendingAmt = roundMoney(extraPendingAmt + unconfirmedDriver);
       }
 
       const brPendingCount = br.openEntriesCount + extraPendingCount;
@@ -1285,11 +1282,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         }
 
         const unconfirmedDriver = roundMoney(Math.max(0, c.driverReceivedAmount - c.supervisorReceivedAmount));
+        // Do NOT flood Create Voucher Bill with uncollected daily cash closings (zero driver/supervisor cash received)
+        if (unconfirmedDriver <= 0.009) continue;
         const remainingBill = roundMoney(Math.max(0, c.remainingPendingAmount || 0));
-        const netPendingAfterVoucher = roundMoney(
-          Math.max(0, unconfirmedDriver > 0.009 ? unconfirmedDriver : remainingBill - Math.max(0, vouchedAmt - c.supervisorReceivedAmount)),
-        );
-        if (netPendingAfterVoucher <= 0.009) continue;
+        const netPendingAfterVoucher = unconfirmedDriver;
 
         rows.push({
           rowId: `col_${c.id}`,
@@ -6583,7 +6579,18 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           {/* MODULE 22: ABOUT SOFTWARE */}
           {/* ============================================================== */}
           {activeModule === 'about_me' && (
-            <AboutMeView currentUser={currentUser} onBack={() => setActiveModule('dashboard')} />
+            <AboutMeView
+              currentUser={currentUser}
+              onBack={() => setActiveModule('dashboard')}
+              activeBranchId={
+                branchFilterMode === 'SINGLE'
+                  ? selectedSingleBranchId || branchScope.allowedBranchIds[0] || ''
+                  : branchFilterMode === 'MULTIPLE' && selectedMultiBranchIds.length === 1
+                    ? selectedMultiBranchIds[0]
+                    : 'ALL'
+              }
+              portalContext="supervisor"
+            />
           )}
         </main>
       </div>

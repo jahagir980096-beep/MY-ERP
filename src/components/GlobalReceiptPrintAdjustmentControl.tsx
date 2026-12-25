@@ -381,7 +381,7 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
             type="number"
             min={-12}
             max={12}
-            step={0.5}
+            step={0.1}
             disabled={!canEdit}
             value={draft.offsetXmm}
             onChange={(e) => updateDraft({ offsetXmm: Number(e.target.value) || 0 })}
@@ -397,7 +397,7 @@ export const GlobalReceiptPrintAdjustmentControl: React.FC<
             type="number"
             min={-12}
             max={12}
-            step={0.5}
+            step={0.1}
             disabled={!canEdit}
             value={draft.offsetYmm}
             onChange={(e) => updateDraft({ offsetYmm: Number(e.target.value) || 0 })}

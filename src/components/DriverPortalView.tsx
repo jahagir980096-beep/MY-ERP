@@ -3401,7 +3401,18 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
           {/* MODULE 17: ABOUT SOFTWARE */}
           {/* ============================================================== */}
           {activeNav === 'about_me' && (
-            <AboutMeView currentUser={currentUser} onBack={() => setActiveNav('dashboard')} />
+            <AboutMeView
+              currentUser={currentUser}
+              onBack={() => setActiveNav('dashboard')}
+              activeBranchId={
+                branchFilterMode === 'SINGLE'
+                  ? selectedBranchId || branchScope.allowedBranchIds[0] || ''
+                  : branchFilterMode === 'MULTIPLE' && selectedMultiBranchIds.length === 1
+                    ? selectedMultiBranchIds[0]
+                    : 'ALL'
+              }
+              portalContext="driver"
+            />
           )}
         </main>
       </div>

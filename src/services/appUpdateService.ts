@@ -174,6 +174,20 @@ export function isOnlineZipInstalledVersion(version?: string | null): boolean {
   }
 }
 
+export function isOnlineZipHistoryEntry(
+  entry?: {
+    method?: string;
+    fileName?: string;
+    toVersion?: string;
+  } | null,
+): boolean {
+  if (!entry) return false;
+  if (entry.method === 'online' || entry.method === 'online-zip') return true;
+  const baseName = String(entry.fileName || '').trim().split(/[\\/]/).pop() || '';
+  if (/^online-update-.*\.zip$/i.test(baseName)) return true;
+  return entry.method === 'offline-zip' && isOnlineZipInstalledVersion(entry.toVersion);
+}
+
 function getDesktopBridge() {
   if (typeof window === 'undefined') return undefined;
   return window.myErpDesktop;
@@ -458,7 +472,17 @@ function applyOfflineStateSnapshot(offline: OfflineUpdaterStateSnapshot | null |
     installedReleaseDate: offline.releaseDate || state.installedReleaseDate || APP_RELEASE_DATE,
     installedReleaseNotes: offline.releaseNotes || state.installedReleaseNotes || APP_RELEASE_NOTES,
     lastUpdateDate: offline.lastUpdateDate || '',
-    lastUpdateMethod: offline.lastUpdateMethod || '',
+    lastUpdateMethod: (() => {
+      const raw = String(offline.lastUpdateMethod || '');
+      if (raw === 'online-zip') return 'online';
+      if (raw === 'offline-zip') {
+        const latestInstalled = Array.isArray(offline.history)
+          ? offline.history.find((h) => h && h.status === 'installed')
+          : null;
+        if (isOnlineZipHistoryEntry(latestInstalled)) return 'online';
+      }
+      return offline.lastUpdateMethod || '';
+    })(),
     backupStatus: nextBackupStatus,
     lastBackupAt: offline.lastBackupAt || '',
     lastBackupPath: offline.lastBackupPath || '',

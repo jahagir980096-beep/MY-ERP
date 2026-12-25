@@ -654,7 +654,7 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
         currentUser.role
       );
       setSuccessMsg(
-        `Reassigned ${updated.name} to ${erpStore.getBranchName(reassignTarget.newBranchId)}. Historical branch sales and staff salary/advance records remain completely preserved.`
+        `Reassigned ${updated.name} to ${erpStore.getBranchName(reassignTarget.newBranchId)}. Monthly salary automatically moved to the new branch's expenses & P&L; historical sales and past paid salary records remain preserved.`
       );
       setReassignTarget(null);
     } catch (err: any) {
@@ -2593,7 +2593,7 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
               </button>
             </div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              {t('Branch accounts and Staff Personal Accounts are strictly separated. Changing branch will NOT transfer, merge, or delete any historical branch sales, salary payments, or advances.')}
+              {t('Branch accounts and Staff Personal Accounts are strictly separated. Changing branch automatically moves this staff member\'s monthly salary to the new branch\'s Expenses & Profit/Loss, while historical branch sales, paid salaries, and advances remain completely preserved.')}
             </p>
             <div>
               <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('New Primary Branch')}</label>

@@ -21791,6 +21791,7 @@ class ErpDataStore {
     this.employees = this.employees.map((e) => (e.id === employeeId ? updatedEmp : e));
     // IMPORTANT: Never transfer or delete historical sales, purchases, salary, advance, or attendance records!
     this.persistDoc('users', updatedEmp.id, updatedEmp);
+    this.pushServerSyncState(['users']).catch(() => {});
     this.addAuditLog(
       'REASSIGN_EMPLOYEE_BRANCH',
       'employees',
@@ -22018,9 +22019,21 @@ class ErpDataStore {
     const servicePartsCogs = roundMoney(monthServiceJobs.reduce((sum, j) => sum + Number(j.partsCost || 0), 0));
     const totalCogs = Math.max(0, subMoney(addMoney(salesCogs, servicePartsCogs), returnPnlImpact.restockedCogs));
     const operatingExpenses = sumOperatingExpenses(monthCashbook);
+    const nonSalaryExpenses = sumOperatingExpenses(
+      monthCashbook.filter((c) => String(c.category || '').trim().toLowerCase() !== 'salary')
+    );
+    const paidSalaryExpenses = sumOperatingExpenses(
+      monthCashbook.filter((c) => String(c.category || '').trim().toLowerCase() === 'salary')
+    );
+    const assignedSalarySummary = this.getBranchAssignedStaffSalaries(targetMonth, targetBranch);
 
     const grossProfit = subMoney(monthlyIncome, totalCogs);
     const monthlyProfit = subMoney(grossProfit, operatingExpenses);
+    const totalExpensesWithSalaries = addMoney(
+      operatingExpenses,
+      assignedSalarySummary.pendingSalaryTotal
+    );
+    const netProfitAfterAllSalaries = subMoney(grossProfit, totalExpensesWithSalaries);
 
     // 5. Informational-only ATM/Card breakdown for the month (NEVER added to monthlyIncome or monthlyProfit)
     let atmGrossTotal = 0;
@@ -22053,6 +22066,17 @@ class ErpDataStore {
       totalCogs,
       grossProfit,
       operatingExpenses,
+      nonSalaryExpenses,
+      paidSalaryExpenses,
+      assignedStaffCount: assignedSalarySummary.staffCount,
+      assignedStaffSalaryTotal: assignedSalarySummary.totalMonthlySalary,
+      paidAssignedSalaryTotal: assignedSalarySummary.paidSalaryTotal,
+      pendingAssignedSalaryTotal: assignedSalarySummary.pendingSalaryTotal,
+      assignedStaffSalaries: assignedSalarySummary.rows,
+      assignedStaffByBranch: assignedSalarySummary.byBranch,
+      totalExpensesWithSalaries,
+      netProfitAfterAllSalaries,
+      isLossAfterSalaries: netProfitAfterAllSalaries < 0,
       monthlyProfit,
       atmSummary: {
         grossCardAmount: atmGrossTotal,
@@ -22062,6 +22086,242 @@ class ErpDataStore {
         manualAdjustment: atmManualAdjustmentTotal,
         finalNetReceived: atmFinalNetTotal,
       },
+    };
+  }
+
+  /**
+   * Single Source of Truth for active employees/salesmen assigned to a branch
+   * and their monthly salary commitment (strictly by primary employee.branchId).
+   * - Excludes Super Admin (global), inactive, deleted, pending, and rejected staff.
+   * - Reassigning a staff member to another branch immediately removes their salary
+   *   from the old branch and adds it to the new branch with zero double-counting.
+   * - Cross-checks salaryPayments & cashbook (category: 'salary') for the target month
+   *   so already-paid salaries are marked 'paid' and never charged twice.
+   */
+  getBranchAssignedStaffSalaries(monthKey?: string, branchOverride?: string) {
+    const targetMonth = (monthKey || getQatarMonthKey()).trim().slice(0, 7);
+    const lockedBranch = this.getLockedSessionBranchId();
+    const targetBranch = (
+      lockedBranch ||
+      branchOverride ||
+      this.openedBranchId ||
+      this.activeBranchId ||
+      this.getDefaultBranchId()
+    ).trim();
+
+    const matchMonth = (d?: unknown, fallbackTs?: unknown): boolean => {
+      const ymd = normalizeToQatarYmd(d) || normalizeToQatarYmd(fallbackTs);
+      return Boolean(ymd && ymd.startsWith(targetMonth));
+    };
+
+    const allMonthSalaryCashbook = this.cashbook.filter(
+      (c) =>
+        !c.isDeleted &&
+        c.type === 'cash_out' &&
+        String(c.category || '').trim().toLowerCase() === 'salary' &&
+        matchMonth(c.date, c.createdAt)
+    );
+    const usedCashbookSalaryIds = new Set<string>();
+    const seenEmpIds = new Set<string>();
+
+    const rows: Array<{
+      employeeId: string;
+      employeeCode: string;
+      name: string;
+      role: UserRole;
+      position: string;
+      branchId: string;
+      branchName: string;
+      monthlySalary: number;
+      status: 'paid' | 'pending' | 'no_salary';
+      paidAmount: number;
+      pendingAmount: number;
+      paidSource?: 'payroll' | 'cashbook';
+      paidBranchId?: string;
+      paidBranchName?: string;
+      paidDate?: string;
+      voucherNumber?: string;
+      paidInOtherBranch: boolean;
+    }> = [];
+
+    for (const emp of this.employees) {
+      if (!emp || !emp.id || seenEmpIds.has(emp.id)) continue;
+      if (emp.isDeleted) continue;
+      if (emp.status !== 'active') continue;
+      if (emp.approvalStatus === 'pending_approval' || emp.approvalStatus === 'rejected') continue;
+      if (isSuperAdmin(emp.role)) continue;
+
+      const rawBranch = (emp.branchId || '').trim();
+      if (!rawBranch || rawBranch === 'ALL') continue;
+      const canonicalBranch = this.resolveCanonicalBranchId(rawBranch);
+      if (!canonicalBranch) continue;
+
+      // Skip employees whose branch record was archived/deleted when viewing ALL
+      const branchRec = this.branches.find(
+        (b) => this.resolveCanonicalBranchId(b.id) === canonicalBranch
+      );
+      if (branchRec && (branchRec as { isDeleted?: boolean }).isDeleted) continue;
+
+      if (!this.isSameBranch(canonicalBranch, targetBranch)) continue;
+
+      seenEmpIds.add(emp.id);
+      const branchName = this.getBranchName(canonicalBranch);
+      const monthlySalary = roundMoney(Math.max(0, Number(emp.monthlySalary || 0)));
+
+      // 1. Check formal salaryPayments voucher for this employee & month (across all branches to prevent mid-month transfer double charge)
+      const payrollMatch = this.salaryPayments.find(
+        (s) =>
+          s &&
+          s.employeeId === emp.id &&
+          String(s.month || '').trim().slice(0, 7) === targetMonth
+      );
+
+      if (payrollMatch) {
+        const paidBranchCanonical = this.resolveCanonicalBranchId(payrollMatch.branchId || canonicalBranch);
+        rows.push({
+          employeeId: emp.id,
+          employeeCode: emp.employeeCode || '',
+          name: emp.name,
+          role: emp.role,
+          position: emp.position || '',
+          branchId: canonicalBranch,
+          branchName,
+          monthlySalary,
+          status: 'paid',
+          paidAmount: roundMoney(Number(payrollMatch.netPayable || 0)),
+          pendingAmount: 0,
+          paidSource: 'payroll',
+          paidBranchId: paidBranchCanonical,
+          paidBranchName: this.getBranchName(paidBranchCanonical),
+          paidDate: payrollMatch.paidDate,
+          voucherNumber: payrollMatch.voucherNumber,
+          paidInOtherBranch: paidBranchCanonical !== canonicalBranch,
+        });
+        continue;
+      }
+
+      // 2. Fallback: match direct Cashbook salary entry for this employee & month
+      const empNameLower = emp.name.trim().toLowerCase();
+      const cbMatch = allMonthSalaryCashbook.find((c) => {
+        if (usedCashbookSalaryIds.has(c.id)) return false;
+        if (c.referenceType === 'salary' && c.referenceId === emp.id) return true;
+        if (empNameLower && String(c.partyName || '').trim().toLowerCase() === empNameLower) return true;
+        return false;
+      });
+
+      if (cbMatch) {
+        usedCashbookSalaryIds.add(cbMatch.id);
+        const paidBranchCanonical = this.resolveCanonicalBranchId(cbMatch.branchId || canonicalBranch);
+        rows.push({
+          employeeId: emp.id,
+          employeeCode: emp.employeeCode || '',
+          name: emp.name,
+          role: emp.role,
+          position: emp.position || '',
+          branchId: canonicalBranch,
+          branchName,
+          monthlySalary,
+          status: 'paid',
+          paidAmount: roundMoney(Number(cbMatch.amount || 0)),
+          pendingAmount: 0,
+          paidSource: 'cashbook',
+          paidBranchId: paidBranchCanonical,
+          paidBranchName: this.getBranchName(paidBranchCanonical),
+          paidDate: cbMatch.date,
+          voucherNumber: cbMatch.voucherNumber,
+          paidInOtherBranch: paidBranchCanonical !== canonicalBranch,
+        });
+        continue;
+      }
+
+      if (monthlySalary <= 0) {
+        rows.push({
+          employeeId: emp.id,
+          employeeCode: emp.employeeCode || '',
+          name: emp.name,
+          role: emp.role,
+          position: emp.position || '',
+          branchId: canonicalBranch,
+          branchName,
+          monthlySalary: 0,
+          status: 'no_salary',
+          paidAmount: 0,
+          pendingAmount: 0,
+          paidInOtherBranch: false,
+        });
+      } else {
+        rows.push({
+          employeeId: emp.id,
+          employeeCode: emp.employeeCode || '',
+          name: emp.name,
+          role: emp.role,
+          position: emp.position || '',
+          branchId: canonicalBranch,
+          branchName,
+          monthlySalary,
+          status: 'pending',
+          paidAmount: 0,
+          pendingAmount: monthlySalary,
+          paidInOtherBranch: false,
+        });
+      }
+    }
+
+    rows.sort((a, b) => {
+      const brCmp = a.branchName.localeCompare(b.branchName);
+      if (brCmp !== 0) return brCmp;
+      return a.name.localeCompare(b.name);
+    });
+
+    const totalMonthlySalary = roundMoney(rows.reduce((sum, r) => addMoney(sum, r.monthlySalary), 0));
+    const paidSalaryTotal = roundMoney(
+      rows.filter((r) => r.status === 'paid').reduce((sum, r) => addMoney(sum, r.monthlySalary), 0)
+    );
+    const pendingSalaryTotal = roundMoney(rows.reduce((sum, r) => addMoney(sum, r.pendingAmount), 0));
+    const paidCount = rows.filter((r) => r.status === 'paid').length;
+    const pendingCount = rows.filter((r) => r.status === 'pending').length;
+
+    const byBranchMap = new Map<
+      string,
+      {
+        branchId: string;
+        branchName: string;
+        staffCount: number;
+        totalSalary: number;
+        paidSalary: number;
+        pendingSalary: number;
+      }
+    >();
+
+    for (const r of rows) {
+      const existing = byBranchMap.get(r.branchId) || {
+        branchId: r.branchId,
+        branchName: r.branchName,
+        staffCount: 0,
+        totalSalary: 0,
+        paidSalary: 0,
+        pendingSalary: 0,
+      };
+      existing.staffCount += 1;
+      existing.totalSalary = addMoney(existing.totalSalary, r.monthlySalary);
+      if (r.status === 'paid') {
+        existing.paidSalary = addMoney(existing.paidSalary, r.monthlySalary);
+      }
+      existing.pendingSalary = addMoney(existing.pendingSalary, r.pendingAmount);
+      byBranchMap.set(r.branchId, existing);
+    }
+
+    return {
+      monthKey: targetMonth,
+      branchId: targetBranch,
+      staffCount: rows.length,
+      paidCount,
+      pendingCount,
+      totalMonthlySalary,
+      paidSalaryTotal,
+      pendingSalaryTotal,
+      rows,
+      byBranch: Array.from(byBranchMap.values()).sort((a, b) => a.branchName.localeCompare(b.branchName)),
     };
   }
 

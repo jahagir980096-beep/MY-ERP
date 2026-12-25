@@ -214,7 +214,7 @@ describe('Branch Cash Voucher Redesign — Combined Voucher & Isolation', () => 
     expect(drvColSrc).toContain('reconcileClosedDailyCashCollections');
   });
 
-  it('OfficialCashVoucherModal removes Included Cash Receipts from printing, replaces QRs. with QAR., and uses selective medium-bold', () => {
+  it('OfficialCashVoucherModal removes Included Cash Receipts from printing, replaces QRs. with QAR., and uses bold side headers with thin/normal values', () => {
     const modalPath = path.resolve(process.cwd(), 'src/components/OfficialCashVoucherModal.tsx');
     const src = fs.readFileSync(modalPath, 'utf8');
 
@@ -225,8 +225,13 @@ describe('Branch Cash Voucher Redesign — Combined Voucher & Isolation', () => 
     expect(src).toContain("const thermalIncludedHtml = '';");
     expect(src).toContain("const officialIncludedHtml = '';");
     expect(src).toContain("const detailedIncludedHtml = '';");
+    expect(src).toContain('.field-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px dotted #9E0B57; font-size: 13px; font-weight: 700; }');
     expect(src).toContain('.field-val { flex: 1; text-align: center; color: #111; font-weight: 400;');
-    expect(src).toContain('.field-val-em { flex: 1; text-align: center; color: #111; font-weight: 600;');
+    expect(src).toContain('.field-val-em { flex: 1; text-align: center; color: #111; font-weight: 400;');
+    expect(src).toContain('.sig-box { border: 1.5px solid #9E0B57; margin-top: 10px; padding: 10px 14px 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; text-align: center; font-size: 12px; font-weight: 700; }');
+    expect(src).toContain('.field-lbl { display: flex; justify-content: space-between; font-weight: 700; font-size: 9.5px; }');
+    expect(src).toContain('<span className="font-bold">Received from Mr./Messrs.</span>');
+    expect(src).toContain('<div className="font-bold">Receiver Sign.');
     expect(src).toContain('grid-cols-3 gap-4 text-center text-xs font-normal');
     // Excel export & Epson TM-U220 preserved
     expect(src).toContain('wsDetails');

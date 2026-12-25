@@ -16,13 +16,17 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Users,
+  TrendingUp,
+  TrendingDown,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
 import { EmployeeUser, ExpenseCategory, PaymentMethod, CashbookType, CashbookEntry } from '../types/erp';
 import { isAdminRole, isReadOnlySupervisor } from '../services/security';
-import { isDateInQatarRange, shiftYmdDate } from '../utils/qatarDate';
+import { isDateInQatarRange, shiftMonthKey, shiftYmdDate } from '../utils/qatarDate';
 import { useShopTodayYmd } from '../hooks/useShopToday';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useCostVisibility, MASKED_COST_TEXT } from '../contexts/CostVisibilityContext';
 import { DocumentActionBar } from './DocumentActionBar';
 import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
@@ -40,18 +44,25 @@ interface FinancialsViewProps {
 
 export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUser, onBack, onDirtyChange }) => {
   const { t, dir, isRtl } = useLanguage();
+  const { isTotalSaleProfitVisible } = useCostVisibility();
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
+  const canShowProfit = erpStore.canViewProfit(currentUser.role, currentUser) && isTotalSaleProfitVisible;
   const activeBranchId = erpStore.activeBranchId === 'ALL' ? erpStore.getDefaultBranchId(currentUser.branchId) : erpStore.activeBranchId;
+  const expenseSummaryBranchScope = erpStore.getLockedSessionBranchId() || erpStore.activeBranchId || activeBranchId;
 
   const todayStr = useShopTodayYmd();
   const yesterdayStr = shiftYmdDate(todayStr, -1);
   const prevTodayRef = useRef(todayStr);
+
+  const [storeTick, setStoreTick] = useState(0);
+  useEffect(() => erpStore.subscribe(() => setStoreTick((n) => n + 1)), []);
 
   const [typeFilter, setTypeFilter] = useState<'all' | 'cash_in' | 'cash_out'>(mode === 'expenses' ? 'cash_out' : 'all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState(todayStr);
   const [dateTo, setDateTo] = useState(todayStr);
+  const [selectedMonth, setSelectedMonth] = useState<string>(todayStr.slice(0, 7));
 
   // New Transaction Form State
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -222,6 +233,14 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
       .reduce((sum, c) => sum + (c.type === 'cash_in' ? c.amount : -c.amount), 0)
       .toFixed(2)
   );
+
+  // Live Monthly Expense, Assigned Branch Staff Salaries & Profit/Loss summary
+  // Re-evaluates automatically whenever storeTick changes (staff transferred, salary edited, expense or sale posted)
+  void storeTick;
+  const monthlyExpenseSummary =
+    mode === 'expenses'
+      ? erpStore.getMonthlyFinancialSummary(selectedMonth, expenseSummaryBranchScope)
+      : null;
 
   const handleAddCustomCategory = () => {
     if (isReadOnly || !customCategoryName.trim()) return;
@@ -428,6 +447,287 @@ export const FinancialsView: React.FC<FinancialsViewProps> = ({ mode, currentUse
           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{t('Card Terminal Totals')}</div>
         </div>
       </div>
+
+      {/* Monthly Shop Expenses, Auto Assigned Branch Staff Salaries & Profit/Loss */}
+      {mode === 'expenses' && monthlyExpenseSummary && (
+        <div
+          data-erp-assigned-staff-salary-panel="true"
+          className="rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm p-4 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-3">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                  <Users className="w-4 h-4" />
+                </span>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  {t('Monthly Branch Expenses, Assigned Staff Salaries & Profit / Loss')}
+                </h3>
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700">
+                  {expenseSummaryBranchScope === 'ALL'
+                    ? t('All Branches')
+                    : erpStore.getBranchName(expenseSummaryBranchScope)}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {t('Salaries of active salesmen/staff assigned to this branch are auto-included below. Reassigning a staff member to another branch automatically moves their salary to the new branch with zero double-counting.')}
+              </p>
+            </div>
+
+            <div className="no-print flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedMonth((m) => shiftMonthKey(m, -1))}
+                title={t('Previous Month')}
+                className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <ChevronLeft className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+              </button>
+              <input
+                type="month"
+                dir="ltr"
+                value={selectedMonth}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedMonth(e.target.value.slice(0, 7));
+                }}
+                className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setSelectedMonth((m) => shiftMonthKey(m, 1))}
+                title={t('Next Month')}
+                className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <ChevronRight className={`w-3.5 h-3.5 ${isRtl ? 'rotate-180' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(todayStr.slice(0, 7))}
+                className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold"
+              >
+                {t('This Month')}
+              </button>
+            </div>
+          </div>
+
+          {/* 6 KPI Summary Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{t('Gross Profit')}</div>
+              <div className="text-sm font-black font-mono text-slate-900 dark:text-white mt-0.5" dir="ltr">
+                {canShowProfit ? erpStore.formatMoney(monthlyExpenseSummary.grossProfit) : MASKED_COST_TEXT}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono" dir="ltr">
+                {t('Income')}: {erpStore.formatMoney(monthlyExpenseSummary.monthlyIncome)}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{t('Shop Bills & Rent')}</div>
+              <div className="text-sm font-black font-mono text-amber-700 dark:text-amber-400 mt-0.5" dir="ltr">
+                {erpStore.formatMoney(monthlyExpenseSummary.nonSalaryExpenses)}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {t('Rent, Electricity, Water, etc.')}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+              <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">{t('Paid Salaries')}</div>
+              <div className="text-sm font-black font-mono text-sky-700 dark:text-sky-400 mt-0.5" dir="ltr">
+                {erpStore.formatMoney(monthlyExpenseSummary.paidSalaryExpenses)}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {t('Posted in Cashbook')}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-700/60">
+              <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase">
+                {t('Assigned Staff')} ({monthlyExpenseSummary.assignedStaffCount})
+              </div>
+              <div className="text-sm font-black font-mono text-indigo-700 dark:text-indigo-300 mt-0.5" dir="ltr">
+                {erpStore.formatMoney(monthlyExpenseSummary.assignedStaffSalaryTotal)}
+              </div>
+              <div className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono" dir="ltr">
+                {t('Pending')}: {erpStore.formatMoney(monthlyExpenseSummary.pendingAssignedSalaryTotal)}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-700/60">
+              <div className="text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase">{t('Total Expenses')}</div>
+              <div className="text-sm font-black font-mono text-rose-700 dark:text-rose-400 mt-0.5" dir="ltr">
+                {erpStore.formatMoney(monthlyExpenseSummary.totalExpensesWithSalaries)}
+              </div>
+              <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5">
+                {t('Bills + Paid + Pending Salary')}
+              </div>
+            </div>
+
+            <div
+              className={`p-3 rounded-xl border ${
+                !canShowProfit
+                  ? 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700'
+                  : monthlyExpenseSummary.isLossAfterSalaries
+                  ? 'bg-rose-100/80 dark:bg-rose-950/50 border-rose-400 dark:border-rose-600'
+                  : 'bg-emerald-100/80 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-600'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-black uppercase text-slate-700 dark:text-slate-200">
+                  {t('Net After Salaries')}
+                </span>
+                {canShowProfit &&
+                  (monthlyExpenseSummary.isLossAfterSalaries ? (
+                    <TrendingDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                  ) : (
+                    <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  ))}
+              </div>
+              <div
+                className={`text-sm font-black font-mono mt-0.5 ${
+                  !canShowProfit
+                    ? 'text-slate-700 dark:text-slate-300'
+                    : monthlyExpenseSummary.isLossAfterSalaries
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+                dir="ltr"
+              >
+                {canShowProfit
+                  ? `${monthlyExpenseSummary.netProfitAfterAllSalaries > 0 ? '+' : ''}${erpStore.formatMoney(
+                      monthlyExpenseSummary.netProfitAfterAllSalaries
+                    )}`
+                  : MASKED_COST_TEXT}
+              </div>
+              <div
+                className={`text-[10px] font-black uppercase mt-0.5 ${
+                  !canShowProfit
+                    ? 'text-slate-500'
+                    : monthlyExpenseSummary.isLossAfterSalaries
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {!canShowProfit
+                  ? t('Hidden')
+                  : monthlyExpenseSummary.isLossAfterSalaries
+                  ? t('SHOP IN LOSS')
+                  : t('SHOP IN PROFIT')}
+              </div>
+            </div>
+          </div>
+
+          {/* Per-branch quick breakdown when viewing ALL branches */}
+          {expenseSummaryBranchScope === 'ALL' && monthlyExpenseSummary.assignedStaffByBranch.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {monthlyExpenseSummary.assignedStaffByBranch.map((br) => (
+                <div
+                  key={br.branchId}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 text-[11px]"
+                >
+                  <div className="flex items-center justify-between gap-2 font-bold text-slate-900 dark:text-white">
+                    <span className="truncate">{br.branchName}</span>
+                    <span className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400">
+                      {br.staffCount} {t('Staff')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between mt-1 font-mono text-[10px] text-slate-600 dark:text-slate-400" dir="ltr">
+                    <span>{t('Total')}: {erpStore.formatMoney(br.totalSalary)}</span>
+                    <span className={br.pendingSalary > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+                      {br.pendingSalary > 0 ? `${t('Pending')}: ${erpStore.formatMoney(br.pendingSalary)}` : t('Paid')}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Detailed Assigned Staff Salaries Table */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+            <table className="w-full text-start text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-800/80 text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th className="px-2.5 py-2 whitespace-nowrap">{t('Employee')}</th>
+                  <th className="px-2.5 py-2 whitespace-nowrap">{t('Role')}</th>
+                  <th className="px-2.5 py-2 whitespace-nowrap">{t('Assigned Branch')}</th>
+                  <th className="px-2.5 py-2 text-end whitespace-nowrap">{t('Monthly Salary')}</th>
+                  <th className="px-2.5 py-2 text-center whitespace-nowrap">{t('Status')}</th>
+                  <th className="px-2.5 py-2 text-end whitespace-nowrap">{t('Added to Expense (Unpaid)')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700/60">
+                {monthlyExpenseSummary.assignedStaffSalaries.map((row) => (
+                  <tr key={row.employeeId} className="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                    <td className="px-2.5 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                      <div>{row.name}</div>
+                      {row.employeeCode && (
+                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                          {row.employeeCode}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-2 uppercase text-[10px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {t(row.role.replace(/_/g, ' '))}
+                    </td>
+                    <td className="px-2.5 py-2 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      {row.branchName}
+                    </td>
+                    <td className="px-2.5 py-2 text-end font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap" dir="ltr">
+                      {erpStore.formatMoney(row.monthlySalary)}
+                    </td>
+                    <td className="px-2.5 py-2 text-center whitespace-nowrap">
+                      {row.status === 'paid' ? (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                          {row.paidInOtherBranch && row.paidBranchName
+                            ? `${t('PAID IN')} ${row.paidBranchName}`
+                            : `${t('PAID')} ${row.voucherNumber || ''}`.trim()}
+                        </span>
+                      ) : row.status === 'pending' ? (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                          {t('AUTO / PENDING')}
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                          {t('NO SALARY SET')}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-2 text-end font-mono font-bold whitespace-nowrap text-rose-600 dark:text-rose-400" dir="ltr">
+                      {row.pendingAmount > 0 ? erpStore.formatMoney(row.pendingAmount) : erpStore.formatMoney(0)}
+                    </td>
+                  </tr>
+                ))}
+                {monthlyExpenseSummary.assignedStaffSalaries.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-4 text-center text-slate-500 dark:text-slate-400">
+                      {t('No active salesmen or staff assigned to this branch yet.')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {monthlyExpenseSummary.assignedStaffSalaries.length > 0 && (
+                <tfoot className="bg-slate-50 dark:bg-slate-800/80 border-t-2 border-slate-300 dark:border-slate-600 font-black text-xs">
+                  <tr>
+                    <td colSpan={3} className="px-2.5 py-2 text-slate-900 dark:text-white">
+                      {t('TOTAL ASSIGNED STAFF SALARY')} ({monthlyExpenseSummary.assignedStaffCount})
+                    </td>
+                    <td className="px-2.5 py-2 text-end font-mono text-indigo-700 dark:text-indigo-300 whitespace-nowrap" dir="ltr">
+                      {erpStore.formatMoney(monthlyExpenseSummary.assignedStaffSalaryTotal)}
+                    </td>
+                    <td className="px-2.5 py-2 text-center font-mono text-[10px] text-slate-600 dark:text-slate-300 whitespace-nowrap" dir="ltr">
+                      {t('Paid')}: {erpStore.formatMoney(monthlyExpenseSummary.paidAssignedSalaryTotal)}
+                    </td>
+                    <td className="px-2.5 py-2 text-end font-mono text-rose-700 dark:text-rose-300 whitespace-nowrap" dir="ltr">
+                      {erpStore.formatMoney(monthlyExpenseSummary.pendingAssignedSalaryTotal)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs shadow-sm">

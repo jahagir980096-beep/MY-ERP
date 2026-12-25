@@ -1274,6 +1274,16 @@ function writeJsonAtomic(filePath, data) {
 }
 
 /**
+ * Returns true if the package filename matches the temp filename created by
+ * `electron/updater.cjs` for Firebase Hosting / GitHub Online Update ZIPs.
+ * Genuine USB Offline ZIPs never use this prefix.
+ */
+function isOnlineZipFileName(fileName) {
+  const base = path.basename(String(fileName || '').trim());
+  return /^online-update-.*\.zip$/i.test(base);
+}
+
+/**
  * Appends an entry to persistent `update-history.json`.
  * @param {string} appDataDir
  * @param {object} entry
@@ -1721,7 +1731,13 @@ function rollbackFromBackup(appDataDir, options = {}) {
  * }} options
  */
 function installOfflineZipPackage(zipInput, options) {
-  const isOnlineZip = options && options.method === 'online-zip';
+  const sourceFileName =
+    typeof zipInput === 'string'
+      ? path.basename(zipInput)
+      : String((zipInput && typeof zipInput === 'object' && zipInput.fileName) || '');
+  const isOnlineZip =
+    Boolean(options && (options.method === 'online-zip' || options.method === 'online')) ||
+    isOnlineZipFileName(sourceFileName);
   const historyMethod = isOnlineZip ? 'online' : (options?.method || 'offline-zip');
   const packageLabel = isOnlineZip ? 'Online Update ZIP' : 'Offline ZIP';
 
@@ -1844,7 +1860,7 @@ function installOfflineZipPackage(zipInput, options) {
       releaseDate: targetManifest.releaseDate || nowIso.slice(0, 10),
       releaseNotes: targetManifest.releaseNotes || '',
       lastUpdatedAt: nowIso,
-      method: options.method || 'offline-zip',
+      method: isOnlineZip ? 'online-zip' : (options?.method || 'offline-zip'),
       sourceFile: validation.fileName,
       packageSha256: validation.packageSha256,
       backupPath: backupMeta.backupPath,
@@ -2736,6 +2752,49 @@ function getInstalledUpdateState(appDataDir, fallbackInfo = {}) {
   let history = readJsonSafe(paths.historyFile, []);
   if (!Array.isArray(history)) history = [];
 
+  // Auto-heal legacy Online Update ZIP entries previously recorded as 'offline-zip'
+  // (e.g. installed by older app.asar before Online ZIP method detection existed).
+  // Genuine USB Offline ZIPs (non online-update-*.zip filenames) stay untouched.
+  let historyHealed = false;
+  history = history.map((entry) => {
+    if (
+      entry &&
+      entry.method === 'offline-zip' &&
+      isOnlineZipFileName(entry.fileName)
+    ) {
+      historyHealed = true;
+      const oldMsg = String(entry.message || '');
+      const healedMsg = /^Offline ZIP\b/i.test(oldMsg)
+        ? oldMsg.replace(/^Offline ZIP\b/i, 'Online Update ZIP')
+        : oldMsg || `Online Update ZIP v${entry.toVersion} (Build ${entry.toBuildNumber || ''}) installed and verified.`;
+      return {
+        ...entry,
+        method: 'online',
+        message: healedMsg,
+      };
+    }
+    return entry;
+  });
+  if (historyHealed) {
+    try {
+      writeJsonAtomic(paths.historyFile, history);
+    } catch {
+      // Non-fatal: still return healed entries in memory
+    }
+  }
+  if (
+    installedMeta &&
+    installedMeta.method === 'offline-zip' &&
+    isOnlineZipFileName(installedMeta.sourceFile)
+  ) {
+    installedMeta = { ...installedMeta, method: 'online-zip' };
+    try {
+      writeJsonAtomic(paths.versionFile, installedMeta);
+    } catch {
+      // Non-fatal: still return healed metadata in memory
+    }
+  }
+
   // Reconcile pending EXE or Online binary upgrade when the newly installed version boots!
   if (history.length > 0) {
     const pendingIdx = history.findIndex(
@@ -2845,9 +2904,12 @@ function getInstalledUpdateState(appDataDir, fallbackInfo = {}) {
     lastUpdateDate: String(
       (useLiveMeta && installedMeta?.lastUpdatedAt) || lastInstalled?.timestamp || ''
     ),
-    lastUpdateMethod: String(
-      (useLiveMeta && installedMeta?.method) || lastInstalled?.method || ''
-    ),
+    lastUpdateMethod: (() => {
+      const raw = String(
+        (useLiveMeta && installedMeta?.method) || lastInstalled?.method || ''
+      );
+      return raw === 'online-zip' ? 'online' : raw;
+    })(),
     backupStatus:
       installedMeta?.backupStatus === 'restored'
         ? 'restored'

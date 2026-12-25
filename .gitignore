@@ -23,3 +23,15 @@ android/app/src/main/assets/public/
 android/local.properties
 *.jks
 *.keystore
+*.pem
+*.p12
+*.apk
+*.aab
+*.exe
+*.msi
+*service-account*.json
+*adminsdk*.json
+public/assets/aistudio/
+firebase-updates/updates/*.zip
+firebase-updates/updates/*.apk
+firebase-updates/updates/*.exe

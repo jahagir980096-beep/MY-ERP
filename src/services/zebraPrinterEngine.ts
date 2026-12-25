@@ -628,7 +628,7 @@ export async function renderLabelToZplGfa(
   const padRight = Math.max(6, Math.round(mmToZebraDots(cfg.marginRightMm ?? 2.2)));
   const innerW = Math.max(80, widthDots - padLeft - padRight);
   const scale = (heightDots / 200) * printScale;
-  const effectiveMasterFont = Math.max(5, Math.min(14, Number(cfg.fontSizePx) || 6));
+  const effectiveMasterFont = Math.max(5, Math.min(14, Number(cfg.fontSizePx) || 9));
   const textAlign: CanvasTextAlign =
     cfg.textAlignment === 'left' ? 'left' : cfg.textAlignment === 'right' ? 'right' : 'center';
   const anchorX =

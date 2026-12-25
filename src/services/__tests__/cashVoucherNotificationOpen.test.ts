@@ -33,8 +33,9 @@ describe('Branch Cash Voucher Notification Open Fix & Slim Android Bundle Safety
     expect(cashSrc).toContain('<OfficialCashVoucherModal');
   });
 
-  it('excludes only unused public/assets/aistudio chat screenshots from the Android APK bundle while keeping source files intact', () => {
-    expect(fs.existsSync(path.join(ROOT, 'public/assets/aistudio'))).toBe(true);
+  it('excludes only unused public/assets/aistudio chat screenshots from Git and the Android APK bundle', () => {
+    const gitignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+    expect(gitignore).toContain('public/assets/aistudio/');
     expect(fs.existsSync(path.join(ROOT, 'android/app/src/main/assets/public/assets/aistudio'))).toBe(false);
 
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));

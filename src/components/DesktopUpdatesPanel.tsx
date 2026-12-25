@@ -51,6 +51,7 @@ import {
   installAppUpdateAndRestart,
   installOfflineExeUpdate,
   installOfflineZipUpdate,
+  isOnlineZipHistoryEntry,
   isOnlineZipInstalledVersion,
   performOneClickDirectUpdate,
   publishAppRelease,
@@ -748,7 +749,12 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
             Build: <strong>{updater.buildNumber}</strong>
           </div>
           <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 ltr-keep">
-            {updater.activeBundleMode === 'live-update' ? 'Offline ZIP Live Bundle' : APP_ID}
+            {updater.activeBundleMode === 'live-update'
+              ? updater.lastUpdateMethod === 'online' ||
+                isOnlineZipHistoryEntry(updater.updateHistory.find((h) => h.status === 'installed'))
+                ? 'Online Update Live Bundle'
+                : 'Offline ZIP Live Bundle'
+              : APP_ID}
           </div>
         </div>
 
@@ -2002,13 +2008,16 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {updater.updateHistory.slice(0, 15).map((item) => {
-                  const effectiveMethod =
-                    item.method === 'offline-zip' && isOnlineZipInstalledVersion(item.toVersion)
-                      ? 'online'
-                      : item.method;
+                  const isOnlineEntry =
+                    item.method !== 'offline-exe' &&
+                    (isOnlineZipHistoryEntry(item) ||
+                      (item.method === 'offline-zip' && isOnlineZipInstalledVersion(item.toVersion)));
+                  const effectiveMethod = isOnlineEntry ? 'online' : item.method;
                   const effectiveMessage =
                     effectiveMethod === 'online' && item.method === 'offline-zip'
-                      ? `Online Update ZIP v${item.toVersion}${item.toBuildNumber ? ` (Build ${item.toBuildNumber})` : ''} installed and verified.`
+                      ? /^Offline ZIP\b/i.test(String(item.message || ''))
+                        ? String(item.message).replace(/^Offline ZIP\b/i, 'Online Update ZIP')
+                        : `Online Update ZIP v${item.toVersion}${item.toBuildNumber ? ` (Build ${item.toBuildNumber})` : ''} installed and verified.`
                       : item.message;
                   return (
                   <tr key={item.id}>

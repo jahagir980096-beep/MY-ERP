@@ -755,7 +755,7 @@ export function scheduleDebouncedBarcodeLayoutSave(
           productNameFontWeight: n.productNameFontWeight,
           distributorFontSizePx: n.distributorFontSizePx,
           priceFontSizePx: n.priceFontSizePx,
-          fontPresetVersion: 3,
+          fontPresetVersion: 4,
           fontSizeLockedByUser: true,
           barcodeHeightPx: n.barcodeHeightPx,
           barcodeWidthScale: n.barcodeWidthScale,
@@ -1110,7 +1110,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             step={0.5}
             value={liveCfg.fontSizePx}
             onChange={(e) => {
-              const nextSz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
+              const nextSz = Math.max(5, Math.min(14, Number(e.target.value) || 9));
               applyAndPreview({
                 fontSizePx: nextSz,
                 englishFontSizePx: nextSz,
@@ -1127,10 +1127,10 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
       {/* Font Size Quick Control inside Settings */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-pink-200 dark:border-pink-900/60">
         <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-          {t('Font Size')} (5–14 · {t('Default')} 6):
+          {t('Font Size')} (5–14 · {t('Default')} 9):
         </span>
         <BarcodeFontSizeControl
-          value={liveCfg.fontSizePx ?? 6}
+          value={liveCfg.fontSizePx ?? 9}
           currentUser={currentUser}
           compact
           onChanged={(nextSz) =>
@@ -1151,7 +1151,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
           {t('Barcode Darkness')} (0–30):
         </span>
         <BarcodeDarknessControl
-          value={liveCfg.darkness ?? 15}
+          value={liveCfg.darkness ?? 13}
           printDensity={liveCfg.printDensity ?? 3}
           currentUser={currentUser}
           compact
@@ -1353,7 +1353,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
             <label className="text-[10px] font-semibold text-slate-500 flex items-center justify-between mb-0.5">
               <span>{t('Print Darkness (0-30)')}</span>
               <span className="font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">
-                {cfg.darkness ?? 15} · {computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3).label}
+                {cfg.darkness ?? 13} · {computeBarcodeDarknessVisuals(cfg.darkness ?? 13, cfg.printDensity ?? 3).label}
               </span>
             </label>
             <div className="flex items-center gap-1.5">
@@ -1363,7 +1363,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                 max={30}
                 step={1}
                 aria-label={t('Print Darkness (0-30)')}
-                value={cfg.darkness ?? 15}
+                value={cfg.darkness ?? 13}
                 onChange={(e) =>
                   applyAndPreview({ darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
                 }
@@ -1373,7 +1373,7 @@ export const BarcodeSizeControlsBar: React.FC<BarcodeSizeControlsBarProps> = ({
                 type="number"
                 min={0}
                 max={30}
-                value={cfg.darkness ?? 15}
+                value={cfg.darkness ?? 13}
                 onChange={(e) =>
                   applyAndPreview({ darkness: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })
                 }
@@ -1903,7 +1903,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   const englishFontStack = resolveEnglishLabelFontStack(cfg.englishFontFamily);
   const arabicFontStack = resolveArabicLabelFontStack(cfg.arabicFontFamily);
   const printScale = Math.max(0.85, Math.min(1.15, Number(cfg.printScale) || 1.0));
-  const masterFont = Math.max(5, Math.min(14, Number(cfg.fontSizePx) || 6));
+  const masterFont = Math.max(5, Math.min(14, Number(cfg.fontSizePx) || 9));
   const textAlign = cfg.textAlignment || 'center';
   const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight ?? 400)));
 
@@ -1940,7 +1940,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   const baseBarWidth = canonicalBarcode.length > 16 ? 0.9 : canonicalBarcode.length > 12 ? 1.05 : 1.2;
   const barWidth = Number((baseBarWidth * (cfg.barcodeWidthScale ?? 1.0)).toFixed(2));
 
-  const darknessVis = computeBarcodeDarknessVisuals(cfg.darkness ?? 15, cfg.printDensity ?? 3);
+  const darknessVis = computeBarcodeDarknessVisuals(cfg.darkness ?? 13, cfg.printDensity ?? 3);
   const darknessStrokeStyle: React.CSSProperties =
     darknessVis.strokePx > 0
       ? {
@@ -1955,7 +1955,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
   return (
     <div
       dir="ltr"
-      data-barcode-darkness={String(cfg.darkness ?? 15)}
+      data-barcode-darkness={String(cfg.darkness ?? 13)}
       data-barcode-density={String(cfg.printDensity ?? 3)}
       data-print-method={cfg.printMethod || 'DIRECT_THERMAL'}
       className={`unified-sticker-card bg-white text-black flex flex-col justify-between overflow-hidden select-none shrink-0 ${
@@ -2158,7 +2158,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
 };
 
 export function computeBarcodeDarknessVisuals(
-  darkness: number = 15,
+  darkness: number = 13,
   printDensity: number = 3
 ): {
   color: string;
@@ -2167,7 +2167,7 @@ export function computeBarcodeDarknessVisuals(
   strokePx: number;
   label: string;
 } {
-  const safeDark = Math.max(0, Math.min(30, Number.isFinite(Number(darkness)) ? Number(darkness) : 15));
+  const safeDark = Math.max(0, Math.min(30, Number.isFinite(Number(darkness)) ? Number(darkness) : 13));
   const safeDensity = Math.max(1, Math.min(5, Number.isFinite(Number(printDensity)) ? Number(printDensity) : 3));
   const eff = Math.max(0, Math.min(30, safeDark + (safeDensity - 3) * 1.5));
 
@@ -2725,13 +2725,13 @@ interface BarcodeFontSizeControlProps {
  * so the saved font size stays locked across reloads, offline mode, Browser Print, and Zebra ZPL.
  */
 export const BarcodeFontSizeControl: React.FC<BarcodeFontSizeControlProps> = ({
-  value = 6,
+  value = 9,
   currentUser,
   compact = false,
   onChanged,
 }) => {
   const { t } = useLanguage();
-  const normalized = Number(Math.max(5, Math.min(14, Number(value ?? 6) || 6)).toFixed(1));
+  const normalized = Number(Math.max(5, Math.min(14, Number(value ?? 9) || 9)).toFixed(1));
   const [draft, setDraft] = useState<number>(normalized);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -3179,7 +3179,7 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
                   {t('Barcode Darkness')}:
                 </span>
                 <BarcodeDarknessControl
-                  value={cfg.darkness ?? 15}
+                  value={cfg.darkness ?? 13}
                   printDensity={cfg.printDensity ?? 3}
                   currentUser={currentUser}
                   compact

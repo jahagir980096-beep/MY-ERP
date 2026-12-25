@@ -3006,7 +3006,21 @@ export default function App() {
                 );
               }
               if (activeModule === 'about_me') {
-                return <AboutMeView currentUser={currentUser} />;
+                return (
+                  <AboutMeView
+                    currentUser={currentUser}
+                    activeBranchId={
+                      isAdmin
+                        ? erpStore.openedBranchId && erpStore.openedBranchId !== 'ALL'
+                          ? erpStore.openedBranchId
+                          : erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL'
+                            ? erpStore.activeBranchId
+                            : 'ALL'
+                        : erpStore.getLockedBranchIdForUser(currentUser) || undefined
+                    }
+                    portalContext={isAdmin ? 'admin' : 'branch'}
+                  />
+                );
               }
               if (activeModule === 'driver_collection') {
                 return <DriverCollectionView currentUser={currentUser} />;
@@ -4505,7 +4519,19 @@ export default function App() {
 
             {/* 29. About & Owner Info */}
             {activeModule === 'about_me' && (
-              <AboutMeView currentUser={currentUser} />
+              <AboutMeView
+                currentUser={currentUser}
+                activeBranchId={
+                  isAdmin
+                    ? erpStore.openedBranchId && erpStore.openedBranchId !== 'ALL'
+                      ? erpStore.openedBranchId
+                      : erpStore.activeBranchId && erpStore.activeBranchId !== 'ALL'
+                        ? erpStore.activeBranchId
+                        : 'ALL'
+                    : erpStore.getLockedBranchIdForUser(currentUser) || undefined
+                }
+                portalContext={isAdmin ? 'admin' : 'branch'}
+              />
             )}
           </div>
         </main>

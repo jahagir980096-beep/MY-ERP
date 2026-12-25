@@ -1035,8 +1035,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           normalizedCatScope === 'all'
             ? sumOperatingExpenses(cashbook)
             : 0;
+        const targetSalaryMonth = (effectiveDateFrom || selectedMonth || getQatarMonthKey()).slice(0, 7);
+        const assignedSalaries =
+          normalizedCatScope === 'all'
+            ? erpStore.getBranchAssignedStaffSalaries(targetSalaryMonth, selectedBranchId)
+            : null;
         const gross = subMoney(totalRev, totalCogs);
         const net = subMoney(gross, expenses);
+        const totalExpWithAssignedSalaries = assignedSalaries
+          ? addMoney(expenses, assignedSalaries.pendingSalaryTotal)
+          : expenses;
+        const netAfterAllSalaries = subMoney(gross, totalExpWithAssignedSalaries);
         return {
           title: 'Consolidated Business Profit & Loss Summary',
           columns: ['Financial Line Item', 'Amount (QAR)', 'Notes'],
@@ -1049,6 +1058,33 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             ['Gross Profit', canViewTotalSaleProfit ? gross.toFixed(2) : t('Hidden (OFF)'), canViewTotalSaleProfit ? `${totalRev > 0 ? ((gross / totalRev) * 100).toFixed(1) : 0}% margin` : t('Total Sale Profit is OFF')],
             ['Operating Expenses & Salaries', expenses.toFixed(2), 'Rent, utilities, tea, salaries, general outflows (excludes supplier payments, purchases, advances & refunds)'],
             ['Net Profit', canViewTotalSaleProfit ? net.toFixed(2) : t('Hidden (OFF)'), canViewTotalSaleProfit ? `${totalRev > 0 ? ((net / totalRev) * 100).toFixed(1) : 0}% net margin` : t('Total Sale Profit is OFF')],
+            ...(assignedSalaries
+              ? [
+                  [
+                    `Assigned Staff Salaries — Pending (${targetSalaryMonth})`,
+                    assignedSalaries.pendingSalaryTotal.toFixed(2),
+                    `${assignedSalaries.staffCount} assigned staff · Total monthly salary: QAR ${assignedSalaries.totalMonthlySalary.toFixed(2)} · Paid: QAR ${assignedSalaries.paidSalaryTotal.toFixed(2)} (auto-moves on branch transfer)`,
+                  ],
+                  [
+                    `Total Monthly Expenses (Incl. Assigned Salaries)`,
+                    totalExpWithAssignedSalaries.toFixed(2),
+                    'Recorded shop bills + paid salaries + unpaid assigned branch staff salaries',
+                  ],
+                  [
+                    netAfterAllSalaries < 0
+                      ? 'Net LOSS (After All Staff Salaries)'
+                      : 'Net PROFIT (After All Staff Salaries)',
+                    canViewTotalSaleProfit
+                      ? `${netAfterAllSalaries > 0 ? '+' : ''}${netAfterAllSalaries.toFixed(2)}`
+                      : t('Hidden (OFF)'),
+                    canViewTotalSaleProfit
+                      ? netAfterAllSalaries < 0
+                        ? 'SHOP IN LOSS after deducting rent, bills & all assigned staff salaries'
+                        : 'SHOP IN PROFIT after deducting rent, bills & all assigned staff salaries'
+                      : t('Total Sale Profit is OFF'),
+                  ],
+                ]
+              : []),
           ],
         };
       }

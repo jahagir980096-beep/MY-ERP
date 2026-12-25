@@ -21,11 +21,15 @@ import {
   BookOpen,
   RefreshCw,
   AlertCircle,
+  Shield,
+  Truck,
+  UserCheck,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
 import { auth } from '../firebase';
 import { EmployeeUser } from '../types/erp';
-import { isSuperAdmin } from '../services/security';
+import { isAdminRole, isSuperAdmin } from '../services/security';
+import { resolveUserBranchScope } from '../services/supervisorDriverStoreService';
 import { useLanguage } from '../i18n/LanguageContext';
 import { compressShopLogoFile } from '../utils/shopLogoUpload';
 import { CountryCodeSelect, PhoneNumberInput } from './PhoneNumberInput';
@@ -36,6 +40,8 @@ import { SoftwareBrandLogo, OFFICIAL_SOFTWARE_NAME, OFFICIAL_SOFTWARE_AUTHOR } f
 interface AboutMeViewProps {
   currentUser: EmployeeUser;
   onBack?: () => void;
+  activeBranchId?: string | null;
+  portalContext?: 'admin' | 'supervisor' | 'driver' | 'branch';
 }
 
 type VersionBumpType = 'patch' | 'minor' | 'major';
@@ -63,10 +69,26 @@ function computeNextSemver(rawVersion: string, bump: VersionBumpType): string {
   return `${major}.${minor}.${patch + 1}`;
 }
 
-export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack }) => {
+export const AboutMeView: React.FC<AboutMeViewProps> = ({
+  currentUser,
+  onBack,
+  activeBranchId: propActiveBranchId,
+  portalContext,
+}) => {
   const { t, language, dir, isRtl } = useLanguage();
   const updater = useDesktopUpdater();
   const isOwner = isSuperAdmin(currentUser.role);
+  const isAdminAccount = isAdminRole(currentUser.role);
+
+  const portalKind: 'admin' | 'supervisor' | 'driver' | 'branch' =
+    portalContext ||
+    (isAdminAccount
+      ? 'admin'
+      : currentUser.role === 'supervisor'
+        ? 'supervisor'
+        : currentUser.role === 'driver'
+          ? 'driver'
+          : 'branch');
 
   const [storeRev, setStoreRev] = useState(0);
   useEffect(() => {
@@ -80,20 +102,52 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
     [storeRev]
   );
 
+  const branchScope = useMemo(
+    () => resolveUserBranchScope(currentUser, activeBranches),
+    [currentUser, activeBranches]
+  );
+
+  const allowedBranches = useMemo(() => {
+    if (isOwner || isAdminAccount || branchScope.mode === 'all') {
+      return activeBranches;
+    }
+    const allowedSet = new Set(branchScope.allowedBranchIds);
+    return activeBranches.filter((b) => allowedSet.has(b.id));
+  }, [activeBranches, branchScope, isOwner, isAdminAccount]);
+
   const resolvePreferredBranchId = (): string => {
+    // Single-branch locked staff always see strictly their assigned branch
     const lockedId = erpStore.getLockedBranchIdForUser(currentUser);
-    if (lockedId && activeBranches.some((b) => b.id === lockedId)) {
+    if (lockedId && allowedBranches.some((b) => b.id === lockedId)) {
       return lockedId;
     }
+    if (allowedBranches.length === 1) {
+      return allowedBranches[0].id;
+    }
+    // Explicit branch passed from Supervisor / Driver / Admin portal
+    if (propActiveBranchId !== undefined) {
+      if (!propActiveBranchId || propActiveBranchId === 'ALL') {
+        return '';
+      }
+      if (allowedBranches.some((b) => b.id === propActiveBranchId)) {
+        return propActiveBranchId;
+      }
+      return '';
+    }
     const openedId = erpStore.openedBranchId;
-    if (openedId && openedId !== 'ALL' && activeBranches.some((b) => b.id === openedId)) {
-      return openedId;
+    if (openedId) {
+      if (openedId === 'ALL') return '';
+      if (allowedBranches.some((b) => b.id === openedId)) {
+        return openedId;
+      }
+      return '';
     }
     const activeId = erpStore.activeBranchId;
-    if (activeId && activeId !== 'ALL' && activeBranches.some((b) => b.id === activeId)) {
+    if (activeId && activeId !== 'ALL' && allowedBranches.some((b) => b.id === activeId)) {
       return activeId;
     }
-    return activeBranches[0]?.id || '';
+    // NEVER silently default to allowedBranches[0] (e.g. Blue Max) when user has multiple/all branches
+    return '';
   };
 
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() => resolvePreferredBranchId());
@@ -103,26 +157,43 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
 
   useEffect(() => {
     const lockedId = erpStore.getLockedBranchIdForUser(currentUser);
-    if (lockedId && activeBranches.some((b) => b.id === lockedId)) {
+    if (lockedId && allowedBranches.some((b) => b.id === lockedId)) {
       if (selectedBranchId !== lockedId) setSelectedBranchId(lockedId);
       return;
     }
-    if (openedBranchId && openedBranchId !== 'ALL' && activeBranches.some((b) => b.id === openedBranchId)) {
-      if (selectedBranchId !== openedBranchId) setSelectedBranchId(openedBranchId);
+    if (allowedBranches.length === 1) {
+      const onlyId = allowedBranches[0].id;
+      if (selectedBranchId !== onlyId) setSelectedBranchId(onlyId);
       return;
     }
-    if (selectedBranchId && activeBranches.some((b) => b.id === selectedBranchId)) {
+    if (propActiveBranchId !== undefined) {
+      const next =
+        propActiveBranchId && propActiveBranchId !== 'ALL' && allowedBranches.some((b) => b.id === propActiveBranchId)
+          ? propActiveBranchId
+          : '';
+      if (selectedBranchId !== next) setSelectedBranchId(next);
+      return;
+    }
+    if (openedBranchId) {
+      const next =
+        openedBranchId !== 'ALL' && allowedBranches.some((b) => b.id === openedBranchId) ? openedBranchId : '';
+      if (selectedBranchId !== next) setSelectedBranchId(next);
+      return;
+    }
+    if (selectedBranchId && allowedBranches.some((b) => b.id === selectedBranchId)) {
       return;
     }
     const nextId = resolvePreferredBranchId();
     if (nextId !== selectedBranchId) setSelectedBranchId(nextId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openedBranchId, activeBranchId, currentUser, activeBranches]);
+  }, [propActiveBranchId, openedBranchId, activeBranchId, currentUser, allowedBranches]);
 
   const targetBranch = useMemo(
-    () => activeBranches.find((b) => b.id === selectedBranchId) || null,
-    [activeBranches, selectedBranchId]
+    () => (selectedBranchId ? allowedBranches.find((b) => b.id === selectedBranchId) || null : null),
+    [allowedBranches, selectedBranchId]
   );
+
+  const isMultiBranchOverview = !targetBranch && allowedBranches.length > 1;
 
   const [shopNameEn, setShopNameEn] = useState('');
   const [phone, setPhone] = useState('');
@@ -181,10 +252,16 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
       const branchShopName = (targetBranch.shopName || '').trim();
       const branchName = (targetBranch.name || '').trim();
       setShopNameEn(branchShopName || branchName);
-      setPhone(formatKnownOwnerPhone(targetBranch.phone || settingsPhone || ''));
-      setEmail((targetBranch.email || settingsEmail || '').trim());
+      setPhone(formatKnownOwnerPhone(targetBranch.phone || (isOwner ? settingsPhone : '') || ''));
+      setEmail((targetBranch.email || (isOwner ? settingsEmail : '') || '').trim());
       setAddressEn((targetBranch.address || '').trim());
       setLogoUrl((targetBranch.logoUrl || '').trim());
+    } else if (isMultiBranchOverview) {
+      setShopNameEn('');
+      setPhone('');
+      setEmail('');
+      setAddressEn('');
+      setLogoUrl('');
     } else {
       const globalShopName = (settingsShopName || '').trim();
       const globalAddress = (settingsAddress || '').trim();
@@ -203,6 +280,8 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
     targetBranch?.email,
     targetBranch?.address,
     targetBranch?.logoUrl,
+    isMultiBranchOverview,
+    isOwner,
     settingsShopName,
     settingsPhone,
     settingsEmail,
@@ -364,74 +443,145 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
           </button>
         </div>
       )}
-      {/* Hero Profile Banner — Official MY ERP SHOP Software Branding (Never replaced by Company/Branch Logo) */}
-      <div className="p-6 sm:p-8 bg-gradient-to-br from-white via-slate-50 to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 rounded-3xl border border-cyan-200 dark:border-cyan-500/30 shadow-sm dark:shadow-2xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5 text-center sm:text-left">
-            <div className="p-1.5 rounded-[28px] bg-gradient-to-tr from-pink-400/40 via-fuchsia-500/30 to-cyan-400/40 shadow-xl shadow-pink-500/20 shrink-0">
-              <SoftwareBrandLogo
-                size="xl"
-                alt="MY ERP SHOP Official Software Logo"
-                className="bg-white ring-2 ring-white/80 dark:ring-slate-800"
-              />
-            </div>
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-cyan-100 dark:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-500/30 text-[11px] font-medium mb-1.5">
-                <Sparkles className="w-3 h-3" />
-                <span>{t('About Software')}</span>
+      {/* Hero Profile Banner — Role/Portal & Branch Scoped Identity + Official MY ERP SHOP Branding */}
+      {(() => {
+        const accountRoleLabel =
+          portalKind === 'admin'
+            ? currentUser.role === 'super_admin' || currentUser.role === 'owner'
+              ? t('Super Admin')
+              : t('Branch Admin')
+            : portalKind === 'supervisor'
+              ? t('Supervisor Account')
+              : portalKind === 'driver'
+                ? t('Driver Portal')
+                : currentUser.role.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+        const accountBadgeLabel =
+          portalKind === 'admin'
+            ? t('About Admin')
+            : portalKind === 'supervisor'
+              ? t('About Supervisor')
+              : portalKind === 'driver'
+                ? t('About Driver Portal')
+                : t('About Branch Account');
+
+        const activeBranchDisplay = targetBranch
+          ? `${targetBranch.shopName || targetBranch.name}${targetBranch.branchCode ? ` (${targetBranch.branchCode})` : ''}`
+          : branchScope.mode === 'all' || isAdminAccount
+            ? `${t('All Branches')} (${allowedBranches.length})`
+            : allowedBranches.length > 0
+              ? `${t('Assigned Branches')} (${allowedBranches.length})`
+              : t('Not Assigned');
+
+        const accountSummaryText =
+          portalKind === 'admin'
+            ? t('Admin authority for branch management, accounts, approvals, and software configuration.')
+            : portalKind === 'supervisor'
+              ? t('Supervisor portal for cash closing review, store monitoring, and authorized branch operations.')
+              : portalKind === 'driver'
+                ? t('Driver portal for assigned branch cash collections, deliveries, and voucher tracking.')
+                : t('Dedicated branch account with strict isolation to your assigned branch records.');
+
+        const AccountIcon =
+          portalKind === 'admin' ? Shield : portalKind === 'driver' ? Truck : portalKind === 'supervisor' ? UserCheck : User;
+
+        return (
+          <>
+            <div className="p-6 sm:p-8 bg-gradient-to-br from-white via-slate-50 to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 rounded-3xl border border-cyan-200 dark:border-cyan-500/30 shadow-sm dark:shadow-2xl">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5 text-center sm:text-left">
+                  <div className="p-1.5 rounded-[28px] bg-gradient-to-tr from-pink-400/40 via-fuchsia-500/30 to-cyan-400/40 shadow-xl shadow-pink-500/20 shrink-0">
+                    <SoftwareBrandLogo
+                      size="xl"
+                      alt="MY ERP SHOP Official Software Logo"
+                      className="bg-white ring-2 ring-white/80 dark:ring-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <div
+                      data-testid="about-account-badge"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-cyan-100 dark:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-500/30 text-[11px] font-medium mb-1.5"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>{accountBadgeLabel}</span>
+                    </div>
+                    <div className="flex flex-wrap items-baseline justify-center sm:justify-start gap-2.5">
+                      <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                        {targetBranch
+                          ? targetBranch.shopName || targetBranch.name
+                          : portalKind === 'admin'
+                            ? `${currentUser.name || accountRoleLabel}`
+                            : portalKind === 'supervisor'
+                              ? `${currentUser.name || t('Supervisor')}`
+                              : portalKind === 'driver'
+                                ? `${currentUser.name || t('Driver')}`
+                                : OFFICIAL_SOFTWARE_NAME}
+                      </h1>
+                      <span className="text-sm sm:text-base font-bold text-cyan-700 dark:text-cyan-400">
+                        {targetBranch?.branchCode ? `(${targetBranch.branchCode})` : accountRoleLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                      {OFFICIAL_SOFTWARE_NAME} · {accountRoleLabel} · {t('Branch')}:{' '}
+                      <strong className="font-semibold text-slate-900 dark:text-white">{activeBranchDisplay}</strong>
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-2 text-xs">
+                      <span className="font-mono text-cyan-700 dark:text-cyan-400 font-semibold" dir="ltr">
+                        {targetBranch?.phone || currentUser.phone || OWNER_DEFAULT_PHONE}
+                      </span>
+                      <span className="font-mono text-slate-600 dark:text-slate-300 flex items-center gap-1" dir="ltr">
+                        <Mail className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                        {targetBranch?.email || currentUser.email || (isOwner ? 'jahagir8525@gmail.com' : currentUser.username)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a href={`tel:${OWNER_DEFAULT_PHONE}`} className="flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-cyan-700 dark:text-cyan-300 font-medium text-xs rounded-xl border border-slate-300 dark:border-slate-700 transition shadow-sm">
+                    <Phone className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>{t('Support')} <span className="font-mono" dir="ltr">{OWNER_DEFAULT_PHONE}</span></span>
+                  </a>
+                  <a href="https://wa.me/9779800961009" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs rounded-xl shadow transition">
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>{t('WhatsApp')} (<span dir="ltr">{OWNER_DEFAULT_PHONE}</span>)</span>
+                    <ExternalLink className="w-3 h-3 opacity-80" />
+                  </a>
+                </div>
               </div>
-              <div className="flex flex-wrap items-baseline justify-center sm:justify-start gap-2.5">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                  {OFFICIAL_SOFTWARE_NAME}
-                </h1>
-                <span className="text-sm sm:text-base font-bold text-cyan-700 dark:text-cyan-400">
-                  {OFFICIAL_SOFTWARE_AUTHOR}
+            </div>
+
+            {/* Info Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div
+                data-testid="about-account-card"
+                className="p-4 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-1.5 shadow-sm"
+              >
+                <div className="w-9 h-9 rounded-xl bg-cyan-100 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 flex items-center justify-center">
+                  <AccountIcon className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                  {accountBadgeLabel}
                 </span>
+                <div className="text-base font-bold text-slate-900 dark:text-white">
+                  {currentUser.name || accountRoleLabel}
+                </div>
+                <div className="text-[11px] font-mono text-cyan-700 dark:text-cyan-300">
+                  {accountRoleLabel}
+                  {currentUser.username ? ` · @${currentUser.username}` : ''}
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">{accountSummaryText}</p>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                {t('Complete Business Management for Retail & Service')} · {t('Created & Developed By')}:{' '}
-                <strong className="font-semibold text-slate-900 dark:text-white">Jahagir</strong>
-              </p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-2 text-xs">
-                <span className="font-mono text-cyan-700 dark:text-cyan-400 font-semibold" dir="ltr">{OWNER_DEFAULT_PHONE}</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300 flex items-center gap-1" dir="ltr"><Mail className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" /> jahagir8525@gmail.com</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <a href={`tel:${OWNER_DEFAULT_PHONE}`} className="flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-cyan-700 dark:text-cyan-300 font-medium text-xs rounded-xl border border-slate-300 dark:border-slate-700 transition shadow-sm">
-              <Phone className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              <span>{t('Call')} <span className="font-mono" dir="ltr">{OWNER_DEFAULT_PHONE}</span></span>
-            </a>
-            <a href="https://wa.me/9779800961009" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs rounded-xl shadow transition">
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>{t('WhatsApp')} (<span dir="ltr">{OWNER_DEFAULT_PHONE}</span>)</span>
-              <ExternalLink className="w-3 h-3 opacity-80" />
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* Info Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-4 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-1.5 shadow-sm">
-          <div className="w-9 h-9 rounded-xl bg-cyan-100 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-400 flex items-center justify-center">
-            <User className="w-4 h-4" />
-          </div>
-          <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">{t('Created & Developed By')}</span>
-          <div className="text-base font-bold text-slate-900 dark:text-white">Jahagir</div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400">
-            {t('Super Admin authority across all branches, cost decoding, profit protection, and sales master toggles.')}
-          </p>
-        </div>
 
         <div className="p-4 bg-white dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/80 space-y-1.5 shadow-sm">
           <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
             <Phone className="w-4 h-4" />
           </div>
-          <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">{t('Contact Number & Email')}</span>
-          <div className="text-base font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">{OWNER_DEFAULT_PHONE}</div>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+            {t('Software Developer & Support')}
+          </span>
+          <div className="text-sm font-bold text-slate-900 dark:text-white">{OFFICIAL_SOFTWARE_AUTHOR} · Jahagir</div>
+          <div className="text-sm font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">{OWNER_DEFAULT_PHONE}</div>
           <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300" dir="ltr">jahagir8525@gmail.com</div>
         </div>
 
@@ -555,8 +705,11 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
           )}
         </div>
       </div>
+          </>
+        );
+      })()}
 
-      {/* Shop Profile Form */}
+      {/* Shop / Branch Profile Section */}
       <div className="p-6 bg-white dark:bg-slate-800/50 rounded-3xl border border-slate-200 dark:border-slate-700 space-y-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4">
           <div className="flex items-center gap-3">
@@ -564,24 +717,37 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">{t('Shop Information & Logo Branding')}</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                {targetBranch
+                  ? `${t('Branch Information')}: ${targetBranch.shopName || targetBranch.name}`
+                  : isMultiBranchOverview
+                    ? portalKind === 'admin'
+                      ? t('All Branches Overview')
+                      : portalKind === 'supervisor'
+                        ? t('Supervisor Authorized Branches')
+                        : t('Driver Assigned Branches')
+                    : t('Shop Information & Logo Branding')}
+              </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 {targetBranch
                   ? `${t('Branch')}: ${targetBranch.shopName || targetBranch.name}${targetBranch.branchCode ? ` (${targetBranch.branchCode})` : ''}`
-                  : t('Super Admin (Jahagir) can update store branding, printed receipt headers, and logo URL.')}
+                  : isMultiBranchOverview
+                    ? t('Select a specific branch below to view only that branch details.')
+                    : t('Super Admin (Jahagir) can update store branding, printed receipt headers, and logo URL.')}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isOwner && activeBranches.length > 1 && (
+            {allowedBranches.length > 1 && (
               <select
                 data-testid="about-branch-selector"
                 value={selectedBranchId}
                 onChange={(e) => setSelectedBranchId(e.target.value)}
                 className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white"
               >
-                {activeBranches.map((br) => (
+                <option value="">{t('All Authorized Branches Summary')}</option>
+                {allowedBranches.map((br) => (
                   <option key={br.id} value={br.id}>
                     {br.shopName || br.name} ({br.branchCode})
                   </option>
@@ -613,6 +779,27 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
           </div>
         )}
 
+        {isMultiBranchOverview ? (
+          <div data-testid="about-multi-branch-summary" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {allowedBranches.map((br) => (
+              <button
+                key={br.id}
+                type="button"
+                onClick={() => setSelectedBranchId(br.id)}
+                className="text-left p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 hover:bg-cyan-50 dark:hover:bg-cyan-950/30 border border-slate-200 dark:border-slate-700 hover:border-cyan-400 transition space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 dark:text-white truncate">{br.shopName || br.name}</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-500/20 text-cyan-800 dark:text-cyan-300 shrink-0">
+                    {br.branchCode}
+                  </span>
+                </div>
+                {br.address && <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{br.address}</div>}
+                {br.phone && <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">{br.phone}</div>}
+              </button>
+            ))}
+          </div>
+        ) : (
         <form onSubmit={(e) => void handleSaveShopInfo(e)} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
@@ -719,6 +906,7 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({ currentUser, onBack })
             </div>
           )}
         </form>
+        )}
       </div>
 
       {/* Department Architecture */}

@@ -1068,16 +1068,20 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         ? await saveConfig(
             {
               ...activeConfig,
-              fontPresetVersion: 3,
+              fontPresetVersion: 4,
               fontSizeLockedByUser: true,
+              darknessPresetVersion: 2,
+              darknessLockedByUser: true,
             },
             currentUser
           )
         : await zebraConfigStore.saveBarcodeLayoutSettings(
             {
               ...activeConfig,
-              fontPresetVersion: 3,
+              fontPresetVersion: 4,
               fontSizeLockedByUser: true,
+              darknessPresetVersion: 2,
+              darknessLockedByUser: true,
             },
             currentUser
           );
@@ -2828,14 +2832,14 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         disabled={!canEditBarcodeSettings}
                         value={activeConfig.fontSizePx}
                         onChange={(e) => {
-                          const sz = Math.max(5, Math.min(14, Number(e.target.value) || 6));
+                          const sz = Math.max(5, Math.min(14, Number(e.target.value) || 9));
                           patchDraftConfig({
                             fontSizePx: sz,
                             englishFontSizePx: sz,
                             arabicFontSizePx: sz,
                             priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
                             distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
-                            fontPresetVersion: 3,
+                            fontPresetVersion: 4,
                             fontSizeLockedByUser: true,
                           });
                         }}
@@ -2865,7 +2869,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                    {t('Barcode Font Size (Default 6)')}:
+                    {t('Barcode Font Size (Default 9)')}:
                   </span>
                   {[5, 6, 7, 8, 9, 10].map((sz) => (
                     <button
@@ -2879,12 +2883,12 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                           arabicFontSizePx: sz,
                           priceFontSizePx: Number(Math.min(14, sz + 0.5).toFixed(1)),
                           distributorFontSizePx: Number(Math.max(4.5, sz - 0.5).toFixed(1)),
-                          fontPresetVersion: 3,
+                          fontPresetVersion: 4,
                           fontSizeLockedByUser: true,
                         })
                       }
                       className={`px-2 py-0.5 rounded border font-mono text-[11px] font-bold disabled:opacity-60 transition ${
-                        Math.abs((activeConfig.fontSizePx ?? 6) - sz) < 0.25
+                        Math.abs((activeConfig.fontSizePx ?? 9) - sz) < 0.25
                           ? 'bg-rose-600 border-rose-600 text-white'
                           : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-rose-500'
                       }`}
@@ -2924,7 +2928,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                                 productNameFontWeight: res.config.productNameFontWeight,
                                 priceFontSizePx: res.config.priceFontSizePx,
                                 distributorFontSizePx: res.config.distributorFontSizePx,
-                                fontPresetVersion: 3,
+                                fontPresetVersion: 4,
                                 fontSizeLockedByUser: true,
                               }
                             : null

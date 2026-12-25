@@ -10,38 +10,49 @@ import {
   sanitizeStickerFallbackItemCode,
 } from '../../components/UnifiedBarcodeSticker';
 
-describe('Barcode Font Size Configuration & Persistence (Default 6, Adjustable 5-14)', () => {
-  it('defaults barcode font sizes to 6 and upgrades un-locked legacy v1/v2 defaults cleanly', () => {
-    expect(DEFAULT_ZEBRA_GC420T_CONFIG.fontSizePx).toBe(6);
-    expect(DEFAULT_ZEBRA_GC420T_CONFIG.englishFontSizePx).toBe(6);
-    expect(DEFAULT_ZEBRA_GC420T_CONFIG.arabicFontSizePx).toBe(6);
+describe('Barcode Font Size & Darkness Configuration & Persistence (Default Font 9, Darkness 13, Adjustable 5-14)', () => {
+  it('defaults barcode font sizes to 9 and darkness to 13, upgrades un-locked legacy defaults cleanly, and preserves locked user choices', () => {
+    expect(DEFAULT_ZEBRA_GC420T_CONFIG.fontSizePx).toBe(9);
+    expect(DEFAULT_ZEBRA_GC420T_CONFIG.englishFontSizePx).toBe(9);
+    expect(DEFAULT_ZEBRA_GC420T_CONFIG.arabicFontSizePx).toBe(9);
+    expect(DEFAULT_ZEBRA_GC420T_CONFIG.priceFontSizePx).toBe(9.5);
+    expect(DEFAULT_ZEBRA_GC420T_CONFIG.distributorFontSizePx).toBe(8.5);
+    expect(DEFAULT_ZEBRA_GC420T_CONFIG.darkness).toBe(13);
 
     const upgraded = sanitizeZebraGC420tConfig({
-      fontSizePx: 9,
-      englishFontSizePx: 8.2,
-      arabicFontSizePx: 7.6,
-      priceFontSizePx: 9,
-      distributorFontSizePx: 6.2,
-      fontPresetVersion: 1,
+      fontSizePx: 6,
+      englishFontSizePx: 6,
+      arabicFontSizePx: 6,
+      priceFontSizePx: 6.5,
+      distributorFontSizePx: 5.5,
+      fontPresetVersion: 3,
       fontSizeLockedByUser: false,
+      darkness: 15,
+      darknessPresetVersion: 1,
+      darknessLockedByUser: false,
     });
-    expect(upgraded.fontSizePx).toBe(6);
-    expect(upgraded.englishFontSizePx).toBe(6);
-    expect(upgraded.arabicFontSizePx).toBe(6);
-    expect(upgraded.priceFontSizePx).toBe(6.5);
-    expect(upgraded.distributorFontSizePx).toBe(5.5);
+    expect(upgraded.fontSizePx).toBe(9);
+    expect(upgraded.englishFontSizePx).toBe(9);
+    expect(upgraded.arabicFontSizePx).toBe(9);
+    expect(upgraded.priceFontSizePx).toBe(9.5);
+    expect(upgraded.distributorFontSizePx).toBe(8.5);
+    expect(upgraded.darkness).toBe(13);
 
     const lockedUserChoice = sanitizeZebraGC420tConfig({
-      fontSizePx: 8,
-      englishFontSizePx: 8,
-      arabicFontSizePx: 8,
-      priceFontSizePx: 8.5,
+      fontSizePx: 6,
+      englishFontSizePx: 6,
+      arabicFontSizePx: 6,
+      priceFontSizePx: 6.5,
       fontPresetVersion: 3,
       fontSizeLockedByUser: true,
+      darkness: 10,
+      darknessPresetVersion: 2,
+      darknessLockedByUser: true,
     });
-    expect(lockedUserChoice.fontSizePx).toBe(8);
-    expect(lockedUserChoice.englishFontSizePx).toBe(8);
-    expect(lockedUserChoice.priceFontSizePx).toBe(8.5);
+    expect(lockedUserChoice.fontSizePx).toBe(6);
+    expect(lockedUserChoice.englishFontSizePx).toBe(6);
+    expect(lockedUserChoice.priceFontSizePx).toBe(6.5);
+    expect(lockedUserChoice.darkness).toBe(10);
   });
 
   it('persists saved font size (6, 7, 8) permanently in zebraConfigStore and alters real ZPL output', async () => {

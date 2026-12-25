@@ -58,6 +58,8 @@ export interface ZebraGC420tConfig {
   weightPresetVersion?: number;
   fontPresetVersion?: number;
   fontSizeLockedByUser?: boolean;
+  darknessPresetVersion?: number;
+  darknessLockedByUser?: boolean;
   distributorFontSizePx?: number;
   priceFontSizePx?: number;
   textAlignment?: ZebraTextAlign;
@@ -102,20 +104,22 @@ export const DEFAULT_ZEBRA_GC420T_CONFIG: ZebraGC420tConfig = {
   tearDivisionMode: 'NONE',
   gapMarkHeight: 0.12,
   cutterMode: 'NEVER',
-  darkness: 15,
+  darkness: 13,
   printDensity: 3,
   printSpeed: 3,
-  fontSizePx: 6,
+  fontSizePx: 9,
   englishFontFamily: 'Tahoma',
-  englishFontSizePx: 6,
+  englishFontSizePx: 9,
   arabicFontFamily: 'Tahoma',
-  arabicFontSizePx: 6,
+  arabicFontSizePx: 9,
   productNameFontWeight: 400,
   weightPresetVersion: 2,
-  fontPresetVersion: 3,
+  fontPresetVersion: 4,
   fontSizeLockedByUser: false,
-  distributorFontSizePx: 5.5,
-  priceFontSizePx: 6.5,
+  darknessPresetVersion: 2,
+  darknessLockedByUser: false,
+  distributorFontSizePx: 8.5,
+  priceFontSizePx: 9.5,
   textAlignment: 'center',
   textOffsetYmm: 0,
   marginTopMm: 0.55,
@@ -218,30 +222,47 @@ export function sanitizeZebraGC420tConfig(
   const productNameFontWeight =
     Math.round(clamp(effectiveProdWeight, 400, 900, 400) / 100) * 100;
 
-  // Migrate legacy un-locked pre-v3 default (9 / 8.2 / 7.6 / 9.0) cleanly to new compact size 6 default
+  // Migrate legacy un-locked pre-v4 defaults (6 / 6.5 / 5.5) cleanly to new global default size 9
   const rawFontVersion = Number(src.fontPresetVersion ?? 1);
   const isUserLockedFont = Boolean(src.fontSizeLockedByUser);
-  const shouldMigrateFontTo6 = rawFontVersion < 3 && !isUserLockedFont;
+  const shouldMigrateFontTo9 = rawFontVersion < 4 && !isUserLockedFont;
 
   const rawFontSize = Number(src.fontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.fontSizePx);
   const effectiveFontSize =
-    shouldMigrateFontTo6 && Math.abs(rawFontSize - 9) < 0.05 ? 6 : rawFontSize;
+    shouldMigrateFontTo9 && (Math.abs(rawFontSize - 6) < 0.05 || Math.abs(rawFontSize - 9) < 0.05)
+      ? 9
+      : rawFontSize;
 
   const rawEngFontSize = Number(src.englishFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.englishFontSizePx);
   const effectiveEngFontSize =
-    shouldMigrateFontTo6 && Math.abs(rawEngFontSize - 8.2) < 0.05 ? 6 : rawEngFontSize;
+    shouldMigrateFontTo9 && (Math.abs(rawEngFontSize - 6) < 0.05 || Math.abs(rawEngFontSize - 8.2) < 0.05)
+      ? 9
+      : rawEngFontSize;
 
   const rawArFontSize = Number(src.arabicFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.arabicFontSizePx);
   const effectiveArFontSize =
-    shouldMigrateFontTo6 && Math.abs(rawArFontSize - 7.6) < 0.05 ? 6 : rawArFontSize;
+    shouldMigrateFontTo9 && (Math.abs(rawArFontSize - 6) < 0.05 || Math.abs(rawArFontSize - 7.6) < 0.05)
+      ? 9
+      : rawArFontSize;
 
   const rawPriceFontSize = Number(src.priceFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.priceFontSizePx);
   const effectivePriceFontSize =
-    shouldMigrateFontTo6 && Math.abs(rawPriceFontSize - 9.0) < 0.05 ? 6.5 : rawPriceFontSize;
+    shouldMigrateFontTo9 && (Math.abs(rawPriceFontSize - 6.5) < 0.05 || Math.abs(rawPriceFontSize - 9) < 0.05)
+      ? 9.5
+      : rawPriceFontSize;
 
   const rawDistFontSize = Number(src.distributorFontSizePx ?? DEFAULT_ZEBRA_GC420T_CONFIG.distributorFontSizePx);
   const effectiveDistFontSize =
-    shouldMigrateFontTo6 && Math.abs(rawDistFontSize - 6.2) < 0.05 ? 5.5 : rawDistFontSize;
+    shouldMigrateFontTo9 && (Math.abs(rawDistFontSize - 5.5) < 0.05 || Math.abs(rawDistFontSize - 6.2) < 0.05)
+      ? 8.5
+      : rawDistFontSize;
+
+  // Migrate legacy un-locked default darkness (15) cleanly to new global default (13)
+  const rawDarknessVersion = Number(src.darknessPresetVersion ?? 1);
+  const isUserLockedDarkness = Boolean(src.darknessLockedByUser);
+  const rawDarkness = Number(src.darkness ?? DEFAULT_ZEBRA_GC420T_CONFIG.darkness);
+  const effectiveDarkness =
+    rawDarknessVersion < 2 && !isUserLockedDarkness && rawDarkness === 15 ? 13 : rawDarkness;
 
   return {
     printerModel: 'ZEBRA_GC420t',
@@ -257,20 +278,22 @@ export function sanitizeZebraGC420tConfig(
     tearDivisionMode,
     gapMarkHeight,
     cutterMode,
-    darkness: Math.round(clamp(Number(src.darkness ?? DEFAULT_ZEBRA_GC420T_CONFIG.darkness), 0, 30, 15)),
+    darkness: Math.round(clamp(effectiveDarkness, 0, 30, 13)),
     printDensity: Math.round(clamp(Number(src.printDensity ?? DEFAULT_ZEBRA_GC420T_CONFIG.printDensity), 1, 5, 3)),
     printSpeed: Math.round(clamp(Number(src.printSpeed ?? DEFAULT_ZEBRA_GC420T_CONFIG.printSpeed), 2, 4, 3)),
-    fontSizePx: Number(clamp(effectiveFontSize, 5, 14, 6).toFixed(1)),
+    fontSizePx: Number(clamp(effectiveFontSize, 5, 14, 9).toFixed(1)),
     englishFontFamily,
-    englishFontSizePx: Number(clamp(effectiveEngFontSize, 5, 14, 6).toFixed(1)),
+    englishFontSizePx: Number(clamp(effectiveEngFontSize, 5, 14, 9).toFixed(1)),
     arabicFontFamily,
-    arabicFontSizePx: Number(clamp(effectiveArFontSize, 5, 14, 6).toFixed(1)),
+    arabicFontSizePx: Number(clamp(effectiveArFontSize, 5, 14, 9).toFixed(1)),
     productNameFontWeight,
     weightPresetVersion: 2,
-    fontPresetVersion: 3,
+    fontPresetVersion: 4,
     fontSizeLockedByUser: isUserLockedFont,
-    distributorFontSizePx: Number(clamp(effectiveDistFontSize, 4.5, 12, 5.5).toFixed(1)),
-    priceFontSizePx: Number(clamp(effectivePriceFontSize, 5, 14, 6.5).toFixed(1)),
+    darknessPresetVersion: 2,
+    darknessLockedByUser: isUserLockedDarkness,
+    distributorFontSizePx: Number(clamp(effectiveDistFontSize, 4.5, 12, 8.5).toFixed(1)),
+    priceFontSizePx: Number(clamp(effectivePriceFontSize, 5, 14, 9.5).toFixed(1)),
     textAlignment,
     textOffsetYmm: Number(
       clamp(Number(src.textOffsetYmm ?? DEFAULT_ZEBRA_GC420T_CONFIG.textOffsetYmm), -3, 3, 0).toFixed(2)
@@ -372,6 +395,8 @@ type MediaSettings = Pick<
   | 'priceFontSizePx'
   | 'fontPresetVersion'
   | 'fontSizeLockedByUser'
+  | 'darknessPresetVersion'
+  | 'darknessLockedByUser'
   | 'gapMm'
   | 'labelTopDots'
   | 'labelShiftDots'
@@ -418,6 +443,8 @@ const MEDIA_OVERRIDE_KEYS: (keyof MediaSettings)[] = [
   'priceFontSizePx',
   'fontPresetVersion',
   'fontSizeLockedByUser',
+  'darknessPresetVersion',
+  'darknessLockedByUser',
   'gapMm',
   'labelTopDots',
   'labelShiftDots',
@@ -617,15 +644,20 @@ class ZebraGC420tConfigStore {
     currentUser?: EmployeeUser
   ): Promise<{ savedToCloud: boolean; darkness: number; config: ZebraGC420tConfig }> {
     const clamped = Math.round(clamp(Number(darkness), 0, 30, DEFAULT_ZEBRA_GC420T_CONFIG.darkness));
-    writeMediaOverride({ darkness: clamped });
-    this.setLocalPreview({ darkness: clamped });
+    const darknessPatch: Partial<ZebraGC420tConfig> = {
+      darkness: clamped,
+      darknessPresetVersion: 2,
+      darknessLockedByUser: true,
+    };
+    writeMediaOverride(darknessPatch);
+    this.setLocalPreview(darknessPatch);
 
     const canSyncCloud = !currentUser || isAdminRole(currentUser.role);
     if (!canSyncCloud) {
       return { savedToCloud: false, darkness: clamped, config: this.current };
     }
     try {
-      const res = await this.saveToFirestore({ darkness: clamped }, currentUser);
+      const res = await this.saveToFirestore(darknessPatch, currentUser);
       return { savedToCloud: res.savedToCloud, darkness: res.config.darkness, config: res.config };
     } catch {
       return { savedToCloud: false, darkness: clamped, config: this.current };
@@ -654,7 +686,7 @@ class ZebraGC420tConfigStore {
   ): Promise<{ savedToCloud: boolean; fontSizePx: number; config: ZebraGC420tConfig }> {
     const lockedPatch: Partial<ZebraGC420tConfig> = {
       ...patch,
-      fontPresetVersion: 3,
+      fontPresetVersion: 4,
       fontSizeLockedByUser: true,
     };
     const nextCfg = sanitizeZebraGC420tConfig({
@@ -670,7 +702,7 @@ class ZebraGC420tConfigStore {
       productNameFontWeight: nextCfg.productNameFontWeight,
       priceFontSizePx: nextCfg.priceFontSizePx,
       distributorFontSizePx: nextCfg.distributorFontSizePx,
-      fontPresetVersion: 3,
+      fontPresetVersion: 4,
       fontSizeLockedByUser: true,
     };
     writeMediaOverride(overrideData);
@@ -700,8 +732,10 @@ class ZebraGC420tConfigStore {
     const nextCfg = sanitizeZebraGC420tConfig({
       ...this.current,
       ...patch,
-      fontPresetVersion: 3,
+      fontPresetVersion: 4,
       fontSizeLockedByUser: true,
+      darknessPresetVersion: 2,
+      darknessLockedByUser: true,
     });
     const overrideData: Partial<MediaSettings> = {
       preset: nextCfg.preset,
@@ -731,8 +765,10 @@ class ZebraGC420tConfigStore {
       productNameFontWeight: nextCfg.productNameFontWeight,
       distributorFontSizePx: nextCfg.distributorFontSizePx,
       priceFontSizePx: nextCfg.priceFontSizePx,
-      fontPresetVersion: 3,
+      fontPresetVersion: 4,
       fontSizeLockedByUser: true,
+      darknessPresetVersion: 2,
+      darknessLockedByUser: true,
       gapMm: nextCfg.gapMm,
       labelTopDots: nextCfg.labelTopDots,
       labelShiftDots: nextCfg.labelShiftDots,

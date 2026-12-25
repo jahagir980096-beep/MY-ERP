@@ -60,9 +60,9 @@ export const DEFAULT_GLOBAL_RECEIPT_PRINT_ADJUSTMENT: GlobalReceiptPrintAdjustme
   customWidthMm: 63.5,
   marginTopMm: 1.5,
   marginRightMm: 1.5,
-  marginBottomMm: 3,
+  marginBottomMm: 1.5,
   marginLeftMm: 1.5,
-  offsetXmm: 0,
+  offsetXmm: -0.6,
   offsetYmm: 0,
   rightSafetyPadMm: 1.5,
   fontFamily: 'Verdana',
@@ -220,8 +220,8 @@ export function computeReceiptPrintMetrics(
   }
   const transformCss = hasTransform ? transformParts.join(' ') : undefined;
 
-  // Extra right-edge safety buffer (2.5mm) prevents the final digit/letter from clipping on thermal heads
-  const padRightMm = Math.max(2.5, adj.rightSafetyPadMm);
+  // Balanced horizontal safety padding (respects user rightSafetyPadMm without forcing hidden 1mm asymmetry)
+  const padRightMm = Math.max(1.2, adj.rightSafetyPadMm);
   const padLeftMm = Math.max(1.2, Math.min(adj.rightSafetyPadMm, 1.5));
 
   const pageCss = `size: ${rollWidthMm}mm ${pageHeightCss}; margin: ${adj.marginTopMm}mm ${effPageMarginRightMm}mm ${adj.marginBottomMm}mm ${effPageMarginLeftMm}mm;`;

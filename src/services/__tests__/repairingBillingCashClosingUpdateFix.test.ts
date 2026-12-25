@@ -184,7 +184,7 @@ describe('MY ERP SHOP — Mobile Repairing Billing Isolation, Cash Closing 0.50 
     expect(mainCjs).toContain("method: 'online-zip'");
 
     const offCjs = fs.readFileSync(path.join(ROOT, 'electron/offlineUpdater.cjs'), 'utf8');
-    expect(offCjs).toContain("method: options.method || 'offline-zip'");
+    expect(offCjs).toContain("method: isOnlineZip ? 'online-zip' : (options?.method || 'offline-zip')");
     expect(offCjs).toContain("const historyMethod = isOnlineZip ? 'online' : (options?.method || 'offline-zip')");
     expect(offCjs).toContain('fs.cpSync(srcPath, destPath');
   });
@@ -312,15 +312,94 @@ describe('MY ERP SHOP — Mobile Repairing Billing Isolation, Cash Closing 0.50 
     expect(supSrc).toContain("id: 'software_updates'");
     expect(supSrc).toContain("id: 'about_me'");
     expect(supSrc).toContain('<DesktopUpdatesPanel currentUser={currentUser} />');
-    expect(supSrc).toContain('<AboutMeView currentUser={currentUser}');
+    expect(supSrc).toContain('<AboutMeView');
+    expect(supSrc).toContain('portalContext="supervisor"');
 
     const drvSrc = fs.readFileSync(path.join(ROOT, 'src/components/DriverPortalView.tsx'), 'utf8');
     expect(drvSrc).toContain("id: 'software_updates'");
     expect(drvSrc).toContain("id: 'about_me'");
     expect(drvSrc).toContain('<DesktopUpdatesPanel currentUser={currentUser} />');
-    expect(drvSrc).toContain('<AboutMeView currentUser={currentUser}');
+    expect(drvSrc).toContain('<AboutMeView');
+    expect(drvSrc).toContain('portalContext="driver"');
 
     const vmSrc = fs.readFileSync(path.join(ROOT, 'scripts/version-manager.mjs'), 'utf8');
     expect(vmSrc).toContain('Latest Updates & Release Changelog');
+  });
+
+  it('auto-heals legacy mislabeled online-update-*.zip history rows to online while preserving genuine USB offline-zip rows', () => {
+    const os = require('node:os');
+    const { createRequire } = require('node:module');
+    const req = createRequire(__filename);
+    const { getInstalledUpdateState } = req(path.join(ROOT, 'electron/offlineUpdater.cjs'));
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'myerp-online-zip-heal-'));
+    try {
+      fs.mkdirSync(path.join(tmpDir, 'live-app', 'dist'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'live-app', 'dist', 'index.html'), '<!doctype html><html></html>', 'utf8');
+      fs.writeFileSync(
+        path.join(tmpDir, 'installed-version.json'),
+        JSON.stringify({
+          version: '1.10.5',
+          buildNumber: '20261224.1105',
+          releaseDate: '2026-12-24',
+          method: 'offline-zip',
+          sourceFile: 'online-update-1766611458000.zip',
+          restartRequired: false,
+        }),
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, 'update-history.json'),
+        JSON.stringify([
+          {
+            id: 'h-online-1',
+            timestamp: '2026-12-25T00:24:18.000Z',
+            method: 'offline-zip',
+            fromVersion: '1.10.4',
+            fromBuildNumber: '20261224.1104',
+            toVersion: '1.10.5',
+            toBuildNumber: '20261224.1105',
+            status: 'installed',
+            fileName: 'online-update-1766611458000.zip',
+            message: 'Offline ZIP v1.10.5 (Build 20261224.1105) installed and verified.',
+            rolledBack: false,
+          },
+          {
+            id: 'h-usb-1',
+            timestamp: '2026-12-21T20:19:33.000Z',
+            method: 'offline-zip',
+            fromVersion: '1.0.20',
+            fromBuildNumber: '20261220.120',
+            toVersion: '1.0.23',
+            toBuildNumber: '20261221.123',
+            status: 'installed',
+            fileName: 'MY-ERP-SHOP-v1.0.23-offline-update.zip',
+            message: 'Offline ZIP v1.0.23 (Build 20261221.123) installed and verified.',
+            rolledBack: false,
+          },
+        ]),
+        'utf8',
+      );
+
+      const state = getInstalledUpdateState(tmpDir, {
+        version: '1.10.3',
+        buildNumber: '20261223.1103',
+      });
+
+      expect(state.lastUpdateMethod).toBe('online');
+      expect(state.history[0].method).toBe('online');
+      expect(state.history[0].message).toContain('Online Update ZIP v1.10.5');
+      expect(state.history[1].method).toBe('offline-zip');
+      expect(state.history[1].message).toContain('Offline ZIP v1.0.23');
+
+      const persisted = JSON.parse(fs.readFileSync(path.join(tmpDir, 'update-history.json'), 'utf8'));
+      expect(persisted[0].method).toBe('online');
+      expect(persisted[1].method).toBe('offline-zip');
+
+      const persistedMeta = JSON.parse(fs.readFileSync(path.join(tmpDir, 'installed-version.json'), 'utf8'));
+      expect(persistedMeta.method).toBe('online-zip');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

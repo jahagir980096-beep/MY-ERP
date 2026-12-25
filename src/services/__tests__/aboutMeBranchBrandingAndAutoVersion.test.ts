@@ -32,6 +32,17 @@ describe('AboutMe Branch Branding & Automatic Version Change Option', () => {
     expect(aboutSrc).toContain('data-testid="about-branch-selector"');
     expect(aboutSrc).toContain('data-testid="about-shop-name-input"');
     expect(aboutSrc).toContain('data-testid="about-shop-address-input"');
+    expect(aboutSrc).toContain('data-testid="about-account-badge"');
+    expect(aboutSrc).toContain('data-testid="about-multi-branch-summary"');
+    expect(aboutSrc).toContain('resolveUserBranchScope(currentUser, activeBranches)');
+    expect(aboutSrc).not.toContain('return activeBranches[0]?.id');
+
+    const supSrc = fs.readFileSync(path.join(ROOT, 'src/components/SupervisorStorePortalView.tsx'), 'utf8');
+    const drvSrc = fs.readFileSync(path.join(ROOT, 'src/components/DriverPortalView.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+    expect(supSrc).toContain('portalContext="supervisor"');
+    expect(drvSrc).toContain('portalContext="driver"');
+    expect(appSrc).toContain("portalContext={isAdmin ? 'admin' : 'branch'}");
 
     // Verify real updateBranch behavior isolates Branch A from Branch B
     const origBranches = [...erpStore.branches];
