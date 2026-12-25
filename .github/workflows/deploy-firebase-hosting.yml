@@ -76,6 +76,7 @@ jobs:
           echo "Firestore / Auth Project    : intricate-hull-0kpm1 (untouched)"
 
       - name: Sync exact verified GitHub Release artifacts into firebase-updates/updates/
+        id: sync-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -84,7 +85,17 @@ jobs:
           BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
           TAG="v${VERSION}"
           ZIP_NAME="MY-ERP-SHOP-Update-v${VERSION}-build-${BUILD_NUM}.zip"
-          echo "Downloading exact verified GitHub Release ${TAG} artifacts (${ZIP_NAME})..."
+          if ! gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+              echo "::notice::Release ${TAG} is not published yet; skipping early push run. Firebase Hosting will deploy automatically via workflow_run once the Release workflow finishes."
+              echo "skip_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::GitHub Release ${TAG} not found in ${GITHUB_REPOSITORY}."
+            exit 1
+          fi
+          echo "skip_deploy=false" >> "$GITHUB_OUTPUT"
+          echo "Downloading Spark-compatible GitHub Release ${TAG} artifacts (${ZIP_NAME}, manifests & checksums only — .exe/.apk stay on GitHub Releases)..."
           rm -rf firebase-updates/updates
           mkdir -p firebase-updates/updates
           gh release download "${TAG}" \
@@ -93,40 +104,41 @@ jobs:
             --clobber \
             --pattern "latest.yml" \
             --pattern "release-manifest.json" \
-            --pattern "*.exe" \
-            --pattern "*.exe.blockmap" \
             --pattern "${ZIP_NAME}" \
             --pattern "${ZIP_NAME}.sha256"
           gh release download "${TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
             --dir firebase-updates/updates \
             --clobber \
-            --pattern "*.apk" \
-            --pattern "*.apk.sha256" || echo "No APK asset attached to ${TAG}; continuing with desktop/ZIP update files."
+            --pattern "*.apk.sha256" || echo "No APK checksum attached to ${TAG}; continuing."
           ls -lh firebase-updates/updates/
 
           BASE="https://${RAW_PROJECT_ID}.web.app/updates"
-          BASE="$BASE" node -e '
+          GH_REL_BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          BASE="$BASE" GH_REL_BASE="$GH_REL_BASE" node -e '
             const fs = require("node:fs");
             const path = require("node:path");
             const dir = path.resolve("firebase-updates", "updates");
             const manifestPath = path.join(dir, "release-manifest.json");
             const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
             const base = process.env.BASE.replace(/\/+$/, "");
+            const ghBase = process.env.GH_REL_BASE.replace(/\/+$/, "");
             manifest.feedUrl = base;
             manifest.latestYmlUrl = `${base}/latest.yml`;
-            if (manifest.fileName) manifest.downloadUrl = `${base}/${manifest.fileName}`;
-            if (manifest.blockmapFile) manifest.blockmapDownloadUrl = `${base}/${manifest.blockmapFile}`;
+            // Firebase Spark free plan forbids hosting .exe/.apk executables; serve them directly from GitHub Releases.
+            if (manifest.fileName) manifest.downloadUrl = `${ghBase}/${manifest.fileName}`;
+            if (manifest.blockmapFile) manifest.blockmapDownloadUrl = `${ghBase}/${manifest.blockmapFile}`;
             if (manifest.zipFileName) {
               manifest.zipDownloadUrl = `${base}/${manifest.zipFileName}`;
             }
-            if (manifest.apkFileName && fs.existsSync(path.join(dir, manifest.apkFileName))) {
-              manifest.apkDownloadUrl = `${base}/${manifest.apkFileName}`;
+            if (manifest.apkFileName) {
+              manifest.apkDownloadUrl = `${ghBase}/${manifest.apkFileName}`;
             }
             fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
           '
 
       - name: Verify firebase-updates/updates/ files & SHA-256 / SHA-512 integrity
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' }}
         id: verify-files
         run: |
           set -euo pipefail
@@ -186,7 +198,7 @@ jobs:
           '
 
       - name: Verify live Hosting endpoints only (dry-run)
-        if: ${{ github.event.inputs.verify_live_only == 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only == 'true' }}
         run: |
           set -euo pipefail
           BASE="https://${{ steps.resolve.outputs.site_id }}.web.app/updates"
@@ -199,7 +211,7 @@ jobs:
           done
 
       - name: Check GitHub Secrets / OIDC authentication
-        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY != 'true' && env.HAS_NAMED_SA_KEY != 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY != 'true' && env.HAS_NAMED_SA_KEY != 'true' }}
         run: |
           echo "::error::Firebase Hosting authentication secret is not configured in GitHub Repository Settings yet."
           echo "To authorize deployment safely from iPhone (no terminal required):"
@@ -211,7 +223,7 @@ jobs:
 
       # Method 1 (Safest — Keyless OIDC via Google Cloud Workload Identity Federation)
       - name: Authenticate via Google Cloud Workload Identity Federation (Keyless OIDC)
-        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF == 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' && env.HAS_WIF == 'true' }}
         id: gcp-auth-wif
         uses: google-github-actions/auth@v2
         with:
@@ -221,7 +233,7 @@ jobs:
 
       # Method 2 (Mobile-Friendly — Scoped Service Account JSON in GitHub Encrypted Secret)
       - name: Authenticate via Scoped Service Account Secret (FIREBASE_SERVICE_ACCOUNT_KEY)
-        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY == 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY == 'true' }}
         id: gcp-auth-sa
         uses: google-github-actions/auth@v2
         with:
@@ -230,7 +242,7 @@ jobs:
 
       # Method 2b (Alternate Secret Name — FIREBASE_SERVICE_ACCOUNT_MY_ERP_SHOP_UPDATES)
       - name: Authenticate via Named Service Account Secret (FIREBASE_SERVICE_ACCOUNT_MY_ERP_SHOP_UPDATES)
-        if: ${{ github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY != 'true' && env.HAS_NAMED_SA_KEY == 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' && env.HAS_WIF != 'true' && env.HAS_SA_KEY != 'true' && env.HAS_NAMED_SA_KEY == 'true' }}
         id: gcp-auth-sa-named
         uses: google-github-actions/auth@v2
         with:
@@ -238,14 +250,14 @@ jobs:
           create_credentials_file: true
 
       - name: Install Firebase CLI cleanly
-        if: ${{ github.event.inputs.verify_live_only != 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' }}
         run: |
           set -euo pipefail
           npm install -g firebase-tools@latest
           firebase --version
 
       - name: Deploy ONLY firebase-updates/updates/ to Firebase Hosting (Spark Free Plan)
-        if: ${{ github.event.inputs.verify_live_only != 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' }}
         run: |
           set -euo pipefail
           PROJECT_ID="${{ steps.resolve.outputs.project_id }}"
@@ -260,7 +272,7 @@ jobs:
             --message "MY ERP SHOP Hosting Update (${GITHUB_SHA::7})"
 
       - name: Verify live HTTP 200 on all deployed update URLs
-        if: ${{ github.event.inputs.verify_live_only != 'true' }}
+        if: ${{ steps.sync-release.outputs.skip_deploy != 'true' && github.event.inputs.verify_live_only != 'true' }}
         run: |
           set -euo pipefail
           BASE="https://${{ steps.resolve.outputs.site_id }}.web.app/updates"
