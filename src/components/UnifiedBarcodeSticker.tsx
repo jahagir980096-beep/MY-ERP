@@ -25,6 +25,7 @@ import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, normalizeDisplayedPriceCode } 
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
+  ensureNetworkTagInName,
   formatRamStorage,
   parseRamStorage,
   stripVariantSpecFromTitle,
@@ -413,7 +414,10 @@ export function buildUnifiedStickerItem(
   priceMap: Record<string, string> = erpStore.settings.priceCodeMapping || DEFAULT_PRICE_CODE_MAPPING,
   currency: CurrencyCode = erpStore.settings.currency || 'QAR'
 ): UnifiedStickerItem {
-  const nameEn = (raw.nameEn || raw.productName || raw.description || 'Product').trim();
+  const nameEn = ensureNetworkTagInName(
+    (raw.nameEn || raw.productName || raw.description || 'Product').trim(),
+    raw.model
+  );
   const arabicName = resolveTranslatedName(
     nameEn,
     'ar',

@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   History,
   Package,
+  Plus,
   Search,
   SlidersHorizontal,
   X,
@@ -15,7 +16,9 @@ import { erpStore } from '../../services/erpStore';
 import { EmployeeUser, ModuleId } from '../../types/erp';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useCostVisibility, MASKED_COST_TEXT } from '../../contexts/CostVisibilityContext';
+import { isReadOnlySupervisor } from '../../services/security';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
+import { UnifiedAddProductModal } from '../UnifiedAddProductModal';
 import { MobileAdvancedStockPanel } from './MobileAdvancedStockPanel';
 import {
   getMobileUnitsForBranch,
@@ -58,7 +61,9 @@ export const MobileInventoryView: React.FC<MobileInventoryViewProps> = ({
   const [filterKind, setFilterKind] = useState<'all' | 'mobile' | 'watch' | 'accessory' | 'low'>('all');
   const [selectedItem, setSelectedItem] = useState<UnifiedStockCardItem | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [storeTick, setStoreTick] = useState(0);
+  const isReadOnly = isReadOnlySupervisor(currentUser.role);
   useEffect(() => erpStore.subscribe(() => setStoreTick((n) => n + 1)), []);
 
   const stockItems = useMemo<UnifiedStockCardItem[]>(() => {
@@ -205,6 +210,20 @@ export const MobileInventoryView: React.FC<MobileInventoryViewProps> = ({
 
   return (
     <div className="erp-m-page-enter px-3 pt-3 pb-6 space-y-3" data-erp-mobile-inventory="true">
+      {/* Quick Add Product bar for all non-read-only staff (Admin, Manager, Branch Staff, Salesman) */}
+      {!isReadOnly && (
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => setShowAddProductModal(true)}
+            className="px-3 py-1.5 rounded-xl bg-[#7D1747] hover:bg-[#641139] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm erp-m-tap"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('Add Product')}</span>
+          </button>
+        </div>
+      )}
+
       {/* Sub-module Tabs: Mobile Stock | All Stock | Check | History | Adjust */}
       <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80">
         {(
@@ -547,6 +566,20 @@ export const MobileInventoryView: React.FC<MobileInventoryViewProps> = ({
           setIsScannerOpen(false);
         }}
       />
+
+      {showAddProductModal && !isReadOnly && (
+        <UnifiedAddProductModal
+          isOpen={showAddProductModal}
+          onClose={() => setShowAddProductModal(false)}
+          currentUser={currentUser}
+          branchId={activeBranchId}
+          mode="dashboard"
+          initialCategoryHint="mobile"
+          onProductCreated={() => {
+            setStoreTick((n) => n + 1);
+          }}
+        />
+      )}
     </div>
   );
 };

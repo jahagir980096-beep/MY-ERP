@@ -1,6 +1,7 @@
 import { erpStore } from '../services/erpStore';
 import { resolveTranslatedName } from '../services/autoTranslate';
 import { getPrintFontStack } from '../services/unifiedPrintStyleService';
+import { getCountryRulesForCurrency } from './countryRules';
 
 export interface CommonPrintHeaderData {
   branchId: string;
@@ -13,6 +14,9 @@ export interface CommonPrintHeaderData {
   addressAr: string;
   phone: string;
   crNumber: string;
+  vatNumber?: string;
+  printRegLabel: string;
+  printTaxLabel: string;
   logoUrl: string;
 }
 
@@ -24,6 +28,7 @@ export interface CommonPrintHeaderOverrides {
   addressAr?: string;
   phone?: string;
   crNumber?: string;
+  vatNumber?: string;
 }
 
 function escapeHtml(raw: string): string {
@@ -106,9 +111,15 @@ export function resolveCommonPrintHeaderData(
     (branch?.phone || '').trim() ||
     (settings.phone || '').trim();
 
+  const countryRules = getCountryRulesForCurrency(settings.currency);
+
   const crNumber =
     (overrides?.crNumber || '').trim() ||
     (branch ? (branch.taxGstNumber || '').trim() : (settings.crNumber || '').trim());
+
+  const vatNumber =
+    (overrides?.vatNumber || '').trim() ||
+    (settings.vatNumber || '').trim();
 
   const shopNameMatchesLiveBranch =
     Boolean(liveBranchShopName) &&
@@ -137,6 +148,9 @@ export function resolveCommonPrintHeaderData(
     addressAr,
     phone,
     crNumber,
+    vatNumber,
+    printRegLabel: countryRules.printRegLabel,
+    printTaxLabel: countryRules.printTaxLabel,
     logoUrl,
   };
 }
@@ -207,7 +221,12 @@ export function renderCommonPrintHeaderHtml(
         }
         ${
           data.crNumber
-            ? `<div style="font-size: ${Math.max(8.5, metaFont - 0.5)}px; font-family: ${unifiedFont}; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">CR: ${escapeHtml(data.crNumber)}</div>`
+            ? `<div style="font-size: ${Math.max(8.5, metaFont - 0.5)}px; font-family: ${unifiedFont}; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">${escapeHtml(data.printRegLabel || 'CR')}: ${escapeHtml(data.crNumber)}</div>`
+            : ''
+        }
+        ${
+          data.printTaxLabel && data.vatNumber
+            ? `<div style="font-size: ${Math.max(8.5, metaFont - 0.5)}px; font-family: ${unifiedFont}; font-variant-numeric: tabular-nums; color: #111827; direction: ltr; margin-top: 1px;">${escapeHtml(data.printTaxLabel)}: ${escapeHtml(data.vatNumber)}</div>`
             : ''
         }
         ${
@@ -230,7 +249,8 @@ export function renderCommonPrintHeaderHtml(
     data.showBranchSubtitle ? `${data.branchTitle}${data.branchCode ? ` (${data.branchCode})` : ''}` : '',
     data.address,
     data.phone ? `Tel: ${data.phone}` : '',
-    data.crNumber ? `CR: ${data.crNumber}` : '',
+    data.crNumber ? `${data.printRegLabel || 'CR'}: ${data.crNumber}` : '',
+    data.printTaxLabel && data.vatNumber ? `${data.printTaxLabel}: ${data.vatNumber}` : '',
   ].filter(Boolean);
 
   const logoSize = isA5 ? 44 : 54;

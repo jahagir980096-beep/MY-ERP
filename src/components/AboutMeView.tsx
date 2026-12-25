@@ -834,7 +834,6 @@ export const AboutMeView: React.FC<AboutMeViewProps> = ({
                 defaultCountryCode={defaultWhatsappCountryCode}
                 disabled={!isOwner}
                 required
-                placeholder="9800961009"
                 ariaLabel={t('Contact Number')}
               />
             </div>

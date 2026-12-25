@@ -33,7 +33,12 @@ import { resolveDynamicBarcodeBranchName } from './UnifiedBarcodeSticker';
 import { NumericInput } from './NumericInput';
 import { WarrantyField } from './WarrantyField';
 import { useLanguage } from '../i18n/LanguageContext';
-import { formatProductDisplayName, formatRamStorage } from '../utils/productSpecFormat';
+import {
+  extractNetworkTag,
+  ensureNetworkTagInName,
+  formatProductDisplayName,
+  formatRamStorage,
+} from '../utils/productSpecFormat';
 import { useCostVisibility, MASKED_COST_TEXT } from '../contexts/CostVisibilityContext';
 import { CostVisibilityToggleButton } from './CostVisibilityControls';
 import { EmployeeEditPasswordModal } from './EmployeeEditPasswordModal';
@@ -226,7 +231,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
           itemId,
           module,
           deviceType: editDeviceType,
-          nameEn: editNameEn,
+          nameEn: ensureNetworkTagInName(editNameEn, editModel),
           localName: editLocalName,
           brand: editBrand,
           model: editModel,
@@ -954,9 +959,43 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {t('Brand / Model')}
-                  </label>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {t('Brand / Model')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {(['4G', '5G'] as const).map((net) => {
+                        const isActive = extractNetworkTag(editModel) === net;
+                        return (
+                          <button
+                            key={net}
+                            type="button"
+                            onClick={() => {
+                              const opposite = net === '5G' ? '4G' : '5G';
+                              const sameRe = new RegExp(`(^|\\s)${net}(?=$|\\s)`, 'i');
+                              const oppRe = new RegExp(`(^|\\s)${opposite}(?=$|\\s)`, 'i');
+                              let nextModel = editModel;
+                              if (sameRe.test(editModel)) {
+                                nextModel = editModel.replace(new RegExp(`(^|\\s)${net}(?=$|\\s)`, 'gi'), ' ').replace(/\s{2,}/g, ' ').trim();
+                              } else if (oppRe.test(editModel)) {
+                                nextModel = editModel.replace(oppRe, `$1${net}`).replace(/\s{2,}/g, ' ').trim();
+                              } else {
+                                nextModel = editModel.trim() ? `${editModel.trim()} ${net}` : net;
+                              }
+                              setEditModel(nextModel);
+                            }}
+                            className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] border leading-none transition ${
+                              isActive
+                                ? 'bg-cyan-600 border-cyan-600 text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-cyan-400'
+                            }`}
+                          >
+                            {net}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"

@@ -46,6 +46,7 @@ import { printerProfileStore } from '../services/printerProfileService';
 import { AdminPasswordConfirmModal } from './AdminPasswordConfirmModal';
 import { PhoneNumberInput } from './PhoneNumberInput';
 import { DEFAULT_PHONE_COUNTRY_CODE } from '../utils/phoneCountryCode';
+import { getCountryRulesForCurrency } from '../utils/countryRules';
 import { MASKED_COST_TEXT, useCostVisibility } from '../contexts/CostVisibilityContext';
 import { compressShopLogoFile } from '../utils/shopLogoUpload';
 
@@ -694,16 +695,14 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                   <input value={warehouseLocation} onChange={(e) => setWarehouseLocation(e.target.value)} placeholder={t('e.g. Main Store / Floor 2')} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white" />
                 </div>
                 <div>
-                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Tax / GST / VAT No.')}</label>
-                  <input value={taxGstNumber} onChange={(e) => setTaxGstNumber(e.target.value)} placeholder={t('Optional Tax / CR No.')} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" />
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t(getCountryRulesForCurrency(erpStore.settings.currency).branchTaxFieldLabel)}</label>
+                  <input value={taxGstNumber} onChange={(e) => setTaxGstNumber(e.target.value)} placeholder={t(getCountryRulesForCurrency(erpStore.settings.currency).branchTaxPlaceholder)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" />
                 </div>
                 <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Phone / Branch Number')}</label>
                   <PhoneNumberInput
                     value={phone}
                     onChange={setPhone}
-                    defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-                    placeholder="9800961009"
                     ariaLabel={t('Phone / Branch Number')}
                     className="rounded-lg"
                   />
@@ -1066,7 +1065,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                         )}
                         {br.taxGstNumber && (
                           <span className="inline-flex items-center gap-1 font-mono text-slate-700 dark:text-slate-300">
-                            <Receipt className="w-3 h-3 text-indigo-500" /> Tax/GST: {br.taxGstNumber}
+                            <Receipt className="w-3 h-3 text-indigo-500" /> {getCountryRulesForCurrency(erpStore.settings.currency).printRegLabel}: {br.taxGstNumber}
                           </span>
                         )}
                         <span>· {t('Barcode Series')}: <span className="font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">{erpStore.getBranchBarcodeSeriesLabel(br.id)}</span></span>
@@ -1416,8 +1415,6 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                 <PhoneNumberInput
                   value={editBranchTarget.phone}
                   onChange={(val) => setEditBranchTarget({ ...editBranchTarget, phone: val })}
-                  defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-                  placeholder="9800961009"
                   ariaLabel={t('Phone / Branch Number')}
                 />
               </div>
@@ -1431,11 +1428,11 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                 />
               </div>
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Tax / GST / VAT Info')}</label>
+                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t(getCountryRulesForCurrency(erpStore.settings.currency).branchTaxFieldLabel)}</label>
                 <input
                   value={editBranchTarget.taxGstNumber}
                   onChange={(e) => setEditBranchTarget({ ...editBranchTarget, taxGstNumber: e.target.value })}
-                  placeholder={t('Tax / GST / CR No.')}
+                  placeholder={t(getCountryRulesForCurrency(erpStore.settings.currency).branchTaxPlaceholder)}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono"
                 />
               </div>

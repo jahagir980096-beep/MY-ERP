@@ -27,6 +27,7 @@ import {
 } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { printElementInHiddenIframe } from '../utils/directPrint';
+import { getCountryRulesForCurrency } from '../utils/countryRules';
 import { useCostVisibility } from '../contexts/CostVisibilityContext';
 import {
   buildEpsonTmU220DualCopyEscPosDocument,
@@ -1061,7 +1062,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               it.nameEn,
               it.ram || resolvedCatMob?.ram || resolvedCatWat?.ram || resolvedCatAcc?.ram,
               it.storage || resolvedCatMob?.storage || resolvedCatWat?.storage || resolvedCatAcc?.storage,
-              resolvedCatMob?.storageRam
+              resolvedCatMob?.storageRam,
+              ' / ',
+              resolvedCatMob?.model || (it as any).model
             );
         return {
           nameEn: resolvedNameWithSpec,
@@ -1921,7 +1924,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                             )}
                             <div className="text-[10px] text-slate-700 font-mono font-normal">
                               {showBranchSubtitle ? `${branchTitle} · ` : ''}{branchAddressLine}{branchPhoneLine ? ` · Tel: ${branchPhoneLine}` : ''}{' '}
-                              {branchTaxLine ? `· CR: ${branchTaxLine}` : ''}
+                              {branchTaxLine ? `· ${getCountryRulesForCurrency(settings.currency).printRegLabel}: ${branchTaxLine}` : ''}
+                              {getCountryRulesForCurrency(settings.currency).printTaxLabel && settings.vatNumber
+                                ? ` · ${getCountryRulesForCurrency(settings.currency).printTaxLabel}: ${settings.vatNumber}`
+                                : ''}
                             </div>
                             {branchAddressAr && (
                               <div
@@ -2201,8 +2207,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                   showBranchSubtitle ? branchTitle : '',
                                   branchAddressLine,
                                   branchPhoneLine ? `Tel: ${branchPhoneLine}` : '',
-                                  branchTaxLine ? `CR: ${branchTaxLine}` : '',
-                                  invFormat === 'vat' && settings.vatNumber ? `VAT: ${settings.vatNumber}` : '',
+                                  branchTaxLine ? `${getCountryRulesForCurrency(settings.currency).printRegLabel}: ${branchTaxLine}` : '',
+                                  (getCountryRulesForCurrency(settings.currency).printTaxLabel || invFormat === 'vat') && settings.vatNumber
+                                    ? `${getCountryRulesForCurrency(settings.currency).printTaxLabel || 'VAT'}: ${settings.vatNumber}`
+                                    : '',
                                 ]
                                   .filter(Boolean)
                                   .join(' • ')}
@@ -2458,7 +2466,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                     item.nameEn,
                                     item.ram || catMob?.ram || catWat?.ram || catAcc?.ram,
                                     item.storage || catMob?.storage || catWat?.storage || catAcc?.storage,
-                                    catMob?.storageRam
+                                    catMob?.storageRam,
+                                    ' / ',
+                                    catMob?.model || (item as any).model
                                   );
                               const resolvedItemBc = erpStore.resolveBarcodeForLineItem(item, resolvedBranchId);
                               const descParts: string[] = [];
@@ -2826,7 +2836,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       )}
                       {branchTaxLine && (
                         <div className="text-[0.8em] font-mono font-normal break-words">
-                          CR: {branchTaxLine}
+                          {getCountryRulesForCurrency(settings.currency).printRegLabel}: {branchTaxLine}
+                        </div>
+                      )}
+                      {getCountryRulesForCurrency(settings.currency).printTaxLabel && settings.vatNumber && (
+                        <div className="text-[0.8em] font-mono font-normal break-words">
+                          {getCountryRulesForCurrency(settings.currency).printTaxLabel}: {settings.vatNumber}
                         </div>
                       )}
                     </div>
@@ -2984,7 +2999,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                     item.nameEn,
                                     item.ram || catMob?.ram || catWat?.ram || catAcc?.ram,
                                     item.storage || catMob?.storage || catWat?.storage || catAcc?.storage,
-                                    catMob?.storageRam
+                                    catMob?.storageRam,
+                                    ' / ',
+                                    catMob?.model || (item as any).model
                                   );
                                 })()}
                               </div>

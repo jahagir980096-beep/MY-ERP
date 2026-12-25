@@ -1274,8 +1274,6 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
                   <PhoneNumberInput
                     value={newPhone}
                     onChange={setNewPhone}
-                    defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-                    placeholder="9800961009"
                     required
                     ariaLabel={t('Mobile Phone')}
                   />

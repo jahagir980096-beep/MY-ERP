@@ -2098,8 +2098,6 @@ export const EmployeeManagementView: React.FC<EmployeeManagementViewProps> = ({
                 <PhoneNumberInput
                   value={empPhone}
                   onChange={setEmpPhone}
-                  defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-                  placeholder="9800961009"
                   ariaLabel={t('Phone')}
                 />
               </div>

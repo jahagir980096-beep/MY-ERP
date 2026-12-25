@@ -4271,7 +4271,6 @@ export default function App() {
           <div className="shrink-0 p-2.5 border-t border-[#E9B7C8]/55 dark:border-slate-700/60 bg-white/45 dark:bg-slate-950/40 text-[10.5px] text-[#81717B] dark:text-slate-400 space-y-1.5">
             <div className="flex items-center justify-between text-[#251923] dark:text-slate-200">
               <span>{t('By Jahagir')}</span>
-              <span className="text-[#7D1747] dark:text-[#E9B7C8] font-mono text-[10px] font-semibold ltr-keep">+9779800961009</span>
             </div>
             <div className="flex items-center justify-between text-[10px] text-[#81717B]">
               <button

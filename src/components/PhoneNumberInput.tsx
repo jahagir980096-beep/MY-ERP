@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   COUNTRY_CODE_OPTIONS,
-  DEFAULT_PHONE_COUNTRY_CODE,
   combinePhoneWithCountryCode,
   normalizeCountryCode,
   splitPhoneCountryCode,
 } from '../utils/phoneCountryCode';
+import { getCountryRulesForCurrency } from '../utils/countryRules';
+import { erpStore } from '../services/erpStore';
 
 export interface PhoneNumberInputProps {
   value: string;
@@ -21,16 +22,16 @@ export interface PhoneNumberInputProps {
 }
 
 /**
- * Clean, compact phone number field with an inline country code selector (defaulting to +977).
+ * Clean, compact phone number field with an inline country code selector driven by active currency rules.
  * - Never duplicates country prefixes when typing, pasting, or editing existing numbers.
- * - Preserves existing international numbers (including non-default codes like +974).
+ * - Preserves existing international numbers (including non-default codes like +974 / +977 / +91).
  * - Keeps empty optional phone fields cleanly empty ('').
  */
 export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   value,
   onChange,
-  defaultCountryCode = DEFAULT_PHONE_COUNTRY_CODE,
-  placeholder = '9800961009',
+  defaultCountryCode,
+  placeholder,
   disabled = false,
   required = false,
   compact = false,
@@ -38,9 +39,17 @@ export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   className = '',
   ariaLabel = 'Phone number',
 }) => {
+  const [, setStoreTick] = useState(0);
+  useEffect(() => erpStore.subscribe(() => setStoreTick((n) => n + 1)), []);
+
+  const countryRules = getCountryRulesForCurrency(erpStore.settings?.currency);
+  const resolvedDefaultCode =
+    defaultCountryCode || erpStore.settings?.defaultWhatsappCountryCode || countryRules.countryCode;
+  const resolvedPlaceholder = placeholder || countryRules.phonePlaceholder;
+
   const normalizedDefault = normalizeCountryCode(
-    defaultCountryCode,
-    DEFAULT_PHONE_COUNTRY_CODE
+    resolvedDefaultCode,
+    countryRules.countryCode
   );
 
   const parsed = useMemo(
@@ -68,7 +77,7 @@ export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
   }, [selectedCode]);
 
   const handleCodeChange = (nextCode: string) => {
-    const cleanCode = normalizeCountryCode(nextCode, DEFAULT_PHONE_COUNTRY_CODE);
+    const cleanCode = normalizeCountryCode(nextCode, countryRules.countryCode);
     setSelectedCode(cleanCode);
     if (parsed.localNumber.trim()) {
       onChange(combinePhoneWithCountryCode(cleanCode, parsed.localNumber));
@@ -119,7 +128,7 @@ export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
           disabled={disabled}
           required={required}
           onChange={(e) => handleLocalChange(e.target.value)}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           aria-label={ariaLabel}
           className="flex-1 min-w-0 h-full bg-transparent px-1.5 text-[11px] font-mono text-slate-900 dark:text-white outline-none"
         />
@@ -155,7 +164,7 @@ export const PhoneNumberInput: React.FC<PhoneNumberInputProps> = ({
         disabled={disabled}
         required={required}
         onChange={(e) => handleLocalChange(e.target.value)}
-        placeholder={placeholder}
+        placeholder={resolvedPlaceholder}
         aria-label={ariaLabel}
         className="flex-1 min-w-0 bg-transparent px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white outline-none"
       />
@@ -172,7 +181,7 @@ export interface CountryCodeSelectProps {
 }
 
 /**
- * Compact selector for configuring the default country calling code (defaults to +977).
+ * Compact selector for configuring the default country calling code (defaults to active currency's country code).
  */
 export const CountryCodeSelect: React.FC<CountryCodeSelectProps> = ({
   value,
@@ -181,7 +190,8 @@ export const CountryCodeSelect: React.FC<CountryCodeSelectProps> = ({
   className = '',
   ariaLabel = 'Default country code',
 }) => {
-  const normalized = normalizeCountryCode(value, DEFAULT_PHONE_COUNTRY_CODE);
+  const activeCurrencyCode = getCountryRulesForCurrency(erpStore.settings?.currency).countryCode;
+  const normalized = normalizeCountryCode(value, activeCurrencyCode);
   const options = useMemo(() => {
     const exists = COUNTRY_CODE_OPTIONS.some((o) => o.code === normalized);
     if (exists) return COUNTRY_CODE_OPTIONS;
@@ -196,7 +206,7 @@ export const CountryCodeSelect: React.FC<CountryCodeSelectProps> = ({
       dir="ltr"
       value={normalized}
       disabled={disabled}
-      onChange={(e) => onChange(normalizeCountryCode(e.target.value, DEFAULT_PHONE_COUNTRY_CODE))}
+      onChange={(e) => onChange(normalizeCountryCode(e.target.value, activeCurrencyCode))}
       aria-label={ariaLabel}
       className={`w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono font-bold disabled:opacity-60 ${className}`}
     >

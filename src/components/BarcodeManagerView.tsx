@@ -54,6 +54,7 @@ import {
 import { ProductStockDetailsModal } from './ProductStockDetailsModal';
 import { EmployeeEditPasswordModal } from './EmployeeEditPasswordModal';
 import {
+  ensureNetworkTagInName,
   formatProductDisplayName,
   formatRamStorage,
   parseRamStorage,
@@ -361,7 +362,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
         const ram = parsedSpec.ram;
         const storage = parsedSpec.storage;
         const variantStr = formatRamStorage(ram, storage);
-        const title = (m.nameEn || `${m.brand} ${m.model}`).trim();
+        const title = ensureNetworkTagInName((m.nameEn || `${m.brand} ${m.model}`).trim(), m.model);
         const safeMobileBarcode =
           m.barcode && !erpStore.isLikelyImei(m.barcode, m.imei1, m.imei2, true) ? m.barcode.trim() : '';
         const itemCode = (m.productCode || safeMobileBarcode || m.id.slice(-6).toUpperCase()).trim();
@@ -1972,7 +1973,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
                         <td className="px-1.5 py-1 border border-slate-200 dark:border-slate-800 min-w-[145px] max-w-[235px]">
                           <div className="flex items-center gap-1 flex-wrap leading-tight">
                             <span className="font-medium text-slate-900 dark:text-white">
-                              {formatProductDisplayName(item.nameEn, item.ram, item.storage)}
+                              {formatProductDisplayName(item.nameEn, item.ram, item.storage, undefined, ' / ', item.model)}
                             </span>
                             {item.nameSecondary && (
                               <span

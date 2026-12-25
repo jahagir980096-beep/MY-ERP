@@ -3702,7 +3702,6 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   disabled={isLockedViewOnly}
                   value={customerPhone}
                   onChange={setCustomerPhone}
-                  defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
                   placeholder={t('Phone / WhatsApp')}
                   ariaLabel={t('Phone / WhatsApp')}
                   className="min-w-0"

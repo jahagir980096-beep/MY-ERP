@@ -58,6 +58,11 @@ import { UI_LANGUAGES_ORDERED } from '../i18n/translations';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useCostVisibility } from '../contexts/CostVisibilityContext';
 import {
+  buildCurrencyCountrySettingsPatch,
+  formatCountryRulesSummary,
+  getCountryRulesForCurrency,
+} from '../utils/countryRules';
+import {
   LocalBackupFolderStatus,
   clearSavedLocalBackupFolder,
   getSavedLocalBackupFolder,
@@ -1494,8 +1499,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     disabled={!canEditCurrentSection}
                     value={settings.ownerContact}
                     onChange={(val) => setSettings({ ...settings, ownerContact: val })}
-                    defaultCountryCode={settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-                    placeholder="9800961009"
+                    defaultCountryCode={settings.defaultWhatsappCountryCode || getCountryRulesForCurrency(settings.currency).countryCode}
+                    placeholder={getCountryRulesForCurrency(settings.currency).phonePlaceholder}
                     ariaLabel={t('Owner Contact')}
                   />
                 </div>
@@ -1593,8 +1598,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     disabled={!canEditCurrentSection}
                     value={settings.phone}
                     onChange={(val) => setSettings({ ...settings, phone: val })}
-                    defaultCountryCode={settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-                    placeholder="9800961009"
+                    defaultCountryCode={settings.defaultWhatsappCountryCode || getCountryRulesForCurrency(settings.currency).countryCode}
+                    placeholder={getCountryRulesForCurrency(settings.currency).phonePlaceholder}
                     ariaLabel={t('Shop Phone')}
                   />
                 </div>
@@ -1603,11 +1608,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <input type="email" disabled={!canEditCurrentSection} value={settings.email || ''} onChange={(e) => setSettings({ ...settings, email: e.target.value })} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white ltr-keep" />
                 </div>
                 <div>
-                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Commercial Registration (CR #)')}</label>
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t(getCountryRulesForCurrency(settings.currency).registrationLabel)}</label>
                   <input type="text" disabled={!canEditCurrentSection} value={settings.crNumber} onChange={(e) => setSettings({ ...settings, crNumber: e.target.value })} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono ltr-keep" />
                 </div>
                 <div>
-                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('VAT / Tax ID')}</label>
+                  <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t(getCountryRulesForCurrency(settings.currency).taxLabel)}</label>
                   <input type="text" disabled={!canEditCurrentSection} value={settings.vatNumber || ''} onChange={(e) => setSettings({ ...settings, vatNumber: e.target.value })} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono ltr-keep" />
                 </div>
                 <div>
@@ -2985,11 +2990,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Active Display Currency')}</label>
-                  <select disabled={!canEditCurrentSection} value={settings.currency} onChange={(e) => setSettings({ ...settings, currency: e.target.value as CurrencyCode })} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-bold">
+                  <select
+                    disabled={!canEditCurrentSection}
+                    value={settings.currency}
+                    onChange={(e) => {
+                      const nextCur = e.target.value as CurrencyCode;
+                      setSettings((prev) => ({ ...prev, ...buildCurrencyCountrySettingsPatch(nextCur) }));
+                    }}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-bold"
+                  >
                     <option value="QAR">QAR ({t('Qatari Riyal - Base')})</option>
                     <option value="NPR">NPR ({t('Nepali Rupee')})</option>
                     <option value="INR">INR ({t('Indian Rupee')})</option>
                   </select>
+                  <div
+                    data-testid="auto-country-rules-badge"
+                    className="mt-2 px-3 py-1.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/70 text-[11px] font-semibold text-cyan-800 dark:text-cyan-200 flex items-center gap-1.5 flex-wrap"
+                  >
+                    <span className="font-bold">{t('Auto Country Rules')}:</span>
+                    <span className="font-mono ltr-keep">{formatCountryRulesSummary(settings.currency)}</span>
+                  </div>
                 </div>
                 <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('VAT / Tax Rate (%)')}</label>

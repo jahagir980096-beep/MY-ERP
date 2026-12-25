@@ -26,6 +26,10 @@ import { isSoundAlertsEnabled, setSoundAlertsEnabled } from '../../services/noti
 import { APP_VERSION } from '../../config/appVersion';
 import { SettingsView } from '../SettingsView';
 import { DesktopUpdatesPanel } from '../DesktopUpdatesPanel';
+import {
+  buildCurrencyCountrySettingsPatch,
+  formatCountryRulesSummary,
+} from '../../utils/countryRules';
 
 export interface MobileSettingsViewProps {
   currentUser: EmployeeUser;
@@ -402,7 +406,12 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
               <button
                 key={cur}
                 type="button"
-                onClick={() => handleUpdateSetting({ currency: cur }, `${t('Currency')}: ${cur}`)}
+                onClick={() =>
+                  handleUpdateSetting(
+                    buildCurrencyCountrySettingsPatch(cur),
+                    `${t('Currency')}: ${cur} (${t('Auto Country Rules applied')})`
+                  )
+                }
                 className={`py-2 rounded-xl text-xs font-extrabold font-mono ltr-keep erp-m-tap ${
                   settings.currency === cur
                     ? 'bg-[#7D1747] text-white'
@@ -418,6 +427,14 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
             {settings.currency || 'QAR'}
           </div>
         )}
+        <div
+          data-testid="auto-country-rules-badge"
+          className="px-2.5 py-1.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/70 text-[10.5px] font-semibold text-cyan-800 dark:text-cyan-200 flex items-center gap-1.5 flex-wrap"
+        >
+          <Globe className="w-3.5 h-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+          <span className="font-bold">{t('Auto Country Rules')}:</span>
+          <span className="font-mono ltr-keep">{formatCountryRulesSummary(settings.currency)}</span>
+        </div>
       </div>
 
       {/* 6. Cloud Sync & Advanced Settings */}

@@ -1157,7 +1157,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         const spec = parseRamStorage(m.ram, m.storage, m.storageRam);
         const safeBarcode = (m.barcode && !erpStore.isLikelyImei(m.barcode, m.imei1, m.imei2, true) ? m.barcode.trim() : '');
         const itemCode = (m.productCode || '').trim();
-        const desc = formatProductDisplayName(m.nameEn || `${m.brand} ${m.model}`, spec.ram, spec.storage, m.storageRam);
+        const desc = formatProductDisplayName(m.nameEn || `${m.brand} ${m.model}`, spec.ram, spec.storage, m.storageRam, ' / ', m.model);
         const canonName = erpStore.normalizeProductNameIdentity(m.nameEn, m.brand, m.model) || desc.toLowerCase();
         const bKey = safeBarcode
           ? `mobile::bc::${safeBarcode.toLowerCase()}`
@@ -2580,8 +2580,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             <PhoneNumberInput
               value={newSupPhone}
               onChange={setNewSupPhone}
-              defaultCountryCode={erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE}
-              placeholder="9800961009"
               required
               ariaLabel={t('Phone')}
               className="rounded-md"
