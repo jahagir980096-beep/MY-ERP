@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261225.1109",
+  "buildNumber": "20261225.11010",
   "releaseDate": "2026-12-25",
-  "releaseNotes": "Auto-release v1.10.9: fix(backup): handle Firestore quota limits and adjust chunk sizes",
+  "releaseNotes": "Auto-release v1.10.10: fix(ts): add optional model on sticker input and optional printRegLabel/printTaxLabel",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.10",
+      "buildNumber": "20261225.11010",
+      "releaseDate": "2026-12-25",
+      "notes": "Auto-release v1.10.10: fix(ts): add optional model on sticker input and optional printRegLabel/printTaxLabel"
+    },
     {
       "version": "1.10.9",
       "buildNumber": "20261225.1109",

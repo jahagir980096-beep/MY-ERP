@@ -1,5 +1,5 @@
 // Service Worker for MY ERP SHOP - Offline & Unstable Connection Resilience
-const CACHE_NAME = 'my-erp-shop-v1.10.9';
+const CACHE_NAME = 'my-erp-shop-v1.10.10';
 
 const STATIC_ASSETS = [
   '/',

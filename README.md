@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.9`
-- **Build Number:** `20261225.1109`
+- **Current Version:** `v1.10.10`
+- **Build Number:** `20261225.11010`
 - **Release Date:** `2026-12-25`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.10 (Build 20261225.11010) — 2026-12-25
+- Auto-release v1.10.10: fix(ts): add optional model on sticker input and optional printRegLabel/printTaxLabel
 
 ### v1.10.9 (Build 20261225.1109) — 2026-12-25
 - Auto-release v1.10.9: fix(backup): handle Firestore quota limits and adjust chunk sizes
