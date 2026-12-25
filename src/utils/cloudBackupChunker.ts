@@ -10,8 +10,8 @@ export interface BackupChunkDoc {
 
 // Keep individual Firestore chunk payloads comfortably below Firestore's 1,048,576-byte doc limit
 // (leaving overhead for Firestore field names, metadata, and protobuf wire framing).
-export const SAFE_SINGLE_DOC_BACKUP_BYTES = 680_000;
-export const SAFE_CHUNK_PAYLOAD_BYTES = 600_000;
+export const SAFE_SINGLE_DOC_BACKUP_BYTES = 300_000;
+export const SAFE_CHUNK_PAYLOAD_BYTES = 450_000;
 
 export function measureUtf8Bytes(text: string): number {
   if (!text) return 0;
@@ -96,7 +96,8 @@ export function splitSnapshotIntoBackupChunks(
   backupId: string,
   snapshot: Record<string, any>,
   createdAt: string,
-  maxChunkBytes = SAFE_CHUNK_PAYLOAD_BYTES
+  maxChunkBytes = SAFE_CHUNK_PAYLOAD_BYTES,
+  options?: { forceChunking?: boolean }
 ): {
   serialized: string;
   totalBytes: number;
@@ -109,7 +110,7 @@ export function splitSnapshotIntoBackupChunks(
   const totalBytes = measureUtf8Bytes(serialized);
   const checksum = computeFnv1aChecksum(serialized);
 
-  if (totalBytes <= SAFE_SINGLE_DOC_BACKUP_BYTES) {
+  if (!options?.forceChunking && totalBytes <= SAFE_SINGLE_DOC_BACKUP_BYTES) {
     return {
       serialized,
       totalBytes,

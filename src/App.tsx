@@ -1547,32 +1547,84 @@ export default function App() {
       setLogoutStageMessage('2/2 Syncing & Saving Online Firestore Cloud Backup...');
       let firestoreSynced = false;
       let queuedOffline = false;
+      let cloudFailureReason = '';
       const canCreateBackupRecord = !isReadOnlySupervisor(currentUser.role) && currentUser.role !== 'driver';
 
       if (erpStore.isOnline) {
-        await withBoundedTimeout(erpStore.flushOfflineQueue(), 12000, undefined);
-        if (canCreateBackupRecord) {
-          const cloudRec = await withBoundedTimeout(
-            erpStore.createCloudBackup('manual', currentUser.name, currentUser.role),
-            25000,
-            null
-          );
-          if (cloudRec) {
-            firestoreSynced = true;
-            setCloudBackupState('done');
-          } else {
-            // Firestore failed while online — safely queue offline copy in IndexedDB, but DO NOT auto-exit silently
+        if (erpStore.isQuotaCircuitOpen()) {
+          cloudFailureReason = 'Firestore daily quota limit reached — backup queued offline safely';
+          if (canCreateBackupRecord) {
             await withBoundedTimeout(
               erpStore.queueOfflineCloudBackup('manual', currentUser.name, currentUser.role),
               3000,
               null
             );
-            queuedOffline = true;
-            setCloudBackupState('error');
           }
+          queuedOffline = true;
+          setCloudBackupState('queued');
         } else {
-          firestoreSynced = erpStore.getPendingSyncCount() === 0;
-          setCloudBackupState(firestoreSynced ? 'done' : 'error');
+          await withBoundedTimeout(erpStore.flushOfflineQueue(), 12000, undefined);
+          if (canCreateBackupRecord) {
+            const CLOUD_TIMEOUT_MS = 45000;
+            const cloudOutcome = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+              let settled = false;
+              const timerId = window.setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                resolve({
+                  ok: false,
+                  error:
+                    erpStore.lastBackupError ||
+                    `Cloud upload timed out after ${Math.round(CLOUD_TIMEOUT_MS / 1000)}s — check internet speed`,
+                });
+              }, CLOUD_TIMEOUT_MS);
+              erpStore
+                .createCloudBackup('manual', currentUser.name, currentUser.role)
+                .then((rec) => {
+                  if (settled) return;
+                  settled = true;
+                  window.clearTimeout(timerId);
+                  resolve(rec ? { ok: true } : { ok: false, error: erpStore.lastBackupError || 'Empty cloud backup response' });
+                })
+                .catch((err: unknown) => {
+                  if (settled) return;
+                  settled = true;
+                  window.clearTimeout(timerId);
+                  const rawMsg = err instanceof Error ? err.message : String(err || '');
+                  let shortMsg = erpStore.lastBackupError || rawMsg;
+                  try {
+                    const parsed = JSON.parse(rawMsg);
+                    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+                      shortMsg = parsed.error.trim();
+                    }
+                  } catch {
+                    // Use rawMsg directly
+                  }
+                  resolve({ ok: false, error: shortMsg || 'Cloud backup failed' });
+                });
+            });
+            if (cloudOutcome.ok) {
+              firestoreSynced = true;
+              setCloudBackupState('done');
+            } else {
+              cloudFailureReason = cloudOutcome.error || erpStore.lastBackupError || '';
+              // Firestore failed while online — safely queue offline copy in IndexedDB, but DO NOT auto-exit silently
+              await withBoundedTimeout(
+                erpStore.queueOfflineCloudBackup('manual', currentUser.name, currentUser.role),
+                3000,
+                null
+              );
+              queuedOffline = true;
+              setCloudBackupState('error');
+            }
+          } else {
+            const pendingCount = erpStore.getPendingSyncCount();
+            firestoreSynced = pendingCount === 0;
+            if (!firestoreSynced) {
+              cloudFailureReason = `${pendingCount} pending sync item(s) still waiting to upload`;
+            }
+            setCloudBackupState(firestoreSynced ? 'done' : 'error');
+          }
         }
       } else {
         // Device is genuinely offline — queue cloud backup into IndexedDB so it auto-syncs when reconnected
@@ -1601,7 +1653,8 @@ export default function App() {
       }
 
       if (erpStore.isOnline && !firestoreSynced) {
-        const failureDetail = erpStore.lastBackupError ? ` (${erpStore.lastBackupError})` : '';
+        const resolvedDetail = cloudFailureReason || erpStore.lastBackupError || '';
+        const failureDetail = resolvedDetail ? ` (${resolvedDetail})` : '';
         terminalEmitted = true;
         emitSaveStatus('failed', `Online Firestore backup did not finish${failureDetail}`);
         setLogoutNotice(
@@ -3131,8 +3184,90 @@ export default function App() {
                   <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                     {t('Save a safety backup before logging out, or log out immediately.')}
                   </p>
-                  {logoutNotice && (
-                    <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-semibold">
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        {localBackupState === 'saving' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
+                        ) : localBackupState === 'done' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        ) : localBackupState === 'error' ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        ) : (
+                          <Folder className="w-3.5 h-3.5 text-slate-400" />
+                        )}
+                        {t('1. Local JSON & IndexedDB Backup')}
+                      </span>
+                      <span
+                        className={`text-[10px] font-black uppercase ${
+                          localBackupState === 'done'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : localBackupState === 'error'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : localBackupState === 'saving'
+                            ? 'text-cyan-600 dark:text-cyan-400'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {localBackupState === 'done'
+                          ? t('Completed')
+                          : localBackupState === 'saving'
+                          ? t('Saving...')
+                          : localBackupState === 'error'
+                          ? t('Retry Needed')
+                          : t('Required')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        {cloudBackupState === 'saving' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
+                        ) : cloudBackupState === 'done' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        ) : cloudBackupState === 'queued' ? (
+                          <CloudOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        ) : cloudBackupState === 'error' ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        ) : (
+                          <Cloud className="w-3.5 h-3.5 text-slate-400" />
+                        )}
+                        {t('2. Online Firestore Cloud Backup')}
+                      </span>
+                      <span
+                        className={`text-[10px] font-black uppercase ${
+                          cloudBackupState === 'done'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : cloudBackupState === 'queued'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : cloudBackupState === 'error'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : cloudBackupState === 'saving'
+                            ? 'text-cyan-600 dark:text-cyan-400'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {cloudBackupState === 'done'
+                          ? t('Completed')
+                          : cloudBackupState === 'queued'
+                          ? t('Queued Offline')
+                          : cloudBackupState === 'saving'
+                          ? t('Syncing...')
+                          : cloudBackupState === 'error'
+                          ? t('Retry Needed')
+                          : erpStore.isOnline
+                          ? t('Required')
+                          : t('Offline Queue')}
+                      </span>
+                    </div>
+                  </div>
+                  {logoutBusy && logoutStageMessage && (
+                    <div className="p-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-300 dark:border-cyan-700 text-cyan-900 dark:text-cyan-100 font-semibold flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>{t(logoutStageMessage)}</span>
+                    </div>
+                  )}
+                  {logoutNotice && !logoutBusy && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-semibold break-words">
                       {logoutNotice}
                     </div>
                   )}
@@ -3144,7 +3279,13 @@ export default function App() {
                       className="w-full min-h-[46px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-black flex items-center justify-center gap-2 shadow-sm erp-m-tap"
                     >
                       {logoutBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BackupIcon className="w-4 h-4" />}
-                      <span>{logoutBusy ? t('Saving Backup & Exiting...') : t('Backup & Logout')}</span>
+                      <span>
+                        {logoutBusy
+                          ? t('Saving Backup & Exiting...')
+                          : cloudBackupState === 'error' || localBackupState === 'error'
+                          ? t('Retry Dual Backup & Exit')
+                          : t('Backup & Logout')}
+                      </span>
                     </button>
                     <button
                       type="button"

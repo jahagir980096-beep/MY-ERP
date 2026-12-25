@@ -594,6 +594,8 @@ class ErpDataStore {
     revokedReason: '',
   };
   backupInProgress: boolean = false;
+  private backupStartedAtMs: number = 0;
+  private backupRunToken: number = 0;
   lastBackupError: string | null = null;
   driveUnavailableReason: string | null = getDriveOAuthAvailability().message;
 
@@ -23999,12 +24001,17 @@ class ErpDataStore {
    *   in small awaited batches (<= 4 chunks/batch) so Firestore's 1 MiB doc limit
    *   and 10 MiB batch limit are never exceeded.
    */
-  private async writeCloudBackupToFirestore(backup: CloudBackupRecord): Promise<CloudBackupRecord> {
+  private async writeCloudBackupToFirestore(
+    backup: CloudBackupRecord,
+    forceChunking = false
+  ): Promise<CloudBackupRecord> {
     const cleanBackup = sanitizeForFirestore(backup);
     const split = splitSnapshotIntoBackupChunks(
       cleanBackup.id,
       cleanBackup.snapshot || {},
-      cleanBackup.createdAt || getQatarNowIso()
+      cleanBackup.createdAt || getQatarNowIso(),
+      undefined,
+      { forceChunking }
     );
 
     if (!split.needsChunking) {
@@ -24015,12 +24022,28 @@ class ErpDataStore {
         isChunked: false,
         chunkCount: 0,
       };
-      await setDoc(doc(db, 'cloud_backups', cleanBackup.id), sanitizeForFirestore(singleDoc));
-      return singleDoc;
+      try {
+        await setDoc(doc(db, 'cloud_backups', cleanBackup.id), sanitizeForFirestore(singleDoc));
+        return singleDoc;
+      } catch (singleErr: any) {
+        const msg = String(singleErr?.code || singleErr?.message || singleErr || '').toLowerCase();
+        const isSizeOrFieldError =
+          msg.includes('invalid-argument') ||
+          msg.includes('exceeds the maximum') ||
+          msg.includes('maximum allowed size') ||
+          msg.includes('too large') ||
+          msg.includes('index entries') ||
+          msg.includes('nested') ||
+          msg.includes('property');
+        if (!forceChunking && isSizeOrFieldError) {
+          return this.writeCloudBackupToFirestore(backup, true);
+        }
+        throw singleErr;
+      }
     }
 
-    // Write chunk documents in Spark-plan-safe batches of 4 chunks (~2.4 MB max per batch)
-    const CHUNKS_PER_BATCH = 4;
+    // Write chunk documents in smaller mobile-safe batches of 2 chunks (~900 KB max per batch)
+    const CHUNKS_PER_BATCH = 2;
     for (let i = 0; i < split.chunks.length; i += CHUNKS_PER_BATCH) {
       const batch = writeBatch(db);
       const group = split.chunks.slice(i, i + CHUNKS_PER_BATCH);
@@ -24108,6 +24131,11 @@ class ErpDataStore {
       this.notify();
       throw new Error(this.lastBackupError);
     }
+    if (this.isQuotaCircuitOpen()) {
+      this.lastBackupError = 'Firestore daily quota limit reached — cloud backup paused until quota resets.';
+      this.notify();
+      throw new Error(this.lastBackupError);
+    }
     await waitForAuthReady().catch(() => null);
     if (!auth.currentUser) {
       await ensureCloudSession().catch(() => null);
@@ -24118,10 +24146,21 @@ class ErpDataStore {
       throw new Error(this.lastBackupError);
     }
     if (this.backupInProgress) {
-      throw new Error('A cloud backup is already in progress.');
+      const lockAgeMs = this.backupStartedAtMs > 0 ? Date.now() - this.backupStartedAtMs : 0;
+      if (lockAgeMs > 60_000) {
+        // Recover cleanly from an orphaned/timed-out previous backup attempt
+        this.backupInProgress = false;
+        this.backupStartedAtMs = 0;
+      } else {
+        this.lastBackupError = 'A cloud backup is already in progress. Please wait a few seconds and retry.';
+        this.notify();
+        throw new Error(this.lastBackupError);
+      }
     }
 
+    const runToken = ++this.backupRunToken;
     this.backupInProgress = true;
+    this.backupStartedAtMs = Date.now();
     this.lastBackupError = null;
     this.notify();
 
@@ -24129,10 +24168,24 @@ class ErpDataStore {
     const id = backup.id;
     const recordCount = backup.recordCount;
 
+    const raceWithTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | undefined> =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), ms);
+        promise
+          .then((val) => {
+            clearTimeout(timer);
+            resolve(val);
+          })
+          .catch(() => {
+            clearTimeout(timer);
+            resolve(undefined);
+          });
+      });
+
     try {
-      // Ensure Firebase Auth persistence + active_sessions/{uid} are verified before writing
-      const ready = await this.ensureSessionReadyForSync();
-      if (!ready && !auth.currentUser) {
+      // Ensure Firebase Auth persistence + active_sessions/{uid} are verified before writing (bounded wait)
+      const ready = await raceWithTimeout(this.ensureSessionReadyForSync(), 8000);
+      if (ready === false && !auth.currentUser) {
         throw new Error('Firebase session is not authenticated. Please reconnect and retry.');
       }
       // Genuine verification: await chunked/single Firestore write completion
@@ -24144,9 +24197,12 @@ class ErpDataStore {
       this.settings.lastBackupType = type;
       const isAdminNow = isAdminRole(operatorRole || this.sessionScope.role || 'salesman');
       if (isAdminNow) {
-        await setDoc(doc(db, 'settings', 'general'), sanitizeForFirestore(this.settings)).catch(() => {});
+        await raceWithTimeout(
+          setDoc(doc(db, 'settings', 'general'), sanitizeForFirestore(this.settings)),
+          4000
+        );
       }
-      await this.pushServerSyncState(['settings'], 'completed').catch(() => {});
+      await raceWithTimeout(this.pushServerSyncState(['settings'], 'completed'), 4000);
 
       const chunkSuffix = savedBackup.isChunked ? `, ${savedBackup.chunkCount} chunks` : '';
       this.addAuditLog(
@@ -24161,9 +24217,11 @@ class ErpDataStore {
       return savedBackup;
     } catch (err: any) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      this.lastBackupError = `Backup failed: ${errMsg}`;
+      if (this.backupRunToken === runToken) {
+        this.lastBackupError = `Backup failed: ${errMsg}`;
+      }
       this.settings.lastBackupStatus = 'failed';
-      await this.pushServerSyncState(['settings'], 'failed').catch(() => {});
+      await raceWithTimeout(this.pushServerSyncState(['settings'], 'failed'), 3000);
       this.notify();
       try {
         handleFirestoreError(err, OperationType.WRITE, `cloud_backups/${id}`);
@@ -24172,8 +24230,11 @@ class ErpDataStore {
       }
       throw err;
     } finally {
-      this.backupInProgress = false;
-      this.notify();
+      if (this.backupRunToken === runToken) {
+        this.backupInProgress = false;
+        this.backupStartedAtMs = 0;
+        this.notify();
+      }
     }
   }
 
@@ -24382,7 +24443,7 @@ class ErpDataStore {
   }
 
   async checkAndRunAutoBackups() {
-    if (!auth.currentUser || !this.isOnline || this.backupInProgress) return;
+    if (!auth.currentUser || !this.isOnline || this.backupInProgress || this.isQuotaCircuitOpen()) return;
     // SAFE ZERO-OVERWRITE GUARD: Never create an auto-backup from a fresh/unhydrated device,
     // pre-auth screen, local recovery mode, or while any Firestore read error is active.
     if (this.cloudLoadDiagnostic || this.localRecoveryMode || !this.sessionScope.role) return;
