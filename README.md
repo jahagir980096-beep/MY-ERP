@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.7`
-- **Build Number:** `20261225.1107`
+- **Current Version:** `v1.10.8`
+- **Build Number:** `20261225.1108`
 - **Release Date:** `2026-12-25`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.8 (Build 20261225.1108) — 2026-12-25
+- Auto-release v1.10.8: ci: handle unpublished releases gracefully and exclude heavy binaries from hosting
 
 ### v1.10.7 (Build 20261225.1107) — 2026-12-25
 - Expenses: Auto-included active assigned branch salesmen/staff salaries with strict branch isolation, auto-transfer on branch reassignment (zero double-counting), and Monthly SHOP IN PROFIT / SHOP IN LOSS breakdown (also added to P&L Report); Barcode Defaults: Set default darkness to 13 and font size to 9 (price 9.5, distributor 8.5) across all branches while preserving custom user-locked settings; Bill Auto Fix: Fixed residual ~0.6mm rightward drift and balanced margins/safety padding (1.5mm) with 0.1mm X/Y step controls; Supervisor Vouchers: Removed empty zero-collection auto-reconciled rows from Pending Vouchers / CREATE ALL VOUCHER without deleting any database records; About & Voucher Typography: Role/branch-scoped About screen (no Blue Max fallback) and bold voucher labels with thin normal-weight values; Online Update ZIP & GitHub Safety: Auto-healed legacy OFFLINE-ZIP label for online update ZIPs; added .gitignore rules for 152MB unused chat screenshots, old release ZIPs, binaries, and keys; fixed CI screenshot folder test
