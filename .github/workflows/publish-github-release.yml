@@ -244,7 +244,7 @@ jobs:
             BUILD_NUM=$(node -p "require('./version-meta.json').buildNumber")
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package.json package-lock.json version-meta.json public/manifest.json public/sw.js android/app/build.gradle
+            git add package.json package-lock.json version-meta.json public/manifest.json public/sw.js android/app/build.gradle README.md
             if ! git diff --cached --quiet; then
               git commit -m "chore(release): sync unified version to v${VERSION} (Build ${BUILD_NUM})"
               git pull --rebase --autostash origin "${GITHUB_REF_NAME}" || true
@@ -340,11 +340,32 @@ jobs:
           ASSETS=("${EXE_FILE}" "${BLOCKMAP_FILE}" "${EXE_SHA512_FILE}" "${ZIP_FILE}" "${ZIP_SHA256_FILE}" "${APK_FILE}" "${APK_SHA256_FILE}" "${RELEASE_MANIFEST_FILE}")
           [ -f "release/latest.yml" ] && ASSETS+=("release/latest.yml")
 
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const meta = JSON.parse(fs.readFileSync("version-meta.json", "utf8"));
+            const notes = [
+              `## MY ERP SHOP v${pkg.version} (Build ${meta.buildNumber})`,
+              `Release Date: ${meta.releaseDate || ""}`,
+              "",
+              "### What Changed",
+              `- ${meta.releaseNotes || "Verified MY ERP SHOP unified release"}`,
+              "",
+              "### Included Verified Artifacts",
+              "- Windows x64 NSIS EXE Installer (SHA-512)",
+              "- Offline / Online Update ZIP (SHA-256)",
+              "- Android APK (SHA-256)",
+              "- `latest.yml` & `release-manifest.json`",
+            ].join("\n");
+            fs.writeFileSync("/tmp/myerp-release-notes.md", notes, "utf8");
+          '
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" --clobber "${ASSETS[@]}"
+            gh release edit "${TAG}" --notes-file /tmp/myerp-release-notes.md
           else
             gh release create "${TAG}" \
               --title "MY ERP SHOP v${VERSION} (Build ${BUILD_NUM})" \
-              --notes "Verified MY ERP SHOP v${VERSION} unified release: Windows x64 EXE Installer (SHA-512), Offline/Online Update ZIP (SHA-256), Android APK (SHA-256), latest.yml, and release-manifest.json." \
+              --notes-file /tmp/myerp-release-notes.md \
               "${ASSETS[@]}"
           fi

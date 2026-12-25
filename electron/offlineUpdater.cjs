@@ -2804,7 +2804,7 @@ function getInstalledUpdateState(appDataDir, fallbackInfo = {}) {
   const useLiveMeta =
     Boolean(installedMeta) &&
     !liveZipSuperseded &&
-    (installedMeta.method !== 'offline-zip' || liveIndexExists) &&
+    ((installedMeta.method !== 'offline-zip' && installedMeta.method !== 'online-zip') || liveIndexExists) &&
     (!SEMVER_RE.test(fallbackVersion) ||
       !SEMVER_RE.test(String(installedMeta.version || '')) ||
       compareSemver(String(installedMeta.version), fallbackVersion) >= 0);
@@ -2812,7 +2812,11 @@ function getInstalledUpdateState(appDataDir, fallbackInfo = {}) {
   const backups = listBackups(appDataDir);
   const latestBackup = backups[0] || null;
   const activeBundleMode =
-    useLiveMeta && installedMeta?.method === 'offline-zip' && liveIndexExists ? 'live-update' : 'packaged';
+    useLiveMeta &&
+    (installedMeta?.method === 'offline-zip' || installedMeta?.method === 'online-zip') &&
+    liveIndexExists
+      ? 'live-update'
+      : 'packaged';
 
   // When running packaged binary at the same semver as installedMeta, prefer fresh packaged build metadata
   const isSamePackagedSemver =

@@ -36,6 +36,7 @@ import {
   Eye,
   FileText,
   Undo2,
+  User,
 } from 'lucide-react';
 import type {
   BranchCashCollection,
@@ -82,6 +83,8 @@ import {
   getErpKeyBtnClass,
 } from '../utils/erpToolbarTheme';
 import { DailyExcelBackupPanel } from './DailyExcelBackupPanel';
+import { DesktopUpdatesPanel } from './DesktopUpdatesPanel';
+import { AboutMeView } from './AboutMeView';
 
 export interface DriverPortalViewProps {
   currentUser: EmployeeUser;
@@ -110,7 +113,9 @@ type DriverNavModule =
   | 'notifications'
   | 'reports'
   | 'profile_settings'
-  | 'warranty_pickups';
+  | 'warranty_pickups'
+  | 'software_updates'
+  | 'about_me';
 
 type DashboardTab = 'pending' | 'collected_today' | 'handover_pending' | 'completed';
 
@@ -1192,6 +1197,8 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
     { id: 'notifications', label: pt('drv_mod_notifications'), icon: <Bell className="w-4 h-4" />, badge: unreadNotifCount },
     { id: 'reports', label: pt('drv_mod_reports'), icon: <FileSpreadsheet className="w-4 h-4" /> },
     { id: 'profile_settings', label: pt('drv_mod_profile_settings'), icon: <Settings className="w-4 h-4" /> },
+    { id: 'software_updates', label: pt('drv_mod_software_updates'), icon: <RefreshCw className="w-4 h-4" /> },
+    { id: 'about_me', label: pt('drv_mod_about_me'), icon: <User className="w-4 h-4" /> },
   ];
 
   const activeDashboardRows = useMemo(() => {
@@ -3379,6 +3386,22 @@ export const DriverPortalView: React.FC<DriverPortalViewProps> = ({
 
               <DailyExcelBackupPanel currentUser={currentUser} defaultTab="backup" />
             </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* MODULE 16: SOFTWARE UPDATES */}
+          {/* ============================================================== */}
+          {activeNav === 'software_updates' && (
+            <div className="max-w-5xl mx-auto">
+              <DesktopUpdatesPanel currentUser={currentUser} />
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* MODULE 17: ABOUT SOFTWARE */}
+          {/* ============================================================== */}
+          {activeNav === 'about_me' && (
+            <AboutMeView currentUser={currentUser} onBack={() => setActiveNav('dashboard')} />
           )}
         </main>
       </div>

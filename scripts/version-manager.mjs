@@ -288,6 +288,54 @@ export function syncAllVersionFiles(
     }
   }
 
+  // 7. README.md (Automatic GitHub README Changelog & Version Summary)
+  const readmePath = path.join(rootDir, 'README.md');
+  if (fs.existsSync(readmePath)) {
+    const historyRows = (history.length > 0
+      ? history
+      : [{ version: cleanVersion, buildNumber: cleanBuild, releaseDate: cleanDate, notes: cleanNotes }]
+    ).slice(0, 30);
+
+    const historyMarkdown = historyRows
+      .map((entry) => {
+        const v = String(entry?.version || cleanVersion).trim();
+        const b = String(entry?.buildNumber || '').trim();
+        const d = String(entry?.releaseDate || '').trim();
+        const n = String(entry?.notes || '').trim() || `MY ERP SHOP v${v} release`;
+        return `### v${v}${b ? ` (Build ${b})` : ''}${d ? ` — ${d}` : ''}\n- ${n}\n`;
+      })
+      .join('\n');
+
+    const nextReadme = [
+      '# MY ERP SHOP',
+      '',
+      'Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).',
+      '',
+      `- **Current Version:** \`v${cleanVersion}\``,
+      `- **Build Number:** \`${cleanBuild}\``,
+      `- **Release Date:** \`${cleanDate}\``,
+      `- **Channel:** \`${cleanChannel}\``,
+      '',
+      '## Key Capabilities',
+      '- Multi-Branch Strict Data Isolation (Single / Multiple / All Branch access modes)',
+      '- POS Billing, Mobile & Watch Purchase/Sales, Repairing & Warranty Service Management',
+      '- Daily Cash Closing, Driver Portal, Supervisor & Store Portal, Branch Cash Receipt Vouchers',
+      '- Hardware Printing: Epson TM-U220 Direct Receipt, Zebra GC420t 52x25 mm Barcode Labels, A4/A5 Vouchers',
+      '- Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates',
+      '',
+      '## Latest Updates & Release Changelog',
+      '',
+      historyMarkdown.trimEnd(),
+      '',
+    ].join('\n');
+
+    const origReadme = fs.readFileSync(readmePath, 'utf8');
+    if (nextReadme !== origReadme) {
+      fs.writeFileSync(readmePath, nextReadme, 'utf8');
+      updatedFiles.push('README.md');
+    }
+  }
+
   return {
     version: cleanVersion,
     buildNumber: cleanBuild,

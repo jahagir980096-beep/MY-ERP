@@ -295,4 +295,32 @@ describe('MY ERP SHOP — Mobile Repairing Billing Isolation, Cash Closing 0.50 
     expect(invSrc).toContain("triggerPrintWithCopyMode('customer', false, () => {");
     expect(invSrc).toContain("triggerPrintWithCopyMode('shop', false, () => {");
   });
+
+  it('displays ONLINE for Online Update ZIP history even with older app.asar, adds Software Updates & About to Supervisor/Driver Portals, and syncs README.md', () => {
+    const offCjs = fs.readFileSync(path.join(ROOT, 'electron/offlineUpdater.cjs'), 'utf8');
+    expect(offCjs).toContain("(installedMeta?.method === 'offline-zip' || installedMeta?.method === 'online-zip')");
+
+    const appUpd = fs.readFileSync(path.join(ROOT, 'src/services/appUpdateService.ts'), 'utf8');
+    expect(appUpd).toContain('recordOnlineZipInstalledVersion');
+    expect(appUpd).toContain('isOnlineZipInstalledVersion');
+
+    const updPanel = fs.readFileSync(path.join(ROOT, 'src/components/DesktopUpdatesPanel.tsx'), 'utf8');
+    expect(updPanel).toContain('isOnlineZipInstalledVersion(item.toVersion)');
+    expect(updPanel).toContain('Online Update ZIP v${item.toVersion}');
+
+    const supSrc = fs.readFileSync(path.join(ROOT, 'src/components/SupervisorStorePortalView.tsx'), 'utf8');
+    expect(supSrc).toContain("id: 'software_updates'");
+    expect(supSrc).toContain("id: 'about_me'");
+    expect(supSrc).toContain('<DesktopUpdatesPanel currentUser={currentUser} />');
+    expect(supSrc).toContain('<AboutMeView currentUser={currentUser}');
+
+    const drvSrc = fs.readFileSync(path.join(ROOT, 'src/components/DriverPortalView.tsx'), 'utf8');
+    expect(drvSrc).toContain("id: 'software_updates'");
+    expect(drvSrc).toContain("id: 'about_me'");
+    expect(drvSrc).toContain('<DesktopUpdatesPanel currentUser={currentUser} />');
+    expect(drvSrc).toContain('<AboutMeView currentUser={currentUser}');
+
+    const vmSrc = fs.readFileSync(path.join(ROOT, 'scripts/version-manager.mjs'), 'utf8');
+    expect(vmSrc).toContain('Latest Updates & Release Changelog');
+  });
 });

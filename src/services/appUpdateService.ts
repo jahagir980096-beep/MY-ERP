@@ -144,6 +144,35 @@ export interface PublishReleaseInput {
 const APP_RELEASES_COLLECTION = 'app_releases';
 const CURRENT_RELEASE_DOC_ID = 'current';
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min cache to protect Firestore daily read quota
+const ONLINE_ZIP_VERSIONS_KEY = 'myerp_online_zip_versions_v1';
+
+export function recordOnlineZipInstalledVersion(version?: string | null): void {
+  const clean = String(version || '').trim().replace(/^v/i, '');
+  if (!clean || typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(ONLINE_ZIP_VERSIONS_KEY);
+    const arr = raw ? (JSON.parse(raw) as unknown[]) : [];
+    const list = Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    if (!list.includes(clean)) {
+      localStorage.setItem(ONLINE_ZIP_VERSIONS_KEY, JSON.stringify([clean, ...list].slice(0, 40)));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isOnlineZipInstalledVersion(version?: string | null): boolean {
+  const clean = String(version || '').trim().replace(/^v/i, '');
+  if (!clean || typeof localStorage === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(ONLINE_ZIP_VERSIONS_KEY);
+    if (!raw) return false;
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) && arr.includes(clean);
+  } catch {
+    return false;
+  }
+}
 
 function getDesktopBridge() {
   if (typeof window === 'undefined') return undefined;
@@ -1274,6 +1303,7 @@ export async function downloadAndInstallOnlineZipUpdate(): Promise<{
         });
         return { ok: false, rolledBack: res.rolledBack, error: res.error };
       }
+      recordOnlineZipInstalledVersion(res.version || zipPkg.version);
       setState({
         verificationStatus: 'verified-sha256',
         restartRequired: true,

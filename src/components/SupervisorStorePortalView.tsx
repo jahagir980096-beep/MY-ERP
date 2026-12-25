@@ -51,6 +51,7 @@ import {
   Save,
   Image as ImageIcon,
   Undo2,
+  User,
 } from 'lucide-react';
 import type {
   BranchCashCollection,
@@ -106,6 +107,8 @@ import {
   getErpKeyBtnClass,
 } from '../utils/erpToolbarTheme';
 import { DailyExcelBackupPanel } from './DailyExcelBackupPanel';
+import { DesktopUpdatesPanel } from './DesktopUpdatesPanel';
+import { AboutMeView } from './AboutMeView';
 
 export interface SupervisorStorePortalViewProps {
   currentUser: EmployeeUser;
@@ -139,7 +142,9 @@ type SupModuleId =
   | 'notifications'
   | 'transaction_history'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'software_updates'
+  | 'about_me';
 
 type DashTableTab = 'branch_status' | 'driver_collection' | 'handover' | 'store_settlement';
 
@@ -2000,6 +2005,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     { id: 'transaction_history', label: pt('sup_mod_transaction_history'), icon: <History className="w-4 h-4" /> },
     { id: 'reports', label: pt('sup_mod_reports'), icon: <FileBarChart2 className="w-4 h-4" /> },
     { id: 'settings', label: pt('sup_mod_settings'), icon: <Settings className="w-4 h-4" /> },
+    { id: 'software_updates', label: pt('sup_mod_software_updates'), icon: <RefreshCw className="w-4 h-4" /> },
+    { id: 'about_me', label: pt('sup_mod_about_me'), icon: <User className="w-4 h-4" /> },
   ];
 
   const latestActiveVoucher = scopedVouchers.find((v) => v.approvalStatus !== 'cancelled') || null;
@@ -6561,6 +6568,22 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
               <DailyExcelBackupPanel currentUser={currentUser} defaultTab="backup" />
             </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* MODULE 21: SOFTWARE UPDATES */}
+          {/* ============================================================== */}
+          {activeModule === 'software_updates' && (
+            <div className="max-w-5xl mx-auto">
+              <DesktopUpdatesPanel currentUser={currentUser} />
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* MODULE 22: ABOUT SOFTWARE */}
+          {/* ============================================================== */}
+          {activeModule === 'about_me' && (
+            <AboutMeView currentUser={currentUser} onBack={() => setActiveModule('dashboard')} />
           )}
         </main>
       </div>

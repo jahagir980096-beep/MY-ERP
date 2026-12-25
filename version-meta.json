@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261224.1105",
+  "buildNumber": "20261224.1106",
   "releaseDate": "2026-12-24",
-  "releaseNotes": "Driver Collection & Dashboard full Branch Cash Collections sync (including single-branch Salesman auto-reconciliation); Online Update ZIP history label fix",
+  "releaseNotes": "Added About Software and Software Updates inside Supervisor Portal and Driver Portal; fixed Online Update ZIP history method display (ONLINE) even on older app.asar; fixed Driver Collection & Dashboard branchCashCollections totals for Salesman/All-Branch views; synced GitHub README changelog automatically",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.6",
+      "buildNumber": "20261224.1106",
+      "releaseDate": "2026-12-24",
+      "notes": "Added About Software and Software Updates inside Supervisor Portal and Driver Portal; fixed Online Update ZIP history method display (ONLINE) even on older app.asar; fixed Driver Collection & Dashboard branchCashCollections totals for Salesman/All-Branch views; synced GitHub README changelog automatically"
+    },
     {
       "version": "1.10.5",
       "buildNumber": "20261224.1105",

@@ -37,6 +37,8 @@ export type PortalTranslationKey =
   | 'sup_mod_transaction_history'
   | 'sup_mod_reports'
   | 'sup_mod_settings'
+  | 'sup_mod_software_updates'
+  | 'sup_mod_about_me'
   // Driver Portal Banner & 16 Modules
   | 'drv_portal_title'
   | 'drv_mod_dashboard'
@@ -54,7 +56,9 @@ export type PortalTranslationKey =
   | 'drv_mod_warranty_pickups'
   | 'drv_mod_notifications'
   | 'drv_mod_reports'
-  | 'drv_mod_profile_settings';
+  | 'drv_mod_profile_settings'
+  | 'drv_mod_software_updates'
+  | 'drv_mod_about_me';
 
 export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, string>> = {
   en: {
@@ -91,6 +95,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     sup_mod_transaction_history: '18. Transaction History',
     sup_mod_reports: '19. Reports',
     sup_mod_settings: '20. Settings',
+    sup_mod_software_updates: '21. Software Updates',
+    sup_mod_about_me: '22. About Software',
     drv_portal_title: 'DRIVER CASH COLLECTION PORTAL',
     drv_mod_dashboard: 'Driver Dashboard',
     drv_mod_assigned_branches: 'Assigned Branches',
@@ -108,6 +114,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     drv_mod_notifications: 'Notifications',
     drv_mod_reports: 'Reports',
     drv_mod_profile_settings: 'Profile & Settings',
+    drv_mod_software_updates: 'Software Updates',
+    drv_mod_about_me: 'About Software',
   },
   ar: {
     main_erp: 'النظام الرئيسي',
@@ -143,6 +151,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     sup_mod_transaction_history: '18. سجل المعاملات',
     sup_mod_reports: '19. التقارير',
     sup_mod_settings: '20. الإعدادات',
+    sup_mod_software_updates: '21. تحديثات البرنامج',
+    sup_mod_about_me: '22. حول البرنامج',
     drv_portal_title: 'بوابة تحصيل نقد السائق',
     drv_mod_dashboard: 'لوحة تحكم السائق',
     drv_mod_assigned_branches: 'الفروع المخصصة',
@@ -160,6 +170,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     drv_mod_notifications: 'الإشعارات',
     drv_mod_reports: 'التقارير',
     drv_mod_profile_settings: 'الملف الشخصي والإعدادات',
+    drv_mod_software_updates: 'تحديثات البرنامج',
+    drv_mod_about_me: 'حول البرنامج',
   },
   hi: {
     main_erp: 'मुख्य ERP',
@@ -195,6 +207,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     sup_mod_transaction_history: '18. लेनदेन इतिहास',
     sup_mod_reports: '19. रिपोर्ट्स',
     sup_mod_settings: '20. सेटिंग्स',
+    sup_mod_software_updates: '21. सॉफ्टवेयर अपडेट्स',
+    sup_mod_about_me: '22. सॉफ्टवेयर की जानकारी',
     drv_portal_title: 'ड्राइवर कैश कलेक्शन पोर्टल',
     drv_mod_dashboard: 'ड्राइवर डैशबोर्ड',
     drv_mod_assigned_branches: 'आवंटित ब्रांच',
@@ -212,6 +226,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     drv_mod_notifications: 'सूचनाएं',
     drv_mod_reports: 'रिपोर्ट्स',
     drv_mod_profile_settings: 'प्रोफ़ाइल और सेटिंग्स',
+    drv_mod_software_updates: 'सॉफ्टवेयर अपडेट्स',
+    drv_mod_about_me: 'सॉफ्टवेयर की जानकारी',
   },
   ne: {
     main_erp: 'मुख्य ERP',
@@ -247,6 +263,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     sup_mod_transaction_history: '18. कारोबार इतिहास',
     sup_mod_reports: '19. रिपोर्टहरू',
     sup_mod_settings: '20. सेटिङहरू',
+    sup_mod_software_updates: '21. सफ्टवेयर अपडेटहरू',
+    sup_mod_about_me: '22. सफ्टवेयरको जानकारी',
     drv_portal_title: 'ड्राइभर नगद संकलन पोर्टल',
     drv_mod_dashboard: 'ड्राइभर ड्यासबोर्ड',
     drv_mod_assigned_branches: 'तोकिएका शाखाहरू',
@@ -264,6 +282,8 @@ export const PORTAL_TRANSLATIONS: Record<Language, Record<PortalTranslationKey, 
     drv_mod_notifications: 'सूचनाहरू',
     drv_mod_reports: 'रिपोर्टहरू',
     drv_mod_profile_settings: 'प्रोफाइल र सेटिङहरू',
+    drv_mod_software_updates: 'सफ्टवेयर अपडेटहरू',
+    drv_mod_about_me: 'सफ्टवेयरको जानकारी',
   },
 };
 

@@ -51,6 +51,7 @@ import {
   installAppUpdateAndRestart,
   installOfflineExeUpdate,
   installOfflineZipUpdate,
+  isOnlineZipInstalledVersion,
   performOneClickDirectUpdate,
   publishAppRelease,
   refreshOfflineUpdateState,
@@ -2000,7 +2001,16 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {updater.updateHistory.slice(0, 15).map((item) => (
+                {updater.updateHistory.slice(0, 15).map((item) => {
+                  const effectiveMethod =
+                    item.method === 'offline-zip' && isOnlineZipInstalledVersion(item.toVersion)
+                      ? 'online'
+                      : item.method;
+                  const effectiveMessage =
+                    effectiveMethod === 'online' && item.method === 'offline-zip'
+                      ? `Online Update ZIP v${item.toVersion}${item.toBuildNumber ? ` (Build ${item.toBuildNumber})` : ''} installed and verified.`
+                      : item.message;
+                  return (
                   <tr key={item.id}>
                     <td className="py-2 pr-3 font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap ltr-keep">
                       {new Date(item.timestamp).toLocaleString()}
@@ -2008,14 +2018,14 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
                     <td className="py-2 pr-3 font-bold uppercase whitespace-nowrap">
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] ${
-                          item.method === 'offline-zip'
+                          effectiveMethod === 'offline-zip'
                             ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                            : item.method === 'offline-exe'
+                            : effectiveMethod === 'offline-exe'
                               ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
                               : 'bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300'
                         }`}
                       >
-                        {item.method}
+                        {effectiveMethod}
                       </span>
                     </td>
                     <td className="py-2 pr-3 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap ltr-keep">
@@ -2041,9 +2051,10 @@ export const DesktopUpdatesPanel: React.FC<DesktopUpdatesPanelProps> = ({ curren
                         {item.status}
                       </span>
                     </td>
-                    <td className="py-2 text-slate-600 dark:text-slate-300">{item.message}</td>
+                    <td className="py-2 text-slate-600 dark:text-slate-300">{effectiveMessage}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
