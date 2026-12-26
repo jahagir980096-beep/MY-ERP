@@ -2,9 +2,9 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.10`
-- **Build Number:** `20261225.11010`
-- **Release Date:** `2026-12-25`
+- **Current Version:** `v1.10.11`
+- **Build Number:** `20261226.11011`
+- **Release Date:** `2026-12-26`
 - **Channel:** `stable`
 
 ## Key Capabilities
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.11 (Build 20261226.11011) — 2026-12-26
+- Auto-release v1.10.11: fix(ui): dynamic currency codes and improve backup scheduling
 
 ### v1.10.10 (Build 20261225.11010) — 2026-12-25
 - Auto-release v1.10.10: fix(ts): add optional model on sticker input and optional printRegLabel/printTaxLabel
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.3 (Build 20261202.103) — 2026-12-02
 - Apple iOS 26 Liquid Glass UI design, ultra-fast 120-180ms GPU animations, and low-spec PC animation/glass controls
-
-### v1.0.2 (Build 20261201.102) — 2026-12-01
-- Complete Online, Offline ZIP, and Offline EXE update system with pre-update safety backups, integrity verification, and automatic rollback protection.

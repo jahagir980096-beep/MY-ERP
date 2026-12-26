@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261225.11010",
-  "releaseDate": "2026-12-25",
-  "releaseNotes": "Auto-release v1.10.10: fix(ts): add optional model on sticker input and optional printRegLabel/printTaxLabel",
+  "buildNumber": "20261226.11011",
+  "releaseDate": "2026-12-26",
+  "releaseNotes": "Auto-release v1.10.11: fix(ui): dynamic currency codes and improve backup scheduling",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.11",
+      "buildNumber": "20261226.11011",
+      "releaseDate": "2026-12-26",
+      "notes": "Auto-release v1.10.11: fix(ui): dynamic currency codes and improve backup scheduling"
+    },
     {
       "version": "1.10.10",
       "buildNumber": "20261225.11010",
