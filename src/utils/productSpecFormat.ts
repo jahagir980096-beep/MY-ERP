@@ -18,6 +18,21 @@ export function cleanSpecPart(val?: string | null): string {
   return s;
 }
 
+const IGNORED_COLOR_RE =
+  /^(standard|no\s*color|unspecified|none|null|undefined|n\/?a|-|—)$/i;
+
+/**
+ * Cleans optional product color for storage/display:
+ * - Preserves any real color entered by the user (e.g. "Black", "Titanium Blue").
+ * - Returns "" for empty or legacy placeholder values ("Standard", "No Color", "Unspecified", "None", "N/A").
+ */
+export function cleanDisplayColor(color?: string | null): string {
+  if (color === null || color === undefined) return '';
+  const s = String(color).trim();
+  if (!s || IGNORED_COLOR_RE.test(s)) return '';
+  return s;
+}
+
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

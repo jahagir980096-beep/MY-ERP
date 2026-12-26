@@ -104,6 +104,7 @@ import {
   resolveNoStockTargetCategory,
 } from '../utils/categoryIsolation';
 import {
+  cleanDisplayColor,
   formatProductDisplayName,
   formatRamStorage,
   parseRamStorage,
@@ -994,7 +995,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
         barcode: item.batchBarcode || item.barcode || (prod as any)?.barcode || item.productCode,
         imei1: item.imei1 || (prod as any)?.imei1,
         itemCode: item.productCode || (prod as any)?.productCode,
-        color: item.color || (prod as any)?.color,
+        color: cleanDisplayColor(item.color) || cleanDisplayColor((prod as any)?.color) || undefined,
         warrantyPeriod: item.warranty || (prod as any)?.warrantyPeriod,
         currency,
       },
@@ -1324,11 +1325,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     const resolvedColor =
       fp.itemType === 'mobile' && !mobileColorEnabled
         ? undefined
-        : fp.color && fp.color !== 'No Color'
-        ? fp.color
-        : (fp.raw as any)?.color && (fp.raw as any).color !== 'No Color'
-        ? (fp.raw as any).color
-        : undefined;
+        : cleanDisplayColor(fp.color) || cleanDisplayColor((fp.raw as any)?.color) || undefined;
     const rawRam = (fp.raw as any)?.ram || fp.ram;
     const rawStorage = (fp.raw as any)?.storage || fp.storage;
     const rawStorageRam = (fp.raw as any)?.storageRam;
@@ -4230,9 +4227,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         <td className="border-r border-slate-200 dark:border-slate-800 px-1.5 py-0.5 min-w-0">
                           <div className="font-semibold text-slate-900 dark:text-white leading-tight truncate">
                             {formatProductDisplayName(item.nameEn, item.ram, item.storage)}
-                            {item.color && item.color !== 'No Color' && !(item.itemType === 'mobile' && !mobileColorEnabled) && (
+                            {cleanDisplayColor(item.color) && !(item.itemType === 'mobile' && !mobileColorEnabled) && (
                               <span className="ms-1 text-[10px] text-slate-500 dark:text-slate-400">
-                                ({item.color})
+                                ({cleanDisplayColor(item.color)})
                               </span>
                             )}
                           </div>
@@ -6097,7 +6094,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   {/* MOBILE CARD LIST (Add button always visible & tappable on phones) */}
                   <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
                     {modalCatalogList.slice(0, 250).map((it) => {
-                      const showColor = it.color && it.color !== 'No Color' && !(it.itemType === 'mobile' && !mobileColorEnabled);
+                      const displayColor = !(it.itemType === 'mobile' && !mobileColorEnabled) ? cleanDisplayColor(it.color) : '';
                       const isOut = !it.isNoStockService && it.availableStock <= 0;
                       const loc = resolveTranslatedName(it.nameEn, effectiveLocalLang, undefined, it.localName);
                       return (
@@ -6105,9 +6102,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="font-bold text-slate-900 dark:text-white text-xs leading-snug">
                               {it.nameEn}
-                              {showColor && (
+                              {displayColor && (
                                 <span className="ms-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
-                                  {it.color}
+                                  {displayColor}
                                 </span>
                               )}
                             </div>
@@ -6167,7 +6164,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     </thead>
                     <tbody>
                       {modalCatalogList.slice(0, 250).map((it) => {
-                        const showColor = it.color && it.color !== 'No Color' && !(it.itemType === 'mobile' && !mobileColorEnabled);
+                        const displayColor = !(it.itemType === 'mobile' && !mobileColorEnabled) ? cleanDisplayColor(it.color) : '';
                         const isOut = !it.isNoStockService && it.availableStock <= 0;
                         const loc = resolveTranslatedName(it.nameEn, effectiveLocalLang, undefined, it.localName);
                         const itCost = Number(it.purchasePrice || (it.raw as any)?.purchasePrice || 0);
@@ -6207,9 +6204,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                                     (it.raw as any)?.storageRam
                                   )}
                                 </span>
-                                {showColor && (
+                                {displayColor && (
                                   <span className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] shrink-0">
-                                    {it.color}
+                                    {displayColor}
                                   </span>
                                 )}
                                 {loc && loc !== it.nameEn && (
@@ -6515,9 +6512,16 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
         const targetRow = cart[imeiPopupState.rowIdx];
         const matchingInStockDevices = erpStore.mobilePhones.filter((m) => {
           if (m.isDeleted || (m.status && String(m.status).toLowerCase() !== 'in_stock')) return false;
+          const cleanImei1 = String(m.imei1 || '').trim();
+          // Only list devices that actually have a recorded IMEI (never show blank-IMEI rows)
+          if (!cleanImei1) return false;
           if (activeBranchId && activeBranchId !== 'ALL' && !erpStore.isSameBranch(m.branchId, activeBranchId)) return false;
+          const cleanImei2 = String(m.imei2 || '').trim();
           const usedInOtherRow = cart.some(
-            (c, i) => i !== imeiPopupState.rowIdx && (c.imei1 === m.imei1 || (m.imei2 && c.imei2 === m.imei2))
+            (c, i) =>
+              i !== imeiPopupState.rowIdx &&
+              ((String(c.imei1 || '').trim() !== '' && String(c.imei1 || '').trim() === cleanImei1) ||
+                (cleanImei2 !== '' && String(c.imei2 || '').trim() === cleanImei2))
           );
           if (usedInOtherRow) return false;
           if (targetRow.barcode && m.barcode && m.barcode.toLowerCase() === targetRow.barcode.toLowerCase()) return true;
@@ -6630,7 +6634,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         >
                           <span className="font-mono font-bold text-slate-800 dark:text-slate-200 ltr-keep">{dev.imei1}</span>
                           <span className="text-[10px] text-slate-500 truncate">
-                            {[dev.color, formatRamStorage(dev.ram, dev.storage, dev.storageRam)].filter(Boolean).join(' · ')}
+                            {[mobileColorEnabled ? cleanDisplayColor(dev.color) : '', formatRamStorage(dev.ram, dev.storage, dev.storageRam)].filter(Boolean).join(' · ')}
                           </span>
                         </button>
                       ))}
@@ -6867,7 +6871,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
               </div>
             ) : (
               instantSearchResults.slice(0, 25).map((item) => {
-                const showColor = item.color && item.color !== 'No Color' && !(item.itemType === 'mobile' && !mobileColorEnabled);
+                const displayColor = !(item.itemType === 'mobile' && !mobileColorEnabled) ? cleanDisplayColor(item.color) : '';
                 const isOut = !item.isNoStockService && item.availableStock <= 0;
                 const itemLocal = resolveTranslatedName(item.nameEn, effectiveLocalLang, undefined, item.localName);
                 const resolvedSell = resolveFastProductSellPrice(item);
@@ -6933,9 +6937,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                             (item.raw as any)?.storageRam
                           )}
                         </span>
-                        {showColor && (
+                        {displayColor && (
                           <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                            ({item.color})
+                            ({displayColor})
                           </span>
                         )}
                         {itemLocal && itemLocal !== item.nameEn && (

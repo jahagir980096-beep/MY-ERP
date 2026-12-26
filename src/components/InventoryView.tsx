@@ -90,6 +90,7 @@ import {
   matchesStockMasterSearch,
 } from '../utils/stockMasterLedger';
 import {
+  cleanDisplayColor,
   formatRamStorage,
   hasWholeSpecToken,
 } from '../utils/productSpecFormat';
@@ -965,7 +966,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setCustomRam('');
     setStorage('');
     setCustomStorage('');
-    setColor(mobileColorEnabled ? (managedColors[0] || 'Black') : 'No Color');
+    setColor('');
     setCustomColor('');
     setShowAddSubCat(false);
     setNewAccessorySubCat('');
@@ -1136,20 +1137,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       setStorage('__MANUAL__');
       setCustomStorage(sVal);
     }
-    const itemColor = (item.color || '').trim();
-    if (normalizedCat === 'watch' || normalizedCat === 'normal_stock' || normalizedCat === 'no_stock_service') {
-      if (itemColor && !managedColors.some((c) => c.toLowerCase() === itemColor.toLowerCase())) {
-        setColor('__CUSTOM__');
-        setCustomColor(itemColor);
-      } else {
-        setColor(itemColor);
-        setCustomColor('');
-      }
-    } else if (itemColor && !managedColors.some((c) => c.toLowerCase() === itemColor.toLowerCase())) {
+    const itemColor = cleanDisplayColor(item.color);
+    if (itemColor && !managedColors.some((c) => c.toLowerCase() === itemColor.toLowerCase())) {
       setColor('__CUSTOM__');
       setCustomColor(itemColor);
     } else {
-      setColor(itemColor || managedColors[0] || 'Black');
+      setColor(itemColor);
       setCustomColor('');
     }
     setShowAddSubCat(false);
@@ -1453,8 +1446,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     const resolvedColor = isNoStockCat
       ? ''
       : mappedCategoryType === 'mobile' && !mobileColorEnabled
-      ? 'No Color'
-      : (color === '__CUSTOM__' ? customColor : color).trim();
+      ? ''
+      : cleanDisplayColor(color === '__CUSTOM__' ? customColor : color);
     const purVal = Math.max(0, Number(purchasePrice) || 0);
     const resolvedPriceCode = priceCodeInput.trim()
       ? priceCodeInput.trim().toUpperCase()
@@ -3009,7 +3002,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       {[
                         canViewPricePoints && selectedProduct.costCode ? selectedProduct.costCode : '',
                         formatRamStorage(selectedProduct.ram, selectedProduct.storage),
-                        selectedProduct.color && selectedProduct.color !== 'No Color' ? selectedProduct.color : '',
+                        cleanDisplayColor(selectedProduct.color),
                       ]
                         .filter(Boolean)
                         .join(' · ') || '—'}

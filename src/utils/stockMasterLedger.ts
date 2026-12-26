@@ -22,6 +22,7 @@ import {
   resolveNoStockTargetCategory,
 } from './categoryIsolation';
 import {
+  cleanDisplayColor,
   formatProductDisplayName,
   parseRamStorage,
   stripVariantSpecFromTitle,
@@ -479,7 +480,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       barcode: (m.barcode && !/^(\d{14,16})$/.test(m.barcode.trim()) && m.barcode.trim() !== (m.imei1 || '').trim() ? m.barcode : '').trim(),
       ram: parsedSpec.ram,
       storage: parsedSpec.storage,
-      color: (m.color || '').trim(),
+      color: cleanDisplayColor(m.color),
       purchasePrice: Number(m.purchasePrice) || 0,
       sellingPrice: Number(m.sellingPrice) || 0,
       barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
@@ -527,7 +528,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       barcode: (w.barcode || '').trim(),
       ram: parsedSpec.ram,
       storage: parsedSpec.storage,
-      color: (w.color || '').trim(),
+      color: cleanDisplayColor(w.color),
       purchasePrice: Number(w.purchasePrice) || 0,
       sellingPrice: Number(w.sellingPrice) || 0,
       barcodePrintPrice: w.barcodePrintPrice ?? w.mrp,
@@ -592,7 +593,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       barcode: (a.barcode || '').trim(),
       ram: parsedSpec.ram,
       storage: parsedSpec.storage,
-      color: (a.color || '').trim(),
+      color: cleanDisplayColor(a.color),
       purchasePrice: Number(a.purchasePrice) || 0,
       sellingPrice: Number(a.sellingPrice) || 0,
       barcodePrintPrice: a.barcodePrintPrice ?? a.mrp,
@@ -1201,7 +1202,10 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       resolvedStorage,
       (primary.raw as any)?.storageRam
     );
-    const resolvedColor = primary.color || sortedEntries.find((e) => e.color && e.color.toLowerCase() !== 'no color')?.color || undefined;
+    const resolvedColor =
+      cleanDisplayColor(primary.color) ||
+      sortedEntries.map((e) => cleanDisplayColor(e.color)).find(Boolean) ||
+      undefined;
     const resolvedWarranty = primary.warrantyPeriod || sortedEntries.find((e) => e.warrantyPeriod)?.warrantyPeriod;
 
     const totalStockCostValue = Number(

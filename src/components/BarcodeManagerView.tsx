@@ -54,6 +54,7 @@ import {
 import { ProductStockDetailsModal } from './ProductStockDetailsModal';
 import { EmployeeEditPasswordModal } from './EmployeeEditPasswordModal';
 import {
+  cleanDisplayColor,
   ensureNetworkTagInName,
   formatProductDisplayName,
   formatRamStorage,
@@ -435,7 +436,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           priceCode: normalizeDisplayedPriceCode(m.priceCode || m.costCode, m.purchasePrice, priceMap),
           brand: m.brand || '',
           model: m.model || '',
-          color: erpStore.settings.mobileColorEnabled !== false ? m.color || '' : '',
+          color: erpStore.settings.mobileColorEnabled !== false ? cleanDisplayColor(m.color) : '',
           warrantyPeriod: m.warrantyPeriod || '1 Year',
         });
       });
@@ -489,7 +490,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           priceCode: normalizeDisplayedPriceCode(w.priceCode || w.costCode, w.purchasePrice, priceMap),
           brand: w.brand || '',
           model: w.model || '',
-          color: w.color || '',
+          color: cleanDisplayColor(w.color),
           warrantyPeriod: w.warrantyPeriod || '1 Year',
         });
       });
@@ -543,7 +544,7 @@ export const BarcodeManagerView: React.FC<BarcodeManagerViewProps> = ({ currentU
           priceCode: normalizeDisplayedPriceCode(a.priceCode || a.costCode, a.purchasePrice, priceMap),
           brand: a.brand || '',
           model: a.nameEn || '',
-          color: a.color || '',
+          color: cleanDisplayColor(a.color),
           warrantyPeriod: a.warrantyPeriod || '3 Months',
         });
       });

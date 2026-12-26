@@ -376,8 +376,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const _serviceProfit = roundMoney(
       _periodServiceJobs.reduce((s, j) => s + (j.totalAmount - j.partsCost), 0)
     );
-    const _rechargeCashEntries = _periodCashbook.filter(
+    const _rawRechargeCashEntries = _periodCashbook.filter(
       (c) => c.type === 'cash_in' && (c.category === 'recharge_daily_profit' || c.category === 'recharge_monthly_closing')
+    );
+    const _rechargeMonthlyClosingKeys = new Set(
+      _rawRechargeCashEntries
+        .filter((c) => c.category === 'recharge_monthly_closing' && c.rechargeMonthKey)
+        .map((c) => `${erpStore.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+    );
+    const _rechargeCashEntries = _rawRechargeCashEntries.filter(
+      (c) =>
+        c.category === 'recharge_monthly_closing' ||
+        !c.rechargeMonthKey ||
+        !_rechargeMonthlyClosingKeys.has(`${erpStore.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
     );
     const _rechargeProfit = roundMoney(
       _rechargeCashEntries.reduce(
@@ -1048,8 +1059,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     1,
     liveDrawer.mobileDailySales +
       liveDrawer.watchDailySales +
-      liveDrawer.serviceDailySales +
-      liveDrawer.rechargeDailySales
+      liveDrawer.serviceDailySales
   );
   const payMixTotal = Math.max(
     1,
@@ -1620,7 +1630,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               { label: t('Mobile Daily Sales'), val: liveDrawer.mobileDailySales, color: 'from-[#7D1747] to-[#4A102D]' },
               { label: t('Watch Daily Sales'), val: liveDrawer.watchDailySales, color: 'from-amber-500 to-amber-600' },
               { label: t('Service Daily Sales'), val: liveDrawer.serviceDailySales, color: 'from-emerald-500 to-emerald-600' },
-              { label: t('Recharge Sales'), val: liveDrawer.rechargeDailySales, color: 'from-[#A82A64] to-[#7D1747]' },
             ].map((row) => {
               const pct = row.val > 0 ? Math.max(4, Math.round((row.val / deptMixTotal) * 100)) : 0;
               return (

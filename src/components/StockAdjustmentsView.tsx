@@ -4,7 +4,7 @@ import { erpStore } from '../services/erpStore';
 import { EmployeeUser } from '../types/erp';
 import { isReadOnlySupervisor } from '../services/security';
 import { useLanguage } from '../i18n/LanguageContext';
-import { formatProductDisplayName } from '../utils/productSpecFormat';
+import { cleanDisplayColor, formatProductDisplayName } from '../utils/productSpecFormat';
 import { MASKED_COST_TEXT, useCostVisibility } from '../contexts/CostVisibilityContext';
 import { CostVisibilityToggleButton } from './CostVisibilityControls';
 import { useDirtyCloseGuard } from '../hooks/useCancelGuard';
@@ -44,7 +44,7 @@ export const StockAdjustmentsView: React.FC<StockAdjustmentsViewProps> = ({ curr
         localName: m.localName,
         code: m.productCode || m.barcode || '',
         barcode: m.barcode && !erpStore.isLikelyImei(m.barcode, m.imei1, m.imei2, true) ? m.barcode : '',
-        color: m.color,
+        color: cleanDisplayColor(m.color) || undefined,
         warranty: m.warrantyPeriod,
         stock: m.status === 'in_stock' ? 1 : 0,
         purchasePrice: m.purchasePrice,
@@ -60,7 +60,7 @@ export const StockAdjustmentsView: React.FC<StockAdjustmentsViewProps> = ({ curr
         localName: w.localName,
         code: w.itemCode,
         barcode: w.barcode,
-        color: w.color,
+        color: cleanDisplayColor(w.color) || undefined,
         warranty: w.warrantyPeriod,
         stock: w.stock,
         purchasePrice: w.purchasePrice,
@@ -75,7 +75,7 @@ export const StockAdjustmentsView: React.FC<StockAdjustmentsViewProps> = ({ curr
       localName: a.localName,
       code: a.itemCode || a.sku,
       barcode: a.barcode,
-      color: a.color,
+      color: cleanDisplayColor(a.color) || undefined,
       warranty: a.warrantyPeriod,
       stock: a.stock,
       purchasePrice: a.purchasePrice,

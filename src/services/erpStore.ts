@@ -85,6 +85,7 @@ import {
   normalizeCountryCode,
 } from '../utils/phoneCountryCode';
 import {
+  cleanDisplayColor,
   formatProductDisplayName,
   formatRamStorage,
   parseRamStorage,
@@ -7243,7 +7244,7 @@ class ErpDataStore {
         model: m.model,
         nameEn: m.nameEn,
         localName: m.localName,
-        color: m.color,
+        color: cleanDisplayColor(m.color),
         warrantyPeriod: m.warrantyPeriod,
         availableStock: inStockCount,
         imageUrl: m.imageUrl,
@@ -7274,7 +7275,7 @@ class ErpDataStore {
             model: w.model,
             nameEn: w.nameEn,
             localName: w.localName,
-            color: w.color,
+            color: cleanDisplayColor(w.color),
             warrantyPeriod: w.warrantyPeriod,
             availableStock: w.stock,
             imageUrl: w.imageUrl,
@@ -7304,7 +7305,7 @@ class ErpDataStore {
             brand: a.brand,
             nameEn: a.nameEn,
             localName: a.localName,
-            color: a.color,
+            color: cleanDisplayColor(a.color) || undefined,
             warrantyPeriod: a.warrantyPeriod,
             availableStock: a.stock,
             imageUrl: a.imageUrl,
@@ -7782,7 +7783,7 @@ class ErpDataStore {
           imageUrl: exactMob.imageUrl,
           brand: exactMob.brand,
           model: exactMob.model,
-          color: exactMob.color,
+          color: cleanDisplayColor(exactMob.color) || undefined,
           warrantyPeriod: exactMob.warrantyPeriod || linkedBatch?.warrantyPeriod,
           unit: 'PCS',
           purchasePrice: Number(exactMob.purchasePrice || 0),
@@ -7893,7 +7894,7 @@ class ErpDataStore {
             imageUrl: w.imageUrl,
             brand: w.brand,
             model: w.model,
-            color: w.color,
+            color: cleanDisplayColor(w.color) || undefined,
             warrantyPeriod: w.warrantyPeriod,
             unit: 'PCS',
             purchasePrice: Number(w.purchasePrice || 0),
@@ -7944,7 +7945,7 @@ class ErpDataStore {
             imageUrl: a.imageUrl,
             brand: a.brand,
             model: a.nameEn,
-            color: a.color,
+            color: cleanDisplayColor(a.color) || undefined,
             warrantyPeriod: a.warrantyPeriod,
             unit: isNoStockWork ? 'SRV' : 'PCS',
             purchasePrice: Number(a.purchasePrice || 0),
@@ -7988,7 +7989,7 @@ class ErpDataStore {
             imageUrl: m.imageUrl,
             brand: m.brand,
             model: m.model,
-            color: m.color,
+            color: cleanDisplayColor(m.color) || undefined,
             warrantyPeriod: m.warrantyPeriod,
             unit: 'PCS',
             purchasePrice: Number(m.purchasePrice || 0),
@@ -12977,7 +12978,7 @@ class ErpDataStore {
       }
       const allowImei = this.isImeiRequiredForProduct(targetType, item.model || item.nameEn, item.itemId);
       const colorEnabled = targetType !== 'mobile' || this.settings.mobileColorEnabled !== false;
-      const resolvedColor = colorEnabled ? (item.color || 'Standard').trim() : 'No Color';
+      const resolvedColor = colorEnabled ? cleanDisplayColor(item.color) : '';
 
       // Compute clean landed QAR unit cost (prefers newCost -> unitCost -> unitPrice * currRate)
       const landedQarCost = Number(
@@ -13183,7 +13184,7 @@ class ErpDataStore {
             productCode: resolvedItemCode,
             ram: item.ram || existingMobTemplate?.ram,
             storage: item.storage || existingMobTemplate?.storage,
-            storageRam: [item.ram || existingMobTemplate?.ram, item.storage || existingMobTemplate?.storage].filter(Boolean).join('/') || item.category || 'Standard',
+            storageRam: [item.ram || existingMobTemplate?.ram, item.storage || existingMobTemplate?.storage].filter(Boolean).join('/') || item.category || '',
             color: resolvedColor,
             imei1: unitImei,
             imei2: allowImei && q === 0 ? item.imei2 : undefined,
@@ -20024,7 +20025,7 @@ class ErpDataStore {
     const atmPayments = cardSalesNet;
     const otherPaymentTransactions = addMoney(bankSalesTotal, nonCashOtherPaymentsIn);
 
-    const rechargeProfitEntries = includeGlobalCashbook
+    const rawRechargeProfitEntries = includeGlobalCashbook
       ? this.cashbook.filter(
           (c) =>
             !c.isDeleted &&
@@ -20034,6 +20035,17 @@ class ErpDataStore {
             matchBr(c.branchId)
         )
       : [];
+    const rechargeMonthlyClosingKeys = new Set(
+      rawRechargeProfitEntries
+        .filter((c) => c.category === 'recharge_monthly_closing' && c.rechargeMonthKey)
+        .map((c) => `${this.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+    );
+    const rechargeProfitEntries = rawRechargeProfitEntries.filter(
+      (c) =>
+        c.category === 'recharge_monthly_closing' ||
+        !c.rechargeMonthKey ||
+        !rechargeMonthlyClosingKeys.has(`${this.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+    );
     const rechargeDailySales = rechargeProfitEntries.reduce(
       (sum, c) => addMoney(sum, Number(c.rechargeSalesTotal ?? 0)),
       0
@@ -22000,9 +22012,22 @@ class ErpDataStore {
 
     // 2. Service Lab & Finalized Recharge Income
     const serviceIncome = roundMoney(monthServiceJobs.reduce((sum, j) => sum + Number(j.totalAmount || 0), 0));
+    const rawMonthRechargeEntries = monthCashbook.filter(
+      (c) => c.type === 'cash_in' && (c.category === 'recharge_daily_profit' || c.category === 'recharge_monthly_closing')
+    );
+    const monthRechargeClosingKeys = new Set(
+      rawMonthRechargeEntries
+        .filter((c) => c.category === 'recharge_monthly_closing' && c.rechargeMonthKey)
+        .map((c) => `${this.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+    );
     const rechargeProfit = roundMoney(
-      monthCashbook
-        .filter((c) => c.type === 'cash_in' && (c.category === 'recharge_daily_profit' || c.category === 'recharge_monthly_closing'))
+      rawMonthRechargeEntries
+        .filter(
+          (c) =>
+            c.category === 'recharge_monthly_closing' ||
+            !c.rechargeMonthKey ||
+            !monthRechargeClosingKeys.has(`${this.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+        )
         .reduce((sum, c) => sum + Number(c.rechargeProfitTotal ?? c.amount ?? 0), 0)
     );
 
@@ -22854,7 +22879,11 @@ class ErpDataStore {
           ram: payload.ram !== undefined ? resolvedRam : existing.ram,
           storage: payload.storage !== undefined ? resolvedStorage : existing.storage,
           storageRam: combinedRamStorage,
-          color: mobileColorOn ? (payload.color?.trim() || existing.color) : 'No Color',
+          color: mobileColorOn
+            ? payload.color !== undefined
+              ? cleanDisplayColor(payload.color)
+              : cleanDisplayColor(existing.color)
+            : '',
           unit: payload.unit?.trim() || existing.unit || 'PCS',
           minStockAlert: payload.minStockAlert ?? existing.minStockAlert,
           purchasePrice: payload.purchasePrice,
@@ -22930,7 +22959,7 @@ class ErpDataStore {
           ram: resolvedRam,
           storage: resolvedStorage,
           storageRam: combinedRamStorage,
-          color: mobileColorOn ? (payload.color?.trim() || 'Standard') : 'No Color',
+          color: mobileColorOn ? cleanDisplayColor(payload.color) : '',
           unit: payload.unit?.trim() || 'PCS',
           imei1: '',
           purchasePrice: payload.purchasePrice,
@@ -22990,7 +23019,7 @@ class ErpDataStore {
           ram: resolvedRam,
           storage: resolvedStorage,
           storageRam: combinedRamStorage,
-          color: mobileColorOn ? (payload.color?.trim() || 'Standard') : 'No Color',
+          color: mobileColorOn ? cleanDisplayColor(payload.color) : '',
           unit: payload.unit?.trim() || 'PCS',
           minStockAlert: payload.minStockAlert ?? (this.settings.lowStockThresholdDefault || 2),
           imei1: unitImei,
@@ -23029,7 +23058,7 @@ class ErpDataStore {
         localName: cleanLocalName,
         brand: cleanBrand,
         model: cleanModel,
-        color: mobileColorOn ? (payload.color?.trim() || 'Standard') : 'No Color',
+        color: mobileColorOn ? cleanDisplayColor(payload.color) : '',
         ram: resolvedRam,
         storage: resolvedStorage,
         warrantyPeriod: payload.warrantyPeriod?.trim() || this.settings.defaultWarrantyPeriod || '1 Year',
@@ -23095,7 +23124,7 @@ class ErpDataStore {
           translations: { ...(existing.translations || {}), ...itemTranslations },
           itemCode: resolvedCode,
           barcode: resolvedBarcode,
-          color: payload.color?.trim() || existing.color,
+          color: payload.color !== undefined ? cleanDisplayColor(payload.color) : cleanDisplayColor(existing.color),
           ram: payload.ram !== undefined ? resolvedRam : existing.ram,
           storage: payload.storage !== undefined ? resolvedStorage : existing.storage,
           purchasePrice: payload.purchasePrice,
@@ -23179,7 +23208,7 @@ class ErpDataStore {
         localName: cleanLocalName,
         translations: itemTranslations,
         itemCode: resolvedCode,
-        color: payload.color?.trim() || 'Standard',
+        color: cleanDisplayColor(payload.color),
         ram: resolvedRam,
         storage: resolvedStorage,
         serialNumber: '',
@@ -23351,7 +23380,7 @@ class ErpDataStore {
             ? payload.brand.trim()
             : existing.brand
           : cleanBrand,
-        color: payload.color?.trim() || existing.color,
+        color: payload.color !== undefined ? (cleanDisplayColor(payload.color) || undefined) : (cleanDisplayColor(existing.color) || undefined),
         ram: isGeneralAcc ? existing.ram : (payload.ram !== undefined ? resolvedRam : existing.ram),
         storage: isGeneralAcc ? existing.storage : (payload.storage !== undefined ? resolvedStorage : existing.storage),
         sku: resolvedCode,
@@ -25527,7 +25556,7 @@ class ErpDataStore {
             itemCode: tplCode || resolvedBc,
             barcode: resolvedBc,
             serialNumber: template.serialNumber || '',
-            color: template.color || 'Standard',
+            color: cleanDisplayColor(template.color),
             purchasePrice: Number(template.purchasePrice || 0),
             sellingPrice: Number(template.sellingPrice || 0),
             barcodePrintPrice: template.barcodePrintPrice ?? template.mrp,
@@ -25780,7 +25809,7 @@ class ErpDataStore {
           imageUrl: m.imageUrl,
           brand: m.brand,
           model: m.model,
-          color: m.color,
+          color: cleanDisplayColor(m.color) || undefined,
           warrantyPeriod: m.warrantyPeriod || batches[0]?.warrantyPeriod,
           unit: m.unit || 'PCS',
           piecesPerBox: normalizePiecesPerBox(m.piecesPerBox) || undefined,
@@ -25843,7 +25872,7 @@ class ErpDataStore {
           imageUrl: w.imageUrl,
           brand: w.brand,
           model: w.model,
-          color: w.color,
+          color: cleanDisplayColor(w.color) || undefined,
           warrantyPeriod: w.warrantyPeriod || batches[0]?.warrantyPeriod,
           unit: w.unit || 'PCS',
           piecesPerBox: normalizePiecesPerBox(w.piecesPerBox) || undefined,
@@ -27315,7 +27344,7 @@ class ErpDataStore {
                 itemCode,
                 barcode: watBarcode,
                 serialNumber: '',
-                color: 'Standard',
+                color: '',
                 unit: mapped.unit || 'PCS',
                 purchasePrice: costPrice,
                 sellingPrice,
@@ -28315,10 +28344,10 @@ class ErpDataStore {
               brand: String(val('brand') ?? 'Generic').trim().slice(0, 60) || 'Generic',
               model: model || effectiveImei,
               nameEn: model || effectiveImei,
-              storageRam: `${String(val('ram') ?? '').trim()} ${String(val('storage') ?? '').trim()}`.trim() || 'Standard',
+              storageRam: `${String(val('ram') ?? '').trim()} ${String(val('storage') ?? '').trim()}`.trim(),
               ram: String(val('ram') ?? '').trim() || undefined,
               storage: String(val('storage') ?? '').trim() || undefined,
-              color: String(val('color') ?? 'Black').trim().slice(0, 40) || 'Black',
+              color: cleanDisplayColor(String(val('color') ?? '')).slice(0, 40),
               imei1: effectiveImei,
               imei2: String(val('imei2') ?? '').trim() || undefined,
               purchasePrice: cost,
@@ -28362,7 +28391,7 @@ class ErpDataStore {
               brand: String(val('brand') ?? 'Generic').trim().slice(0, 60) || 'Generic',
               model,
               nameEn: model,
-              color: 'Standard',
+              color: '',
               serialNumber: serial,
               barcode: this.generateUniqueBranchBarcode(targetBranch),
               purchasePrice: cost,

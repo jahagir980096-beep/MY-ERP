@@ -281,7 +281,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
         ? ''
         : currentManagedBrands[0] || 'Samsung';
     const initBarcode = erpStore.generateUniqueBranchBarcode(initBranch);
-    const initColor = mobileColorEnabled ? currentManagedColors[0] || 'Black' : 'No Color';
+    const initColor = '';
     const initSubCat =
       defaultCat === 'service'
         ? 'LCD / Display'
@@ -610,7 +610,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
         isWatch || isGeneralAcc || isNoStockCat
           ? ''
           : mappedCategoryType === 'mobile' && !mobileColorEnabled
-          ? 'No Color'
+          ? ''
           : (color === '__CUSTOM__' ? customColor : color).trim();
       const purVal = Math.max(0, Number(purchasePrice) || 0);
       const sellVal = Math.max(0, Number(sellingPrice) || 0);
@@ -815,7 +815,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
           ram: resolvedRam,
           storage: resolvedStorage,
           storageRam: resolvedStorageRam,
-          color: resolvedColor || (mobileColorEnabled ? '' : 'No Color'),
+          color: resolvedColor || '',
           warrantyPeriod: resolvedWarranty || erpStore.settings.defaultWarrantyPeriod || '1 Year',
           purchasePrice: purVal,
           sellingPrice: sellVal,

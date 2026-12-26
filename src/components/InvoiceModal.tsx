@@ -63,7 +63,7 @@ import {
 import { GlobalReceiptPrintAdjustmentControl } from './GlobalReceiptPrintAdjustmentControl';
 import { PrinterProfileIndicatorBar } from './PrinterProfileWidgets';
 import { DocumentActionBar, PrintPageFormat } from './DocumentActionBar';
-import { formatProductDisplayName, formatRamStorage } from '../utils/productSpecFormat';
+import { cleanDisplayColor, formatProductDisplayName, formatRamStorage } from '../utils/productSpecFormat';
 
 export type PrintModalFormat = 'a4' | 'half' | 'warranty_a4' | 'thermal76' | 'thermal80' | 'thermal58';
 
@@ -2473,7 +2473,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               const descParts: string[] = [];
                               if ((item as any).description) descParts.push(String((item as any).description));
                               else if (catAcc?.description) descParts.push(catAcc.description);
-                              if (item.color) descParts.push(item.color);
+                              const displayColor = cleanDisplayColor(item.color);
+                              if (displayColor) descParts.push(displayColor);
                               if (item.productCode) descParts.push(`Code: ${item.productCode}`);
                               if (resolvedItemBc) descParts.push(`BC: ${resolvedItemBc}`);
                               if (item.imei1) descParts.push(`IMEI: ${item.imei1}`);

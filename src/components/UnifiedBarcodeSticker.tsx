@@ -26,6 +26,7 @@ import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, normalizeDisplayedPriceCode } 
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
+  cleanDisplayColor,
   ensureNetworkTagInName,
   formatRamStorage,
   parseRamStorage,
@@ -688,7 +689,7 @@ export function buildUnifiedStickerItem(
     distributorName: resolvedDistributorName,
     barcode: canonicalBarcode,
     itemCode,
-    color: raw.color,
+    color: cleanDisplayColor(raw.color) || undefined,
     warrantyPeriod: raw.warrantyPeriod,
     currency: normalizeCurrencyCode(currency || erpStore.settings?.currency),
   };

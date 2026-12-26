@@ -20,6 +20,7 @@ import { isReadOnlySupervisor } from '../../services/security';
 import { BarcodeScannerModal } from '../BarcodeScannerModal';
 import { UnifiedAddProductModal } from '../UnifiedAddProductModal';
 import { MobileAdvancedStockPanel } from './MobileAdvancedStockPanel';
+import { cleanDisplayColor } from '../../utils/productSpecFormat';
 import {
   getMobileUnitsForBranch,
   groupMobileUnitsByVariant,
@@ -109,7 +110,7 @@ export const MobileInventoryView: React.FC<MobileInventoryViewProps> = ({
           purchasePrice: Number(w.purchasePrice || 0),
           sellingPrice: Number(w.sellingPrice || 0),
           imageUrl: w.imageUrl,
-          specs: [w.color, w.storage].filter(Boolean).join(' · '),
+          specs: [cleanDisplayColor(w.color), w.storage].filter(Boolean).join(' · '),
         });
       });
 
@@ -129,7 +130,7 @@ export const MobileInventoryView: React.FC<MobileInventoryViewProps> = ({
         purchasePrice: Number(a.purchasePrice || 0),
         sellingPrice: Number(a.sellingPrice || 0),
         imageUrl: a.imageUrl,
-        specs: [a.color, a.modelCompatibility].filter(Boolean).join(' · '),
+        specs: [cleanDisplayColor(a.color), a.modelCompatibility].filter(Boolean).join(' · '),
       });
     });
 

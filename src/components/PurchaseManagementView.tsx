@@ -85,6 +85,7 @@ import { UnifiedAddProductModal, UnifiedCreatedProduct } from './UnifiedAddProdu
 import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
 import { triggerSavedToast } from '../services/notifySave';
 import {
+  cleanDisplayColor,
   formatProductDisplayName,
   formatRamStorage,
   parseRamStorage,
@@ -817,7 +818,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           return live.priceCode || fallback;
         })(),
         priceCodeEdited: Boolean(it.priceCodeEdited),
-        color: it.isExpenseProduct ? '' : (it.color || ''),
+        color: it.isExpenseProduct ? '' : cleanDisplayColor(it.color),
         warranty: it.warranty || erpStore.settings.defaultWarrantyPeriod || '1 Year',
         distributorName: it.distributorName || '',
         storage: it.storage || '',
@@ -1072,7 +1073,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 serialNumber: '',
                 priceCode: nextPriceCode,
                 priceCodeEdited: false,
-                color: match.itemType === 'mobile' && mobileColorEnabled ? (mb?.color || (match.raw as any)?.color || '') : '',
+                color: match.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor(mb?.color || (match.raw as any)?.color) : '',
                 warranty: mb?.warrantyPeriod || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                 storage: (match.raw as any)?.storage || match.storage || '',
                 ram: (match.raw as any)?.ram || match.ram || '',
@@ -1306,7 +1307,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       imei2: '',
       serialNumber: '',
       priceCode,
-      color: (item as any).color || '',
+      color: cleanDisplayColor((item as any).color),
     };
     if (targetIdx !== -1) {
       const next = [...rows];
@@ -1402,7 +1403,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           supplierCost: row.supplierCost > 0 ? row.supplierCost : Number((unitCost / rate).toFixed(2)),
           sellingPrice: row.sellingPrice > 0 ? row.sellingPrice : (mb?.sellingPrice ?? p.sellingPrice ?? 0),
           barcodePrintPrice: row.barcodePrintPrice ?? mb?.barcodePrintPrice ?? p.barcodePrintPrice ?? p.mrp,
-          color: p.itemType === 'mobile' ? (row.color || mb?.color || (p.raw as any)?.color || '') : '',
+          color: p.itemType === 'mobile' ? cleanDisplayColor(row.color || mb?.color || (p.raw as any)?.color) : '',
           warranty: row.warranty || mb?.warrantyPeriod || p.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
           storage: row.storage || p.storage || '',
           ram: row.ram || p.ram || '',
@@ -1443,7 +1444,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         model: row.model || match.model || '',
         sellingPrice: row.sellingPrice || match.sellingPrice || 0,
         barcodePrintPrice: row.barcodePrintPrice ?? match.barcodePrintPrice ?? match.mrp,
-        color: (row.itemType || matchedType) === 'mobile' ? (row.color || match.color || '') : '',
+        color: (row.itemType || matchedType) === 'mobile' ? cleanDisplayColor(row.color || match.color) : '',
         warranty: row.warranty || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
         availableStock: match.availableStock,
       });
@@ -1698,9 +1699,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         color: r.isExpenseProduct
           ? undefined
           : resolvedRowType === 'mobile' && !mobileColorEnabled
-          ? 'No Color'
+          ? undefined
           : resolvedRowType === 'mobile'
-          ? (r.color?.trim() || undefined)
+          ? (cleanDisplayColor(r.color) || undefined)
           : undefined,
         unit: r.unit || 'PCS',
         unitMode: String(r.unit || 'PCS').toUpperCase() === 'BOX' ? 'box' : 'piece',
@@ -2125,7 +2126,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       serialNumber: '',
       priceCode: created.priceCode,
       priceCodeEdited: false,
-      color: showColorCol ? created.color : 'No Color',
+      color: showColorCol ? cleanDisplayColor(created.color) : '',
       warranty: created.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
       storage: created.storage || '',
       ram: created.ram || '',
@@ -3235,7 +3236,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
                                           priceCode: m.priceCode,
                                           priceCodeEdited: false,
-                                          color: m.itemType === 'mobile' ? ((m.raw as any)?.color || '') : '',
+                                          color: m.itemType === 'mobile' ? cleanDisplayColor((m.raw as any)?.color) : '',
                                           warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                                           storage: (m.raw as any)?.storage || m.storage || '',
                                           ram: (m.raw as any)?.ram || m.ram || '',
@@ -3489,7 +3490,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
                                             priceCode: m.priceCode,
                                             priceCodeEdited: false,
-                                            color: m.itemType === 'mobile' ? ((m.raw as any)?.color || '') : '',
+                                            color: m.itemType === 'mobile' ? cleanDisplayColor((m.raw as any)?.color) : '',
                                             warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                                             storage: (m.raw as any)?.storage || m.storage || '',
                                             ram: (m.raw as any)?.ram || m.ram || '',
@@ -3527,7 +3528,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                         </div>
                                         <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1.5">
                                           <span className="ltr-keep">{m.productCode || m.barcode}</span>
-                                          {(m.raw as any)?.color && <span>· {(m.raw as any).color}</span>}
+                                          {cleanDisplayColor((m.raw as any)?.color) && <span>· {cleanDisplayColor((m.raw as any).color)}</span>}
                                           <span>· {t('Stock')}: <span className="ltr-keep">{m.availableStock}</span></span>
                                         </div>
                                       </div>
