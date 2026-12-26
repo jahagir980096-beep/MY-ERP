@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { erpStore } from '../../services/erpStore';
+import { normalizeCurrencyCode } from '../../utils/countryRules';
 import {
   getMobileUnitsForBranch,
   groupMobileUnitsByVariant,
@@ -89,7 +90,7 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
     erpStore.settings.hideProfitFromStaff,
     erpStore.customRoles
   );
-  const currency = erpStore.settings.currency || 'QAR';
+  const currency = normalizeCurrencyCode(erpStore.settings?.currency);
   const activeBranchId =
     erpStore.activeBranchId === 'ALL'
       ? erpStore.getDefaultBranchId(currentUser.branchId)
@@ -658,7 +659,7 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-xs font-mono font-black text-[#7D1747] dark:text-[#E9B7C8]">
-                    QAR {erpStore.getSaleNetRevenue(sale).toFixed(2)}
+                    {currency} {erpStore.getSaleNetRevenue(sale).toFixed(2)}
                   </div>
                   <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                     {t('View / Print')}

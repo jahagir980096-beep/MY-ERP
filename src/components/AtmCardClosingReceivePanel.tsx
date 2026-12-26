@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRightLeft, CreditCard, Printer, RotateCcw } from 'lucide-react';
 import { AtmCardTransaction, EmployeeUser } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
@@ -80,12 +81,12 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
         <div class="erp-common-kv-row"><span>Receiving Branch:</span><span>${receivingLabel}</span></div>
         <div class="erp-common-kv-row"><span>Bill Number:</span><span>${tx.billNumber || '-'}</span></div>
         <div class="erp-common-divider"></div>
-        <div class="erp-common-kv-row"><span>Bill Amount:</span><strong>QAR ${tx.billAmount.toFixed(2)}</strong></div>
-        <div class="erp-common-total-row"><span>Received Amount:</span><span>QAR ${tx.receivedAmount.toFixed(2)}</span></div>
-        <div class="erp-common-kv-row"><span>ATM Balance Before:</span><span>QAR ${tx.atmBalanceBefore.toFixed(2)}</span></div>
-        <div class="erp-common-kv-row"><span>ATM Balance After:</span><strong>QAR ${tx.atmBalanceAfter.toFixed(2)}</strong></div>
-        <div class="erp-common-kv-row"><span>Cash Drawer Before:</span><span>QAR ${tx.cashDrawerBefore.toFixed(2)}</span></div>
-        <div class="erp-common-kv-row"><span>Cash Drawer After:</span><strong>QAR ${tx.cashDrawerAfter.toFixed(2)}</strong></div>
+        <div class="erp-common-kv-row"><span>Bill Amount:</span><strong>${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.billAmount.toFixed(2)}</strong></div>
+        <div class="erp-common-total-row"><span>Received Amount:</span><span>${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.receivedAmount.toFixed(2)}</span></div>
+        <div class="erp-common-kv-row"><span>ATM Balance Before:</span><span>${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.atmBalanceBefore.toFixed(2)}</span></div>
+        <div class="erp-common-kv-row"><span>ATM Balance After:</span><strong>${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.atmBalanceAfter.toFixed(2)}</strong></div>
+        <div class="erp-common-kv-row"><span>Cash Drawer Before:</span><span>${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.cashDrawerBefore.toFixed(2)}</span></div>
+        <div class="erp-common-kv-row"><span>Cash Drawer After:</span><strong>${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.cashDrawerAfter.toFixed(2)}</strong></div>
         <div class="erp-common-divider"></div>
         <div class="erp-common-kv-row"><span>Received By:</span><span>${tx.receivedBy}</span></div>
         <div class="erp-common-kv-row"><span>Authorized By:</span><span>${tx.authorizedBy}</span></div>
@@ -102,7 +103,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
   const executeAtmClose = (amt: number) => {
     setError(null);
     setSuccess(null);
-    if (!window.confirm(`${t('ATM CARD CASH CLOSE?')} (QAR ${amt.toFixed(2)})`)) return;
+    if (!window.confirm(`${t('ATM CARD CASH CLOSE?')} (${normalizeCurrencyCode(erpStore.settings?.currency)} ${amt.toFixed(2)})`)) return;
     try {
       const tx = expenseProductAndAtmService.processAtmCardCashClose({
         branchId: effectiveBranchId,
@@ -117,7 +118,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
       setCloseDesc('');
       setActiveMode('none');
       setSuccess(
-        `ATM CARD CASH CLOSE (${tx.id}): ATM Balance QAR ${tx.atmBalanceAfter.toFixed(2)} · Cash Drawer +QAR ${tx.receivedAmount.toFixed(2)}`
+        `ATM CARD CASH CLOSE (${tx.id}): ATM Balance ${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.atmBalanceAfter.toFixed(2)} · Cash Drawer +${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.receivedAmount.toFixed(2)}`
       );
     } catch (err: any) {
       setError(err?.message || t('ATM Card Cash Close failed.'));
@@ -132,7 +133,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
     const rAmt = Number(receivedAmount) || 0;
     if (
       !window.confirm(
-        `${t('Confirm ATM CARD CASH RECEIVE?')} Bill: QAR ${bAmt.toFixed(2)} | Received: QAR ${rAmt.toFixed(2)}`
+        `${t('Confirm ATM CARD CASH RECEIVE?')} Bill: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${bAmt.toFixed(2)} | Received: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${rAmt.toFixed(2)}`
       )
     ) {
       return;
@@ -156,7 +157,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
       setRemarks('');
       setActiveMode('none');
       setSuccess(
-        `ATM CARD CASH RECEIVE (${tx.id}): QAR ${tx.receivedAmount.toFixed(2)} transferred cleanly between branches.`
+        `ATM CARD CASH RECEIVE (${tx.id}): ${normalizeCurrencyCode(erpStore.settings?.currency)} ${tx.receivedAmount.toFixed(2)} transferred cleanly between branches.`
       );
     } catch (err: any) {
       setError(err?.message || t('ATM Card Cash Receive failed.'));
@@ -189,11 +190,11 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             {t('Pending ATM Balance')}:{' '}
             <strong className="font-mono text-indigo-700 dark:text-indigo-300">
-              QAR {displayAtmBalance.toFixed(2)}
+              {normalizeCurrencyCode(erpStore.settings?.currency)} {displayAtmBalance.toFixed(2)}
             </strong>{' '}
             · {t('Cash Drawer ATM Adj')}:{' '}
             <strong className="font-mono text-emerald-700 dark:text-emerald-400">
-              QAR {ledger.cashDrawerAdjustment.toFixed(2)}
+              {normalizeCurrencyCode(erpStore.settings?.currency)} {ledger.cashDrawerAdjustment.toFixed(2)}
             </strong>
           </p>
         </div>
@@ -260,7 +261,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
             required
             value={closeAmount}
             onChange={(e) => setCloseAmount(e.target.value)}
-            placeholder={t('Amount to Close (QAR)')}
+            placeholder={`${t('Amount to Close')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
             className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-white font-mono"
           />
           <input
@@ -343,7 +344,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
             required
             value={billAmount}
             onChange={(e) => setBillAmount(e.target.value)}
-            placeholder={t('Bill Amount (QAR) *')}
+            placeholder={`${t('Bill Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)}) *`}
             className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-white font-mono"
           />
 
@@ -354,7 +355,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
             required
             value={receivedAmount}
             onChange={(e) => setReceivedAmount(e.target.value)}
-            placeholder={t('Received Amount (QAR) *')}
+            placeholder={`${t('Received Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)}) *`}
             className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-white font-mono"
           />
 
@@ -430,7 +431,7 @@ export const AtmCardClosingReceivePanel: React.FC<AtmCardClosingReceivePanelProp
                     </span>
                   </td>
                   <td className="py-1.5 pr-2 font-mono">{tx.billNumber || '-'}</td>
-                  <td className="py-1.5 pr-2 font-mono font-bold">QAR {tx.receivedAmount.toFixed(2)}</td>
+                  <td className="py-1.5 pr-2 font-mono font-bold">{normalizeCurrencyCode(erpStore.settings?.currency)} {tx.receivedAmount.toFixed(2)}</td>
                   <td className="py-1.5 pr-2">{tx.paymentDate}</td>
                   <td className="py-1.5 pr-2 uppercase font-bold text-[10px]">{tx.status}</td>
                   <td className="py-1.5 text-right space-x-1.5 whitespace-nowrap">

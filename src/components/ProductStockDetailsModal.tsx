@@ -15,6 +15,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { EmployeeUser } from '../types/erp';
 import {
   canEditSellingPrice,
@@ -432,11 +433,11 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
             <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
               <span className="text-[10px] font-bold uppercase text-slate-400 block">{t('Selling Price')}</span>
               <span className="text-sm font-black font-mono text-emerald-700 dark:text-emerald-400 ltr-keep">
-                QAR {details.sellingPrice.toFixed(2)}
+                {normalizeCurrencyCode(erpStore.settings?.currency)} {details.sellingPrice.toFixed(2)}
               </span>
               {details.barcodePrintPrice !== undefined && details.barcodePrintPrice > 0 && (
                 <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-300 block mt-0.5 ltr-keep">
-                  {t('Label Price')}: QAR {details.barcodePrintPrice.toFixed(2)}
+                  {t('Label Price')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {details.barcodePrintPrice.toFixed(2)}
                 </span>
               )}
             </div>
@@ -450,7 +451,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                   details.totalProfitLoss >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'
                 }`}
               >
-                QAR {details.totalProfitLoss.toFixed(2)}
+                {normalizeCurrencyCode(erpStore.settings?.currency)} {details.totalProfitLoss.toFixed(2)}
               </span>
             </div>
           )}
@@ -557,7 +558,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                     <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                       <span className="text-[10px] text-slate-500 block">{t('Total Revenue')}</span>
                       <span className="text-xs font-semibold font-mono text-cyan-700 dark:text-cyan-400 ltr-keep">
-                        QAR {details.totalSalesRevenue.toFixed(2)}
+                        {normalizeCurrencyCode(erpStore.settings?.currency)} {details.totalSalesRevenue.toFixed(2)}
                       </span>
                     </div>
                   )}
@@ -581,7 +582,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                   )}
                   <BarcodeSvg value={details.barcode || details.itemCode || itemId} height={44} />
                   {canSeeSelling && (
-                    <p className="text-xs font-semibold text-slate-900">QAR {details.sellingPrice.toFixed(2)}</p>
+                    <p className="text-xs font-semibold text-slate-900">{normalizeCurrencyCode(erpStore.settings?.currency)} {details.sellingPrice.toFixed(2)}</p>
                   )}
                 </div>
                 <button
@@ -657,11 +658,11 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                             </td>
                           )}
                           <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums whitespace-nowrap text-amber-800 dark:text-amber-300 ltr-keep">
-                            {canSeeCost ? `QAR ${b.purchasePrice.toFixed(2)}` : MASKED_COST_TEXT}
+                            {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${b.purchasePrice.toFixed(2)}` : MASKED_COST_TEXT}
                           </td>
                           {canSeeSelling && (
                             <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono font-medium text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap ltr-keep">
-                              QAR {(b.sellingPrice ?? details.sellingPrice).toFixed(2)}
+                              {normalizeCurrencyCode(erpStore.settings?.currency)} {(b.sellingPrice ?? details.sellingPrice).toFixed(2)}
                             </td>
                           )}
                           {onPrintBarcode && (
@@ -768,10 +769,10 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                           <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap">{p.branchName}</td>
                           <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono font-medium tabular-nums ltr-keep">{p.qty}</td>
                           <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums whitespace-nowrap text-amber-800 dark:text-amber-300 ltr-keep">
-                            {canSeeCost ? `QAR ${p.unitCost.toFixed(2)}` : MASKED_COST_TEXT}
+                            {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${p.unitCost.toFixed(2)}` : MASKED_COST_TEXT}
                           </td>
                           <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono font-medium tabular-nums whitespace-nowrap text-amber-800 dark:text-amber-300 ltr-keep">
-                            {canSeeCost ? `QAR ${p.total.toFixed(2)}` : MASKED_COST_TEXT}
+                            {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${p.total.toFixed(2)}` : MASKED_COST_TEXT}
                           </td>
                         </tr>
                       ))
@@ -817,9 +818,9 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                         <td className="px-2 py-1 border border-slate-200 dark:border-slate-800">{s.customerName}</td>
                         <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 whitespace-nowrap">{s.branchName}</td>
                         <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono font-medium ltr-keep">{s.qty}</td>
-                        {canSeeSelling && <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums whitespace-nowrap ltr-keep">QAR {s.unitSell.toFixed(2)}</td>}
+                        {canSeeSelling && <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums whitespace-nowrap ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {s.unitSell.toFixed(2)}</td>}
                         <td className="px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums whitespace-nowrap ltr-keep">
-                          {canSeeCost ? `QAR ${s.historicalUnitCost.toFixed(2)}` : MASKED_COST_TEXT}
+                          {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${s.historicalUnitCost.toFixed(2)}` : MASKED_COST_TEXT}
                         </td>
                         <td
                           className={`px-2 py-1 border border-slate-200 dark:border-slate-800 text-end font-mono tabular-nums font-medium whitespace-nowrap ltr-keep ${
@@ -830,7 +831,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                               : 'text-rose-600'
                           }`}
                         >
-                          {canSeeItemProfit ? `QAR ${s.lineProfit.toFixed(2)}` : MASKED_COST_TEXT}
+                          {canSeeItemProfit ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${s.lineProfit.toFixed(2)}` : MASKED_COST_TEXT}
                         </td>
                       </tr>
                     ))
@@ -1145,7 +1146,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                   <>
                     <div>
                       <label className="block text-xs font-bold text-amber-700 dark:text-amber-300 mb-1">
-                        {t('Purchase Rate / Cost (QAR)')}
+                        {`${t('Purchase Rate / Cost')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                       </label>
                       {canSeeCost ? (
                         <NumericInput
@@ -1194,7 +1195,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                 ) && (
                   <div>
                     <label className="block text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-1">
-                      {t('Selling Price (QAR)')}
+                      {`${t('Selling Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                     </label>
                     <NumericInput
                       mode="decimal"
@@ -1208,7 +1209,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                 {canEditBarcodePrintPrice(currentUser) && (
                   <div>
                     <label className="block text-xs font-bold text-indigo-700 dark:text-indigo-300 mb-1">
-                      {t('Barcode Print Price (MRP / Shelf Price) (QAR)')}
+                      {`${t('Barcode Print Price (MRP / Shelf Price)')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                     </label>
                     <NumericInput
                       mode="decimal"

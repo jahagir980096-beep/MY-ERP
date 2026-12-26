@@ -110,6 +110,7 @@ import {
 } from '../utils/productSpecFormat';
 import { useErpShortcutListener } from '../utils/keyboardShortcuts';
 import { getErpKeyBtnClass } from '../utils/erpToolbarTheme';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 
 interface SalesBillingViewProps {
   currentUser: EmployeeUser;
@@ -239,7 +240,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
       ? 'service'
       : 'normal'
   );
-  const [currency, setCurrency] = useState<CurrencyCode>(erpStore.settings.currency || 'QAR');
+  const currency: CurrencyCode = normalizeCurrencyCode(erpStore.settings?.currency);
   const [scanInput, setScanInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
@@ -388,7 +389,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     paidAmount: 0,
     balance: 0,
     paymentMethod: 'cash',
-    currency: 'QAR',
+    currency,
     exchangeRate: 1,
     baseAmountQar: 0,
     status: 'posted',
@@ -402,6 +403,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   const [recheckInvoice, setRecheckInvoice] = useState<SalesInvoice | null>(null);
   const [verifiedEditPassword, setVerifiedEditPassword] = useState<string>('');
   const prevBranchScopeRef = useRef<string>(historyBranchScope);
+  const isBranchScopeTransition = prevBranchScopeRef.current !== historyBranchScope;
 
   // Immediately clear any loaded, edited, held, or last-printed bill state when switching branches
   // so a previous branch's bill NEVER appears or leaks its branchId into another branch.
@@ -439,6 +441,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     setSuccessMsg(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [historyBranchScope, activeBranchId]);
+
   const [editAuthModal, setEditAuthModal] = useState<{ open: boolean; targetInvoice: SalesInvoice | null }>({
     open: false,
     targetInvoice: null,
@@ -447,6 +450,180 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   const [editAuthError, setEditAuthError] = useState<string | null>(null);
   const isRealPostedLoaded = Boolean(loadedInvoice && loadedInvoice.id !== 'view-only-initial');
   const isLockedViewOnly = isReadOnly || Boolean(loadedInvoice);
+
+  // Power-Failure Draft Auto-Save & Recovery (strictly isolated per branchId + department)
+  // Protects active unsaved POS bills against sudden power cuts / browser crashes without
+  // ever overwriting loaded historical invoices or Recheck edit sessions.
+  const posPowerDraftKey = useMemo(
+    () => `my_erp_pos_power_draft_v1_${activeBranchId || 'default'}_${department}`,
+    [activeBranchId, department]
+  );
+  const restoredDraftKeyRef = useRef<string | null>(null);
+
+  const clearPosPowerDraft = useCallback(
+    (keyOverride?: string) => {
+      try {
+        window.localStorage.removeItem(keyOverride || posPowerDraftKey);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [posPowerDraftKey]
+  );
+
+  // Auto-recover unfinished POS draft on open / branch switch (never for read-only, loaded, or Recheck bills)
+  useEffect(() => {
+    if (isBranchScopeTransition) return;
+    if (isReadOnly || !activeBranchId) return;
+    if (isRealPostedLoaded || Boolean(recheckInvoice)) return;
+    if (restoredDraftKeyRef.current === posPowerDraftKey) return;
+
+    restoredDraftKeyRef.current = posPowerDraftKey;
+    if (cart.length > 0) return;
+
+    try {
+      const raw = window.localStorage.getItem(posPowerDraftKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (
+        !parsed ||
+        parsed.branchId !== activeBranchId ||
+        parsed.department !== department ||
+        !Array.isArray(parsed.cart) ||
+        parsed.cart.length === 0
+      ) {
+        return;
+      }
+
+      const validPaymentMethods: PaymentMethod[] = ['cash', 'card', 'bank_transfer', 'credit', 'split'];
+      const validFormats: InvoiceFormatType[] = ['normal', 'vat', 'mobile', 'watch', 'service', 'warranty_a4'];
+      const restoredPaymentMethod: PaymentMethod = validPaymentMethods.includes(parsed.paymentMethod)
+        ? !cardEnabled && parsed.paymentMethod === 'card'
+          ? 'cash'
+          : parsed.paymentMethod
+        : 'cash';
+
+      setLoadedInvoice(null);
+      setRecheckInvoice(null);
+      setVerifiedEditPassword('');
+      setJustFinalizedInvoice(null);
+      setCart(parsed.cart as LineItem[]);
+      setSelectedRowIdx(0);
+      setCustomerId(typeof parsed.customerId === 'string' && parsed.customerId ? parsed.customerId : 'party-cash');
+      setCustomerName(typeof parsed.customerName === 'string' && parsed.customerName ? parsed.customerName : 'Cash Sale');
+      setCustomerPhone(typeof parsed.customerPhone === 'string' ? parsed.customerPhone : '');
+      setCustomerAddress(typeof parsed.customerAddress === 'string' ? parsed.customerAddress : '');
+      setGlobalDiscount(Number.isFinite(Number(parsed.globalDiscount)) ? Math.max(0, Number(parsed.globalDiscount)) : 0);
+      if (typeof parsed.applyVat === 'boolean') setApplyVat(parsed.applyVat);
+      if (validFormats.includes(parsed.invoiceFormat)) setInvoiceFormat(parsed.invoiceFormat);
+      setPaymentMethod(restoredPaymentMethod);
+      setPaidAmountInput(typeof parsed.paidAmountInput === 'string' ? parsed.paidAmountInput : '');
+      setSplitCash(Number.isFinite(Number(parsed.splitCash)) ? Number(parsed.splitCash) : 0);
+      setSplitCard(cardEnabled && Number.isFinite(Number(parsed.splitCard)) ? Number(parsed.splitCard) : 0);
+      setSplitBank(Number.isFinite(Number(parsed.splitBank)) ? Number(parsed.splitBank) : 0);
+      setCardManualNetInput(typeof parsed.cardManualNetInput === 'string' ? parsed.cardManualNetInput : '');
+      setCardAdjustmentReason(typeof parsed.cardAdjustmentReason === 'string' ? parsed.cardAdjustmentReason : '');
+      if (parsed.cardTipsRecipientType === 'driver' || parsed.cardTipsRecipientType === 'staff') {
+        setCardTipsRecipientType(parsed.cardTipsRecipientType);
+      }
+      setCardTipsRecipientName(typeof parsed.cardTipsRecipientName === 'string' ? parsed.cardTipsRecipientName : '');
+      setCardTipsAmountInput(typeof parsed.cardTipsAmountInput === 'string' ? parsed.cardTipsAmountInput : '');
+      setNotes(typeof parsed.notes === 'string' ? parsed.notes : '');
+      setTab('pos');
+      setErrorMsg(null);
+      setSuccessMsg(
+        t('Power-failure draft recovered automatically ({count} item(s)) — review and complete or press F5 New to clear.', {
+          count: parsed.cart.length,
+        })
+      );
+    } catch {
+      // Corrupt draft JSON — ignore safely without disrupting POS
+    }
+  }, [
+    isBranchScopeTransition,
+    isReadOnly,
+    activeBranchId,
+    department,
+    posPowerDraftKey,
+    isRealPostedLoaded,
+    recheckInvoice,
+    cart.length,
+    cardEnabled,
+    t,
+  ]);
+
+  // Continuously save active unsaved POS bill draft to localStorage on every change
+  useEffect(() => {
+    if (isBranchScopeTransition) return;
+    if (isReadOnly || !activeBranchId) return;
+    // Never save or overwrite draft when viewing a locked/loaded bill or editing a Recheck invoice
+    if (loadedInvoice || recheckInvoice) return;
+    if (restoredDraftKeyRef.current !== posPowerDraftKey) return;
+
+    if (cart.length === 0) {
+      clearPosPowerDraft(posPowerDraftKey);
+      return;
+    }
+
+    try {
+      const draftPayload = {
+        version: 1,
+        branchId: activeBranchId,
+        department,
+        invoiceFormat,
+        savedAt: new Date().toISOString(),
+        cart,
+        customerId,
+        customerName,
+        customerPhone,
+        customerAddress,
+        globalDiscount,
+        applyVat,
+        paymentMethod,
+        paidAmountInput,
+        splitCash,
+        splitCard,
+        splitBank,
+        cardManualNetInput,
+        cardAdjustmentReason,
+        cardTipsRecipientType,
+        cardTipsRecipientName,
+        cardTipsAmountInput,
+        notes,
+      };
+      window.localStorage.setItem(posPowerDraftKey, JSON.stringify(draftPayload));
+    } catch {
+      // Ignore storage quota/availability errors so billing never stalls
+    }
+  }, [
+    isBranchScopeTransition,
+    isReadOnly,
+    activeBranchId,
+    department,
+    posPowerDraftKey,
+    loadedInvoice,
+    recheckInvoice,
+    invoiceFormat,
+    cart,
+    customerId,
+    customerName,
+    customerPhone,
+    customerAddress,
+    globalDiscount,
+    applyVat,
+    paymentMethod,
+    paidAmountInput,
+    splitCash,
+    splitCard,
+    splitBank,
+    cardManualNetInput,
+    cardAdjustmentReason,
+    cardTipsRecipientType,
+    cardTipsRecipientName,
+    cardTipsAmountInput,
+    notes,
+    clearPosPowerDraft,
+  ]);
   const loadedInvoiceReturnSummary =
     isRealPostedLoaded && loadedInvoice ? erpStore.getReturnedQtySummaryForSale(loadedInvoice) : null;
   const isLoadedInvoiceReturned = Boolean(
@@ -852,6 +1029,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   };
 
   const handleResetNewInvoice = () => {
+    clearPosPowerDraft();
+    restoredDraftKeyRef.current = posPowerDraftKey;
     if (cart.length > 0 && !loadedInvoice) pushUndoState(cart);
     setLoadedInvoice(null);
     setRecheckInvoice(null);
@@ -896,7 +1075,6 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     setLoadedInvoice(inv);
     setDepartment(inv.type === 'accessory' ? 'service' : inv.type);
     setInvoiceFormat(inv.invoiceFormat || 'normal');
-    setCurrency(inv.currency || erpStore.settings.currency || 'QAR');
     setCustomerId(inv.customerId || 'party-cash');
     setCustomerName(inv.customerName || 'Cash Sale');
     setCustomerPhone(inv.customerPhone || '');
@@ -962,6 +1140,9 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   const executeSalesCancelTarget = (
     target: 'undo' | 'back' | { type: 'tab'; tab: 'pos' | 'held' | 'history' } | { type: 'load_invoice'; inv: SalesInvoice } = 'undo'
   ) => {
+    if (!recheckInvoice && !isRealPostedLoaded) {
+      clearPosPowerDraft();
+    }
     setCancelConfirmModalOpen(false);
     setPendingCancelTarget(null);
     setLoadedInvoice(createLockedPlaceholderInvoice());
@@ -1785,6 +1966,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
           t('Invoice {inv} saved. Marked as Recheck.', { inv: inv.invoiceNumber })
         );
       } else if (status === 'held') {
+        clearPosPowerDraft();
         setSuccessMsg(`Invoice ${inv.invoiceNumber} held cleanly. You can resume it anytime from Held Invoices.`);
         setLoadedInvoice(createLockedPlaceholderInvoice());
         setRecheckInvoice(null);
@@ -1807,6 +1989,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
         setImeiPopupState(null);
         setImeiScanForModal(false);
       } else {
+        clearPosPowerDraft();
         setLastPostedInvoice(inv);
         setJustFinalizedInvoice(inv);
         setSuccessMsg(`Invoice ${inv.invoiceNumber} posted & saved!`);
@@ -3425,7 +3608,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                                 loadInvoiceIntoPos(inv);
                               }
                             }}
-                            title={`${t('Customer')} #${customerSeq} · ${inv.invoiceNumber} · ${formatInvoiceTimestamp(inv.createdAt, inv.saleDate, inv.invoiceTime || inv.saleTime)} · ${inv.customerName} · ${slice?.isCombined ? `${effectiveCategoryScope === 'watch' ? t('Watch') : t('Mobile')}: ${erpStore.formatMoney(slice.matchingTotal, inv.currency)} / ${t('Full Bill')}: ${erpStore.formatMoney(slice.fullTotal, inv.currency)}` : erpStore.formatMoney(erpStore.getSaleNetRevenue(inv), inv.currency)}`}
+                            title={`${t('Customer')} #${customerSeq} · ${inv.invoiceNumber} · ${formatInvoiceTimestamp(inv.createdAt, inv.saleDate, inv.invoiceTime || inv.saleTime)} · ${inv.customerName} · ${slice?.isCombined ? `${effectiveCategoryScope === 'watch' ? t('Watch') : t('Mobile')}: ${erpStore.formatMoney(slice.matchingTotal, currency)} / ${t('Full Bill')}: ${erpStore.formatMoney(slice.fullTotal, currency)}` : erpStore.formatMoney(erpStore.getSaleNetRevenue(inv), currency)}`}
                             className={`group w-full flex items-center justify-between gap-1 px-2 py-1 text-[10px] cursor-pointer transition ${
                               isLoaded
                                 ? 'bg-cyan-100/80 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-100'
@@ -3652,16 +3835,13 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   <option value="service">{t('Service Invoice')}</option>
                   <option value="warranty_a4">{t('A4 Warranty (2-Copy)')}</option>
                 </select>
-                <select
-                  disabled={isLockedViewOnly}
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                  className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono text-emerald-700 dark:text-emerald-400 font-bold disabled:opacity-50"
+                <div
+                  title={t('Currency is locked in Settings (only Admin can change from Settings).')}
+                  className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono text-emerald-700 dark:text-emerald-400 font-bold select-none"
                 >
-                  <option value="QAR">QAR</option>
-                  <option value="NPR">NPR</option>
-                  <option value="INR">INR</option>
-                </select>
+                  <Lock className="w-2.5 h-2.5 opacity-70" />
+                  <span>{currency}</span>
+                </div>
               </div>
             </div>
 
@@ -3720,7 +3900,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     <option value="">-- {t('No Stock Item / Service')} --</option>
                     {activeNoStockServices.map((srv) => (
                       <option key={srv.id} value={srv.id}>
-                        {srv.serviceName} ({srv.serviceCode}) — QAR {srv.sellingPrice.toFixed(2)}
+                        {srv.serviceName} ({srv.serviceCode}) — {currency} {srv.sellingPrice.toFixed(2)}
                       </option>
                     ))}
                   </select>
@@ -3817,7 +3997,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                           </span>
                         </div>
                         <span className="font-mono text-[10px] font-bold ltr-keep shrink-0">
-                          {t('Returned')}: {loadedInvoiceReturnSummary.totalReturnedQty}/{loadedInvoiceReturnSummary.totalSoldQty} · QAR {loadedInvoiceReturnSummary.totalRefunded.toFixed(2)}
+                          {t('Returned')}: {loadedInvoiceReturnSummary.totalReturnedQty}/{loadedInvoiceReturnSummary.totalSoldQty} · {currency} {loadedInvoiceReturnSummary.totalRefunded.toFixed(2)}
                         </span>
                       </div>
                     )}
@@ -3887,10 +4067,10 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                               {viewInv.invoiceNumber} · {effectiveCategoryScope === 'watch' ? t('Watch Items') : t('Mobile Items')} ({loadedCombinedSlice.matchingItems.length}/{loadedCombinedSlice.fullItemCount})
                             </span>
                             <span className="font-mono ltr-keep">
-                              {effectiveCategoryScope === 'watch' ? t('Watch') : t('Mobile')}: {erpStore.formatMoney(loadedCombinedSlice.matchingTotal, viewInv.currency)}
+                              {effectiveCategoryScope === 'watch' ? t('Watch') : t('Mobile')}: {erpStore.formatMoney(loadedCombinedSlice.matchingTotal, currency)}
                             </span>
                             <span className="font-mono text-slate-600 dark:text-slate-300 ltr-keep">
-                              ({t('Full Bill')}: {erpStore.formatMoney(loadedCombinedSlice.fullTotal, viewInv.currency)})
+                              ({t('Full Bill')}: {erpStore.formatMoney(loadedCombinedSlice.fullTotal, currency)})
                             </span>
                           </span>
                         </td>
@@ -4292,8 +4472,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                               }
                             >
                               {itemProfit < 0
-                                ? `${t('Loss')}: -QAR ${Math.abs(itemProfit).toFixed(2)}`
-                                : `${t('Profit')}: QAR ${itemProfit.toFixed(2)}`}
+                                ? `${t('Loss')}: -${currency} ${Math.abs(itemProfit).toFixed(2)}`
+                                : `${t('Profit')}: ${currency} ${itemProfit.toFixed(2)}`}
                             </div>
                           )}
                         </td>
@@ -4653,7 +4833,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                               <div className="text-right font-mono tabular-nums leading-tight ltr-keep">
                                 {canSeeSellingPrice && (
                                   <div className="text-[11px] font-black text-emerald-700 dark:text-emerald-400">
-                                    QAR {resolvedSell % 1 === 0 ? resolvedSell.toFixed(0) : resolvedSell.toFixed(2)}
+                                    {currency} {resolvedSell % 1 === 0 ? resolvedSell.toFixed(0) : resolvedSell.toFixed(2)}
                                   </div>
                                 )}
                                 <div className="text-[9.5px] font-bold text-amber-700 dark:text-amber-300">
@@ -4829,8 +5009,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                                   }`}
                                 >
                                   {itemProfit < 0
-                                    ? `${t('Loss')}: -QAR ${Math.abs(itemProfit).toFixed(2)}`
-                                    : `${t('Profit')}: QAR ${itemProfit.toFixed(2)}`}
+                                    ? `${t('Loss')}: -${currency} ${Math.abs(itemProfit).toFixed(2)}`
+                                    : `${t('Profit')}: ${currency} ${itemProfit.toFixed(2)}`}
                                 </span>
                               )}
                             </div>
@@ -4973,11 +5153,11 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                 />
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[10px] tabular-nums px-0.5">
                   <span className="text-slate-500 dark:text-slate-400 truncate">
-                    {t('Cost')}: <span className="ltr-keep">{canRevealCost ? `QAR ${totalCartCost.toFixed(2)}` : MASKED_COST_TEXT}</span>
+                    {t('Cost')}: <span className="ltr-keep">{canRevealCost ? `${currency} ${totalCartCost.toFixed(2)}` : MASKED_COST_TEXT}</span>
                   </span>
                   {canSeeItemWiseProfit && (
                     <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
-                      {t('Sale')}: <span className="ltr-keep">QAR {Math.max(0, taxable - cartCardDeduction).toFixed(2)}</span>
+                      {t('Sale')}: <span className="ltr-keep">{currency} {Math.max(0, taxable - cartCardDeduction).toFixed(2)}</span>
                     </span>
                   )}
                   {canSeeItemWiseProfit && (
@@ -4986,7 +5166,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         ? `${t('Loss')}: `
                         : `${t('Est. Profit')}: `}
                       <span className="ltr-keep">
-                        {totalCartProfit < 0 ? `-QAR ${Math.abs(totalCartProfit).toFixed(2)}` : `QAR ${totalCartProfit.toFixed(2)}`}
+                        {totalCartProfit < 0 ? `-${currency} ${Math.abs(totalCartProfit).toFixed(2)}` : `${currency} ${totalCartProfit.toFixed(2)}`}
                       </span>
                     </span>
                   )}
@@ -5017,7 +5197,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   {paymentMethod !== 'credit' && paymentMethod !== 'split' && (
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {paymentMethod === 'cash' ? t('Cash Received') : t('Paid (QAR)')}:
+                        {paymentMethod === 'cash' ? t('Cash Received') : `${t('Paid')} (${currency})`}:
                       </span>
                       <input
                         type="text"
@@ -5114,7 +5294,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                 ) : paymentMethod === 'credit' ? (
                   <div className="flex justify-between items-center text-[11px] text-amber-700 dark:text-amber-400">
                     <span>{t('Credit / Balance Due')}</span>
-                    <span className="font-mono font-semibold tabular-nums ltr-keep">QAR {balance.toFixed(2)}</span>
+                    <span className="font-mono font-semibold tabular-nums ltr-keep">{currency} {balance.toFixed(2)}</span>
                   </div>
                 ) : null}
 
@@ -5122,13 +5302,13 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   <div className="px-2 py-1.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 space-y-1.5 text-[10px] font-mono">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-slate-600 dark:text-slate-300 ltr-keep">
-                        {t('Bank Fee')} ({cardSettlementPreview.cardFeePercent}%): -QAR {cardSettlementPreview.cardFeeAmount.toFixed(2)} · {t('Service')}: -QAR {cardSettlementPreview.cardServiceChargeAmount.toFixed(2)}
+                        {t('Bank Fee')} ({cardSettlementPreview.cardFeePercent}%): -{currency} {cardSettlementPreview.cardFeeAmount.toFixed(2)} · {t('Service')}: -{currency} {cardSettlementPreview.cardServiceChargeAmount.toFixed(2)}
                         {cardSettlementPreview.cardTipsAmount > 0 && (
-                          <> · {t('Tips')}: -QAR {cardSettlementPreview.cardTipsAmount.toFixed(2)}</>
+                          <> · {t('Tips')}: -{currency} {cardSettlementPreview.cardTipsAmount.toFixed(2)}</>
                         )}
                       </span>
                       <span className="font-semibold text-emerald-700 dark:text-emerald-300 ltr-keep tabular-nums">
-                        {t('Net Received')}: QAR {Number.isInteger(cardSettlementPreview.cardNetAmount) ? cardSettlementPreview.cardNetAmount.toFixed(0) : cardSettlementPreview.cardNetAmount.toFixed(2)}
+                        {t('Net Received')}: {currency} {Number.isInteger(cardSettlementPreview.cardNetAmount) ? cardSettlementPreview.cardNetAmount.toFixed(0) : cardSettlementPreview.cardNetAmount.toFixed(2)}
                       </span>
                     </div>
                     {cardSettlementPreview.roundingValidationError && parsedManualCardNet === undefined && (
@@ -5190,7 +5370,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         disabled={isLockedViewOnly}
                         value={cardTipsAmountInput}
                         onChange={(e) => setCardTipsAmountInput(e.target.value)}
-                        placeholder={t('Tips Amount (QAR)')}
+                        placeholder={`${t('Tips Amount')} (${currency})`}
                         className="w-28 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded px-1.5 py-0.5 text-[10px] font-mono text-slate-900 dark:text-white disabled:opacity-55"
                       />
                     </div>
@@ -5204,7 +5384,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                           disabled={isLockedViewOnly}
                           value={cardManualNetInput}
                           onChange={(e) => setCardManualNetInput(e.target.value)}
-                          placeholder={t('Manual Net Override (QAR)')}
+                          placeholder={`${t('Manual Net Override')} (${currency})`}
                           className="w-32 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded px-1.5 py-0.5 text-[10px] font-mono text-slate-900 dark:text-white disabled:opacity-55"
                         />
                         <input
@@ -5277,7 +5457,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                 <div key={h.id} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
                   <div className="flex justify-between font-bold text-slate-900 dark:text-white">
                     <span className="font-mono ltr-keep">{h.invoiceNumber}</span>
-                    <span className="text-amber-700 dark:text-amber-400 font-mono ltr-keep">QAR {h.grandTotal.toFixed(2)}</span>
+                    <span className="text-amber-700 dark:text-amber-400 font-mono ltr-keep">{currency} {h.grandTotal.toFixed(2)}</span>
                   </div>
                   <div className="text-slate-600 dark:text-slate-400">{t('Customer')}: {h.customerName}</div>
                   <div className="text-slate-500">{h.items.length} {t('item(s)')} · <span className="ltr-keep">{h.saleDate}</span></div>
@@ -5470,7 +5650,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                           {row.quantity}
                         </td>
                         <td className="p-2.5 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap ltr-keep">
-                          {erpStore.formatMoney(row.total, (row.currency || 'QAR') as CurrencyCode)}
+                          {erpStore.formatMoney(row.total, currency)}
                         </td>
                       </tr>
                     ))}
@@ -5544,10 +5724,10 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                       {s.customerPhone && <div className="text-[10px] text-slate-500 font-mono leading-tight ltr-keep">{s.customerPhone}</div>}
                     </td>
                     <td className="px-2.5 py-2 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap ltr-keep">
-                      {erpStore.formatMoney(erpStore.getSaleNetRevenue(s), s.currency)}
+                      {erpStore.formatMoney(erpStore.getSaleNetRevenue(s), currency)}
                     </td>
                     <td className="px-2.5 py-2 text-right font-mono text-amber-700 dark:text-amber-400 whitespace-nowrap ltr-keep">
-                      QAR {s.balance.toFixed(2)}
+                      {currency} {s.balance.toFixed(2)}
                     </td>
                     <td className="px-2.5 py-2 whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -5952,7 +6132,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                                 })()}
                               </span>
                               <span className="font-black text-emerald-700 dark:text-emerald-400 ltr-keep">
-                                {canSeeSellingPrice ? `QAR ${resolveFastProductSellPrice(it).toFixed(2)}` : '***'}
+                                {canSeeSellingPrice ? `${currency} ${resolveFastProductSellPrice(it).toFixed(2)}` : '***'}
                               </span>
                             </div>
                           </div>
@@ -5981,7 +6161,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80">{t('Product Name')}</th>
                         <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center">{t('Branch Stock')}</th>
                         <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-right">{t('Cost / Code')}</th>
-                        <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-right">{t('Sell (QAR)')}</th>
+                        <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-right">{`${t('Sell')} (${currency})`}</th>
                         <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center w-32">{t('Add')}</th>
                       </tr>
                     </thead>
@@ -6298,7 +6478,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="text-slate-600 dark:text-slate-400 font-semibold block mb-1">{t('Cash to Collect')} ({assignDriverInvoice.currency || 'QAR'}) *</label>
+              <label className="text-slate-600 dark:text-slate-400 font-semibold block mb-1">{t('Cash to Collect')} ({currency}) *</label>
               <NumericInput
                 mode="decimal"
                 min={0.01}
@@ -6812,7 +6992,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                       <div className="text-right font-mono tabular-nums leading-tight">
                         {canSeeSellingPrice && (
                           <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 ltr-keep">
-                            QAR {resolvedSell % 1 === 0 ? resolvedSell.toFixed(0) : resolvedSell.toFixed(2)}
+                            {currency} {resolvedSell % 1 === 0 ? resolvedSell.toFixed(0) : resolvedSell.toFixed(2)}
                           </div>
                         )}
                         <div className="text-[10px] text-amber-700 dark:text-amber-300 ltr-keep">
@@ -6942,7 +7122,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                           <div className="text-right">
                             <div className="text-[10px] text-slate-500">{t('Sell')}</div>
                             <div className="text-xs font-black text-slate-900 dark:text-white">
-                              QAR {Number(b.sellingPrice || resolveFastProductSellPrice(batchPickerState.fp)).toFixed(2)}
+                              {currency} {Number(b.sellingPrice || resolveFastProductSellPrice(batchPickerState.fp)).toFixed(2)}
                             </div>
                           </div>
                         )}

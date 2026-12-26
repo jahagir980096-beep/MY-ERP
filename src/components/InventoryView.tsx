@@ -41,6 +41,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { expenseProductAndAtmService } from '../services/expenseProductAndAtmService';
 import { EmployeeUser, NoStockTargetCategory, NoStockWorkKind } from '../types/erp';
 import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, isSuperAdmin, isReadOnlySupervisor, normalizeDisplayedPriceCode, canEditSellingPrice, canEditBarcodePrintPrice } from '../services/security';
@@ -817,11 +818,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           'Status': p.statusLabel,
         };
         if (canViewCost) {
-          base['Purchase Cost (QAR)'] = p.purchaseCost;
-          base['Avg Purchase Cost (QAR)'] = p.averagePurchaseCost;
+          base[`Purchase Cost (${normalizeCurrencyCode(erpStore.settings?.currency)})`]  = p.purchaseCost;
+          base[`Avg Purchase Cost (${normalizeCurrencyCode(erpStore.settings?.currency)})`]  = p.averagePurchaseCost;
         }
         if (canViewSelling) {
-          base['Selling Price (QAR)'] = p.sellingPrice;
+          base[`Selling Price (${normalizeCurrencyCode(erpStore.settings?.currency)})`]  = p.sellingPrice;
         }
         base[canViewCost ? 'Stock Value (Cost QAR)' : 'Stock Value (Retail QAR)'] = canViewCost
           ? p.totalStockCostValue
@@ -3826,7 +3827,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="text-amber-700 dark:text-amber-300 block mb-1 font-bold">
-                        {t('Purchase Price (QAR)')}
+                        {`${t('Purchase Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                       </label>
                       <NumericInput
                         mode="decimal"
@@ -3847,7 +3848,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </div>
                     <div>
                       <label className="text-emerald-700 dark:text-emerald-300 block mb-1 font-bold">
-                        {t('Selling Price (QAR)')} {!allowEditSelling ? `• ${t('Locked')}` : ''}
+                        {`${t('Selling Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`} {!allowEditSelling ? `• ${t('Locked')}` : ''}
                       </label>
                       <NumericInput
                         mode="decimal"
@@ -4157,7 +4158,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="text-amber-700 dark:text-amber-300 block mb-1 font-bold">
-                          {t('4. Purchase Rate / Cost Price (QAR)')}
+                          {`${t('4. Purchase Rate / Cost Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                         </label>
                         <NumericInput
                           mode="decimal"
@@ -4194,7 +4195,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                       <div>
                         <label className="text-emerald-700 dark:text-emerald-300 block mb-1 font-bold">
-                          {t('5. Selling Rate (QAR)')} {!allowEditSelling ? `• ${t('Locked')}` : ''}
+                          {`${t('5. Selling Rate')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`} {!allowEditSelling ? `• ${t('Locked')}` : ''}
                         </label>
                         <NumericInput
                           mode="decimal"
@@ -4204,13 +4205,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           disabled={!allowEditSelling}
                           value={Number(sellingPrice) || 0}
                           onChangeValue={(v) => setSellingPrice(v === 0 ? '' : String(v))}
-                          placeholder={t('Selling / Service charge (QAR)')}
+                          placeholder={`${t('Selling / Service charge')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                           className="w-full bg-white dark:bg-slate-950 border border-emerald-400 dark:border-emerald-500/40 rounded-xl px-3 py-2 text-base md:text-xs text-emerald-700 dark:text-emerald-300 font-mono font-bold disabled:opacity-60"
                         />
                       </div>
                       <div>
                         <label className="text-indigo-700 dark:text-indigo-300 block mb-1 font-bold">
-                          {t('Barcode Print Price (MRP / Shelf Price) (QAR)')}
+                          {`${t('Barcode Print Price (MRP / Shelf Price)')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                         </label>
                         <NumericInput
                           mode="decimal"
@@ -4455,7 +4456,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="text-amber-700 dark:text-amber-300 block mb-1 font-bold">
-                          {t('Purchase Price (QAR)')}
+                          {`${t('Purchase Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                         </label>
                         <NumericInput
                           mode="decimal"
@@ -4476,7 +4477,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       </div>
                       <div>
                         <label className="text-emerald-700 dark:text-emerald-300 block mb-1 font-bold">
-                          {t('Selling Price (QAR)')} {!allowEditSelling ? `• ${t('Locked')}` : ''}
+                          {`${t('Selling Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`} {!allowEditSelling ? `• ${t('Locked')}` : ''}
                         </label>
                         <NumericInput
                           mode="decimal"
@@ -4486,7 +4487,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           disabled={!allowEditSelling}
                           value={Number(sellingPrice) || 0}
                           onChangeValue={(v) => setSellingPrice(v === 0 ? '' : String(v))}
-                          placeholder={t('Selling price (QAR)')}
+                          placeholder={`${t('Selling price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                           className="w-full bg-white dark:bg-slate-950 border border-emerald-400 dark:border-emerald-500/40 rounded-xl px-3 py-2 text-base md:text-xs text-emerald-700 dark:text-emerald-300 font-mono font-bold disabled:opacity-60"
                         />
                       </div>
@@ -4813,7 +4814,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </div>
                     <div>
                       <label className="text-emerald-700 dark:text-emerald-300 block mb-1 font-bold">
-                        {t('Service Charge / Selling Price (QAR)')}
+                        {`${t('Service Charge / Selling Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                       </label>
                       <NumericInput
                         mode="decimal"
@@ -4823,7 +4824,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         disabled={!allowEditSelling}
                         value={Number(sellingPrice) || 0}
                         onChangeValue={(v) => setSellingPrice(v === 0 ? '' : String(v))}
-                        placeholder={t('Service charge (QAR)')}
+                        placeholder={`${t('Service charge')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                         className="w-full bg-white dark:bg-slate-950 border border-emerald-400 dark:border-emerald-500/40 rounded-xl px-3 py-2 text-base md:text-xs text-emerald-700 dark:text-emerald-300 font-mono font-bold disabled:opacity-60"
                       />
                     </div>
@@ -5302,7 +5303,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="text-amber-700 dark:text-amber-300 block mb-1 font-bold">
-                          {t('4. Purchase Rate / Cost Price (QAR)')}
+                          {`${t('4. Purchase Rate / Cost Price')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                         </label>
                         <NumericInput
                           mode="decimal"
@@ -5355,7 +5356,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       </div>
                       <div>
                         <label className="text-indigo-700 dark:text-indigo-300 block mb-1 font-bold">
-                          {t('Barcode Print Price (MRP / Shelf Price) (QAR)')}
+                          {`${t('Barcode Print Price (MRP / Shelf Price)')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                         </label>
                         <NumericInput
                           mode="decimal"

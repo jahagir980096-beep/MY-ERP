@@ -20,6 +20,7 @@ import type {
   WatchItem,
 } from '../types/erp';
 import { autoTranslateText } from './autoTranslate';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 
 export interface ResolvedBranchScope {
   mode: BranchAccessMode;
@@ -1128,11 +1129,18 @@ export function resolveSupervisorStoreHeader(
     branch?.address?.trim() ||
     '';
 
+  const LEGACY_DUMMY_CR_NUMBERS = new Set(['10984523/qar', '10984523']);
+  const cleanCr = (val?: string | null): string => {
+    const t = String(val || '').trim();
+    if (!t) return '';
+    return LEGACY_DUMMY_CR_NUMBERS.has(t.toLowerCase()) ? '' : t;
+  };
+
   const crNumber =
-    customCr ||
-    settings?.crNumber?.trim() ||
-    voucher?.branchCrNumber?.trim() ||
-    branch?.taxGstNumber?.trim() ||
+    cleanCr(customCr) ||
+    cleanCr(settings?.crNumber) ||
+    cleanCr(voucher?.branchCrNumber) ||
+    cleanCr(branch?.taxGstNumber) ||
     '';
 
   const logoUrl =
@@ -1215,22 +1223,22 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
     kv('Driver:', voucher.driverName),
     kv('Supervisor:', displaySupervisor),
     line,
-    kv('Cash Closing:', `QAR ${voucher.cashClosingAmount.toFixed(2)}`),
-    kv('Driver Recv:', `QAR ${voucher.driverReceivedAmount.toFixed(2)}`),
-    kv('Sup. Recv:', `QAR ${voucher.supervisorReceivedAmount.toFixed(2)}`),
-    kv('Prev Pending:', `QAR ${voucher.previousPendingAmount.toFixed(2)}`),
-    kv('Remaining:', `QAR ${voucher.remainingAmount.toFixed(2)}`),
+    kv('Cash Closing:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.cashClosingAmount.toFixed(2)}`),
+    kv('Driver Recv:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.driverReceivedAmount.toFixed(2)}`),
+    kv('Sup. Recv:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.supervisorReceivedAmount.toFixed(2)}`),
+    kv('Prev Pending:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.previousPendingAmount.toFixed(2)}`),
+    kv('Remaining:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.remainingAmount.toFixed(2)}`),
     Math.abs(voucher.cashDifference) > 0.009
-      ? kv('Difference:', `QAR ${voucher.cashDifference.toFixed(2)}`)
+      ? kv('Difference:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.cashDifference.toFixed(2)}`)
       : '',
     ...(voucher.includedReceiveDetails && voucher.includedReceiveDetails.length > 0
       ? [
           line,
           `INCLUDED RECEIPTS (${voucher.includedReceiveDetails.length}):`,
           ...voucher.includedReceiveDetails.map((d) =>
-            kv(`${d.receiveRefNumber} ${d.driverName.slice(0, 11)}`, `QAR ${d.amount.toFixed(2)}`),
+            kv(`${d.receiveRefNumber} ${d.driverName.slice(0, 11)}`, `${normalizeCurrencyCode(settings?.currency)} ${d.amount.toFixed(2)}`),
           ),
-          kv('TOTAL VOUCHER:', `QAR ${voucher.supervisorReceivedAmount.toFixed(2)}`),
+          kv('TOTAL VOUCHER:', `${normalizeCurrencyCode(settings?.currency)} ${voucher.supervisorReceivedAmount.toFixed(2)}`),
         ]
       : []),
     line,
@@ -1252,10 +1260,10 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
 /**
  * Generates 52x25mm (203 DPI: 416x200 dots) ZPL barcode sticker for Zebra GC420t.
  */
-export function buildZebraVoucherZpl(voucher: DailyCashVoucher): string {
+export function buildZebraVoucherZpl(voucher: DailyCashVoucher, currency?: string): string {
   const code = voucher.voucherNumber.replace(/[^A-Za-z0-9-]/g, '');
   const branch = (voucher.branchName || 'BRANCH').slice(0, 22);
-  const amt = `QAR ${voucher.supervisorReceivedAmount.toFixed(2)}`;
+  const amt = `${normalizeCurrencyCode(currency)} ${voucher.supervisorReceivedAmount.toFixed(2)}`;
   return [
     '^XA',
     '^PW416',

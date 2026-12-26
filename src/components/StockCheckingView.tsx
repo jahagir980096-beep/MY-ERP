@@ -25,6 +25,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import {
   EmployeeUser,
   StockCheckItem,
@@ -780,7 +781,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
       setActiveBillModal(bill);
       setStatusBanner({
         type: 'ok',
-        text: `Generated Shortage Bill ${bill.billNumber} (${bill.totalShortQty} units, QAR ${bill.totalShortValue.toFixed(2)}).`,
+        text: `Generated Shortage Bill ${bill.billNumber} (${bill.totalShortQty} units, ${normalizeCurrencyCode(erpStore.settings?.currency)} ${bill.totalShortValue.toFixed(2)}).`,
       });
     } catch (err: any) {
       setStatusBanner({ type: 'err', text: err?.message || 'Failed to generate shortage bill.' });
@@ -1435,7 +1436,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                               if (canSeeCost) {
                                 return (
                                   <span>
-                                    QAR {it.costPrice.toFixed(2)}
+                                    {normalizeCurrencyCode(erpStore.settings?.currency)} {it.costPrice.toFixed(2)}
                                     {autoCode && (
                                       <span className="ms-1 text-[9.5px] font-bold text-amber-700 dark:text-amber-300">
                                         {autoCode}
@@ -1717,7 +1718,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-bold text-pink-700 dark:text-pink-300">
-                      {canSeeCost ? `QAR ${bill.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
+                      {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${bill.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
                     </span>
                     <button
                       type="button"
@@ -1766,7 +1767,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                       <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap">{bill.createdByName}</td>
                       <td className={`border border-slate-300 dark:border-slate-700 px-2 py-1 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-semibold ltr-keep`}>{bill.totalShortQty} PCS</td>
                       <td className={`border border-slate-300 dark:border-slate-700 px-2 py-1 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-semibold ltr-keep`}>
-                        {canSeeCost ? `QAR ${bill.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
+                        {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${bill.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
                       </td>
                       <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 whitespace-nowrap">
                         <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
@@ -1882,10 +1883,10 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                       <td className={`border border-slate-300 dark:border-slate-600 px-2 py-1 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums`}>{it.physicalCount}</td>
                       <td className={`border border-slate-300 dark:border-slate-600 px-2 py-1 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-semibold text-indigo-600 dark:text-indigo-300`}>{it.excessQty}</td>
                       <td className={`border border-slate-300 dark:border-slate-600 px-2 py-1 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums whitespace-nowrap ltr-keep`}>
-                        {canSeeCost ? `QAR ${it.costPrice.toFixed(2)}` : MASKED_COST_TEXT}
+                        {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${it.costPrice.toFixed(2)}` : MASKED_COST_TEXT}
                       </td>
                       <td className={`border border-slate-300 dark:border-slate-600 px-2 py-1 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-semibold whitespace-nowrap ltr-keep`}>
-                        {canSeeCost ? `QAR ${(it.excessQty * it.costPrice).toFixed(2)}` : MASKED_COST_TEXT}
+                        {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${(it.excessQty * it.costPrice).toFixed(2)}` : MASKED_COST_TEXT}
                       </td>
                     </tr>
                   ))
@@ -2266,7 +2267,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                     <th className="border border-slate-300 px-2.5 py-2 text-right">Physical</th>
                     <th className="border border-slate-300 px-2.5 py-2 text-right">Short Qty</th>
                     <th className="border border-slate-300 px-2.5 py-2 text-right">Unit Cost</th>
-                    <th className="border border-slate-300 px-2.5 py-2 text-right">Total (QAR)</th>
+                    <th className="border border-slate-300 px-2.5 py-2 text-right">Total ({normalizeCurrencyCode(erpStore.settings?.currency)})</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2297,7 +2298,7 @@ export const StockCheckingView: React.FC<StockCheckingViewProps> = ({ currentUse
                     </td>
                     <td className="border border-slate-300 px-2.5 py-2" />
                     <td className="border border-slate-300 px-2.5 py-2 text-right font-mono text-rose-700">
-                      {canSeeCost ? `QAR ${activeBillModal.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
+                      {canSeeCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${activeBillModal.totalShortValue.toFixed(2)}` : MASKED_COST_TEXT}
                     </td>
                   </tr>
                 </tfoot>

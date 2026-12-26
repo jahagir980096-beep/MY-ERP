@@ -8,6 +8,7 @@ import {
   PurchaseReturnStatus,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { isReadOnlySupervisor } from '../services/security';
 import { getQatarTodayYmd, getQatarYear } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -1134,7 +1135,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                       : '';
                   return (
                     <option key={s.id} value={s.id}>
-                      {s.invoiceNumber} — {s.customerName} (QAR {Number(s.grandTotal || 0).toFixed(2)}){statusTag}
+                      {s.invoiceNumber} — {s.customerName} ({normalizeCurrencyCode(erpStore.settings?.currency)} {Number(s.grandTotal || 0).toFixed(2)}){statusTag}
                     </option>
                   );
                 })}
@@ -1261,7 +1262,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
             <div className="grid grid-cols-2 gap-2 items-end">
               <div>
                 <label className="text-slate-600 dark:text-slate-300 block mb-0.5 font-semibold">
-                  {t('Refund Amount (QAR)')}
+                  {`${t('Refund Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                 </label>
                 <input
                   type="number"
@@ -1304,7 +1305,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
             >
               {isSubmittingSalesReturn
                 ? t('Processing...')
-                : `${t('Process Sales Return')} (QAR ${effectiveSaleRefundAmount.toFixed(2)})`}
+                : `${t('Process Sales Return')} (${normalizeCurrencyCode(erpStore.settings?.currency)} ${effectiveSaleRefundAmount.toFixed(2)})`}
             </button>
           </form>
 
@@ -1326,7 +1327,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                     </div>
                     <div className="text-end shrink-0">
                       <div className="font-mono font-black text-rose-600 dark:text-rose-400">
-                        QAR {Number(r.totalRefund || 0).toFixed(2)}
+                        {normalizeCurrencyCode(erpStore.settings?.currency)} {Number(r.totalRefund || 0).toFixed(2)}
                       </div>
                       <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-pink-50 dark:bg-pink-950/60 border border-pink-200 dark:border-pink-800 text-pink-700 dark:text-pink-300">
                         {r.condition === 'good_restock' ? t('Restock') : r.condition === 'damaged' ? t('Damaged') : t('Faulty')}
@@ -1457,7 +1458,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                     </div>
                   </div>
                   <div className="text-end shrink-0 font-mono font-black text-pink-700 dark:text-pink-300">
-                    QAR {Number(r.returnAmount || 0).toFixed(2)}
+                    {normalizeCurrencyCode(erpStore.settings?.currency)} {Number(r.returnAmount || 0).toFixed(2)}
                     <div className="text-[10px] font-normal text-slate-500">
                       {t('Cash Rec.')}: {Number(r.cashReceivedAmount || 0).toFixed(2)}
                     </div>
@@ -1510,7 +1511,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   <th className="p-2">{t('Items')}</th>
                   <th className="p-2">{t('Status')}</th>
                   <th className="p-2 text-end">{t('Cash Rec.')}</th>
-                  <th className="p-2 text-end">{t('Amount (QAR)')}</th>
+                  <th className="p-2 text-end">{`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</th>
                   <th className="p-2 text-end">{t('Action')}</th>
                 </tr>
               </thead>
@@ -1686,7 +1687,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                               {prod.productCode ? `Code: ${prod.productCode} · ` : ''}
                               {prod.barcode ? `BC: ${prod.barcode}` : 'BC: -'}
                               {desc ? ` · ${desc}` : ''}
-                              {` · Cost: QAR ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
+                              {` · Cost: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
                             </div>
                           </div>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800 shrink-0">
@@ -1714,7 +1715,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   </div>
                 </div>
                 <div className="text-end font-mono font-extrabold text-xs text-pink-700 dark:text-pink-300 shrink-0">
-                  QAR {supplierPurchaseStats.amount.toFixed(2)}
+                  {normalizeCurrencyCode(erpStore.settings?.currency)} {supplierPurchaseStats.amount.toFixed(2)}
                 </div>
               </div>
             </div>
@@ -1751,7 +1752,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                   </div>
                   <div className="grid grid-cols-3 gap-2 items-end text-[10.5px]">
                     <div>
-                      <span className="text-slate-500 block mb-0.5">{t('Cost (QAR)')}</span>
+                      <span className="text-slate-500 block mb-0.5">{`${t('Cost')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</span>
                       <input
                         type="number"
                         step="0.01"
@@ -1800,7 +1801,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                     <th className="p-1.5 w-32 border-e border-pink-200/70 dark:border-slate-800">{t('Item Code')}</th>
                     <th className="p-1.5 w-36 border-e border-pink-200/70 dark:border-slate-800">{t('Barcode')}</th>
                     <th className="p-1.5 min-w-[230px] border-e border-pink-200/70 dark:border-slate-800">{t('Description')}</th>
-                    <th className="p-1.5 text-end w-24 border-e border-pink-200/70 dark:border-slate-800">{t('Cost (QAR)')}</th>
+                    <th className="p-1.5 text-end w-24 border-e border-pink-200/70 dark:border-slate-800">{`${t('Cost')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</th>
                     <th className="p-1.5 text-center w-22 border-e border-pink-200/70 dark:border-slate-800">{t('Return Qty')}</th>
                     <th className="p-1.5 text-end w-24 border-e border-pink-200/70 dark:border-slate-800">{t('Amount')}</th>
                     <th className="p-1.5 text-center w-14">{t('Action')}</th>
@@ -1860,7 +1861,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                                     {prod.productCode ? `${prod.productCode} · ` : ''}
                                     {prod.barcode || '-'}
                                     {pDesc ? ` · ${pDesc}` : ''}
-                                    {` · Cost: QAR ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
+                                    {` · Cost: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
                                   </div>
                                 </div>
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 shrink-0">
@@ -2071,17 +2072,17 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                 </div>
                 <div className="erp-totals-item flex items-center gap-1.5">
                   <span className="erp-totals-label text-slate-600 dark:text-slate-300 font-semibold uppercase">{t('Cash Rec.')}:</span>
-                  <span className="erp-totals-value font-mono font-bold text-emerald-700 dark:text-emerald-300 ltr-keep">QAR {parsedCashReceived.toFixed(2)}</span>
+                  <span className="erp-totals-value font-mono font-bold text-emerald-700 dark:text-emerald-300 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {parsedCashReceived.toFixed(2)}</span>
                 </div>
                 <div className="erp-totals-item flex items-center gap-1.5">
                   <span className="erp-totals-label text-slate-600 dark:text-slate-300 font-semibold uppercase">{t('Payable Adj.')}:</span>
-                  <span className="erp-totals-value font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">QAR {supplierPayableReductionPreview.toFixed(2)}</span>
+                  <span className="erp-totals-value font-mono font-bold text-pink-700 dark:text-pink-300 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {supplierPayableReductionPreview.toFixed(2)}</span>
                 </div>
               </div>
               <div className="erp-totals-item ms-auto flex items-center gap-2 pl-3 border-s border-pink-200 dark:border-pink-800">
                 <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase whitespace-nowrap">{t('Total')}:</span>
                 <span className="text-sm sm:text-base font-black font-mono text-pink-700 dark:text-pink-300 tabular-nums whitespace-nowrap ltr-keep">
-                  QAR {totalReturnAmount.toFixed(2)}
+                  {normalizeCurrencyCode(erpStore.settings?.currency)} {totalReturnAmount.toFixed(2)}
                 </span>
               </div>
             </div>
@@ -2106,7 +2107,7 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
 
               <div className="md:col-span-2">
                 <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block mb-0.5">
-                  {t('Cash Received (QAR)')}
+                  {`${t('Cash Received')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                 </label>
                 <input
                   type="number"

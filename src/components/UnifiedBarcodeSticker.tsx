@@ -20,6 +20,7 @@ import { BarcodeSvg, UNIFIED_LABEL_FONT_FAMILY } from './BarcodeSvg';
 import { cleanBarcodeSpecPart, sanitizeEnglishShopName } from '../utils/qrCode';
 import { CurrencyCode, BranchBarcodePrinterConfig, EmployeeUser } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { resolveTranslatedName } from '../services/autoTranslate';
 import { DEFAULT_PRICE_CODE_MAPPING, isAdminRole, normalizeDisplayedPriceCode } from '../services/security';
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
@@ -330,18 +331,20 @@ export function sanitizeNumericSellingPrice(
   return Math.round(num * 100) / 100;
 }
 
-export function formatStrictStickerPrice(amount: number, currency: CurrencyCode = 'QAR'): string {
+export function formatStrictStickerPrice(amount: number, currency?: CurrencyCode): string {
   if (!Number.isFinite(amount) || amount <= 0) return '';
-  const converted = erpStore.convertFromBaseQar(amount, currency);
+  const activeCurrency = normalizeCurrencyCode(currency || erpStore.settings?.currency);
+  const converted = erpStore.convertFromBaseQar(amount, activeCurrency);
   const formatted = converted.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  return `${currency} ${formatted}`;
+  return `${activeCurrency} ${formatted}`;
 }
 
-export function formatZeroStickerPrice(currency: CurrencyCode = 'QAR'): string {
-  return `${currency || 'QAR'} 00.00`;
+export function formatZeroStickerPrice(currency?: CurrencyCode): string {
+  const activeCurrency = normalizeCurrencyCode(currency || erpStore.settings?.currency);
+  return `${activeCurrency} 00.00`;
 }
 
 export function stripSpecFromTitle(nameEn: string, spec: string): string {
@@ -413,7 +416,7 @@ export function buildUnifiedStickerItem(
     currency?: CurrencyCode;
   },
   priceMap: Record<string, string> = erpStore.settings.priceCodeMapping || DEFAULT_PRICE_CODE_MAPPING,
-  currency: CurrencyCode = erpStore.settings.currency || 'QAR'
+  currency: CurrencyCode = normalizeCurrencyCode(erpStore.settings?.currency)
 ): UnifiedStickerItem {
   const nameEn = ensureNetworkTagInName(
     (raw.nameEn || raw.productName || raw.description || 'Product').trim(),
@@ -687,7 +690,7 @@ export function buildUnifiedStickerItem(
     itemCode,
     color: raw.color,
     warrantyPeriod: raw.warrantyPeriod,
-    currency: raw.currency || currency,
+    currency: normalizeCurrencyCode(currency || erpStore.settings?.currency),
   };
 }
 
@@ -716,8 +719,8 @@ export function toZebraRenderableItem(
     ram: item.ram,
     storage: item.storage,
     priceCode: canViewPricePoints ? item.priceCode : undefined,
-    sellingPriceText: effectivePrice > 0 ? formatStrictStickerPrice(effectivePrice, item.currency || 'QAR') : '',
-    currency: item.currency || 'QAR',
+    sellingPriceText: effectivePrice > 0 ? formatStrictStickerPrice(effectivePrice, normalizeCurrencyCode(erpStore.settings?.currency)) : '',
+    currency: normalizeCurrencyCode(erpStore.settings?.currency),
     distributorName: item.distributorName?.trim() || undefined,
     barcode: item.barcode,
     itemCode: safeFallbackItemCode || undefined,
@@ -1882,10 +1885,11 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
       : item.sellingPrice && item.sellingPrice > 0
       ? item.sellingPrice
       : 0;
+  const activeStickerCurrency = normalizeCurrencyCode(erpStore.settings?.currency);
   const priceText = cfg.showSellingPrice
     ? effectivePrice > 0
-      ? formatStrictStickerPrice(effectivePrice, item.currency || 'QAR')
-      : formatZeroStickerPrice(item.currency || 'QAR')
+      ? formatStrictStickerPrice(effectivePrice, activeStickerCurrency)
+      : formatZeroStickerPrice(activeStickerCurrency)
     : '';
   const showCodeValue = cfg.showPriceCode && canViewPricePoints && Boolean(item.priceCode);
   const canonicalBarcode = (item.barcode || item.itemCode || '000001').trim();

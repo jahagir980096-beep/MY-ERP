@@ -27,7 +27,7 @@ import {
 } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { printElementInHiddenIframe } from '../utils/directPrint';
-import { getCountryRulesForCurrency } from '../utils/countryRules';
+import { getCountryRulesForCurrency, normalizeCurrencyCode } from '../utils/countryRules';
 import { useCostVisibility } from '../contexts/CostVisibilityContext';
 import {
   buildEpsonTmU220DualCopyEscPosDocument,
@@ -755,8 +755,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     : 0;
   const tax = isService ? 0 : isSale ? saleInv?.tax || 0 : isPurchase ? purInv?.tax || 0 : 0;
   const discount = isService ? 0 : isSale ? saleInv?.discount || 0 : isPurchase ? purInv?.discount || 0 : 0;
-  const currency =
-    ((isSale || isPurchase) && (invoice as SalesInvoice | PurchaseInvoice).currency) || settings.currency || 'QAR';
+  const currency = normalizeCurrencyCode(settings.currency);
   const paymentMethod = isService
     ? 'cash'
     : isSale
@@ -2420,20 +2419,20 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                             </tr>
                             <tr className="border-b-[1.5px] border-[#781239] bg-white text-[9px]">
                               <th className="border-r border-[#781239] px-1 py-0.5 text-center w-14 font-medium">
-                                {secondaryLang !== 'none' && <div>ريال</div>}
+                                {secondaryLang !== 'none' && currency === 'QAR' && <div>ريال</div>}
                                 <div>{currency === 'QAR' ? 'Q.Rs.' : currency}</div>
                               </th>
                               <th className="border-r border-[#781239] px-1 py-0.5 text-center w-9 font-medium">
-                                {secondaryLang !== 'none' && <div>درهم</div>}
-                                <div>Dh.</div>
+                                {secondaryLang !== 'none' && currency === 'QAR' && <div>درهم</div>}
+                                <div>{currency === 'NPR' || currency === 'INR' ? 'Ps.' : 'Dh.'}</div>
                               </th>
                               <th className="border-r border-[#781239] px-1 py-0.5 text-center w-14 font-medium">
-                                {secondaryLang !== 'none' && <div>ريال</div>}
+                                {secondaryLang !== 'none' && currency === 'QAR' && <div>ريال</div>}
                                 <div>{currency === 'QAR' ? 'Q.Rs.' : currency}</div>
                               </th>
                               <th className="px-1 py-0.5 text-center w-9 font-medium">
-                                {secondaryLang !== 'none' && <div>درهم</div>}
-                                <div>Dh.</div>
+                                {secondaryLang !== 'none' && currency === 'QAR' && <div>درهم</div>}
+                                <div>{currency === 'NPR' || currency === 'INR' ? 'Ps.' : 'Dh.'}</div>
                               </th>
                             </tr>
                           </thead>

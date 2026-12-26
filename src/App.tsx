@@ -759,13 +759,30 @@ export default function App() {
       return true;
     };
 
+    let pendingAfterThrottleOrFlight = false;
+    const CONTINUOUS_BACKUP_DELAY_MS = 2_000;
+
     const runContinuousSilentBackup = async () => {
-      if (cancelled || inFlight) return;
+      if (cancelled) return;
       if (!canPersistSafeSnapshot()) return;
+      if (inFlight) {
+        pendingAfterThrottleOrFlight = true;
+        return;
+      }
       const now = Date.now();
-      if (now - lastContinuousSaveAt < 3_500) return;
+      const elapsed = now - lastContinuousSaveAt;
+      if (elapsed < CONTINUOUS_BACKUP_DELAY_MS) {
+        if (changeDebounceTimer === null) {
+          changeDebounceTimer = window.setTimeout(() => {
+            changeDebounceTimer = null;
+            void runContinuousSilentBackup();
+          }, Math.max(200, CONTINUOUS_BACKUP_DELAY_MS - elapsed));
+        }
+        return;
+      }
 
       inFlight = true;
+      pendingAfterThrottleOrFlight = false;
       lastContinuousSaveAt = now;
       try {
         const snapshotJson = erpStore.exportFullDatabase();
@@ -774,6 +791,10 @@ export default function App() {
         // Silent background task — never interrupt operator workflow
       } finally {
         inFlight = false;
+        if (!cancelled && pendingAfterThrottleOrFlight && changeDebounceTimer === null) {
+          pendingAfterThrottleOrFlight = false;
+          scheduleContinuousBackup();
+        }
       }
     };
 
@@ -785,7 +806,7 @@ export default function App() {
       changeDebounceTimer = window.setTimeout(() => {
         changeDebounceTimer = null;
         void runContinuousSilentBackup();
-      }, 4_000);
+      }, CONTINUOUS_BACKUP_DELAY_MS);
     };
 
     const maybeRunDailyBackup = async (fromActivity: boolean) => {
@@ -2963,11 +2984,6 @@ export default function App() {
 
   const handleExitBranchWorkspace = () => {
     requestBranchExit('dashboard');
-  };
-
-  const handleCurrencyChange = (currency: CurrencyCode) => {
-    if (!isAdmin || isSupervisor) return;
-    erpStore.updateSettings({ currency }, currentUser.name, currentUser.role);
   };
 
   const sidebarWidthClass =

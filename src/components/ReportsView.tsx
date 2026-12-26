@@ -14,6 +14,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { EmployeeUser, Party } from '../types/erp';
 import { canViewProfitAndCost, isAdminRole, isReadOnlySupervisor, isSuperAdmin } from '../services/security';
 import {
@@ -715,7 +716,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'sales_summary':
         return {
           title: t('Sales Summary Report'),
-          columns: ['Invoice #', 'Date', 'Branch', 'Dept', 'Customer', 'Method', 'Total (QAR)', 'Paid (QAR)', 'Due (QAR)'].map((c) => t(c)),
+          columns: ['Invoice #', 'Date', 'Branch', 'Dept', 'Customer', 'Method', `Total (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Paid (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Due (${normalizeCurrencyCode(erpStore.settings?.currency)})`].map((c) => t(c)),
           rows: sales.map((s) => {
             const effectiveTotal = erpStore.getSaleNetRevenue(s);
             const effectivePaid =
@@ -854,7 +855,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         }
         return {
           title: 'Department-Wise Sales Breakdown',
-          columns: ['Department', 'Invoices Count', 'Total Sales (QAR)', 'Discounts (QAR)', 'Collected / Profit (QAR)', 'Credit Due (QAR)'],
+          columns: ['Department', 'Invoices Count', `Total Sales (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Discounts (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Collected / Profit (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Credit Due (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: deptRows,
         };
       }
@@ -868,7 +869,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             selectedBranchId === 'ALL'
               ? 'Branch-Wise Consolidated Sales Report'
               : `Branch Sales Report — ${erpStore.getBranchName(selectedBranchId)}`,
-          columns: ['Branch Code', 'Branch Name', 'Invoices', 'Total Sales (QAR)', 'Expenses (QAR)', canViewProfit ? 'Est. Gross Profit (QAR)' : 'Status'],
+          columns: ['Branch Code', 'Branch Name', 'Invoices', `Total Sales (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Expenses (${normalizeCurrencyCode(erpStore.settings?.currency)})`, canViewProfit ? `Est. Gross Profit (${normalizeCurrencyCode(erpStore.settings?.currency)})` : 'Status'],
           rows: scopedBranches.map((b) => {
             const bSales = erpStore.sales.filter(
               (s) => !s.isDeleted && erpStore.isSameBranch(s.branchId, b.id) && s.status === 'posted' && dateInRange(s.saleDate, s.createdAt)
@@ -906,7 +907,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'two_month_comparison':
         return {
           title: 'Two-Month Sales Comparison Report',
-          columns: ['Metric', 'Period / Details', 'Value (QAR)'],
+          columns: ['Metric', 'Period / Details', `Value (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: [
             ['Previous Month Sales', twoMonth.previousMonth, twoMonth.previousTotal.toFixed(2)],
             ['Current Month Sales', twoMonth.currentMonth, twoMonth.currentTotal.toFixed(2)],
@@ -923,7 +924,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         );
         return {
           title: 'No Stock Service Sales Report (Billed Without Physical Stock)',
-          columns: ['Date', 'Invoice #', 'Branch', 'Service Code', 'Service Name', 'Local Name', 'Customer', 'Qty', 'Rate (QAR)', 'Total (QAR)', 'Salesman'],
+          columns: ['Date', 'Invoice #', 'Branch', 'Service Code', 'Service Name', 'Local Name', 'Customer', 'Qty', `Rate (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Total (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Salesman'],
           rows: svcRows.map((r) => [
             r.date,
             r.invoiceNumber,
@@ -1048,12 +1049,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         const netAfterAllSalaries = subMoney(gross, totalExpWithAssignedSalaries);
         return {
           title: 'Consolidated Business Profit & Loss Summary',
-          columns: ['Financial Line Item', 'Amount (QAR)', 'Notes'],
+          columns: ['Financial Line Item', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Notes'],
           rows: [
             ['Total POS Sales Revenue (Net Received)', salesNetRev.toFixed(2), `${sales.length} invoices (ATM/Card sales counted strictly at Final Net Received after deductions & tips)`],
-            ['Less: Sales Returns / Refunds', returnPnlImpact.totalReturnRevenue > 0 ? `-${returnPnlImpact.totalReturnRevenue.toFixed(2)}` : '0.00', `${salesReturns.length} return(s) · Restocked COGS credit: QAR ${isCostRevealed ? returnPnlImpact.restockedCogs.toFixed(2) : MASKED_COST_TEXT}`],
+            ['Less: Sales Returns / Refunds', returnPnlImpact.totalReturnRevenue > 0 ? `-${returnPnlImpact.totalReturnRevenue.toFixed(2)}` : '0.00', `${salesReturns.length} return(s) · Restocked COGS credit: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${isCostRevealed ? returnPnlImpact.restockedCogs.toFixed(2) : MASKED_COST_TEXT}`],
             ['Total Service Lab Income', srvRev.toFixed(2), `${serviceJobs.length} job sheets`],
-            ['Recharge Profit (Finalized — Original Dates)', rechargeNetProfit.toFixed(2), `${rechargeClosings.length} date posting(s) · Recharge Sales: QAR ${rechargeSalesVol.toFixed(2)} (kept separate from Mobile/Watch/Service)`],
+            ['Recharge Profit (Finalized — Original Dates)', rechargeNetProfit.toFixed(2), `${rechargeClosings.length} date posting(s) · Recharge Sales: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${rechargeSalesVol.toFixed(2)} (kept separate from Mobile/Watch/Service)`],
             ['Cost of Goods Sold & Parts (COGS)', isCostRevealed ? totalCogs.toFixed(2) : MASKED_COST_TEXT, 'Direct item & spare parts cost (net of good restocked returns)'],
             ['Gross Profit', canViewTotalSaleProfit ? gross.toFixed(2) : t('Hidden (OFF)'), canViewTotalSaleProfit ? `${totalRev > 0 ? ((gross / totalRev) * 100).toFixed(1) : 0}% margin` : t('Total Sale Profit is OFF')],
             ['Operating Expenses & Salaries', expenses.toFixed(2), 'Rent, utilities, tea, salaries, general outflows (excludes supplier payments, purchases, advances & refunds)'],
@@ -1063,7 +1064,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   [
                     `Assigned Staff Salaries — Pending (${targetSalaryMonth})`,
                     assignedSalaries.pendingSalaryTotal.toFixed(2),
-                    `${assignedSalaries.staffCount} assigned staff · Total monthly salary: QAR ${assignedSalaries.totalMonthlySalary.toFixed(2)} · Paid: QAR ${assignedSalaries.paidSalaryTotal.toFixed(2)} (auto-moves on branch transfer)`,
+                    `${assignedSalaries.staffCount} assigned staff · Total monthly salary: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${assignedSalaries.totalMonthlySalary.toFixed(2)} · Paid: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${assignedSalaries.paidSalaryTotal.toFixed(2)} (auto-moves on branch transfer)`,
                   ],
                   [
                     `Total Monthly Expenses (Incl. Assigned Salaries)`,
@@ -1095,7 +1096,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         const txs = erpStore.filterByBranch(erpStore.partyTransactions, selectedBranchId).filter((tx) => tx.partyId === p.id && (!selectedMonth || tx.date.startsWith(selectedMonth)));
         return {
           title: `Party-Wise Monthly Statement — ${p.name} (${selectedMonth || 'All'})`,
-          columns: ['Date', 'Type', 'Reference', 'Prev Balance', 'Amount (QAR)', 'Balance After', 'Notes'],
+          columns: ['Date', 'Type', 'Reference', 'Prev Balance', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Balance After', 'Notes'],
           rows: txs.map((tx) => [tx.date, tx.type.toUpperCase(), tx.referenceInvoice || '-', tx.previousBalance.toFixed(2), tx.amount.toFixed(2), tx.balanceAfter.toFixed(2), tx.notes || '-']),
         };
       }
@@ -1103,7 +1104,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'customer_dues':
         return {
           title: 'Customer Dues & Outstanding Receivables',
-          columns: ['Customer', 'Phone', 'Branch', 'Credit Limit', 'Current Balance Due (QAR)'],
+          columns: ['Customer', 'Phone', 'Branch', 'Credit Limit', `Current Balance Due (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: erpStore.getBranchCustomers(selectedBranchId)
             .filter((p) => p.currentBalance > 0.01)
             .map((p) => [p.name, p.phone, erpStore.getBranchName(p.branchId), (p.creditLimit || 0).toFixed(2), p.currentBalance.toFixed(2)]),
@@ -1113,7 +1114,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         const activeSuppliers = erpStore.getBranchSuppliers(selectedBranchId);
         return {
           title: 'Supplier Payables Report (Branch Isolated)',
-          columns: ['Supplier', 'Phone', 'Category', 'Amount Owed by Shop (QAR)'],
+          columns: ['Supplier', 'Phone', 'Category', `Amount Owed by Shop (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: activeSuppliers
             .map((p) => {
               const bal = erpStore.getBranchPartyBalance(p.id, selectedBranchId);
@@ -1153,7 +1154,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             'Job / PO',
             'Debit (Paid/Ret)',
             'Credit (Purchase)',
-            'Running Balance (QAR)',
+            `Running Balance (${normalizeCurrencyCode(erpStore.settings?.currency)})`,
           ],
           rows: stmt.rows.map((r) => [
             r.date,
@@ -1185,14 +1186,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             'Branch',
             'Product Category',
             'Method',
-            'Card Gross (QAR)',
+            `Card Gross (${normalizeCurrencyCode(erpStore.settings?.currency)})`,
             'ATM Deduction (2.5%)',
-            'Service Charge (QAR)',
-            'Tips (QAR)',
+            `Service Charge (${normalizeCurrencyCode(erpStore.settings?.currency)})`,
+            `Tips (${normalizeCurrencyCode(erpStore.settings?.currency)})`,
             'Tips Recipient',
             'Manual Adj.',
             'Total Deduction',
-            'Final Net Received (QAR)',
+            `Final Net Received (${normalizeCurrencyCode(erpStore.settings?.currency)})`,
           ],
           rows: cardSales.map((s) => {
             const bd = erpStore.getSaleCardBreakdown(s);
@@ -1225,7 +1226,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'purchase_summary':
         return {
           title: 'Purchase Invoices Report',
-          columns: ['Invoice #', 'Date', 'Branch', 'Dept', 'Supplier', 'Method', 'Total (QAR)', 'Paid (QAR)', 'Balance (QAR)'],
+          columns: ['Invoice #', 'Date', 'Branch', 'Dept', 'Supplier', 'Method', `Total (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Paid (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Balance (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: purchases.map((p) => [
             p.invoiceNumber,
             p.purchaseDate,
@@ -1242,7 +1243,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'expense_summary':
         return {
           title: 'Operating Expenses Report',
-          columns: ['Date', 'Branch', 'Category', 'Party / Payee', 'Method', 'Amount (QAR)', 'Description'],
+          columns: ['Date', 'Branch', 'Category', 'Party / Payee', 'Method', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Description'],
           rows: cashbook
             .filter((c) => c.type === 'cash_out' && c.category !== 'supplier_payment' && c.category !== 'purchase')
             .map((c) => [c.date, erpStore.getBranchName(c.branchId), c.category.toUpperCase(), c.partyName || '-', c.paymentMethod, c.amount.toFixed(2), c.description]),
@@ -1251,7 +1252,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'cashbook_report':
         return {
           title: 'Full Cash Book Register',
-          columns: ['Date', 'Flow', 'Category', 'Method', 'Amount (QAR)', 'Party', 'Description'],
+          columns: ['Date', 'Flow', 'Category', 'Method', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Party', 'Description'],
           rows: cashbook.map((c) => [c.date, c.type === 'cash_in' ? 'CASH IN' : 'CASH OUT', c.category, c.paymentMethod, c.amount.toFixed(2), c.partyName || '-', c.description]),
         };
 
@@ -1265,14 +1266,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'driver_collection':
         return {
           title: 'Driver Cash Collection Report',
-          columns: ['Receipt #', 'Date', 'Driver', 'Branch', 'Expected (QAR)', 'Actual (QAR)', 'Diff (QAR)', 'Status'],
+          columns: ['Receipt #', 'Date', 'Driver', 'Branch', `Expected (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Actual (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Diff (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Status'],
           rows: driverCols.map((d) => [d.receiptNumber, d.collectionDate, d.driverName, d.shopName, d.expectedCollection.toFixed(2), d.actualAmountReceived.toFixed(2), d.difference.toFixed(2), d.status.toUpperCase()]),
         };
 
       case 'payment_vouchers':
         return {
           title: 'Supplier Payment Vouchers (PV)',
-          columns: ['PV #', 'Date', 'Supplier', 'Mode', 'Account', 'Ref', 'Amount (QAR)'],
+          columns: ['PV #', 'Date', 'Supplier', 'Mode', 'Account', 'Ref', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: pvs.map((v) => [v.pvNumber, v.date, v.supplierName, v.paymentMode, v.cashOrBankAccount, v.transactionReference || '-', v.amount.toFixed(2)]),
         };
 
@@ -1289,7 +1290,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           priceCode || costCode || (Number(purchasePrice || 0) > 0 ? erpStore.generatePriceCodeForCost(Number(purchasePrice)).priceCode : '-');
         return {
           title: 'Stock Valuation Report',
-          columns: ['Dept', 'Item', 'Barcode / IMEI', 'Qty', 'Purchase Cost (QAR)', 'Price Code', 'Selling Price (QAR)', 'Total Cost Value (QAR)'],
+          columns: ['Dept', 'Item', 'Barcode / IMEI', 'Qty', `Purchase Cost (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Price Code', `Selling Price (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Total Cost Value (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: [
             ...mobVal.map((m) => [
               'MOBILE',
@@ -1343,7 +1344,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           priceCode || costCode || (Number(purchasePrice || 0) > 0 ? erpStore.generatePriceCodeForCost(Number(purchasePrice)).priceCode : '-');
         return {
           title: 'Low Stock Alert Report',
-          columns: ['Dept', 'Item', 'Barcode', 'Current Stock', 'Min Alert Threshold', 'Purchase Cost (QAR)', 'Price Code', 'Selling Price (QAR)'],
+          columns: ['Dept', 'Item', 'Barcode', 'Current Stock', 'Min Alert Threshold', `Purchase Cost (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Price Code', `Selling Price (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: [
             ...(showWat
               ? erpStore
@@ -1440,7 +1441,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         });
         return {
           title: 'Fast / Slow Moving Products Ranking',
-          columns: ['Product Name', 'Units Sold', 'Total Revenue (QAR)', 'Velocity Tier'],
+          columns: ['Product Name', 'Units Sold', `Total Revenue (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Velocity Tier'],
           rows: Object.values(freq)
             .sort((a, b) => b.qty - a.qty)
             .map((x) => [x.name, x.qty, x.rev.toFixed(2), x.qty >= 3 ? 'FAST MOVING' : 'STANDARD']),
@@ -1460,7 +1461,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             'Counted By',
             'Total Short Qty',
             'Shortage Bill #',
-            canViewCost ? 'Shortage Total (QAR)' : 'Excess Qty',
+            canViewCost ? `Shortage Total (${normalizeCurrencyCode(erpStore.settings?.currency)})` : 'Excess Qty',
             'Adjustment Status',
           ],
           rows: sessions.map((sc) => [
@@ -1518,7 +1519,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'sales_returns':
         return {
           title: 'Sales Returns Report',
-          columns: ['Return #', 'Date', 'Original Inv #', 'Customer', 'Items & Qty', 'Barcode', 'Condition', 'Refund Method', 'Amount (QAR)'],
+          columns: ['Return #', 'Date', 'Original Inv #', 'Customer', 'Items & Qty', 'Barcode', 'Condition', 'Refund Method', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: salesReturns.map((r) => [
             r.returnNumber,
             r.returnDate,
@@ -1538,21 +1539,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'purchase_returns':
         return {
           title: 'Purchase Returns Report (Incl. Not Received Stock Lock)',
-          columns: ['Return #', 'Date', 'Orig Purchase #', 'Supplier', 'Status', 'Stock Altered?', 'Amount (QAR)'],
+          columns: ['Return #', 'Date', 'Orig Purchase #', 'Supplier', 'Status', 'Stock Altered?', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: purchaseReturns.map((r) => [r.returnNumber, r.returnDate, r.originalPurchaseNumber, r.supplierName, r.status, r.status === 'Not Received' || r.status === 'Pending Supplier Confirmation' ? 'NO (Protected)' : 'YES', r.returnAmount.toFixed(2)]),
         };
 
       case 'service_jobs':
         return {
           title: 'Mobile Service Jobs Report',
-          columns: ['Job #', 'Date', 'Customer', 'Phone', 'Device', 'Technician', 'Status', 'Total (QAR)', 'Due (QAR)'],
+          columns: ['Job #', 'Date', 'Customer', 'Phone', 'Device', 'Technician', 'Status', `Total (${normalizeCurrencyCode(erpStore.settings?.currency)})`, `Due (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: serviceJobs.map((j) => [j.jobNumber, j.serviceDate, j.customerName, j.customerPhone, `${j.brand} ${j.model}`, j.technicianName, j.status, j.totalAmount.toFixed(2), j.balanceDue.toFixed(2)]),
         };
 
       case 'pending_service':
         return {
           title: 'Pending & Active Service Jobs',
-          columns: ['Job #', 'Date', 'Customer', 'Phone', 'Device', 'Status', 'Balance Due (QAR)'],
+          columns: ['Job #', 'Date', 'Customer', 'Phone', 'Device', 'Status', `Balance Due (${normalizeCurrencyCode(erpStore.settings?.currency)})`],
           rows: serviceJobs.filter((j) => j.status !== 'Delivered' && j.status !== 'Cancelled').map((j) => [j.jobNumber, j.serviceDate, j.customerName, j.customerPhone, `${j.brand} ${j.model}`, j.status, j.balanceDue.toFixed(2)]),
         };
 
@@ -1567,7 +1568,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         });
         return {
           title: t('Technician Performance Report'),
-          columns: [t('Technician'), t('Assigned Jobs'), t('Completed / Delivered'), t('Service Revenue (QAR)')],
+          columns: [t('Technician'), t('Assigned Jobs'), t('Completed / Delivered'), t(`Service Revenue (${normalizeCurrencyCode(erpStore.settings?.currency)})`)],
           rows: Object.entries(byTech).map(([name, stat]) => [name, stat.jobs, stat.completed, stat.rev.toFixed(2)]),
         };
       }
@@ -1582,14 +1583,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       case 'advance_loans':
         return {
           title: 'Staff Advance & Loans Report',
-          columns: ['Date', 'Employee', 'Amount (QAR)', 'Monthly Deduct', 'Remaining (QAR)', 'Reason', 'Approved By'],
+          columns: ['Date', 'Employee', `Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Monthly Deduct', `Remaining (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Reason', 'Approved By'],
           rows: erpStore.filterByBranch(erpStore.advanceLoans, selectedBranchId).filter((a) => dateInRange(a.advanceDate)).map((a) => [a.advanceDate, a.employeeName, a.amount.toFixed(2), a.monthlyDeduction.toFixed(2), a.remainingBalance.toFixed(2), a.reason, a.approvedBy]),
         };
 
       case 'salary_summary':
         return {
           title: 'Monthly Salary Payroll Report',
-          columns: ['Voucher #', 'Month', 'Employee', 'Base Salary', 'Adv Deduct', 'Other Deduct', 'Net Paid (QAR)', 'Paid Date'],
+          columns: ['Voucher #', 'Month', 'Employee', 'Base Salary', 'Adv Deduct', 'Other Deduct', `Net Paid (${normalizeCurrencyCode(erpStore.settings?.currency)})`, 'Paid Date'],
           rows: erpStore.filterByBranch(erpStore.salaryPayments, selectedBranchId).filter((s) => dateInRange(s.paidDate)).map((s) => [s.voucherNumber, s.month, s.employeeName, s.baseSalary.toFixed(2), s.advanceDeduction.toFixed(2), s.otherDeductions.toFixed(2), s.netPayable.toFixed(2), s.paidDate]),
         };
 
@@ -2319,20 +2320,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono">
                     <div className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1.5">
                       <span className="font-sans text-[9.5px] font-bold uppercase text-emerald-700 dark:text-emerald-300">{t('Cash')}</span>
-                      <strong className="text-emerald-700 dark:text-emerald-300 ltr-keep">QAR {summaryStrip.paymentTotals.cash.toFixed(2)}</strong>
+                      <strong className="text-emerald-700 dark:text-emerald-300 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {summaryStrip.paymentTotals.cash.toFixed(2)}</strong>
                     </div>
                     <div className="px-2 py-1 rounded-md bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 flex items-center gap-1.5">
                       <span className="font-sans text-[9.5px] font-bold uppercase text-cyan-700 dark:text-cyan-300">{t('ATM / Card')}</span>
-                      <strong className="text-cyan-800 dark:text-cyan-200 ltr-keep">QAR {summaryStrip.paymentTotals.card.toFixed(2)}</strong>
+                      <strong className="text-cyan-800 dark:text-cyan-200 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {summaryStrip.paymentTotals.card.toFixed(2)}</strong>
                     </div>
                     <div className="px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
                       <span className="font-sans text-[9.5px] font-bold uppercase text-slate-500 dark:text-slate-400">{t('Bank Transfer')}</span>
-                      <strong className="text-slate-800 dark:text-slate-200 ltr-keep">QAR {summaryStrip.paymentTotals.bank.toFixed(2)}</strong>
+                      <strong className="text-slate-800 dark:text-slate-200 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {summaryStrip.paymentTotals.bank.toFixed(2)}</strong>
                     </div>
                     {summaryStrip.paymentTotals.credit > 0 && (
                       <div className="px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-1.5">
                         <span className="font-sans text-[9.5px] font-bold uppercase text-amber-700 dark:text-amber-300">{t('Credit')}</span>
-                        <strong className="text-amber-700 dark:text-amber-300 ltr-keep">QAR {summaryStrip.paymentTotals.credit.toFixed(2)}</strong>
+                        <strong className="text-amber-700 dark:text-amber-300 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {summaryStrip.paymentTotals.credit.toFixed(2)}</strong>
                       </div>
                     )}
                   </div>
@@ -2353,7 +2354,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         {t('Total Cost')}
                       </span>
                       <span className="text-xs sm:text-sm font-black font-mono text-slate-800 dark:text-slate-200 tabular-nums ltr-keep">
-                        {canViewCost ? `QAR ${summaryStrip.totalCost.toFixed(2)}` : MASKED_COST_TEXT}
+                        {canViewCost ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${summaryStrip.totalCost.toFixed(2)}` : MASKED_COST_TEXT}
                       </span>
                     </div>
 
@@ -2362,7 +2363,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         {t('Total Sale')}
                       </span>
                       <span className="text-xs sm:text-sm font-black font-mono text-cyan-700 dark:text-cyan-300 tabular-nums ltr-keep">
-                        QAR {summaryStrip.totalSale.toFixed(2)}
+                        {normalizeCurrencyCode(erpStore.settings?.currency)} {summaryStrip.totalSale.toFixed(2)}
                       </span>
                     </div>
 
@@ -2391,10 +2392,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           }`}
                         >
                           {summaryStrip.netProfitLoss > 0
-                            ? `QAR +${summaryStrip.netProfitLoss.toFixed(2)}`
+                            ? `${normalizeCurrencyCode(erpStore.settings?.currency)} +${summaryStrip.netProfitLoss.toFixed(2)}`
                             : summaryStrip.netProfitLoss < 0
-                            ? `QAR -${Math.abs(summaryStrip.netProfitLoss).toFixed(2)}`
-                            : 'QAR 0.00'}
+                            ? `${normalizeCurrencyCode(erpStore.settings?.currency)} -${Math.abs(summaryStrip.netProfitLoss).toFixed(2)}`
+                            : `${normalizeCurrencyCode(erpStore.settings?.currency)} 0.00`}
                         </span>
                       </div>
                     )}
@@ -2416,7 +2417,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </span>
                       <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums ltr-keep">
                         <span className="font-bold text-cyan-700 dark:text-cyan-300">
-                          {t('Sale')}: QAR {twoMonth.currentTotal.toFixed(2)}
+                          {t('Sale')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {twoMonth.currentTotal.toFixed(2)}
                         </span>
                         {canViewTotalSaleProfit && (
                           <span
@@ -2447,7 +2448,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </span>
                       <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums ltr-keep">
                         <span className="font-bold text-slate-700 dark:text-slate-200">
-                          {t('Sale')}: QAR {twoMonth.previousTotal.toFixed(2)}
+                          {t('Sale')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {twoMonth.previousTotal.toFixed(2)}
                         </span>
                         {canViewTotalSaleProfit && (
                           <span

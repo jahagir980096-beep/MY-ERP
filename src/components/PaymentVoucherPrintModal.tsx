@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EmployeeUser, PaymentVoucher, VoucherPaymentType } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import type { BillPrinterProfile } from '../services/printerProfileService';
 import { amountToQarWords } from '../utils/numberToWords';
 import { printHtmlInHiddenIframe } from '../utils/directPrint';
@@ -206,13 +207,13 @@ function buildEpson76mmHtmlAndCss(
       <div class="ep-sep"></div>
 
       <table class="ep-meta">
-        <tr><td class="ep-k">Prev Supplier Bal:</td><td class="ep-r">QAR ${formatNum(prevBal)}</td></tr>
-        ${totalDisc > 0 ? `<tr><td class="ep-k">Discount:</td><td class="ep-r">QAR ${formatNum(totalDisc)}</td></tr>` : ''}
-        <tr class="ep-total-row"><td>TOTAL PAID:</td><td class="ep-r">QAR ${formatNum(pv.amount)}</td></tr>
-        <tr><td class="ep-k">Remaining Bal:</td><td class="ep-r ep-em">QAR ${formatNum(remBal)}</td></tr>
+        <tr><td class="ep-k">Prev Supplier Bal:</td><td class="ep-r">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(prevBal)}</td></tr>
+        ${totalDisc > 0 ? `<tr><td class="ep-k">Discount:</td><td class="ep-r">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(totalDisc)}</td></tr>` : ''}
+        <tr class="ep-total-row"><td>TOTAL PAID:</td><td class="ep-r">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(pv.amount)}</td></tr>
+        <tr><td class="ep-k">Remaining Bal:</td><td class="ep-r ep-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(remBal)}</td></tr>
       </table>
 
-      <div class="ep-words">${escapeHtml(amountToQarWords(pv.amount))}</div>
+      <div class="ep-words">${escapeHtml(amountToQarWords(pv.amount, normalizeCurrencyCode(erpStore.settings?.currency)))}</div>
 
       <div class="ep-sig-wrap">
         <div class="ep-sig-line">Prepared: ${escapeHtml(pv.preparedBy || pv.createdBy)}</div>
@@ -398,23 +399,23 @@ function buildSheetHtmlAndCss(
       <div class="sh-summary-box">
         <div class="sh-sum-row">
           <span>Previous Supplier Balance (${escapeHtml(header.branchName)}):</span>
-          <span class="sh-mono">QAR ${formatNum(prevBal)}</span>
+          <span class="sh-mono">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(prevBal)}</span>
         </div>
         ${
           totalDisc > 0
-            ? `<div class="sh-sum-row"><span>Settlement Discount:</span><span class="sh-mono">QAR ${formatNum(totalDisc)}</span></div>`
+            ? `<div class="sh-sum-row"><span>Settlement Discount:</span><span class="sh-mono">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(totalDisc)}</span></div>`
             : ''
         }
         <div class="sh-sum-row sh-sum-total">
           <span>Total Paid Amount:</span>
-          <span class="sh-mono">QAR ${formatNum(pv.amount)}</span>
+          <span class="sh-mono">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(pv.amount)}</span>
         </div>
         <div class="sh-words">
-          Amount in Words (QAR): <span class="sh-em">${escapeHtml(amountToQarWords(pv.amount))}</span>
+          Amount in Words (${normalizeCurrencyCode(erpStore.settings?.currency)}): <span class="sh-em">${escapeHtml(amountToQarWords(pv.amount, normalizeCurrencyCode(erpStore.settings?.currency)))}</span>
         </div>
         <div class="sh-sum-row sh-sum-rem">
           <span>Remaining Supplier Balance After Payment:</span>
-          <span class="sh-mono">QAR ${formatNum(remBal)}</span>
+          <span class="sh-mono">${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(remBal)}</span>
         </div>
       </div>
 

@@ -50,7 +50,7 @@ export const initialShopSettings: ShopSettings = {
   phone: '',
   email: 'jahagir8525@gmail.com',
   addressEn: 'Al Sadd Street, Doha, State of Qatar',
-  crNumber: '10984523/QAR',
+  crNumber: '',
   vatNumber: 'QA-VAT-30041928',
   taxRatePercent: 0,
   currency: 'QAR',

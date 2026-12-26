@@ -113,9 +113,10 @@ export function resolveCommonPrintHeaderData(
 
   const countryRules = getCountryRulesForCurrency(settings.currency);
 
-  const crNumber =
+  const rawCrNumber =
     (overrides?.crNumber || '').trim() ||
     (branch ? (branch.taxGstNumber || '').trim() : (settings.crNumber || '').trim());
+  const crNumber = /^(10984523\/qar|10984523)$/i.test(rawCrNumber) ? '' : rawCrNumber;
 
   const vatNumber =
     (overrides?.vatNumber || '').trim() ||

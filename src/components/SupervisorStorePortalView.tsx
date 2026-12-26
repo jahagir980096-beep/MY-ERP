@@ -64,6 +64,7 @@ import type {
   ThemeMode,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import {
   findAuthorizedCashVoucherForNotification,
   isBranchAuthorizedForUser,
@@ -1095,7 +1096,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         metric2Value: brPendingCount,
         metric2Alert: brPendingCount > 0,
         amountLabel: t('Amount'),
-        amountValue: `QAR ${brPendingAmt.toFixed(2)}`,
+        amountValue: `${normalizeCurrencyCode(erpStore.settings?.currency)} ${brPendingAmt.toFixed(2)}`,
       };
     });
 
@@ -1108,7 +1109,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         metric2Value: totalPendingCount,
         metric2Alert: totalPendingCount > 0,
         amountLabel: t('Amount'),
-        amountValue: `QAR ${totalPendingAmt.toFixed(2)}`,
+        amountValue: `${normalizeCurrencyCode(erpStore.settings?.currency)} ${totalPendingAmt.toFixed(2)}`,
       },
     };
   }, [authorizedBranches, allAuthorizedCollections, allAuthorizedVouchers, resolveCanonBranch, t]);
@@ -1381,7 +1382,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     ) {
       if (rawLower.startsWith('srv-')) {
         setClosingVoucherBranchId(resolveCanonBranch(matchedCol.branchId));
-        setActiveModule('branch_voucher_closing');
+        setActiveModule('daily_vouchers');
         return;
       }
       if (
@@ -1418,7 +1419,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     );
     if (matchedBranch) {
       setClosingVoucherBranchId(matchedBranch.id);
-      setActiveModule('branch_voucher_closing');
+      setActiveModule('daily_vouchers');
       return;
     }
 
@@ -1608,7 +1609,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setClosingVoucherBranchId(col.branchId);
       showToast(
         'ok',
-        `Cash Received (${receiveEntry.receiveRefNumber} • QAR ${receiveEntry.receivedAmount.toFixed(2)}) — Saved to Branch Cash Closing (No Auto Voucher).`,
+        `Cash Received (${receiveEntry.receiveRefNumber} • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${receiveEntry.receivedAmount.toFixed(2)}) — Saved to Branch Cash Closing (No Auto Voucher).`,
       );
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Confirmation failed');
@@ -1672,7 +1673,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
         setDetailVoucher(voucher);
         showToast(
           'ok',
-          `Voucher ${voucher.voucherNumber} created for ${voucher.branchName} (${uniqueEntryIds.length} bills • QAR ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
+          `Voucher ${voucher.voucherNumber} created for ${voucher.branchName} (${uniqueEntryIds.length} bills • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
         );
       } catch (err) {
         showToast('err', err instanceof Error ? err.message : 'Failed to create combined voucher');
@@ -1710,7 +1711,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setPreviewVoucher(voucher);
       showToast(
         'ok',
-        `Voucher ${voucher.voucherNumber} created for ${voucher.branchName} (${chosenEntries.length} receipts • QAR ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
+        `Voucher ${voucher.voucherNumber} created for ${voucher.branchName} (${chosenEntries.length} receipts • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
       );
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Failed to create branch closing voucher');
@@ -1745,7 +1746,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setPreviewVoucher(voucher);
       showToast(
         'ok',
-        `Cash Confirmed & Voucher ${voucher.voucherNumber} created (QAR ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
+        `Cash Confirmed & Voucher ${voucher.voucherNumber} created (${normalizeCurrencyCode(erpStore.settings?.currency)} ${voucher.supervisorReceivedAmount.toFixed(2)})!`,
       );
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Confirmation failed');
@@ -1840,7 +1841,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setPayReceiptNo('');
       setPayNotes('');
       setNewEntryMode(false);
-      showToast('ok', `Store Payment ${entry.paymentNumber} (QAR ${entry.amount.toFixed(2)}) saved!`);
+      showToast('ok', `Store Payment ${entry.paymentNumber} (${normalizeCurrencyCode(erpStore.settings?.currency)} ${entry.amount.toFixed(2)}) saved!`);
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Store payment failed');
     }
@@ -1881,7 +1882,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       setPurNotes('');
       setNewEntryMode(false);
       setPurchaseBillTab('store');
-      showToast('ok', `Purchase Bill ${bill.invoiceNumber} (QAR ${bill.billAmount.toFixed(2)}) added to Store Ledger!`);
+      showToast('ok', `Purchase Bill ${bill.invoiceNumber} (${normalizeCurrencyCode(erpStore.settings?.currency)} ${bill.billAmount.toFixed(2)}) added to Store Ledger!`);
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Purchase bill failed');
     }
@@ -1931,10 +1932,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
           Salesman: c.salesmanName,
           Driver: c.driverName || '—',
           Supervisor: c.supervisorName || '—',
-          'Closing (QAR)': c.closingAmount,
-          'Driver Recv (QAR)': c.driverReceivedAmount,
-          'Sup. Recv (QAR)': c.supervisorReceivedAmount,
-          'Remaining (QAR)': c.remainingPendingAmount,
+          [`Closing (${normalizeCurrencyCode(erpStore.settings?.currency)})`]: c.closingAmount,
+          [`Driver Recv (${normalizeCurrencyCode(erpStore.settings?.currency)})`]: c.driverReceivedAmount,
+          [`Sup. Recv (${normalizeCurrencyCode(erpStore.settings?.currency)})`]: c.supervisorReceivedAmount,
+          [`Remaining (${normalizeCurrencyCode(erpStore.settings?.currency)})`]: c.remainingPendingAmount,
           'Voucher No': c.voucherNumber || '—',
           Status: c.status.toUpperCase(),
         })),
@@ -1987,7 +1988,6 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     { id: 'driver_collection', label: pt('sup_mod_driver_collection'), icon: <Truck className="w-4 h-4" /> },
     { id: 'cash_handover', label: pt('sup_mod_cash_handover'), icon: <ArrowLeftRight className="w-4 h-4" />, badge: pendingHandovers.length },
     { id: 'supervisor_receiving', label: pt('sup_mod_supervisor_receiving'), icon: <HandCoins className="w-4 h-4" />, badge: pendingHandovers.length },
-    { id: 'branch_voucher_closing', label: pt('sup_mod_branch_voucher_closing'), icon: <ClipboardCheck className="w-4 h-4" />, badge: totalOpenCashEntriesCount },
     { id: 'daily_vouchers', label: pt('sup_mod_daily_vouchers'), icon: <Receipt className="w-4 h-4" />, badge: scopedVouchers.filter((v) => v.approvalStatus !== 'cancelled').length },
     { id: 'store_accounts', label: pt('sup_mod_store_accounts'), icon: <Store className="w-4 h-4" /> },
     { id: 'store_payment', label: pt('sup_mod_store_payment'), icon: <CreditCard className="w-4 h-4" /> },
@@ -2462,7 +2462,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-2xl p-3 bg-gradient-to-br from-sky-50 to-blue-100/80 dark:from-sky-950/40 dark:to-blue-950/30 border border-blue-200 dark:border-blue-800/60">
                     <div className="text-[11px] font-bold text-blue-700 dark:text-blue-300">{t('Total Sales')}</div>
                     <div className="mt-1.5 text-base font-black text-blue-950 dark:text-white tabular-nums">
-                      QAR {kpis.totalSalesToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.totalSalesToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
                     <div className="text-[10px] font-semibold text-blue-600">{kpis.todaySalesCount} {t('Bills')} ({selectedDate})</div>
                   </div>
@@ -2470,7 +2470,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-2xl p-3 bg-gradient-to-br from-emerald-50 to-green-100/80 dark:from-emerald-950/40 dark:to-green-950/30 border border-emerald-200 dark:border-emerald-800/60">
                     <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">{t('Cash Closing')}</div>
                     <div className="mt-1.5 text-base font-black text-emerald-950 dark:text-white tabular-nums">
-                      QAR {kpis.cashClosingToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.cashClosingToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
                     <div className="text-[10px] font-semibold text-emerald-700">{kpis.cashClosingCount} {t('Closings')}</div>
                   </div>
@@ -2478,7 +2478,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-2xl p-3 bg-gradient-to-br from-violet-50 to-purple-100/80 dark:from-violet-950/40 dark:to-purple-950/30 border border-purple-200 dark:border-purple-800/60">
                     <div className="text-[11px] font-bold text-purple-700 dark:text-purple-300">{t('Driver Collected')}</div>
                     <div className="mt-1.5 text-base font-black text-purple-950 dark:text-white tabular-nums">
-                      QAR {kpis.driverCollectedToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.driverCollectedToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
                     <div className="text-[10px] font-semibold text-purple-700">{t("Today's Pickups")}</div>
                   </div>
@@ -2486,7 +2486,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-2xl p-3 bg-gradient-to-br from-amber-50 to-orange-100/80 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800/60">
                     <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">{t('Supervisor Recv.')}</div>
                     <div className="mt-1.5 text-base font-black text-amber-950 dark:text-white tabular-nums">
-                      QAR {kpis.supervisorReceivedToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.supervisorReceivedToday.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
                     <div className="text-[10px] font-semibold text-amber-700">{t('Confirmed Cash')}</div>
                   </div>
@@ -2494,7 +2494,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-2xl p-3 bg-gradient-to-br from-cyan-50 to-sky-100/80 dark:from-cyan-950/40 dark:to-sky-950/30 border border-cyan-200 dark:border-cyan-800/60">
                     <div className="text-[11px] font-bold text-cyan-800 dark:text-cyan-300">{t('Store Payment (7d)')}</div>
                     <div className="mt-1.5 text-base font-black text-cyan-950 dark:text-white tabular-nums">
-                      QAR {kpis.weeklyStorePayment.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.weeklyStorePayment.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
                     <div className="text-[10px] font-semibold text-cyan-700">{t('Actual Store Paid')}</div>
                   </div>
@@ -2502,7 +2502,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-2xl p-3 bg-gradient-to-br from-[#FFF9FB] to-[#FCEFF4] dark:from-rose-950/40 dark:to-rose-950/30 border border-[#E6B8C8] dark:border-rose-800/60">
                     <div className="text-[11px] font-bold text-[#7D1747] dark:text-rose-300">{t('Store Balance')}</div>
                     <div className="mt-1.5 text-base font-black text-[#5E1D3C] dark:text-rose-200 tabular-nums">
-                      QAR {kpis.totalStorePayable.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.totalStorePayable.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                     </div>
                     <div className="text-[10px] font-semibold text-[#8E335C] dark:text-rose-300/80">{t('Net Payable')}</div>
                   </div>
@@ -2542,7 +2542,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
                     <button
                       type="button"
-                      onClick={() => setActiveModule('branch_voucher_closing')}
+                      onClick={() => setActiveModule('daily_vouchers')}
                       className={`text-left rounded-xl border p-2.5 transition-colors flex items-center justify-between gap-2 ${
                         totalOpenCashEntriesCount > 0
                           ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-700 hover:bg-purple-100/80'
@@ -2555,7 +2555,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         </div>
                         <div className="font-bold text-slate-900 dark:text-white truncate tabular-nums">
                           {totalOpenCashEntriesCount > 0
-                            ? `${totalOpenCashEntriesCount} ${t('Ready')} • QAR ${totalOpenCashAmount.toFixed(2)}`
+                            ? `${totalOpenCashEntriesCount} ${t('Ready')} • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${totalOpenCashAmount.toFixed(2)}`
                             : t('No Open Cash Waiting')}
                         </div>
                       </div>
@@ -2618,7 +2618,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     {r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}
                                   </div>
                                   <div className="text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
-                                    QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • <span className="font-bold">{stageText}</span> • {r.closedBy}
+                                    {normalizeCurrencyCode(erpStore.settings?.currency)} {Number(r.actualCountedCash ?? 0).toFixed(2)} • <span className="font-bold">{stageText}</span> • {r.closedBy}
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
@@ -2674,7 +2674,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   {c.branchName} • {c.closingRefNumber}
                                 </div>
                                 <div className="text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
-                                  {t('Driver:')} {c.driverName || t('Driver')} • QAR {Math.max(0, roundMoney(c.driverReceivedAmount - c.supervisorReceivedAmount)).toFixed(2)}
+                                  {t('Driver:')} {c.driverName || t('Driver')} • {normalizeCurrencyCode(erpStore.settings?.currency)} {Math.max(0, roundMoney(c.driverReceivedAmount - c.supervisorReceivedAmount)).toFixed(2)}
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
@@ -2753,10 +2753,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             storeLedgers.map((sl) => (
                               <tr key={sl.storeAccountId} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                                 <td className="px-2.5 py-2 font-bold whitespace-nowrap">{sl.storeName}</td>
-                                <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">QAR {sl.openingBalance.toFixed(2)}</td>
-                                <td className="px-2 py-2 text-right tabular-nums text-purple-700 dark:text-purple-400 font-semibold whitespace-nowrap">QAR {sl.totalPurchaseBills.toFixed(2)}</td>
-                                <td className="px-2 py-2 text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap">QAR {sl.totalActualStorePayments.toFixed(2)}</td>
-                                <td className="px-2.5 py-2 text-right font-black text-rose-600 tabular-nums whitespace-nowrap">QAR {sl.remainingPayable.toFixed(2)}</td>
+                                <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {sl.openingBalance.toFixed(2)}</td>
+                                <td className="px-2 py-2 text-right tabular-nums text-purple-700 dark:text-purple-400 font-semibold whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {sl.totalPurchaseBills.toFixed(2)}</td>
+                                <td className="px-2 py-2 text-right font-bold text-emerald-600 tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {sl.totalActualStorePayments.toFixed(2)}</td>
+                                <td className="px-2.5 py-2 text-right font-black text-rose-600 tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {sl.remainingPayable.toFixed(2)}</td>
                               </tr>
                             ))
                           )}
@@ -2818,7 +2818,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     </div>
                                   </td>
                                   <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap leading-tight">
-                                    <div className="font-bold text-slate-900 dark:text-white">QAR {c.closingAmount.toFixed(2)}</div>
+                                    <div className="font-bold text-slate-900 dark:text-white">{normalizeCurrencyCode(erpStore.settings?.currency)} {c.closingAmount.toFixed(2)}</div>
                                     <div className="text-[9.5px] font-semibold text-cyan-700 dark:text-cyan-400">
                                       ATM {bd.atmNet.toFixed(0)} • DP {bd.dpTotal.toFixed(0)}
                                     </div>
@@ -2829,10 +2829,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     )}
                                   </td>
                                   <td className="px-2 py-1.5 text-right font-bold text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">
-                                    QAR {c.driverReceivedAmount.toFixed(2)}
+                                    {normalizeCurrencyCode(erpStore.settings?.currency)} {c.driverReceivedAmount.toFixed(2)}
                                   </td>
                                   <td className="px-2 py-1.5 text-right font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                                    QAR {c.supervisorReceivedAmount.toFixed(2)}
+                                    {normalizeCurrencyCode(erpStore.settings?.currency)} {c.supervisorReceivedAmount.toFixed(2)}
                                   </td>
                                   <td className="px-1.5 py-1.5 text-center whitespace-nowrap">
                                     <span className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase ${statusPillClass(c.status)}`}>
@@ -2879,7 +2879,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                           type="button"
                                           onClick={() => {
                                             setClosingVoucherBranchId(c.branchId);
-                                            setActiveModule('branch_voucher_closing');
+                                            setActiveModule('daily_vouchers');
                                           }}
                                           className="px-2 py-1 rounded-md bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-bold inline-flex items-center gap-0.5"
                                           title={t('Create a Voucher')}
@@ -2909,22 +2909,22 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <div className="space-y-2">
                       <div className="flex justify-between p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30">
                         <span className="font-bold text-rose-700 dark:text-rose-300">{t('Driver Pending Collection')}</span>
-                        <span className="font-black tabular-nums">QAR {kpis.driverPendingAmt.toFixed(2)}</span>
+                        <span className="font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.driverPendingAmt.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30">
                         <span className="font-bold text-amber-800 dark:text-amber-300">{t('Handover Pending Confirm')}</span>
-                        <span className="font-black tabular-nums">QAR {kpis.handoverPendingAmt.toFixed(2)}</span>
+                        <span className="font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.handoverPendingAmt.toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30">
                         <span className="font-bold text-emerald-700 dark:text-emerald-300">{t('Supervisor Confirmed')}</span>
-                        <span className="font-black tabular-nums">QAR {kpis.receivedAmt.toFixed(2)}</span>
+                        <span className="font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {kpis.receivedAmt.toFixed(2)}</span>
                       </div>
                     </div>
                   </div>
 
                   {/* Last 7 Days Bar Chart */}
                   <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-                    <h3 className="text-sm font-extrabold mb-3">{t('Last 7 Days Cash Collection (QAR)')}</h3>
+                    <h3 className="text-sm font-extrabold mb-3">{`${t('Last 7 Days Cash Collection')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</h3>
                     <div className="grid grid-cols-7 gap-2 items-end h-36 pt-3">
                       {last7DaysData.map((d) => {
                         const pct = Math.max(8, Math.round((d.amount / max7Day) * 100));
@@ -2982,7 +2982,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <p>{t('Cash Receipt Voucher will appear here after Branch Voucher Closing.')}</p>
                       <button
                         type="button"
-                        onClick={() => setActiveModule('branch_voucher_closing')}
+                        onClick={() => setActiveModule('daily_vouchers')}
                         className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm"
                       >
                         <ClipboardCheck className="w-3.5 h-3.5" /> {t('Close & Create Voucher')}
@@ -3018,16 +3018,16 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Supervisor:')}</span><strong className="truncate">{latestActiveVoucher.supervisorName}</strong></div>
                       </div>
                       <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-2 space-y-1 text-[11px]">
-                        <div className="flex justify-between"><span>{t('Closing Amt')}</span><strong className="tabular-nums">QAR {latestActiveVoucher.cashClosingAmount.toFixed(2)}</strong></div>
-                        <div className="flex justify-between"><span>{t('Driver Recv')}</span><strong className="tabular-nums text-blue-600 dark:text-blue-400">QAR {latestActiveVoucher.driverReceivedAmount.toFixed(2)}</strong></div>
-                        <div className="flex justify-between text-emerald-700 dark:text-emerald-400"><span>{t('Sup. Recv')}</span><strong className="tabular-nums">QAR {latestActiveVoucher.supervisorReceivedAmount.toFixed(2)}</strong></div>
-                        <div className="flex justify-between border-t border-slate-200 dark:border-slate-700 pt-1"><span>{t('Remaining')}</span><strong className="tabular-nums text-rose-600 dark:text-rose-400">QAR {latestActiveVoucher.remainingAmount.toFixed(2)}</strong></div>
+                        <div className="flex justify-between"><span>{t('Closing Amt')}</span><strong className="tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {latestActiveVoucher.cashClosingAmount.toFixed(2)}</strong></div>
+                        <div className="flex justify-between"><span>{t('Driver Recv')}</span><strong className="tabular-nums text-blue-600 dark:text-blue-400">{normalizeCurrencyCode(erpStore.settings?.currency)} {latestActiveVoucher.driverReceivedAmount.toFixed(2)}</strong></div>
+                        <div className="flex justify-between text-emerald-700 dark:text-emerald-400"><span>{t('Sup. Recv')}</span><strong className="tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {latestActiveVoucher.supervisorReceivedAmount.toFixed(2)}</strong></div>
+                        <div className="flex justify-between border-t border-slate-200 dark:border-slate-700 pt-1"><span>{t('Remaining')}</span><strong className="tabular-nums text-rose-600 dark:text-rose-400">{normalizeCurrencyCode(erpStore.settings?.currency)} {latestActiveVoucher.remainingAmount.toFixed(2)}</strong></div>
                       </div>
                       <div className="flex flex-col gap-1.5">
                         {totalOpenCashEntriesCount > 0 && (
                           <button
                             type="button"
-                            onClick={() => setActiveModule('branch_voucher_closing')}
+                            onClick={() => setActiveModule('daily_vouchers')}
                             className="w-full py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm"
                           >
                             <ClipboardCheck className="w-3.5 h-3.5" /> {t('Create New Voucher')} ({totalOpenCashEntriesCount})
@@ -3072,7 +3072,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <span className={`w-2 h-2 rounded-full shrink-0 ${step.done ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                         <span className="truncate">{step.label}</span>
                       </span>
-                      <span className="font-black tabular-nums whitespace-nowrap">QAR {step.value.toFixed(2)}</span>
+                      <span className="font-black tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {step.value.toFixed(2)}</span>
                     </div>
                   ))}
                 </div>
@@ -3083,7 +3083,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="grid grid-cols-1 gap-1.5 text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setActiveModule('branch_voucher_closing')}
+                      onClick={() => setActiveModule('daily_vouchers')}
                       className="w-full px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200 font-bold flex items-center justify-between gap-1"
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
@@ -3092,7 +3092,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           {t('Branch Cash & Voucher Close')}
                           {totalOpenCashEntriesCount > 0 && (
                             <span className="ml-1 px-1.5 py-0.5 rounded bg-purple-600 text-white text-[9.5px] font-black tabular-nums">
-                              {totalOpenCashEntriesCount} • QAR {totalOpenCashAmount.toFixed(0)}
+                              {totalOpenCashEntriesCount} • {normalizeCurrencyCode(erpStore.settings?.currency)} {totalOpenCashAmount.toFixed(0)}
                             </span>
                           )}
                         </span>
@@ -3198,9 +3198,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         </button>
                       </div>
                       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                        <div><div className="text-[10px] text-slate-500">{t('Total Sales')} ({selectedDate})</div><div className="font-black tabular-nums">QAR {brSalesAmt.toFixed(0)}</div></div>
-                        <div><div className="text-[10px] text-slate-500">{t('Pending Cash')}</div><div className="font-black text-rose-600 tabular-nums">QAR {brPending.toFixed(0)}</div></div>
-                        <div><div className="text-[10px] text-slate-500">{t('Confirmed')}</div><div className="font-black text-emerald-600 tabular-nums">QAR {brConfirmed.toFixed(0)}</div></div>
+                        <div><div className="text-[10px] text-slate-500">{t('Total Sales')} ({selectedDate})</div><div className="font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {brSalesAmt.toFixed(0)}</div></div>
+                        <div><div className="text-[10px] text-slate-500">{t('Pending Cash')}</div><div className="font-black text-rose-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {brPending.toFixed(0)}</div></div>
+                        <div><div className="text-[10px] text-slate-500">{t('Confirmed')}</div><div className="font-black text-emerald-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {brConfirmed.toFixed(0)}</div></div>
                       </div>
                     </div>
                   );
@@ -3217,7 +3217,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <h2 className="text-sm font-extrabold">{t('Live Sales Monitoring')} ({scopedSales.length})</h2>
                 <span className="text-xs font-bold text-blue-600 dark:text-blue-400 tabular-nums">
-                  QAR {roundMoney(scopedSales.reduce((s, x) => s + Number(x.grandTotal || 0), 0)).toFixed(2)}
+                  {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(scopedSales.reduce((s, x) => s + Number(x.grandTotal || 0), 0)).toFixed(2)}
                 </span>
               </div>
               <div className="overflow-x-auto">
@@ -3241,7 +3241,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <td className="px-3 py-2 font-semibold">{s.branchName || erpStore.getBranchName(s.branchId || '')}</td>
                         <td className="px-3 py-2">{s.customerName || t('Walk-in')}</td>
                         <td className="px-3 py-2 uppercase font-bold">{s.paymentMethod}</td>
-                        <td className="px-3 py-2 text-right font-extrabold tabular-nums">QAR {Number(s.grandTotal || 0).toFixed(2)}</td>
+                        <td className="px-3 py-2 text-right font-extrabold tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {Number(s.grandTotal || 0).toFixed(2)}</td>
                         <td className="px-3 py-2">{s.employeeName || s.createdBy || '—'}</td>
                       </tr>
                     ))}
@@ -3324,7 +3324,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <td className="px-3 py-2 whitespace-nowrap">{r.closedBy || r.openedBy}</td>
                           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                             <div className="font-bold text-emerald-700 dark:text-emerald-400">
-                              QAR {Number(r.actualCountedCash ?? 0).toFixed(2)}
+                              {normalizeCurrencyCode(erpStore.settings?.currency)} {Number(r.actualCountedCash ?? 0).toFixed(2)}
                             </div>
                             <div className="text-[10px] text-slate-500">
                               {t('Expected')}: {Number(r.expectedClosingCash || 0).toFixed(2)} • {t('Diff')}:{' '}
@@ -3334,7 +3334,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
-                            <div className="font-bold text-cyan-700 dark:text-cyan-400">QAR {atmNet.toFixed(2)}</div>
+                            <div className="font-bold text-cyan-700 dark:text-cyan-400">{normalizeCurrencyCode(erpStore.settings?.currency)} {atmNet.toFixed(2)}</div>
                             {Number(r.cardFeeTotal ?? 0) > 0 && (
                               <div className="text-[10px] text-slate-400">
                                 {t('ATM Deduction')}: -{Number(r.cardFeeTotal).toFixed(2)}
@@ -3342,14 +3342,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             )}
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
-                            <div className="font-bold text-indigo-600 dark:text-indigo-400">QAR {dpTotal.toFixed(2)}</div>
+                            <div className="font-bold text-indigo-600 dark:text-indigo-400">{normalizeCurrencyCode(erpStore.settings?.currency)} {dpTotal.toFixed(2)}</div>
                             {creditTotal > 0 && (
                               <div className="text-[10px] text-amber-600 dark:text-amber-400">
                                 {t('Credit / Udhar')}: {creditTotal.toFixed(2)}
                               </div>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-right font-extrabold tabular-nums whitespace-nowrap">QAR {totalSales.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-extrabold tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {totalSales.toFixed(2)}</td>
                           <td className="px-3 py-2 text-center whitespace-nowrap">
                             <span className={`inline-block px-2 py-0.5 rounded uppercase font-bold text-[10px] ${stageBadgeCls}`}>
                               {stageLabel}
@@ -3508,7 +3508,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             <div className="text-[10px] text-slate-500">{t('Driver:')} {c.driverName || '—'}</div>
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
-                            <div className="font-bold">QAR {c.closingAmount.toFixed(2)}</div>
+                            <div className="font-bold">{normalizeCurrencyCode(erpStore.settings?.currency)} {c.closingAmount.toFixed(2)}</div>
                             <div className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-400">
                               {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
                             </div>
@@ -3518,9 +3518,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               </div>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-right font-bold text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">QAR {c.driverReceivedAmount.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-right font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">QAR {c.supervisorReceivedAmount.toFixed(2)}</td>
-                          <td className="px-3 py-2 text-right font-bold text-rose-600 tabular-nums whitespace-nowrap">QAR {c.remainingPendingAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {c.driverReceivedAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {c.supervisorReceivedAmount.toFixed(2)}</td>
+                          <td className="px-3 py-2 text-right font-bold text-rose-600 tabular-nums whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {c.remainingPendingAmount.toFixed(2)}</td>
                           <td className="px-3 py-2 text-center whitespace-nowrap">
                             <span className={`px-2 py-0.5 rounded-full uppercase text-[10px] font-bold ${statusCls}`}>
                               {t(c.status)}
@@ -3598,7 +3598,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         >
                           <div className="flex justify-between font-bold">
                             <span>{c.branchName} ({c.closingRefNumber})</span>
-                            <span className="text-emerald-700 tabular-nums">QAR {c.driverReceivedAmount.toFixed(2)}</span>
+                            <span className="text-emerald-700 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {c.driverReceivedAmount.toFixed(2)}</span>
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             {t('Driver:')} {c.driverName || '—'} • {t('Salesman:')} {c.salesmanName} • {c.closingDate}
@@ -3625,7 +3625,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setActiveModule('branch_voucher_closing')}
+                    onClick={() => setActiveModule('daily_vouchers')}
                     className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1"
                   >
                     <ClipboardCheck className="w-3.5 h-3.5" /> {t('Branch Cash & Voucher Close')}
@@ -3648,11 +3648,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     {totalOpenCashEntriesCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setActiveModule('branch_voucher_closing')}
+                        onClick={() => setActiveModule('daily_vouchers')}
                         className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
                       >
                         <ClipboardCheck className="w-4 h-4" />
-                        {t('Go to Branch Cash & Voucher Close')} ({totalOpenCashEntriesCount} • QAR {totalOpenCashAmount.toFixed(2)})
+                        {t('Go to Branch Cash & Voucher Close')} ({totalOpenCashEntriesCount} • {normalizeCurrencyCode(erpStore.settings?.currency)} {totalOpenCashAmount.toFixed(2)})
                       </button>
                     )}
                   </div>
@@ -3677,26 +3677,26 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <div className="space-y-1">
                             <div className="flex justify-between"><span>{t('Branch:')}</span><strong>{selectedReceivingCol.branchName}</strong></div>
                             <div className="flex justify-between"><span>{t('Driver:')}</span><strong>{selectedReceivingCol.driverName || '—'}</strong></div>
-                            <div className="flex justify-between"><span>{t('Driver Handover Amount:')}</span><strong className="text-blue-600 dark:text-blue-400 tabular-nums">QAR {selectedReceivingCol.driverReceivedAmount.toFixed(2)}</strong></div>
+                            <div className="flex justify-between"><span>{t('Driver Handover Amount:')}</span><strong className="text-blue-600 dark:text-blue-400 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {selectedReceivingCol.driverReceivedAmount.toFixed(2)}</strong></div>
                             {selectedReceivingCol.supervisorReceivedAmount > 0.009 && (
                               <div className="flex justify-between">
                                 <span>{t('Already Confirmed Earlier:')}</span>
-                                <strong className="text-emerald-600 tabular-nums">QAR {selectedReceivingCol.supervisorReceivedAmount.toFixed(2)}</strong>
+                                <strong className="text-emerald-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {selectedReceivingCol.supervisorReceivedAmount.toFixed(2)}</strong>
                               </div>
                             )}
                           </div>
                           <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] tabular-nums">
                             <div className="rounded-lg bg-white dark:bg-slate-900 px-2.5 py-1.5 border border-slate-200 dark:border-slate-700">
                               <div className="text-[10px] text-slate-500">{t('Total Sales')}</div>
-                              <div className="font-black text-slate-900 dark:text-white">QAR {bd.totalSales.toFixed(2)}</div>
+                              <div className="font-black text-slate-900 dark:text-white">{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.totalSales.toFixed(2)}</div>
                             </div>
                             <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5 border border-emerald-200 dark:border-emerald-800">
                               <div className="text-[10px] text-emerald-700 dark:text-emerald-300">{t('Cash (To Collect)')}</div>
-                              <div className="font-black text-emerald-800 dark:text-emerald-200">QAR {bd.cashAmount.toFixed(2)}</div>
+                              <div className="font-black text-emerald-800 dark:text-emerald-200">{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.cashAmount.toFixed(2)}</div>
                             </div>
                             <div className="rounded-lg bg-cyan-50 dark:bg-cyan-950/40 px-2.5 py-1.5 border border-cyan-200 dark:border-cyan-800">
                               <div className="text-[10px] text-cyan-700 dark:text-cyan-300">{t('ATM / Card')}</div>
-                              <div className="font-black text-cyan-800 dark:text-cyan-200">QAR {bd.atmNet.toFixed(2)}</div>
+                              <div className="font-black text-cyan-800 dark:text-cyan-200">{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.atmNet.toFixed(2)}</div>
                               {bd.atmFee > 0 && (
                                 <div className="text-[9px] text-cyan-600 dark:text-cyan-300">
                                   {t('ATM Gross')}: {bd.atmGross.toFixed(2)} (-{bd.atmFee.toFixed(2)})
@@ -3705,7 +3705,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             </div>
                             <div className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1.5 border border-indigo-200 dark:border-indigo-800">
                               <div className="text-[10px] text-indigo-700 dark:text-indigo-300">{t('DP / Bank & Dues')}</div>
-                              <div className="font-black text-indigo-800 dark:text-indigo-200">QAR {bd.dpTotal.toFixed(2)}</div>
+                              <div className="font-black text-indigo-800 dark:text-indigo-200">{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.dpTotal.toFixed(2)}</div>
                               {(bd.bankTransfer > 0 || bd.customerDues > 0) && (
                                 <div className="text-[9px] text-indigo-600 dark:text-indigo-300">
                                   {t('DP / Bank')}: {bd.bankTransfer.toFixed(2)} • {t('Customer Dues')}: {bd.customerDues.toFixed(2)}
@@ -3714,18 +3714,18 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             </div>
                             <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 border border-amber-200 dark:border-amber-800">
                               <div className="text-[10px] text-amber-700 dark:text-amber-300">{t('Credit / Udhar')}</div>
-                              <div className="font-black text-amber-800 dark:text-amber-200">QAR {bd.creditUdhar.toFixed(2)}</div>
+                              <div className="font-black text-amber-800 dark:text-amber-200">{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.creditUdhar.toFixed(2)}</div>
                             </div>
                             <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1.5 border border-blue-200 dark:border-blue-800">
                               <div className="text-[10px] text-blue-700 dark:text-blue-300">{t('Total (Cash + ATM + DP)')}</div>
-                              <div className="font-black text-blue-800 dark:text-blue-200">QAR {bd.combinedCashAtmDp.toFixed(2)}</div>
+                              <div className="font-black text-blue-800 dark:text-blue-200">{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.combinedCashAtmDp.toFixed(2)}</div>
                             </div>
                           </div>
                           {(bd.cashReturn > 0 || bd.totalExpenses > 0 || bd.teaExpenses > 0) && (
                             <div className="flex flex-wrap gap-3 text-[10px] text-rose-600 dark:text-rose-400 pt-1 tabular-nums">
-                              {bd.cashReturn > 0 && <span>{t('Cash Return')}: -QAR {bd.cashReturn.toFixed(2)}</span>}
-                              {bd.totalExpenses > 0 && <span>{t('Cash Expenses')}: -QAR {bd.totalExpenses.toFixed(2)}</span>}
-                              {bd.teaExpenses > 0 && <span>{t('Tea / Tip')}: -QAR {bd.teaExpenses.toFixed(2)}</span>}
+                              {bd.cashReturn > 0 && <span>{t('Cash Return')}: -{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.cashReturn.toFixed(2)}</span>}
+                              {bd.totalExpenses > 0 && <span>{t('Cash Expenses')}: -{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.totalExpenses.toFixed(2)}</span>}
+                              {bd.teaExpenses > 0 && <span>{t('Tea / Tip')}: -{normalizeCurrencyCode(erpStore.settings?.currency)} {bd.teaExpenses.toFixed(2)}</span>}
                             </div>
                           )}
                         </div>
@@ -3734,7 +3734,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block font-bold mb-1">{t('Actual Physical Cash Received (QAR) *')}</label>
+                        <label className="block font-bold mb-1">{`${t('Actual Physical Cash Received')} (${normalizeCurrencyCode(erpStore.settings?.currency)}) *`}</label>
                         <input
                           type="number"
                           step="0.01"
@@ -3782,7 +3782,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 p-3 space-y-2">
                           <div className="font-bold text-rose-700 flex items-center gap-1.5">
                             <AlertTriangle className="w-4 h-4" />
-                            {t('Difference')}: QAR {diffVal.toFixed(2)}
+                            {t('Difference')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {diffVal.toFixed(2)}
                           </div>
                           <input
                             type="text"
@@ -3828,7 +3828,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       type="button"
                       onClick={() => {
                         setClosingVoucherBranchId(selectedReceivingCol.branchId);
-                        setActiveModule('branch_voucher_closing');
+                        setActiveModule('daily_vouchers');
                       }}
                       className="w-full py-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200 font-bold text-xs flex items-center justify-center gap-1.5"
                     >
@@ -3861,7 +3861,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <div className="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800">
                       <span className="text-slate-500">{t('Open Cash Waiting for Voucher')}:</span>{' '}
                       <strong className="text-purple-800 dark:text-purple-200 font-black tabular-nums">
-                        QAR {totalOpenCashAmount.toFixed(2)} ({totalOpenCashEntriesCount})
+                        {normalizeCurrencyCode(erpStore.settings?.currency)} {totalOpenCashAmount.toFixed(2)} ({totalOpenCashEntriesCount})
                       </strong>
                     </div>
                     <button
@@ -3912,7 +3912,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-800">
                         <div className="text-[10px] uppercase font-bold text-slate-500">{t('Open Received Cash')}</div>
                         <div className="text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                          QAR {br.openTotalReceived.toFixed(2)}
+                          {normalizeCurrencyCode(erpStore.settings?.currency)} {br.openTotalReceived.toFixed(2)}
                         </div>
                       </div>
 
@@ -3936,7 +3936,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
 
                       <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500 tabular-nums">
                         <span>
-                          {t('Vouchered')}: <strong>QAR {br.voucheredTotal.toFixed(0)}</strong> ({br.voucheredCount})
+                          {t('Vouchered')}: <strong>{normalizeCurrencyCode(erpStore.settings?.currency)} {br.voucheredTotal.toFixed(0)}</strong> ({br.voucheredCount})
                         </span>
                         {br.pendingHandoverCount > 0 && (
                           <span className="text-amber-600 font-bold">
@@ -3962,7 +3962,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           {selectedBranchLedger.branchName} — {t('Person-Wise Cash Received')}
                         </h3>
                         <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                          {t('Total Open')}: QAR {selectedBranchLedger.openTotalReceived.toFixed(2)}
+                          {t('Total Open')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchLedger.openTotalReceived.toFixed(2)}
                         </span>
                       </div>
 
@@ -3986,7 +3986,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 </span>
                               </div>
                               <div className="text-base font-black text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">
-                                QAR {person.totalAmount.toFixed(2)}
+                                {normalizeCurrencyCode(erpStore.settings?.currency)} {person.totalAmount.toFixed(2)}
                               </div>
                               <div className="text-[10px] text-slate-500 font-mono truncate mt-1" title={person.receiveRefs.join(', ')}>
                                 {person.receiveRefs.join(', ')}
@@ -4049,7 +4049,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date / Time')}</th>
                                 <th className="px-3 py-2 text-left whitespace-nowrap">{t('Given By (Driver / Staff)')}</th>
                                 <th className="px-3 py-2 text-left whitespace-nowrap">{t('Mode')}</th>
-                                <th className="px-3 py-2 text-right whitespace-nowrap">{t('Received (QAR)')}</th>
+                                <th className="px-3 py-2 text-right whitespace-nowrap">{`${t('Received')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</th>
                                 <th className="px-3 py-2 text-right whitespace-nowrap">{t('Slip')}</th>
                               </tr>
                             </thead>
@@ -4099,7 +4099,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     </td>
                                     <td className="px-3 py-2 uppercase text-[10px] font-bold whitespace-nowrap">{entry.paymentMode}</td>
                                     <td className="px-3 py-2 text-right font-black text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                                      QAR {entry.receivedAmount.toFixed(2)}
+                                      {normalizeCurrencyCode(erpStore.settings?.currency)} {entry.receivedAmount.toFixed(2)}
                                     </td>
                                     <td className="px-3 py-2 text-right whitespace-nowrap">
                                       {linkedCol && (
@@ -4122,7 +4122,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   {t('Selected Total for Voucher')} ({selectedBranchCheckedEntries.length} {t('Receipts')})
                                 </td>
                                 <td className="px-3 py-2.5 text-right text-base text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
-                                  QAR {selectedBranchCheckedTotal.toFixed(2)}
+                                  {normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchCheckedTotal.toFixed(2)}
                                 </td>
                                 <td />
                               </tr>
@@ -4153,7 +4153,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <div className="flex justify-between items-baseline pt-1 border-t border-purple-200 dark:border-purple-800">
                           <span className="font-bold text-purple-900 dark:text-purple-200">{t('Total Voucher Amount')}:</span>
                           <strong className="text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                            QAR {selectedBranchCheckedTotal.toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchCheckedTotal.toFixed(2)}
                           </strong>
                         </div>
                         {selectedBranchCheckedEntries.length > 0 && (
@@ -4218,7 +4218,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         className="w-full py-2.5 rounded-xl bg-[#8E335C] hover:bg-[#78284C] disabled:opacity-45 disabled:pointer-events-none text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md"
                       >
                         <Receipt className="w-4 h-4" />
-                        {t('Close & Create Voucher')} (QAR {selectedBranchCheckedTotal.toFixed(2)})
+                        {t('Close & Create Voucher')} ({normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchCheckedTotal.toFixed(2)})
                       </button>
                     </div>
 
@@ -4241,7 +4241,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   {v.voucherNumber}
                                 </div>
                                 <div className="text-[10px] text-slate-500 tabular-nums">
-                                  {v.voucherDate} • QAR {v.supervisorReceivedAmount.toFixed(2)}
+                                  {v.voucherDate} • {normalizeCurrencyCode(erpStore.settings?.currency)} {v.supervisorReceivedAmount.toFixed(2)}
                                   {v.includedReceiveDetails && v.includedReceiveDetails.length > 1
                                     ? ` (${v.includedReceiveDetails.length} receipts)`
                                     : ''}
@@ -4367,7 +4367,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     <label
                                       key={row.rowId}
                                       className="inline-flex items-center gap-1 cursor-pointer select-none font-bold text-slate-700 dark:text-slate-200"
-                                      title={`${row.closingRefNumber} • QAR ${row.amount.toFixed(2)}`}
+                                      title={`${row.closingRefNumber} • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${row.amount.toFixed(2)}`}
                                     >
                                       <input
                                         type="checkbox"
@@ -4427,7 +4427,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher / Bill No.')}</th>
                                     <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher Time')}</th>
                                     <th className="px-3 py-2 text-left whitespace-nowrap">{t('Description')}</th>
-                                    <th className="px-3 py-2 text-right whitespace-nowrap">{t('Amount (QAR)')}</th>
+                                    <th className="px-3 py-2 text-right whitespace-nowrap">{`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</th>
                                     <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
                                   </tr>
                                 </thead>
@@ -4556,7 +4556,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 <div className="text-sm font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                                   {t('Total Amount (Selected):')}{' '}
                                   <span className="text-[#78284C] dark:text-rose-200 font-extrabold">
-                                    QAR {selectedBranchCheckedPendingTotal.toFixed(2)}
+                                    {normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchCheckedPendingTotal.toFixed(2)}
                                   </span>
                                 </div>
 
@@ -4642,7 +4642,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                   <th className="px-3 py-2 text-left whitespace-nowrap">{t('Voucher No.')}</th>
                                   <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date & Time')}</th>
                                   <th className="px-3 py-2 text-center whitespace-nowrap">{t('Bills (Count)')}</th>
-                                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Amount (QAR)')}</th>
+                                  <th className="px-3 py-2 text-right whitespace-nowrap">{`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</th>
                                   <th className="px-3 py-2 text-center whitespace-nowrap">{t('Status')}</th>
                                   <th className="px-3 py-2 text-right whitespace-nowrap">{t('Action')}</th>
                                 </tr>
@@ -4757,7 +4757,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
                             <span className="text-slate-600 dark:text-slate-300">{t('Pending Amount')}</span>
                             <span className="px-2 py-0.5 rounded-lg bg-[#8E335C]/10 dark:bg-[#8E335C]/25 text-[#78284C] dark:text-rose-200 font-bold">
-                              QAR {selectedBranchPendingTotal.toFixed(2)}
+                              {normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchPendingTotal.toFixed(2)}
                             </span>
                           </div>
                           {activePendingRows.length === 0 && (
@@ -4783,7 +4783,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-slate-600 dark:text-slate-300">{t('Total Amount')}</span>
                             <span className="font-bold text-[#78284C] dark:text-rose-200">
-                              QAR {selectedBranchCheckedPendingTotal.toFixed(2)}
+                              {normalizeCurrencyCode(erpStore.settings?.currency)} {selectedBranchCheckedPendingTotal.toFixed(2)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
@@ -4904,12 +4904,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       <div key={sl.storeAccountId} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div>
                           <div className="font-extrabold text-sm">{sl.storeName}</div>
-                          <div className="text-slate-500">{t('Opening')}: QAR {sl.openingBalance.toFixed(2)} • {t('Bills')}: QAR {sl.totalPurchaseBills.toFixed(2)} • {t('Paid')}: QAR {sl.totalActualStorePayments.toFixed(2)}</div>
+                          <div className="text-slate-500">{t('Opening')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {sl.openingBalance.toFixed(2)} • {t('Bills')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {sl.totalPurchaseBills.toFixed(2)} • {t('Paid')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {sl.totalActualStorePayments.toFixed(2)}</div>
                         </div>
                         <div className="flex items-center gap-3">
                           <div className="text-right">
                             <div className="text-[10px] text-slate-500">{t('Payable')}</div>
-                            <div className="font-black text-rose-600 tabular-nums">QAR {sl.remainingPayable.toFixed(2)}</div>
+                            <div className="font-black text-rose-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {sl.remainingPayable.toFixed(2)}</div>
                           </div>
                           <button
                             type="button"
@@ -4982,7 +4982,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       </select>
                       <div className="grid grid-cols-2 gap-2">
                         <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} required className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2" />
-                        <input type="number" step="0.01" min="0.01" required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder={`${t('Amount (QAR)')} *`} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 font-bold" />
+                        <input type="number" step="0.01" min="0.01" required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder={`${`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`} *`} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 font-bold" />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <select value={payMethod} onChange={(e) => setPayMethod(e.target.value as any)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 font-bold">
@@ -5041,7 +5041,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               <td className="px-3 py-2"><div className="font-mono font-bold">{p.paymentNumber}</div><div className="text-[10px] text-slate-400">{p.paymentDate}</div></td>
                               <td className="px-3 py-2 font-bold">{p.storeName}</td>
                               <td className="px-3 py-2 uppercase">{p.paymentMethod} {p.receiptNumber ? `• #${p.receiptNumber}` : ''}</td>
-                              <td className="px-3 py-2 text-right font-black text-emerald-700 tabular-nums">QAR {p.amount.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right font-black text-emerald-700 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {p.amount.toFixed(2)}</td>
                               <td className="px-3 py-2 text-center uppercase text-[10px] font-bold">{t(p.status)}</td>
                               <td className="px-3 py-2 text-right space-x-1">
                                 {p.status !== 'cancelled' && (
@@ -5049,7 +5049,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                     <button type="button" onClick={() => openEditPaymentModal(p)} className="px-2 py-1 rounded bg-amber-500 text-white text-[10px] font-bold">{t('Edit')}</button>
                                     <button
                                       type="button"
-                                      onClick={() => setCancelTarget({ kind: 'store_payment', id: p.id, ref: p.paymentNumber, summary: `${p.storeName} • QAR ${p.amount.toFixed(2)}` })}
+                                      onClick={() => setCancelTarget({ kind: 'store_payment', id: p.id, ref: p.paymentNumber, summary: `${p.storeName} • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${p.amount.toFixed(2)}` })}
                                       className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
                                     >
                                       {t('Cancel')}
@@ -5192,9 +5192,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 <td className="px-3 py-2 font-semibold whitespace-nowrap">{erpStore.getBranchName(p.branchId)}</td>
                                 <td className="px-3 py-2 font-bold">{p.partyName || '—'}</td>
                                 <td className="px-3 py-2 text-right tabular-nums">{qtyCount}</td>
-                                <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {totalAmt.toFixed(2)}</td>
-                                <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">QAR {paidAmt.toFixed(2)}</td>
-                                <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">QAR {balAmt.toFixed(2)}</td>
+                                <td className="px-3 py-2 text-right font-bold tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {totalAmt.toFixed(2)}</td>
+                                <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {paidAmt.toFixed(2)}</td>
+                                <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {balAmt.toFixed(2)}</td>
                               </tr>
                             );
                           })
@@ -5227,14 +5227,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               <td className="px-3 py-2"><div className="font-mono font-bold">{b.invoiceNumber}</div><div className="text-[10px] text-slate-400">{b.purchaseDate}</div></td>
                               <td className="px-3 py-2 font-bold">{b.storeName}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{b.totalQuantity}</td>
-                              <td className="px-3 py-2 text-right font-bold tabular-nums">QAR {b.billAmount.toFixed(2)}</td>
-                              <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">QAR {b.paidAmount.toFixed(2)}</td>
-                              <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">QAR {b.remainingBalance.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right font-bold tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {b.billAmount.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {b.paidAmount.toFixed(2)}</td>
+                              <td className="px-3 py-2 text-right font-black text-rose-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {b.remainingBalance.toFixed(2)}</td>
                               <td className="px-3 py-2 text-right">
                                 {b.status !== 'cancelled' && (
                                   <button
                                     type="button"
-                                    onClick={() => setCancelTarget({ kind: 'store_purchase', id: b.id, ref: b.invoiceNumber, summary: `${b.storeName} • QAR ${b.billAmount.toFixed(2)}` })}
+                                    onClick={() => setCancelTarget({ kind: 'store_purchase', id: b.id, ref: b.invoiceNumber, summary: `${b.storeName} • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${b.billAmount.toFixed(2)}` })}
                                     className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
                                   >
                                     {t('Cancel')}
@@ -5271,10 +5271,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
               {activeStoreLedger ? (
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800"><div>{t('Opening Balance')}</div><div className="text-base font-black tabular-nums">QAR {activeStoreLedger.openingBalance.toFixed(2)}</div></div>
-                    <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30"><div>{t('Total Purchase Bills')}</div><div className="text-base font-black text-purple-700 dark:text-purple-400 tabular-nums">QAR {activeStoreLedger.totalPurchaseBills.toFixed(2)}</div></div>
-                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30"><div>{t('Actual Store Payments')}</div><div className="text-base font-black text-emerald-700 tabular-nums">QAR {activeStoreLedger.totalActualStorePayments.toFixed(2)}</div></div>
-                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30"><div>{t('Remaining Payable')}</div><div className="text-base font-black text-rose-700 tabular-nums">QAR {activeStoreLedger.remainingPayable.toFixed(2)}</div></div>
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800"><div>{t('Opening Balance')}</div><div className="text-base font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {activeStoreLedger.openingBalance.toFixed(2)}</div></div>
+                    <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30"><div>{t('Total Purchase Bills')}</div><div className="text-base font-black text-purple-700 dark:text-purple-400 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {activeStoreLedger.totalPurchaseBills.toFixed(2)}</div></div>
+                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30"><div>{t('Actual Store Payments')}</div><div className="text-base font-black text-emerald-700 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {activeStoreLedger.totalActualStorePayments.toFixed(2)}</div></div>
+                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30"><div>{t('Remaining Payable')}</div><div className="text-base font-black text-rose-700 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {activeStoreLedger.remainingPayable.toFixed(2)}</div></div>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[660px] text-xs">
@@ -5294,9 +5294,9 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             <td className="px-3 py-2 tabular-nums whitespace-nowrap">{r.date}</td>
                             <td className="px-3 py-2 font-mono font-bold whitespace-nowrap">{r.refNumber}</td>
                             <td className="px-3 py-2">{r.description}</td>
-                            <td className="px-3 py-2 text-right tabular-nums text-purple-700 dark:text-purple-400 font-bold whitespace-nowrap">{r.purchaseDebit > 0 ? `QAR ${r.purchaseDebit.toFixed(2)}` : '—'}</td>
-                            <td className="px-3 py-2 text-right tabular-nums text-emerald-700 font-bold whitespace-nowrap">{r.paymentCredit > 0 ? `QAR ${r.paymentCredit.toFixed(2)}` : '—'}</td>
-                            <td className="px-3 py-2 text-right tabular-nums font-black whitespace-nowrap">QAR {r.runningBalance.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-purple-700 dark:text-purple-400 font-bold whitespace-nowrap">{r.purchaseDebit > 0 ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${r.purchaseDebit.toFixed(2)}` : '—'}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-emerald-700 font-bold whitespace-nowrap">{r.paymentCredit > 0 ? `${normalizeCurrencyCode(erpStore.settings?.currency)} ${r.paymentCredit.toFixed(2)}` : '—'}</td>
+                            <td className="px-3 py-2 text-right tabular-nums font-black whitespace-nowrap">{normalizeCurrencyCode(erpStore.settings?.currency)} {r.runningBalance.toFixed(2)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -5382,17 +5382,17 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 {settlementPreview && activeStoreAccount ? (
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800"><div>{t('Previous Outstanding')}</div><div className="text-base font-black tabular-nums">QAR {settlementPreview.previousOutstanding.toFixed(2)}</div></div>
-                      <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30"><div>{t('Period Purchase Bills')}</div><div className="text-base font-black text-purple-700 dark:text-purple-400 tabular-nums">QAR {settlementPreview.periodPurchaseBills.toFixed(2)}</div></div>
-                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30"><div>{t('Actual Store Payments')}</div><div className="text-base font-black text-emerald-700 tabular-nums">QAR {settlementPreview.actualStorePayments.toFixed(2)}</div></div>
-                      <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30"><div>{t('Current Outstanding')}</div><div className="text-base font-black text-rose-700 tabular-nums">QAR {settlementPreview.currentOutstanding.toFixed(2)}</div></div>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800"><div>{t('Previous Outstanding')}</div><div className="text-base font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.previousOutstanding.toFixed(2)}</div></div>
+                      <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30"><div>{t('Period Purchase Bills')}</div><div className="text-base font-black text-purple-700 dark:text-purple-400 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.periodPurchaseBills.toFixed(2)}</div></div>
+                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30"><div>{t('Actual Store Payments')}</div><div className="text-base font-black text-emerald-700 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.actualStorePayments.toFixed(2)}</div></div>
+                      <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30"><div>{t('Current Outstanding')}</div><div className="text-base font-black text-rose-700 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.currentOutstanding.toFixed(2)}</div></div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                       <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1">
                         <div className="font-bold text-slate-600 dark:text-slate-300">{t('Branch Cash Reference (Informational — Not Deducted)')}</div>
-                        <div className="flex justify-between"><span>{t('Driver Collected')} ({settleStart}–{settleEnd}):</span><strong className="tabular-nums">QAR {settlementPreview.periodCashCollection.toFixed(2)}</strong></div>
-                        <div className="flex justify-between"><span>{t('Supervisor Confirmed Cash:')}</span><strong className="tabular-nums">QAR {settlementPreview.supervisorReceivedCash.toFixed(2)}</strong></div>
+                        <div className="flex justify-between"><span>{t('Driver Collected')} ({settleStart}–{settleEnd}):</span><strong className="tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.periodCashCollection.toFixed(2)}</strong></div>
+                        <div className="flex justify-between"><span>{t('Supervisor Confirmed Cash:')}</span><strong className="tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.supervisorReceivedCash.toFixed(2)}</strong></div>
                         <div className="flex justify-between"><span>{t('Daily Vouchers Issued:')}</span><strong>{settlementPreview.voucherNumbers.length}</strong></div>
                       </div>
 
@@ -5400,12 +5400,12 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <div className="font-bold">{t('Store Receipt Matching (Zero Auto-Adjustment)')}</div>
                         <div className="grid grid-cols-2 gap-2">
                           <input type="text" value={settleReceiptNo} onChange={(e) => setSettleReceiptNo(e.target.value)} placeholder="Store Receipt #" className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5" />
-                          <input type="number" step="0.01" value={settleReceiptAmt} onChange={(e) => setSettleReceiptAmt(e.target.value)} placeholder={t('Amount (QAR)')} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-bold" />
+                          <input type="number" step="0.01" value={settleReceiptAmt} onChange={(e) => setSettleReceiptAmt(e.target.value)} placeholder={`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-bold" />
                         </div>
                         {settlementPreview.hasDiscrepancy && (
                           <div className="rounded-lg bg-rose-50 border border-rose-300 p-2 text-rose-800 space-y-1.5">
                             <div className="font-bold flex items-center gap-1">
-                              <AlertTriangle className="w-3.5 h-3.5" /> {t('Receipt Diff')}: QAR {settlementPreview.receiptDifference.toFixed(2)}
+                              <AlertTriangle className="w-3.5 h-3.5" /> {t('Receipt Diff')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {settlementPreview.receiptDifference.toFixed(2)}
                             </div>
                             <input
                               type="text"
@@ -5475,10 +5475,10 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             <td className="px-3 py-2 font-mono font-bold">{st.settlementNumber} ({st.periodType})</td>
                             <td className="px-3 py-2 tabular-nums">{st.periodStart} → {st.periodEnd}</td>
                             <td className="px-3 py-2 font-bold">{st.storeName}</td>
-                            <td className="px-3 py-2 text-right tabular-nums">QAR {st.periodPurchaseBills.toFixed(2)}</td>
-                            <td className="px-3 py-2 text-right text-emerald-600 font-bold tabular-nums">QAR {st.actualStorePayments.toFixed(2)}</td>
-                            <td className="px-3 py-2 text-right font-black tabular-nums">QAR {st.currentOutstanding.toFixed(2)}</td>
-                            <td className="px-3 py-2 text-right font-bold text-rose-600 tabular-nums">QAR {st.receiptDifference.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {st.periodPurchaseBills.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right text-emerald-600 font-bold tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {st.actualStorePayments.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right font-black tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {st.currentOutstanding.toFixed(2)}</td>
+                            <td className="px-3 py-2 text-right font-bold text-rose-600 tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {st.receiptDifference.toFixed(2)}</td>
                             <td className="px-3 py-2 text-center uppercase text-[10px] font-bold">{t(st.status)}</td>
                           </tr>
                         ))}
@@ -5609,13 +5609,13 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <ClipboardCheck className="w-4 h-4 text-purple-600 shrink-0" />
                     <span>
                       <strong>{totalOpenCashEntriesCount}</strong> {t('received cash entries')} (
-                      <strong className="tabular-nums">QAR {totalOpenCashAmount.toFixed(2)}</strong>){' '}
+                      <strong className="tabular-nums">{normalizeCurrencyCode(erpStore.settings?.currency)} {totalOpenCashAmount.toFixed(2)}</strong>){' '}
                       {t('are ready to close into Official Cash Vouchers.')}
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveModule('branch_voucher_closing')}
+                    onClick={() => setActiveModule('daily_vouchers')}
                     className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-extrabold inline-flex items-center gap-1"
                   >
                     <Receipt className="w-3.5 h-3.5" /> {t('Open Voucher Closing')}
@@ -5637,7 +5637,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <div>
                             <div className="font-bold">{r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}</div>
                             <div className="text-slate-500">
-                              {t('Cash')}: QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('ATM / Card')}: {atmNet.toFixed(2)} • {t('DP / Bank')}: {dpTotal.toFixed(2)}
+                              {t('Cash')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('ATM / Card')}: {atmNet.toFixed(2)} • {t('DP / Bank')}: {dpTotal.toFixed(2)}
                             </div>
                             <div className="text-[10px] text-slate-400">{r.closedBy}</div>
                           </div>
@@ -5682,7 +5682,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <div>
                             <div className="font-bold">{c.branchName} • {c.closingRefNumber}</div>
                             <div className="text-slate-500">
-                              {t('Driver:')} {c.driverName} • {t('Cash')}: QAR {c.driverReceivedAmount.toFixed(2)} • {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
+                              {t('Driver:')} {c.driverName} • {t('Cash')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {c.driverReceivedAmount.toFixed(2)} • {t('ATM / Card')}: {bd.atmNet.toFixed(2)} • {t('DP / Bank')}: {bd.dpTotal.toFixed(2)}
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5">
@@ -5720,7 +5720,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         <div className="min-w-0">
                           <div className="font-bold truncate">{r.branchName || erpStore.getBranchName(r.branchId)} • {r.date}</div>
                           <div className="text-[11px] text-slate-500 tabular-nums">
-                            {t('Cash')}: QAR {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('Approved by')} {r.approvedBy || 'Admin'}
+                            {t('Cash')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {Number(r.actualCountedCash ?? 0).toFixed(2)} • {t('Approved by')} {r.approvedBy || 'Admin'}
                           </div>
                         </div>
                         <button
@@ -5784,7 +5784,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     void erpStore.markNotificationRead(n.id, currentUser.name, currentUser.id);
                     const targetBr = matchedCol?.branchId || n.branchId;
                     if (targetBr) setClosingVoucherBranchId(resolveCanonBranch(targetBr));
-                    setActiveModule('branch_voucher_closing');
+                    setActiveModule('daily_vouchers');
                   },
                 };
               }
@@ -5924,7 +5924,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     {totalOpenCashEntriesCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setActiveModule('branch_voucher_closing')}
+                        onClick={() => setActiveModule('daily_vouchers')}
                         className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1"
                       >
                         <ClipboardCheck className="w-3.5 h-3.5" /> {t('Create Voucher')} ({totalOpenCashEntriesCount})
@@ -5999,7 +5999,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             )}
                             {meta.amount > 0 && (
                               <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[10.5px] font-black tabular-nums">
-                                QAR {meta.amount.toFixed(2)}
+                                {normalizeCurrencyCode(erpStore.settings?.currency)} {meta.amount.toFixed(2)}
                               </span>
                             )}
                           </div>
@@ -6338,7 +6338,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         setStoreProfileForm((p) => ({ ...p, supervisorStoreCrNumber: e.target.value }));
                         setStoreProfileDirty(true);
                       }}
-                      placeholder="e.g. 10984523/QAR"
+                      placeholder={t('Optional CR No.')}
                       className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2"
                     />
                   </div>
@@ -6611,7 +6611,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
             <form onSubmit={handleConfirmPasswordEdit} className="p-5 space-y-3 text-xs">
               {editTarget.kind === 'store_payment' && (
                 <div>
-                  <label className="block font-bold mb-1">{t('Amount (QAR)')}</label>
+                  <label className="block font-bold mb-1">{`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</label>
                   <input type="number" step="0.01" required value={editAmount} onChange={(e) => setEditAmount(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold" />
                 </div>
               )}
@@ -6746,7 +6746,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                 setNotifPanelOpen(false);
                 const targetBr = matchedCol?.branchId || n.branchId;
                 if (targetBr) setClosingVoucherBranchId(resolveCanonBranch(targetBr));
-                setActiveModule('branch_voucher_closing');
+                setActiveModule('daily_vouchers');
               },
             };
           }
@@ -6970,7 +6970,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           )}
                           {meta.amount > 0 && (
                             <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-black tabular-nums">
-                              QAR {meta.amount.toFixed(2)}
+                              {normalizeCurrencyCode(erpStore.settings?.currency)} {meta.amount.toFixed(2)}
                             </span>
                           )}
                         </div>
@@ -7087,7 +7087,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3">
                     <div className="text-[10px] font-bold uppercase text-slate-500">{t('Grand Total')}</div>
                     <div className="text-base font-black text-[#78284C] dark:text-rose-200 tabular-nums mt-0.5">
-                      QAR {roundMoney(dv.supervisorReceivedAmount).toFixed(2)}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(dv.supervisorReceivedAmount).toFixed(2)}
                     </div>
                   </div>
                   <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3">
@@ -7130,7 +7130,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                       {hasIncludedDetails ? dv.includedReceiveDetails!.length : linkedColsFallback.length || 1})
                     </h4>
                     <span className="text-[11px] font-bold text-[#78284C] dark:text-rose-200 tabular-nums">
-                      {t('Sum:')} QAR {detailsTotal.toFixed(2)}
+                      {t('Sum:')} {normalizeCurrencyCode(erpStore.settings?.currency)} {detailsTotal.toFixed(2)}
                     </span>
                   </div>
                   <div className="overflow-x-auto">
@@ -7143,7 +7143,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                           <th className="px-3 py-2 text-left whitespace-nowrap">{t('Date')}</th>
                           <th className="px-3 py-2 text-left whitespace-nowrap">{t('Driver / Salesman')}</th>
                           <th className="px-3 py-2 text-center whitespace-nowrap">{t('Mode')}</th>
-                          <th className="px-3 py-2 text-right whitespace-nowrap">{t('Amount (QAR)')}</th>
+                          <th className="px-3 py-2 text-right whitespace-nowrap">{`${t('Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}</th>
                           <th className="px-3 py-2 text-right whitespace-nowrap">{t('Slip')}</th>
                         </tr>
                       </thead>
@@ -7216,7 +7216,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 </div>
                                 {c.remainingPendingAmount > 0.009 && (
                                   <div className="text-[10px] text-rose-600 font-bold">
-                                    Remaining: QAR {roundMoney(c.remainingPendingAmount).toFixed(2)}
+                                    Remaining: {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(c.remainingPendingAmount).toFixed(2)}
                                   </div>
                                 )}
                               </td>
@@ -7264,7 +7264,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             Total Combined Voucher Amount
                           </td>
                           <td className="px-3 py-2 text-right text-[#78284C] dark:text-rose-200 tabular-nums">
-                            QAR {detailsTotal.toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {detailsTotal.toFixed(2)}
                           </td>
                           <td />
                         </tr>
@@ -7306,7 +7306,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                             kind: 'voucher',
                             id: dv.id,
                             ref: dv.voucherNumber,
-                            summary: `${dv.branchName} • QAR ${roundMoney(dv.supervisorReceivedAmount).toFixed(2)}`,
+                            summary: `${dv.branchName} • ${normalizeCurrencyCode(erpStore.settings?.currency)} ${roundMoney(dv.supervisorReceivedAmount).toFixed(2)}`,
                           })
                         }
                         className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1"

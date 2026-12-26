@@ -35828,7 +35828,10 @@ class ErpDataStore {
       branchShopNameAr: brObj?.shopNameAr || col.branchShopNameAr || this.settings.shopNameAr,
       branchAddress: brObj?.address || this.settings.addressEn,
       branchPhone: brObj?.phone || this.settings.phone,
-      branchCrNumber: brObj?.taxGstNumber || this.settings.crNumber,
+      branchCrNumber: (() => {
+        const raw = (brObj?.taxGstNumber || this.settings.crNumber || '').trim();
+        return /^(10984523\/qar|10984523)$/i.test(raw) ? '' : raw;
+      })(),
       branchLogoUrl: brObj?.logoUrl || this.settings.logoUrl,
       storeName: col.storeName || brObj?.shopName || this.settings.shopNameEn,
       closingRecordId: col.closingRecordId,
@@ -36315,7 +36318,10 @@ class ErpDataStore {
       branchShopNameAr: brObj?.shopNameAr || primaryCol.branchShopNameAr || this.settings.shopNameAr,
       branchAddress: brObj?.address || this.settings.addressEn,
       branchPhone: brObj?.phone || this.settings.phone,
-      branchCrNumber: brObj?.taxGstNumber || this.settings.crNumber,
+      branchCrNumber: (() => {
+        const raw = (brObj?.taxGstNumber || this.settings.crNumber || '').trim();
+        return /^(10984523\/qar|10984523)$/i.test(raw) ? '' : raw;
+      })(),
       branchLogoUrl: brObj?.logoUrl || this.settings.logoUrl,
       storeName: primaryCol.storeName || brObj?.shopName || this.settings.shopNameEn,
       closingRecordId: primaryCol.closingRecordId,

@@ -43,6 +43,7 @@ import {
   RechargeRegisterParentOperator,
 } from '../types/recharge';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { isAdminRole, isReadOnlySupervisor, verifySecret } from '../services/security';
 import {
   buildEffectiveBranchRegisterLines,
@@ -2256,7 +2257,7 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
                   >
                     <div className="uppercase tracking-wider text-xs font-black">DATE</div>
                     <div className="text-[10px] font-semibold text-blue-100/90 mt-0.5">
-                      DD-MM-YYYY (QAR)
+                      DD-MM-YYYY ({normalizeCurrencyCode(erpStore.settings?.currency)})
                     </div>
                   </th>
 
@@ -2847,10 +2848,10 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
                           <tr className="bg-slate-100 text-slate-700 text-[11px] font-black uppercase">
                             <th className="py-2 px-3 text-left border-b border-slate-200">Operator</th>
                             <th className="py-2 px-3 text-center border-b border-slate-200">Saved Days</th>
-                            <th className="py-2 px-3 text-right border-b border-slate-200">Ending Machine (QAR)</th>
-                            <th className="py-2 px-3 text-right border-b border-slate-200">Ending Cash (QAR)</th>
+                            <th className="py-2 px-3 text-right border-b border-slate-200">Ending Machine ({normalizeCurrencyCode(erpStore.settings?.currency)})</th>
+                            <th className="py-2 px-3 text-right border-b border-slate-200">Ending Cash ({normalizeCurrencyCode(erpStore.settings?.currency)})</th>
                             <th className="py-2 px-3 text-right border-b border-slate-200 bg-emerald-50 text-emerald-900">
-                              Monthly Profit (QAR)
+                              Monthly Profit ({normalizeCurrencyCode(erpStore.settings?.currency)})
                             </th>
                             <th className="py-2 px-3 text-right border-b border-slate-200">
                               Ending Final (M+C)
@@ -2924,7 +2925,7 @@ export const RechargeManagementView: React.FC<RechargeManagementViewProps> = ({
                               </th>
                             ))}
                             <th className="py-2 px-3 text-right border-b border-slate-200 bg-emerald-50 text-emerald-900 whitespace-nowrap">
-                              Daily Recharge Profit (QAR)
+                              Daily Recharge Profit ({normalizeCurrencyCode(erpStore.settings?.currency)})
                             </th>
                           </tr>
                         </thead>

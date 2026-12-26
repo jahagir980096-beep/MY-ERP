@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Banknote, Printer, CheckCircle2, X, ArrowLeft } from 'lucide-react';
 import { EmployeeUser, PaymentMethod, SalaryPayment } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { isReadOnlySupervisor } from '../services/security';
 import { getQatarMonthKey, getQatarTodayYmd } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -79,7 +80,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
         currentUser.name,
         currentUser.role
       );
-      setSuccessMsg(`${t('Advance')} QAR ${advAmount} ${t('recorded for')} ${targetEmp.name}.`);
+      setSuccessMsg(`${t('Advance')} ${normalizeCurrencyCode(erpStore.settings?.currency)} ${advAmount} ${t('recorded for')} ${targetEmp.name}.`);
       setAdvAmount('');
       setAdvDeduct('');
       setAdvReason('');
@@ -164,7 +165,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
               <div>
                 <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Select Employee')}</label>
                 <select value={selectedEmpId} onChange={(e) => setSelectedEmpId(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white">
-                  {employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({t('Base')}: QAR {e.monthlySalary || 3500})</option>)}
+                  {employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({t('Base')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {e.monthlySalary || 3500})</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -178,11 +179,11 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5 text-slate-700 dark:text-slate-300">
-                <div className="flex justify-between"><span>{t('Base Monthly Salary')}:</span><span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">QAR {baseSalary.toFixed(2)}</span></div>
-                <div className="flex justify-between text-amber-600 dark:text-amber-400"><span>{t('Auto Advance Deduction')}:</span><span className="font-mono" dir="ltr">- QAR {scheduledAdvDeduct.toFixed(2)}</span></div>
-                <div className="flex justify-between text-rose-600 dark:text-rose-400"><span>{t('Unpaid Leave Deduction')}:</span><span className="font-mono" dir="ltr">- QAR {leaveDeduction.toFixed(2)}</span></div>
+                <div className="flex justify-between"><span>{t('Base Monthly Salary')}:</span><span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">{normalizeCurrencyCode(erpStore.settings?.currency)} {baseSalary.toFixed(2)}</span></div>
+                <div className="flex justify-between text-amber-600 dark:text-amber-400"><span>{t('Auto Advance Deduction')}:</span><span className="font-mono" dir="ltr">- {normalizeCurrencyCode(erpStore.settings?.currency)} {scheduledAdvDeduct.toFixed(2)}</span></div>
+                <div className="flex justify-between text-rose-600 dark:text-rose-400"><span>{t('Unpaid Leave Deduction')}:</span><span className="font-mono" dir="ltr">- {normalizeCurrencyCode(erpStore.settings?.currency)} {leaveDeduction.toFixed(2)}</span></div>
                 <div className="flex justify-between text-sm font-bold text-emerald-600 dark:text-emerald-400 border-t border-slate-200 dark:border-slate-800 pt-1.5">
-                  <span>{t('Net Payable Salary')}:</span><span className="font-mono" dir="ltr">QAR {netPayable.toFixed(2)}</span>
+                  <span>{t('Net Payable Salary')}:</span><span className="font-mono" dir="ltr">{normalizeCurrencyCode(erpStore.settings?.currency)} {netPayable.toFixed(2)}</span>
                 </div>
               </div>
               <button disabled={isReadOnly} onClick={handlePaySalary} className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 shadow">
@@ -193,7 +194,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
             <form onSubmit={handleIssueAdvance} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">{t('Issue Staff Advance Loan')}</h3>
               <div className="grid grid-cols-2 gap-2.5">
-                <input type="number" value={advAmount} onChange={(e) => setAdvAmount(e.target.value)} placeholder={t('Advance Amount (QAR)')} className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" dir="ltr" />
+                <input type="number" value={advAmount} onChange={(e) => setAdvAmount(e.target.value)} placeholder={`${t('Advance Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`} className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" dir="ltr" />
                 <input type="number" value={advDeduct} onChange={(e) => setAdvDeduct(e.target.value)} placeholder={t('Monthly Deduction')} className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" dir="ltr" />
               </div>
               <input value={advReason} onChange={(e) => setAdvReason(e.target.value)} placeholder={t('Advance reason...')} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white" />
@@ -222,7 +223,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                       <td className="p-2.5 font-mono text-cyan-600 dark:text-cyan-400 font-bold" dir="ltr">{s.voucherNumber}</td>
                       <td className="p-2.5 text-slate-900 dark:text-white font-semibold">{s.employeeName}</td>
                       <td className="p-2.5 font-mono text-slate-600 dark:text-slate-300" dir="ltr">{s.month}</td>
-                      <td className="p-2.5 text-end font-mono text-emerald-600 dark:text-emerald-400 font-bold" dir="ltr">QAR {s.netPayable.toFixed(2)}</td>
+                      <td className="p-2.5 text-end font-mono text-emerald-600 dark:text-emerald-400 font-bold" dir="ltr">{normalizeCurrencyCode(erpStore.settings?.currency)} {s.netPayable.toFixed(2)}</td>
                       <td className="p-2.5 text-end">
                         <button onClick={() => setPrintSal(s)} className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">
                           <Printer className="w-3 h-3" /> {t('Slip')}
@@ -253,8 +254,8 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                     <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="p-2.5 text-slate-900 dark:text-white font-bold">{a.employeeName}</td>
                       <td className="p-2.5 text-slate-500 dark:text-slate-400">{a.reason}</td>
-                      <td className="p-2.5 text-end font-mono text-slate-700 dark:text-slate-300" dir="ltr">QAR {a.amount.toFixed(2)}</td>
-                      <td className="p-2.5 text-end font-mono text-amber-600 dark:text-amber-400 font-bold" dir="ltr">QAR {a.remainingBalance.toFixed(2)}</td>
+                      <td className="p-2.5 text-end font-mono text-slate-700 dark:text-slate-300" dir="ltr">{normalizeCurrencyCode(erpStore.settings?.currency)} {a.amount.toFixed(2)}</td>
+                      <td className="p-2.5 text-end font-mono text-amber-600 dark:text-amber-400 font-bold" dir="ltr">{normalizeCurrencyCode(erpStore.settings?.currency)} {a.remainingBalance.toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -305,10 +306,10 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                 <div className="space-y-1.5">
                   <div className="flex justify-between"><span>Employee:</span><span className="font-bold">{printSal.employeeName}</span></div>
                   <div className="flex justify-between"><span>Salary Month:</span><span className="font-mono">{printSal.month}</span></div>
-                  <div className="flex justify-between"><span>Base Salary:</span><span className="font-mono">QAR {printSal.baseSalary.toFixed(2)}</span></div>
-                  <div className="flex justify-between"><span>Advance Deduction:</span><span className="font-mono text-rose-600">-QAR {printSal.advanceDeduction.toFixed(2)}</span></div>
-                  <div className="flex justify-between"><span>Other Deductions:</span><span className="font-mono text-rose-600">-QAR {printSal.otherDeductions.toFixed(2)}</span></div>
-                  <div className="flex justify-between font-black text-sm border-t border-slate-200 pt-2"><span>Net Paid:</span><span className="font-mono">QAR {printSal.netPayable.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Base Salary:</span><span className="font-mono">{normalizeCurrencyCode(erpStore.settings?.currency)} {printSal.baseSalary.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Advance Deduction:</span><span className="font-mono text-rose-600">-{normalizeCurrencyCode(erpStore.settings?.currency)} {printSal.advanceDeduction.toFixed(2)}</span></div>
+                  <div className="flex justify-between"><span>Other Deductions:</span><span className="font-mono text-rose-600">-{normalizeCurrencyCode(erpStore.settings?.currency)} {printSal.otherDeductions.toFixed(2)}</span></div>
+                  <div className="flex justify-between font-black text-sm border-t border-slate-200 pt-2"><span>Net Paid:</span><span className="font-mono">{normalizeCurrencyCode(erpStore.settings?.currency)} {printSal.netPayable.toFixed(2)}</span></div>
                 </div>
               </div>
             </div>
@@ -320,7 +321,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                 branchName={erpStore.getBranchName(printSal.branchId || activeBranchId)}
                 documentTitle="Salary Payment Voucher"
                 pdfFormat="a5"
-                whatsappMessage={`${erpStore.settings.shopNameEn} — Salary Voucher ${printSal.voucherNumber} (${printSal.employeeName}: QAR ${printSal.netPayable.toFixed(2)})`}
+                whatsappMessage={`${erpStore.settings.shopNameEn} — Salary Voucher ${printSal.voucherNumber} (${printSal.employeeName}: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${printSal.netPayable.toFixed(2)})`}
                 onPrint={() =>
                   printElementInHiddenIframe(salaryPrintRef.current, {
                     title: printSal.voucherNumber,

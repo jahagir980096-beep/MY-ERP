@@ -77,24 +77,57 @@ function integerToWords(n: number): string {
   return parts.join(' ');
 }
 
-export function amountToQarWords(amount: number): string {
+export function amountToQarWords(amount: number, currency: string = 'QAR'): string {
   const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
   const rounded = Math.round(safe * 100) / 100;
-  const riyals = Math.floor(rounded);
-  const dirhams = Math.round((rounded - riyals) * 100);
+  const whole = Math.floor(rounded);
+  const subUnits = Math.round((rounded - whole) * 100);
+  const code = String(currency || 'QAR').trim().toUpperCase();
 
-  if (riyals === 0 && dirhams === 0) {
-    return 'Zero Qatari Riyals Only';
+  let majorSingular = 'Qatari Riyal';
+  let majorPlural = 'Qatari Riyals';
+  let minorSingular = 'Dirham';
+  let minorPlural = 'Dirhams';
+
+  if (code === 'NPR') {
+    majorSingular = 'Nepali Rupee';
+    majorPlural = 'Nepali Rupees';
+    minorSingular = 'Paisa';
+    minorPlural = 'Paisa';
+  } else if (code === 'INR') {
+    majorSingular = 'Indian Rupee';
+    majorPlural = 'Indian Rupees';
+    minorSingular = 'Paisa';
+    minorPlural = 'Paisa';
+  } else if (code === 'USD') {
+    majorSingular = 'US Dollar';
+    majorPlural = 'US Dollars';
+    minorSingular = 'Cent';
+    minorPlural = 'Cents';
+  } else if (code === 'AED') {
+    majorSingular = 'UAE Dirham';
+    majorPlural = 'UAE Dirhams';
+    minorSingular = 'Fils';
+    minorPlural = 'Fils';
+  } else if (code === 'SAR') {
+    majorSingular = 'Saudi Riyal';
+    majorPlural = 'Saudi Riyals';
+    minorSingular = 'Halala';
+    minorPlural = 'Halalas';
   }
 
-  const riyalWord = riyals === 1 ? 'Qatari Riyal' : 'Qatari Riyals';
-  const dirhamWord = dirhams === 1 ? 'Dirham' : 'Dirhams';
+  if (whole === 0 && subUnits === 0) {
+    return `Zero ${majorPlural} Only`;
+  }
 
-  if (riyals > 0 && dirhams > 0) {
-    return `${integerToWords(riyals)} ${riyalWord} and ${integerToWords(dirhams)} ${dirhamWord} Only`;
+  const majorWord = whole === 1 ? majorSingular : majorPlural;
+  const minorWord = subUnits === 1 ? minorSingular : minorPlural;
+
+  if (whole > 0 && subUnits > 0) {
+    return `${integerToWords(whole)} ${majorWord} and ${integerToWords(subUnits)} ${minorWord} Only`;
   }
-  if (riyals > 0) {
-    return `${integerToWords(riyals)} ${riyalWord} Only`;
+  if (whole > 0) {
+    return `${integerToWords(whole)} ${majorWord} Only`;
   }
-  return `${integerToWords(dirhams)} ${dirhamWord} Only`;
+  return `${integerToWords(subUnits)} ${minorWord} Only`;
 }

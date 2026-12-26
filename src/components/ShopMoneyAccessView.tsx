@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { EmployeeUser, Language, ShopMoneyAccessRecord } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { isSuperAdmin } from '../services/security';
 import { getQatarTodayYmd } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -1467,7 +1468,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                   />
                 </div>
 
-                {/* 4. Excess Amount (QAR) */}
+                {/* 4. Excess Amount */}
                 <div className="min-w-0">
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 truncate" title={t('shopMoneyExcess.fieldAmount')}>
                     {t('shopMoneyExcess.fieldAmount')} <span className="text-rose-500">*</span>
@@ -1636,7 +1637,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                     {t('shopMoneyExcess.colExcessAmount')}:
                   </span>
                   <span className="font-extrabold text-slate-900 dark:text-slate-100" dir="ltr">
-                    QAR {formatQar(passwordTarget.amount)}
+                    {normalizeCurrencyCode(erpStore.settings?.currency)} {formatQar(passwordTarget.amount)}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -1762,7 +1763,7 @@ export const ShopMoneyAccessView: React.FC<ShopMoneyAccessViewProps> = ({
                     {t('shopMoneyExcess.colExcessAmount')}:
                   </span>
                   <span className="font-extrabold text-slate-900 dark:text-slate-100" dir="ltr">
-                    QAR {formatQar(adjustTarget.amount)}
+                    {normalizeCurrencyCode(erpStore.settings?.currency)} {formatQar(adjustTarget.amount)}
                   </span>
                 </div>
               </div>

@@ -29,6 +29,7 @@ import {
   VoucherPaymentType,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { checkAdminConfirmLockout, isAdminRole, isReadOnlySupervisor } from '../services/security';
 import { verifyAdminPasswordSecurely } from '../services/staffAuthService';
 import { getQatarTodayYmd } from '../utils/qatarDate';
@@ -943,12 +944,12 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
     if (remainingPool > 0.005) {
       setFeedback({
         type: 'ok',
-        text: `Allocated QAR ${totalAllocated.toFixed(2)} across ${allocatedCount} bill(s). QAR ${remainingPool.toFixed(2)} exceeded total pending due of selected bills.`,
+        text: `Allocated ${normalizeCurrencyCode(erpStore.settings?.currency)} ${totalAllocated.toFixed(2)} across ${allocatedCount} bill(s). ${normalizeCurrencyCode(erpStore.settings?.currency)} ${remainingPool.toFixed(2)} exceeded total pending due of selected bills.`,
       });
     } else {
       setFeedback({
         type: 'ok',
-        text: `Auto-allocated QAR ${totalAllocated.toFixed(2)} across ${allocatedCount} bill(s) (oldest bill first).`,
+        text: `Auto-allocated ${normalizeCurrencyCode(erpStore.settings?.currency)} ${totalAllocated.toFixed(2)} across ${allocatedCount} bill(s) (oldest bill first).`,
       });
     }
   };
@@ -1150,7 +1151,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
       const partialCount = billCount - clearedCount;
       setFeedback({
         type: 'ok',
-        text: `${saved.pvNumber} ${targetStatus === 'posted' ? 'POSTED' : 'SAVED AS DRAFT'} — QAR ${saved.amount.toFixed(2)} (${saved.supplierName})${
+        text: `${saved.pvNumber} ${targetStatus === 'posted' ? 'POSTED' : 'SAVED AS DRAFT'} — ${normalizeCurrencyCode(erpStore.settings?.currency)} ${saved.amount.toFixed(2)} (${saved.supplierName})${
           billCount > 0 ? ` · ${billCount} Bill(s): ${clearedCount} Cleared, ${partialCount} Partial` : ''
         }.`,
       });
@@ -1858,7 +1859,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                       Date / Mode
                     </th>
                     <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1 text-right font-semibold whitespace-nowrap">
-                      QAR / Status
+                    {normalizeCurrencyCode(erpStore.settings?.currency)} / Status
                     </th>
                   </tr>
                 </thead>
@@ -2197,7 +2198,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                           : 'text-emerald-700 dark:text-emerald-400'
                       }`}
                     >
-                      QAR {formatNum(liveSupplierBalance)}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {formatNum(liveSupplierBalance)}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -2211,7 +2212,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                       dir="ltr"
                       className="font-mono tabular-nums font-bold whitespace-nowrap shrink-0 text-slate-900 dark:text-cyan-300"
                     >
-                      QAR {formatNum(liveCashBankBalance)}
+                      {normalizeCurrencyCode(erpStore.settings?.currency)} {formatNum(liveCashBankBalance)}
                     </span>
                   </div>
                 </div>
@@ -2351,7 +2352,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     <button
                       type="button"
                       onClick={() => nudgeManualTotal(-100)}
-                      title="Decrease payment by QAR 100"
+                      title={`Decrease payment by ${normalizeCurrencyCode(erpStore.settings?.currency)} 100`}
                       className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-300 dark:border-slate-700 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300"
                     >
                       -100
@@ -2359,7 +2360,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     <button
                       type="button"
                       onClick={() => nudgeManualTotal(-10)}
-                      title="Decrease payment by QAR 10"
+                      title={`Decrease payment by ${normalizeCurrencyCode(erpStore.settings?.currency)} 10`}
                       className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-300 dark:border-slate-700 font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300"
                     >
                       -10
@@ -2367,7 +2368,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     <button
                       type="button"
                       onClick={() => nudgeManualTotal(10)}
-                      title="Increase payment by QAR 10"
+                      title={`Increase payment by ${normalizeCurrencyCode(erpStore.settings?.currency)} 10`}
                       className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-300 dark:border-slate-700 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
                     >
                       +10
@@ -2375,7 +2376,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     <button
                       type="button"
                       onClick={() => nudgeManualTotal(100)}
-                      title="Increase payment by QAR 100"
+                      title={`Increase payment by ${normalizeCurrencyCode(erpStore.settings?.currency)} 100`}
                       className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-300 dark:border-slate-700 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
                     >
                       +100
@@ -2396,7 +2397,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     <button
                       type="button"
                       onClick={() => nudgeManualTotal(-1)}
-                      title="Manual adjust down (-1 QAR)"
+                      title={`Manual adjust down (-1 ${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                       className="w-6 h-7 rounded bg-white dark:bg-slate-950 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-rose-700 dark:text-rose-300"
                     >
                       <Minus className="w-3 h-3" />
@@ -2414,7 +2415,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     <button
                       type="button"
                       onClick={() => nudgeManualTotal(1)}
-                      title="Manual adjust up (+1 QAR)"
+                      title={`Manual adjust up (+1 ${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                       className="w-6 h-7 rounded bg-white dark:bg-slate-950 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-emerald-700 dark:text-emerald-300"
                     >
                       <Plus className="w-3 h-3" />
@@ -2426,7 +2427,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 border border-amber-400 dark:border-amber-700 text-[10px] font-semibold text-amber-800 dark:text-amber-200 whitespace-nowrap"
                     title="Amount above pending bills is posted as On-Account supplier balance credit"
                   >
-                    +QAR {formatNum(manualExcessAmount)} On-Account Adj
+                    +{normalizeCurrencyCode(erpStore.settings?.currency)} {formatNum(manualExcessAmount)} On-Account Adj
                   </span>
                 )}
               </div>
@@ -2575,7 +2576,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     Particulars / Remarks
                   </th>
                   <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-right font-semibold whitespace-nowrap">
-                    Original (QAR)
+                    Original ({normalizeCurrencyCode(erpStore.settings?.currency)})
                   </th>
                   <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-right font-semibold whitespace-nowrap">
                     Already Paid
@@ -2587,7 +2588,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                     Discount
                   </th>
                   <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-right font-semibold whitespace-nowrap">
-                    Pay Now (QAR)
+                    Pay Now ({normalizeCurrencyCode(erpStore.settings?.currency)})
                   </th>
                   <th className="border border-slate-300 dark:border-slate-700 px-1.5 py-1.5 text-right font-semibold whitespace-nowrap">
                     Due After
@@ -2783,7 +2784,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                 <>
                   <span className="text-slate-400">|</span>
                   <span className="whitespace-nowrap text-amber-700 dark:text-amber-400 font-semibold">
-                    Excess Unallocated: QAR {formatNum(unallocatedAmountDiff)}
+                    Excess Unallocated: {normalizeCurrencyCode(erpStore.settings?.currency)} {formatNum(unallocatedAmountDiff)}
                   </span>
                 </>
               )}
@@ -2791,7 +2792,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
 
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-slate-900 dark:text-slate-100 text-[11px] whitespace-nowrap">
-                TOTAL (QAR):
+                TOTAL ({normalizeCurrencyCode(erpStore.settings?.currency)}):
               </span>
               <div className="erp-totals-item bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5">
                 <span className="erp-totals-label text-slate-500">Orig Amt</span>
@@ -2853,7 +2854,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                       applyManualTotalAmount(amt);
                       setFeedback({
                         type: 'ok',
-                        text: `Applied QAR ${formatNum(amt)} from Calculator to Payment Voucher.`,
+                        text: `Applied ${normalizeCurrencyCode(erpStore.settings?.currency)} ${formatNum(amt)} from Calculator to Payment Voucher.`,
                       });
                     }
                   : undefined
@@ -2904,7 +2905,7 @@ export const PaymentVoucherView: React.FC<PaymentVoucherViewProps> = ({
                 </div>
               </div>
               <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                QAR {formatNum(effectiveAmount)}
+                {normalizeCurrencyCode(erpStore.settings?.currency)} {formatNum(effectiveAmount)}
               </span>
             </div>
 

@@ -27,6 +27,7 @@ import {
   resolveCommonPrintHeaderData,
 } from '../utils/commonPrintHeader';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { formatQatarDateTime } from '../utils/qatarDate';
 import { useLanguage } from '../i18n/LanguageContext';
 import { addMoney, roundMoney, subMoney } from '../utils/moneyMath';
@@ -628,7 +629,7 @@ export function buildThermalSlipHtmlAndCss(
       <div class="cc-highlight">
         <div class="cc-hl-row">
           <span class="cc-em">TOTAL CASH (IN HAND)</span>
-          <span class="cc-em cc-num">QAR ${data.totalCashFigure.toFixed(2)}</span>
+          <span class="cc-em cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalCashFigure.toFixed(2)}</span>
         </div>
         ${
           data.openingCash > 0
@@ -641,45 +642,45 @@ export function buildThermalSlipHtmlAndCss(
 
       <div class="cc-sec-title">CLOSING SUMMARY</div>
       <table class="cc-meta">
-        <tr><td class="cc-k cc-em">Total Sale:</td><td class="cc-r cc-em cc-num">QAR ${data.grossSales.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">Cash Return:</td><td class="cc-r cc-num">${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal) > 0 ? '-' : ''}QAR ${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal).toFixed(2)}</td></tr>
+        <tr><td class="cc-k cc-em">Total Sale:</td><td class="cc-r cc-em cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.grossSales.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Cash Return:</td><td class="cc-r cc-num">${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal) > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal).toFixed(2)}</td></tr>
         ${
           data.salesReturnsTotal > 0 && data.salesReturnCashRefunds > 0 && data.salesReturnsTotal !== data.salesReturnCashRefunds
             ? `<tr><td class="cc-k">Total Return:</td><td class="cc-r cc-num">-${data.salesReturnsTotal.toFixed(2)}</td></tr>`
             : ''
         }
-        <tr><td class="cc-k">Net Sale:</td><td class="cc-r cc-num">QAR ${data.netSales.toFixed(2)}</td></tr>
-        ${data.openingCash > 0 ? `<tr class="cc-line-top"><td class="cc-k">Opening Cash:</td><td class="cc-r cc-num">QAR ${data.openingCash.toFixed(2)}</td></tr>` : ''}
-        <tr class="${data.openingCash > 0 ? '' : 'cc-line-top'}"><td class="cc-k">Gross Cash In:</td><td class="cc-r cc-num">QAR ${data.grossCashIn.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Net Sale:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.netSales.toFixed(2)}</td></tr>
+        ${data.openingCash > 0 ? `<tr class="cc-line-top"><td class="cc-k">Opening Cash:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.openingCash.toFixed(2)}</td></tr>` : ''}
+        <tr class="${data.openingCash > 0 ? '' : 'cc-line-top'}"><td class="cc-k">Gross Cash In:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.grossCashIn.toFixed(2)}</td></tr>
         ${
           data.purchaseReturnCashReceived > 0
-            ? `<tr><td class="cc-k">Pur. Return Cash In:</td><td class="cc-r cc-num">+QAR ${data.purchaseReturnCashReceived.toFixed(2)}</td></tr>`
+            ? `<tr><td class="cc-k">Pur. Return Cash In:</td><td class="cc-r cc-num">+${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.purchaseReturnCashReceived.toFixed(2)}</td></tr>`
             : ''
         }
         ${
           data.totalPurchaseReturns > 0 && data.totalPurchaseReturns !== data.purchaseReturnCashReceived
-            ? `<tr><td class="cc-k">Pur. Return Total:</td><td class="cc-r cc-num">QAR ${data.totalPurchaseReturns.toFixed(2)}</td></tr>`
+            ? `<tr><td class="cc-k">Pur. Return Total:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalPurchaseReturns.toFixed(2)}</td></tr>`
             : ''
         }
-        <tr><td class="cc-k">Cash Purchase:</td><td class="cc-r cc-num">${data.cashPurchasesOnly > 0 ? '-' : ''}QAR ${data.cashPurchasesOnly.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">Tea / Tip Expense:</td><td class="cc-r cc-num">${data.teaExpenses > 0 ? '-' : ''}QAR ${data.teaExpenses.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">Other Expense:</td><td class="cc-r cc-num">${data.otherExpenses > 0 ? '-' : ''}QAR ${data.otherExpenses.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Cash Purchase:</td><td class="cc-r cc-num">${data.cashPurchasesOnly > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cashPurchasesOnly.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Tea / Tip Expense:</td><td class="cc-r cc-num">${data.teaExpenses > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.teaExpenses.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Other Expense:</td><td class="cc-r cc-num">${data.otherExpenses > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.otherExpenses.toFixed(2)}</td></tr>
         ${
           data.supplierPayments > 0
-            ? `<tr><td class="cc-k">Supplier Cash Out:</td><td class="cc-r cc-num">-QAR ${data.supplierPayments.toFixed(2)}</td></tr>`
+            ? `<tr><td class="cc-k">Supplier Cash Out:</td><td class="cc-r cc-num">-${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.supplierPayments.toFixed(2)}</td></tr>`
             : ''
         }
         ${
           data.salaryAndOtherOut > 0
-            ? `<tr><td class="cc-k">Salary / Other Out:</td><td class="cc-r cc-num">-QAR ${data.salaryAndOtherOut.toFixed(2)}</td></tr>`
+            ? `<tr><td class="cc-k">Salary / Other Out:</td><td class="cc-r cc-num">-${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.salaryAndOtherOut.toFixed(2)}</td></tr>`
             : ''
         }
-        <tr class="cc-line-top"><td class="cc-k cc-em">Total Cash (In Hand):</td><td class="cc-r cc-em cc-num">QAR ${data.totalCashFigure.toFixed(2)}</td></tr>
-        <tr><td class="cc-k cc-em">Expected Drawer:</td><td class="cc-r cc-em cc-num">QAR ${data.expectedCash.toFixed(2)}</td></tr>
+        <tr class="cc-line-top"><td class="cc-k cc-em">Total Cash (In Hand):</td><td class="cc-r cc-em cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalCashFigure.toFixed(2)}</td></tr>
+        <tr><td class="cc-k cc-em">Expected Drawer:</td><td class="cc-r cc-em cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.expectedCash.toFixed(2)}</td></tr>
         ${
           data.actualCash !== undefined
-            ? `<tr><td class="cc-k cc-em">Actual Cash:</td><td class="cc-r cc-em cc-num">QAR ${data.actualCash.toFixed(2)}</td></tr>
-               <tr><td class="cc-k">Cash Difference:</td><td class="cc-r cc-num">${(data.cashDiff ?? 0) > 0 ? '+' : ''}QAR ${(data.cashDiff ?? 0).toFixed(2)}</td></tr>`
+            ? `<tr><td class="cc-k cc-em">Actual Cash:</td><td class="cc-r cc-em cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.actualCash.toFixed(2)}</td></tr>
+               <tr><td class="cc-k">Cash Difference:</td><td class="cc-r cc-num">${(data.cashDiff ?? 0) > 0 ? '+' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${(data.cashDiff ?? 0).toFixed(2)}</td></tr>`
             : ''
         }
       </table>
@@ -687,16 +688,16 @@ export function buildThermalSlipHtmlAndCss(
       <div class="cc-sep"></div>
       <div class="cc-sec-title">ATM / CARD PAYMENT SUMMARY</div>
       <table class="cc-meta">
-        <tr><td class="cc-k">1. Total Gross Card Payment:</td><td class="cc-r cc-num">QAR ${data.cardSalesTotal.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">2. Total ATM Deduction (${data.cardFeePercent}%):</td><td class="cc-r cc-num">QAR ${data.cardFeeTotal.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">3. Total Service Charge:</td><td class="cc-r cc-num">QAR ${data.cardServiceChargeTotal.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">4. Total Tips:</td><td class="cc-r cc-num">QAR ${data.cardTipsTotal.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">1. Total Gross Card Payment:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardSalesTotal.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">2. Total ATM Deduction (${data.cardFeePercent}%):</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardFeeTotal.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">3. Total Service Charge:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardServiceChargeTotal.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">4. Total Tips:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardTipsTotal.toFixed(2)}</td></tr>
         ${
           Math.abs(data.cardManualAdjustmentTotal) > 0.001
-            ? `<tr><td class="cc-k">Manual Adjustment:</td><td class="cc-r cc-num">QAR ${data.cardManualAdjustmentTotal.toFixed(2)}</td></tr>`
+            ? `<tr><td class="cc-k">Manual Adjustment:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardManualAdjustmentTotal.toFixed(2)}</td></tr>`
             : ''
         }
-        <tr class="cc-line-top"><td class="cc-k cc-em">5. Final Net Amount Received by Shop:</td><td class="cc-r cc-em cc-num">QAR ${data.cardSalesNet.toFixed(2)}</td></tr>
+        <tr class="cc-line-top"><td class="cc-k cc-em">5. Final Net Amount Received by Shop:</td><td class="cc-r cc-em cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardSalesNet.toFixed(2)}</td></tr>
       </table>
       ${
         data.cardTipsByRecipient.length > 0
@@ -706,7 +707,7 @@ export function buildThermalSlipHtmlAndCss(
         ${data.cardTipsByRecipient
           .map(
             (r) =>
-              `<tr><td class="cc-k">Tips Given to ${escapeHtml(r.recipientTypeLabel)} (${escapeHtml(r.recipientName)}):</td><td class="cc-r cc-num">QAR ${r.totalAmount.toFixed(2)}</td></tr>`
+              `<tr><td class="cc-k">Tips Given to ${escapeHtml(r.recipientTypeLabel)} (${escapeHtml(r.recipientName)}):</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${r.totalAmount.toFixed(2)}</td></tr>`
           )
           .join('')}
       </table>`
@@ -716,8 +717,8 @@ export function buildThermalSlipHtmlAndCss(
       <div class="cc-sep"></div>
       <div class="cc-sec-title">NON-CASH (EXCL. FROM CASH)</div>
       <table class="cc-meta">
-        <tr><td class="cc-k">Bank Transfer:</td><td class="cc-r cc-num">QAR ${data.bankSalesTotal.toFixed(2)}</td></tr>
-        <tr><td class="cc-k">Credit / Udhar:</td><td class="cc-r cc-num">QAR ${data.creditSalesTotal.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Bank Transfer:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.bankSalesTotal.toFixed(2)}</td></tr>
+        <tr><td class="cc-k">Credit / Udhar:</td><td class="cc-r cc-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.creditSalesTotal.toFixed(2)}</td></tr>
       </table>
 
       ${
@@ -729,7 +730,7 @@ export function buildThermalSlipHtmlAndCss(
         ${data.salesReturnRows
           .map(
             (sr) =>
-              `<tr><td class="cc-k">${escapeHtml(sr.returnNumber)} (${escapeHtml(sr.refundMethod)})<br/>${escapeHtml(sr.itemsSummary)}</td><td class="cc-r cc-num">-QAR ${sr.totalRefund.toFixed(2)}</td></tr>`
+              `<tr><td class="cc-k">${escapeHtml(sr.returnNumber)} (${escapeHtml(sr.refundMethod)})<br/>${escapeHtml(sr.itemsSummary)}</td><td class="cc-r cc-num">-${normalizeCurrencyCode(erpStore.settings?.currency)} ${sr.totalRefund.toFixed(2)}</td></tr>`
           )
           .join('')}
       </table>`
@@ -999,19 +1000,19 @@ export function buildDedicatedA4SheetHtmlAndCss(
       <section class="a4-kpi-row">
         <div class="a4-kpi">
           <div class="a4-kpi-lbl">Total Sales</div>
-          <div class="a4-kpi-val a4-em">QAR ${data.grossSales.toFixed(2)}</div>
+          <div class="a4-kpi-val a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.grossSales.toFixed(2)}</div>
         </div>
         <div class="a4-kpi">
           <div class="a4-kpi-lbl">Cash Return</div>
-          <div class="a4-kpi-val a4-em">${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal) > 0 ? '-' : ''}QAR ${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal).toFixed(2)}</div>
+          <div class="a4-kpi-val a4-em">${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal) > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${Math.max(data.salesReturnCashRefunds, data.salesReturnsTotal).toFixed(2)}</div>
         </div>
         <div class="a4-kpi a4-kpi-primary">
           <div class="a4-kpi-lbl a4-em">Total Cash (In Hand)</div>
-          <div class="a4-kpi-val a4-em">QAR ${data.totalCashFigure.toFixed(2)}</div>
+          <div class="a4-kpi-val a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalCashFigure.toFixed(2)}</div>
         </div>
         <div class="a4-kpi">
           <div class="a4-kpi-lbl">ATM / Card</div>
-          <div class="a4-kpi-val a4-em">QAR ${data.cardSalesNet.toFixed(2)}</div>
+          <div class="a4-kpi-val a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardSalesNet.toFixed(2)}</div>
         </div>
       </section>
 
@@ -1021,53 +1022,53 @@ export function buildDedicatedA4SheetHtmlAndCss(
           <thead>
             <tr>
               <th style="width: 65%;">Summary Head</th>
-              <th class="a4-r" style="width: 35%;">Amount (QAR)</th>
+              <th class="a4-r" style="width: 35%;">Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td class="a4-em">Total Sale</td><td class="a4-r a4-num a4-em">QAR ${data.grossSales.toFixed(2)}</td></tr>
-            <tr><td>Cash Return</td><td class="a4-r a4-num">${data.salesReturnCashRefunds > 0 ? '-' : ''}QAR ${data.salesReturnCashRefunds.toFixed(2)}</td></tr>
+            <tr><td class="a4-em">Total Sale</td><td class="a4-r a4-num a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.grossSales.toFixed(2)}</td></tr>
+            <tr><td>Cash Return</td><td class="a4-r a4-num">${data.salesReturnCashRefunds > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.salesReturnCashRefunds.toFixed(2)}</td></tr>
             ${
               data.salesReturnsTotal !== data.salesReturnCashRefunds
-                ? `<tr><td class="a4-muted">Total Sales Return (All)</td><td class="a4-r a4-num a4-muted">${data.salesReturnsTotal > 0 ? '-' : ''}QAR ${data.salesReturnsTotal.toFixed(2)}</td></tr>`
+                ? `<tr><td class="a4-muted">Total Sales Return (All)</td><td class="a4-r a4-num a4-muted">${data.salesReturnsTotal > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.salesReturnsTotal.toFixed(2)}</td></tr>`
                 : ''
             }
-            <tr><td>Net Sale</td><td class="a4-r a4-num">QAR ${data.netSales.toFixed(2)}</td></tr>
+            <tr><td>Net Sale</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.netSales.toFixed(2)}</td></tr>
             ${
               data.openingCash > 0
-                ? `<tr class="a4-row-sub"><td>Opening Cash Float</td><td class="a4-r a4-num">QAR ${data.openingCash.toFixed(2)}</td></tr>`
+                ? `<tr class="a4-row-sub"><td>Opening Cash Float</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.openingCash.toFixed(2)}</td></tr>`
                 : ''
             }
-            <tr class="${data.openingCash > 0 ? '' : 'a4-row-sub'}"><td>Gross Cash Received</td><td class="a4-r a4-num">QAR ${data.grossCashIn.toFixed(2)}</td></tr>
+            <tr class="${data.openingCash > 0 ? '' : 'a4-row-sub'}"><td>Gross Cash Received</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.grossCashIn.toFixed(2)}</td></tr>
             ${
               data.purchaseReturnCashReceived > 0
-                ? `<tr><td>Purchase Return Cash Received</td><td class="a4-r a4-num">+QAR ${data.purchaseReturnCashReceived.toFixed(2)}</td></tr>`
+                ? `<tr><td>Purchase Return Cash Received</td><td class="a4-r a4-num">+${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.purchaseReturnCashReceived.toFixed(2)}</td></tr>`
                 : ''
             }
             ${
               data.totalPurchaseReturns > 0 && data.totalPurchaseReturns !== data.purchaseReturnCashReceived
-                ? `<tr><td class="a4-muted">Total Confirmed Purchase Returns</td><td class="a4-r a4-num a4-muted">QAR ${data.totalPurchaseReturns.toFixed(2)}</td></tr>`
+                ? `<tr><td class="a4-muted">Total Confirmed Purchase Returns</td><td class="a4-r a4-num a4-muted">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalPurchaseReturns.toFixed(2)}</td></tr>`
                 : ''
             }
-            <tr><td>Cash Purchase</td><td class="a4-r a4-num">${data.cashPurchasesOnly > 0 ? '-' : ''}QAR ${data.cashPurchasesOnly.toFixed(2)}</td></tr>
-            <tr><td>Tea / Tip Expense</td><td class="a4-r a4-num">${data.teaExpenses > 0 ? '-' : ''}QAR ${data.teaExpenses.toFixed(2)}</td></tr>
-            <tr><td>Other Cash Expense</td><td class="a4-r a4-num">${data.otherExpenses > 0 ? '-' : ''}QAR ${data.otherExpenses.toFixed(2)}</td></tr>
+            <tr><td>Cash Purchase</td><td class="a4-r a4-num">${data.cashPurchasesOnly > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cashPurchasesOnly.toFixed(2)}</td></tr>
+            <tr><td>Tea / Tip Expense</td><td class="a4-r a4-num">${data.teaExpenses > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.teaExpenses.toFixed(2)}</td></tr>
+            <tr><td>Other Cash Expense</td><td class="a4-r a4-num">${data.otherExpenses > 0 ? '-' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.otherExpenses.toFixed(2)}</td></tr>
             ${
               data.supplierPayments > 0
-                ? `<tr><td>Supplier Cash Payments</td><td class="a4-r a4-num">-QAR ${data.supplierPayments.toFixed(2)}</td></tr>`
+                ? `<tr><td>Supplier Cash Payments</td><td class="a4-r a4-num">-${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.supplierPayments.toFixed(2)}</td></tr>`
                 : ''
             }
             ${
               data.salaryAndOtherOut > 0
-                ? `<tr><td>Salary / Other Cash Out</td><td class="a4-r a4-num">-QAR ${data.salaryAndOtherOut.toFixed(2)}</td></tr>`
+                ? `<tr><td>Salary / Other Cash Out</td><td class="a4-r a4-num">-${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.salaryAndOtherOut.toFixed(2)}</td></tr>`
                 : ''
             }
-            <tr class="a4-row-total"><td class="a4-em">Total Cash (In Hand)</td><td class="a4-r a4-num a4-em">QAR ${data.totalCashFigure.toFixed(2)}</td></tr>
-            <tr><td class="a4-em">Expected Drawer</td><td class="a4-r a4-num a4-em">QAR ${data.expectedCash.toFixed(2)}</td></tr>
+            <tr class="a4-row-total"><td class="a4-em">Total Cash (In Hand)</td><td class="a4-r a4-num a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalCashFigure.toFixed(2)}</td></tr>
+            <tr><td class="a4-em">Expected Drawer</td><td class="a4-r a4-num a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.expectedCash.toFixed(2)}</td></tr>
             ${
               data.actualCash !== undefined
-                ? `<tr><td class="a4-em">Actual Counted Cash</td><td class="a4-r a4-num a4-em">QAR ${data.actualCash.toFixed(2)}</td></tr>
-                   <tr><td>Cash Difference</td><td class="a4-r a4-num">${(data.cashDiff ?? 0) > 0 ? '+' : ''}QAR ${(data.cashDiff ?? 0).toFixed(2)}</td></tr>`
+                ? `<tr><td class="a4-em">Actual Counted Cash</td><td class="a4-r a4-num a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.actualCash.toFixed(2)}</td></tr>
+                   <tr><td>Cash Difference</td><td class="a4-r a4-num">${(data.cashDiff ?? 0) > 0 ? '+' : ''}${normalizeCurrencyCode(erpStore.settings?.currency)} ${(data.cashDiff ?? 0).toFixed(2)}</td></tr>`
                 : ''
             }
           </tbody>
@@ -1080,20 +1081,20 @@ export function buildDedicatedA4SheetHtmlAndCss(
           <thead>
             <tr>
               <th style="width: 65%;">Description</th>
-              <th class="a4-r" style="width: 35%;">Amount (QAR)</th>
+              <th class="a4-r" style="width: 35%;">Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td>1. Total Gross Card Payment</td><td class="a4-r a4-num">QAR ${data.cardSalesTotal.toFixed(2)}</td></tr>
-            <tr><td>2. Total ATM Deduction (${data.cardFeePercent}%)</td><td class="a4-r a4-num">QAR ${data.cardFeeTotal.toFixed(2)}</td></tr>
-            <tr><td>3. Total Service Charge</td><td class="a4-r a4-num">QAR ${data.cardServiceChargeTotal.toFixed(2)}</td></tr>
-            <tr><td>4. Total Tips</td><td class="a4-r a4-num">QAR ${data.cardTipsTotal.toFixed(2)}</td></tr>
+            <tr><td>1. Total Gross Card Payment</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardSalesTotal.toFixed(2)}</td></tr>
+            <tr><td>2. Total ATM Deduction (${data.cardFeePercent}%)</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardFeeTotal.toFixed(2)}</td></tr>
+            <tr><td>3. Total Service Charge</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardServiceChargeTotal.toFixed(2)}</td></tr>
+            <tr><td>4. Total Tips</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardTipsTotal.toFixed(2)}</td></tr>
             ${
               Math.abs(data.cardManualAdjustmentTotal) > 0.001
-                ? `<tr><td>Manual Adjustment</td><td class="a4-r a4-num">QAR ${data.cardManualAdjustmentTotal.toFixed(2)}</td></tr>`
+                ? `<tr><td>Manual Adjustment</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardManualAdjustmentTotal.toFixed(2)}</td></tr>`
                 : ''
             }
-            <tr class="a4-row-total"><td class="a4-em">5. Final Net Amount Received by Shop</td><td class="a4-r a4-num a4-em">QAR ${data.cardSalesNet.toFixed(2)}</td></tr>
+            <tr class="a4-row-total"><td class="a4-em">5. Final Net Amount Received by Shop</td><td class="a4-r a4-num a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.cardSalesNet.toFixed(2)}</td></tr>
           </tbody>
         </table>
       </section>
@@ -1108,7 +1109,7 @@ export function buildDedicatedA4SheetHtmlAndCss(
             ${data.cardTipsByRecipient
               .map(
                 (r) =>
-                  `<tr><td style="width: 65%;">Tips Given to ${escapeHtml(r.recipientTypeLabel)} (${escapeHtml(r.recipientName)})</td><td class="a4-r a4-num" style="width: 35%;">QAR ${r.totalAmount.toFixed(2)}</td></tr>`
+                  `<tr><td style="width: 65%;">Tips Given to ${escapeHtml(r.recipientTypeLabel)} (${escapeHtml(r.recipientName)})</td><td class="a4-r a4-num" style="width: 35%;">${normalizeCurrencyCode(erpStore.settings?.currency)} ${r.totalAmount.toFixed(2)}</td></tr>`
               )
               .join('')}
           </tbody>
@@ -1151,8 +1152,8 @@ export function buildDedicatedA4SheetHtmlAndCss(
         <div class="a4-panel-title">Other Non-Cash Payments Reference (Excluded from Cash Drawer)</div>
         <table class="a4-table">
           <tbody>
-            <tr><td style="width: 65%;">Bank Transfer</td><td class="a4-r a4-num" style="width: 35%;">QAR ${data.bankSalesTotal.toFixed(2)}</td></tr>
-            <tr><td>Credit / Udhar</td><td class="a4-r a4-num">QAR ${data.creditSalesTotal.toFixed(2)}</td></tr>
+            <tr><td style="width: 65%;">Bank Transfer</td><td class="a4-r a4-num" style="width: 35%;">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.bankSalesTotal.toFixed(2)}</td></tr>
+            <tr><td>Credit / Udhar</td><td class="a4-r a4-num">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.creditSalesTotal.toFixed(2)}</td></tr>
           </tbody>
         </table>
       </section>
@@ -1753,7 +1754,7 @@ export function buildSoldItemsA4HtmlAndCss(data: SoldItemsA4PrintPayload): {
       <section class="a4-sold-summary-strip">
         <div class="a4-sold-pill"><span>Items</span><strong>${data.itemRows.length}</strong></div>
         <div class="a4-sold-pill"><span>Total Qty</span><strong>${data.totalItemQty}</strong></div>
-        <div class="a4-sold-pill a4-sold-pill-accent"><span>Total Amount</span><strong>QAR ${data.totalItemAmt.toFixed(2)}</strong></div>
+        <div class="a4-sold-pill a4-sold-pill-accent"><span>Total Amount</span><strong>${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalItemAmt.toFixed(2)}</strong></div>
       </section>
 
       <table class="a4-sold-table">
@@ -1769,8 +1770,8 @@ export function buildSoldItemsA4HtmlAndCss(data: SoldItemsA4PrintPayload): {
             <th class="a4-c">#</th>
             <th>Item Description</th>
             <th class="a4-r">Qty</th>
-            <th class="a4-r">Rate (QAR)</th>
-            <th class="a4-r">Amount (QAR)</th>
+            <th class="a4-r">Rate (${normalizeCurrencyCode(erpStore.settings?.currency)})</th>
+            <th class="a4-r">Amount (${normalizeCurrencyCode(erpStore.settings?.currency)})</th>
           </tr>
         </thead>
         <tbody>
@@ -1797,7 +1798,7 @@ export function buildSoldItemsA4HtmlAndCss(data: SoldItemsA4PrintPayload): {
             <td colspan="2" class="a4-em">TOTAL SOLD ITEMS</td>
             <td class="a4-r a4-num a4-em">${data.totalItemQty}</td>
             <td class="a4-r a4-muted">—</td>
-            <td class="a4-r a4-num a4-em">QAR ${data.totalItemAmt.toFixed(2)}</td>
+            <td class="a4-r a4-num a4-em">${normalizeCurrencyCode(erpStore.settings?.currency)} ${data.totalItemAmt.toFixed(2)}</td>
           </tr>
         </tfoot>
       </table>

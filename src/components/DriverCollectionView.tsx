@@ -25,6 +25,7 @@ import {
   Language,
 } from '../types/erp';
 import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 import { isAdminRole, isReadOnlySupervisor, isSuperAdmin } from '../services/security';
 import { resolveUserBranchScope, roundMoney } from '../services/supervisorDriverStoreService';
 import { UI_LANGUAGES_ORDERED } from '../i18n/translations';
@@ -302,8 +303,8 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
       setConfirmTarget(null);
       setSuccessMsg(
         res.voucher
-          ? `Confirmed QAR ${receivedAmt.toFixed(2)} received & generated Weekly Supplier PV ${res.voucher.pvNumber}!`
-          : `Confirmed QAR ${receivedAmt.toFixed(2)} received from ${res.collection.driverName}.`
+          ? `Confirmed ${normalizeCurrencyCode(erpStore.settings?.currency)} ${receivedAmt.toFixed(2)} received & generated Weekly Supplier PV ${res.voucher.pvNumber}!`
+          : `Confirmed ${normalizeCurrencyCode(erpStore.settings?.currency)} ${receivedAmt.toFixed(2)} received from ${res.collection.driverName}.`
       );
     } catch (err: any) {
       setErrorMsg(err?.message || 'Unable to confirm driver collection receipt.');
@@ -491,7 +492,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
           ? { physicalCashReceived: Number(taskCashInput) || 0 }
           : {
               mismatchReason: isTaskCashMismatch
-                ? `Physical QAR ${(Number(taskCashInput) || 0).toFixed(2)} vs Driver QAR ${expectedModalCash.toFixed(2)} — ${taskDisputeReason.trim()}`
+                ? `Physical ${normalizeCurrencyCode(erpStore.settings?.currency)} ${(Number(taskCashInput) || 0).toFixed(2)} vs Driver ${normalizeCurrencyCode(erpStore.settings?.currency)} ${expectedModalCash.toFixed(2)} — ${taskDisputeReason.trim()}`
                 : taskDisputeReason.trim(),
             },
         currentUser
@@ -585,16 +586,16 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
 
           <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono">
             <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-sans">{t('Driver Collected')}</span>
-            <span className="font-bold tabular-nums text-cyan-700 dark:text-cyan-400 ltr-keep">QAR {totalDriverCollectedAll.toFixed(2)}</span>
+            <span className="font-bold tabular-nums text-cyan-700 dark:text-cyan-400 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {totalDriverCollectedAll.toFixed(2)}</span>
           </div>
           <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono">
             <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-sans">{t('Given to Supervisor')}</span>
-            <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400 ltr-keep">QAR {totalCollected.toFixed(2)}</span>
+            <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400 ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {totalCollected.toFixed(2)}</span>
           </div>
           <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono">
             <span className="text-slate-600 dark:text-slate-400 block text-[10px] font-sans">{t('Pending Driver Balance')}</span>
             <span className={`font-bold tabular-nums ltr-keep ${totalPendingDriver > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-cyan-700 dark:text-cyan-400'}`}>
-              QAR {totalPendingDriver.toFixed(2)}
+              {normalizeCurrencyCode(erpStore.settings?.currency)} {totalPendingDriver.toFixed(2)}
             </span>
           </div>
         </div>
@@ -642,7 +643,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
             metric2Value: pendCount,
             metric2Alert: pendCount > 0,
             amountLabel: t('Amount'),
-            amountValue: `QAR ${pendingAmt.toFixed(2)}`,
+            amountValue: `${normalizeCurrencyCode(erpStore.settings?.currency)} ${pendingAmt.toFixed(2)}`,
           };
         });
         return (
@@ -658,7 +659,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
               metric2Value: totPending,
               metric2Alert: totPending > 0,
               amountLabel: t('Amount'),
-              amountValue: `QAR ${totAmt.toFixed(2)}`,
+              amountValue: `${normalizeCurrencyCode(erpStore.settings?.currency)} ${totAmt.toFixed(2)}`,
             }}
             mode={branchFilter === 'ALL' ? 'ALL' : 'SINGLE'}
             selectedBranchId={branchFilter}
@@ -697,7 +698,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
             <span>{t('Branch Cash Collections (Driver Portal)')} ({branchCashRows.length})</span>
             {(branchCashWithDriver > 0.009 || branchCashPendingPickup > 0.009) && (
               <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-black tabular-nums">
-                QAR {(branchCashWithDriver + branchCashPendingPickup).toFixed(0)}
+                {normalizeCurrencyCode(erpStore.settings?.currency)} {(branchCashWithDriver + branchCashPendingPickup).toFixed(0)}
               </span>
             )}
           </button>
@@ -766,22 +767,22 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
                     <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono tabular-nums">
                       <div>
                         <span className="font-sans text-[10px] text-slate-500 block">{t('Driver Collected')}</span>
-                        <span className="font-bold text-cyan-700 dark:text-cyan-400">QAR {ds.collected.toFixed(2)}</span>
+                        <span className="font-bold text-cyan-700 dark:text-cyan-400">{normalizeCurrencyCode(erpStore.settings?.currency)} {ds.collected.toFixed(2)}</span>
                       </div>
                       <div>
                         <span className="font-sans text-[10px] text-slate-500 block">{t('Supervisor Confirmed')}</span>
-                        <span className="font-bold text-emerald-700 dark:text-emerald-400">QAR {ds.confirmed.toFixed(2)}</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">{normalizeCurrencyCode(erpStore.settings?.currency)} {ds.confirmed.toFixed(2)}</span>
                       </div>
                       <div>
                         <span className="font-sans text-[10px] text-slate-500 block">{t('Cash in Hand (Driver)')}</span>
                         <span className={`font-bold ${ds.withDriver > 0.009 ? 'text-amber-600' : 'text-slate-500'}`}>
-                          QAR {ds.withDriver.toFixed(2)}
+                          {normalizeCurrencyCode(erpStore.settings?.currency)} {ds.withDriver.toFixed(2)}
                         </span>
                       </div>
                       <div>
                         <span className="font-sans text-[10px] text-slate-500 block">{t('Remaining Pickup')}</span>
                         <span className={`font-bold ${ds.pendingPickup > 0.009 ? 'text-rose-600' : 'text-slate-500'}`}>
-                          QAR {ds.pendingPickup.toFixed(2)}
+                          {normalizeCurrencyCode(erpStore.settings?.currency)} {ds.pendingPickup.toFixed(2)}
                         </span>
                       </div>
                     </div>
@@ -803,13 +804,13 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold tabular-nums">
                 <span className="text-cyan-700 dark:text-cyan-400">
-                  {t('Picked Up')}: QAR {branchCashDriverPickedUp.toFixed(2)}
+                  {t('Picked Up')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {branchCashDriverPickedUp.toFixed(2)}
                 </span>
                 <span className="text-amber-600">
-                  {t('With Driver')}: QAR {branchCashWithDriver.toFixed(2)}
+                  {t('With Driver')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {branchCashWithDriver.toFixed(2)}
                 </span>
                 <span className="text-emerald-700 dark:text-emerald-400">
-                  {t('Confirmed')}: QAR {branchCashSupConfirmed.toFixed(2)}
+                  {t('Confirmed')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {branchCashSupConfirmed.toFixed(2)}
                 </span>
               </div>
             </div>
@@ -853,19 +854,19 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
                             <div className="text-[10px] text-slate-500">{t('Salesman')}: {c.salesmanName || '—'}</div>
                           </td>
                           <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold ltr-keep`}>
-                            QAR {roundMoney(c.closingAmount || 0).toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(c.closingAmount || 0).toFixed(2)}
                           </td>
                           <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold text-cyan-700 dark:text-cyan-400 ltr-keep`}>
-                            QAR {roundMoney(c.driverReceivedAmount || 0).toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(c.driverReceivedAmount || 0).toFixed(2)}
                           </td>
                           <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold ltr-keep ${withDrv > 0.009 ? 'text-amber-600' : 'text-slate-400'}`}>
-                            QAR {withDrv.toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {withDrv.toFixed(2)}
                           </td>
                           <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400 ltr-keep`}>
-                            QAR {roundMoney(c.supervisorReceivedAmount || 0).toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(c.supervisorReceivedAmount || 0).toFixed(2)}
                           </td>
                           <td className={`p-2.5 ${isRtl ? 'text-left' : 'text-right'} font-mono tabular-nums font-bold ltr-keep ${(c.remainingPendingAmount || 0) > 0.009 ? 'text-rose-600' : 'text-slate-400'}`}>
-                            QAR {roundMoney(Math.max(0, c.remainingPendingAmount || 0)).toFixed(2)}
+                            {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(Math.max(0, c.remainingPendingAmount || 0)).toFixed(2)}
                           </td>
                           <td className="p-2.5 space-y-1">
                             <span
@@ -1275,7 +1276,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
             <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between font-mono">
               <span className="text-[11px] font-sans font-bold text-slate-600 dark:text-slate-400">{t('9. Pending Driver Balance:')}</span>
               <span className={`font-black tabular-nums ltr-keep ${derivedPendingBalance > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                QAR {derivedPendingBalance.toFixed(2)}
+                {normalizeCurrencyCode(erpStore.settings?.currency)} {derivedPendingBalance.toFixed(2)}
               </span>
             </div>
 
@@ -1483,10 +1484,10 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
             <div className="text-slate-600 dark:text-slate-300 space-y-1">
               <div>{t('Driver')}: <strong className="text-slate-900 dark:text-white">{confirmTarget.driverName}</strong></div>
               <div>{t('Branch')}: <strong className="text-slate-900 dark:text-white">{erpStore.getBranchName(confirmTarget.branchId)}</strong></div>
-              <div>{t('Expected Total Cash Collected')}: <strong className="font-mono ltr-keep">QAR {(confirmTarget.totalCashCollected ?? confirmTarget.expectedCollection).toFixed(2)}</strong></div>
+              <div>{t('Expected Total Cash Collected')}: <strong className="font-mono ltr-keep">{normalizeCurrencyCode(erpStore.settings?.currency)} {(confirmTarget.totalCashCollected ?? confirmTarget.expectedCollection).toFixed(2)}</strong></div>
             </div>
             <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">{t('Actual Amount Received by Supervisor (QAR) *')}</label>
+              <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">{`${t('Actual Amount Received by Supervisor')} (${normalizeCurrencyCode(erpStore.settings?.currency)}) *`}</label>
               <input
                 type="number"
                 step="0.01"
@@ -1520,7 +1521,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
                         const brBal = erpStore.getBranchPartyBalance(s.id, activeBranchId);
                         return (
                           <option key={s.id} value={s.id}>
-                            {s.name} ({t('Branch Payable')}: QAR {Math.abs(Math.min(0, brBal)).toFixed(2)})
+                            {s.name} ({t('Branch Payable')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {Math.abs(Math.min(0, brBal)).toFixed(2)})
                           </option>
                         );
                       })}
@@ -1531,7 +1532,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
                       min="0"
                       value={allocSupplierAmount}
                       onChange={(e) => setAllocSupplierAmount(e.target.value)}
-                      placeholder={t('PV Amount (QAR)')}
+                      placeholder={`${t('PV Amount')} (${normalizeCurrencyCode(erpStore.settings?.currency)})`}
                       className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-base md:text-xs font-mono font-bold text-slate-900 dark:text-white ltr-keep"
                     />
                     <input
@@ -1604,12 +1605,12 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
                   {printReceipt.billNumber && <div className="flex justify-between"><span className="text-slate-600">Bill Number:</span><span className="font-bold">{printReceipt.billNumber}</span></div>}
                   <div className="flex justify-between"><span className="text-slate-600">Branch:</span><span>{erpStore.getBranchName(printReceipt.branchId)}</span></div>
                   <div className="flex justify-between"><span className="text-slate-600">Route / Ref:</span><span>{printReceipt.shopName}</span></div>
-                  <div className="border-t border-slate-300 pt-2 flex justify-between"><span>Total Bill Amount:</span><span>QAR {(printReceipt.totalBillAmount ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
+                  <div className="border-t border-slate-300 pt-2 flex justify-between"><span>Total Bill Amount:</span><span>{normalizeCurrencyCode(erpStore.settings?.currency)} {(printReceipt.totalBillAmount ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
                   <div className="flex justify-between"><span>Cash Sales / Card Sales:</span><span>{(printReceipt.cashSales ?? printReceipt.expectedCollection).toFixed(2)} / {(printReceipt.cardSales ?? 0).toFixed(2)}</span></div>
                   <div className="flex justify-between"><span>Sales Return:</span><span className="text-rose-600">-{(printReceipt.salesReturn ?? 0).toFixed(2)}</span></div>
-                  <div className="flex justify-between font-bold"><span>Total Cash Collected:</span><span>QAR {(printReceipt.totalCashCollected ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
-                  <div className="erp-common-summary-box flex justify-between text-sm font-black text-emerald-700"><span>Given to Supervisor:</span><span>QAR {(printReceipt.amountGivenToSupervisor ?? printReceipt.actualAmountReceived).toFixed(2)}</span></div>
-                  <div className="flex justify-between font-bold"><span>Pending Driver Balance:</span><span className="text-rose-600">QAR {(printReceipt.pendingDriverBalance ?? Math.max(0, -printReceipt.difference)).toFixed(2)}</span></div>
+                  <div className="flex justify-between font-bold"><span>Total Cash Collected:</span><span>{normalizeCurrencyCode(erpStore.settings?.currency)} {(printReceipt.totalCashCollected ?? printReceipt.expectedCollection).toFixed(2)}</span></div>
+                  <div className="erp-common-summary-box flex justify-between text-sm font-black text-emerald-700"><span>Given to Supervisor:</span><span>{normalizeCurrencyCode(erpStore.settings?.currency)} {(printReceipt.amountGivenToSupervisor ?? printReceipt.actualAmountReceived).toFixed(2)}</span></div>
+                  <div className="flex justify-between font-bold"><span>Pending Driver Balance:</span><span className="text-rose-600">{normalizeCurrencyCode(erpStore.settings?.currency)} {(printReceipt.pendingDriverBalance ?? Math.max(0, -printReceipt.difference)).toFixed(2)}</span></div>
                   <div className="flex justify-between"><span className="text-slate-600">Received By:</span><span>{printReceipt.confirmedBySupervisor || printReceipt.receivedBy}</span></div>
                   {printReceipt.linkedPvNumber && <div className="flex justify-between"><span className="text-slate-600">Linked Weekly PV:</span><span className="font-bold">{printReceipt.linkedPvNumber}</span></div>}
                 </div>
@@ -1787,7 +1788,7 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
             {taskActionModal.mode === 'confirm' && (
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  {tUi.supervisorPortal.physicalCash} (QAR) *
+                  {tUi.supervisorPortal.physicalCash} ({normalizeCurrencyCode(erpStore.settings?.currency)}) *
                 </label>
                 <input
                   type="number"

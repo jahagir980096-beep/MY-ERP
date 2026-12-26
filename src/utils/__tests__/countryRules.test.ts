@@ -6,6 +6,7 @@ import {
 } from '../countryRules';
 import { initialEmployees, initialShopSettings } from '../../services/seedData';
 import { ensureNetworkTagInName, formatProductDisplayName } from '../productSpecFormat';
+import { amountToQarWords } from '../numberToWords';
 
 describe('Automatic Country Rules based on Currency (QAR / NPR / INR)', () => {
   it('returns Qatar rules for QAR', () => {
@@ -94,5 +95,12 @@ describe('Automatic Country Rules based on Currency (QAR / NPR / INR)', () => {
     );
     expect(ensureNetworkTagInName('Redmi Note 13', 'Note 13 5G')).toBe('Redmi Note 13 5G');
     expect(ensureNetworkTagInName('Redmi Note 13 5G', 'Note 13 5G')).toBe('Redmi Note 13 5G');
+  });
+
+  it('formats amountToQarWords dynamically for QAR (default), NPR, and INR', () => {
+    expect(amountToQarWords(125.5)).toBe('One Hundred Twenty Five Qatari Riyals and Fifty Dirhams Only');
+    expect(amountToQarWords(125.5, 'NPR')).toBe('One Hundred Twenty Five Nepali Rupees and Fifty Paisa Only');
+    expect(amountToQarWords(1, 'INR')).toBe('One Indian Rupee Only');
+    expect(amountToQarWords(0, 'INR')).toBe('Zero Indian Rupees Only');
   });
 });

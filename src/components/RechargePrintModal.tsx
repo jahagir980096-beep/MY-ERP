@@ -14,6 +14,8 @@ import { printElementInHiddenIframe } from '../utils/directPrint';
 import { UnifiedPrintHeader } from './UnifiedPrintHeader';
 import { UnifiedPrintModalChrome } from './UnifiedPrintModalChrome';
 import { resolveCommonPrintHeaderData } from '../utils/commonPrintHeader';
+import { erpStore } from '../services/erpStore';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 
 export type RechargePrintPayload =
   | {
@@ -239,7 +241,7 @@ export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({
                     </tbody>
                     <tfoot>
                       <tr className="bg-slate-200 font-extrabold">
-                        <td className="border border-slate-400 px-2 py-2">CONSOLIDATED TOTAL (QAR)</td>
+                        <td className="border border-slate-400 px-2 py-2">CONSOLIDATED TOTAL ({normalizeCurrencyCode(erpStore.settings?.currency)})</td>
                         <td className="border border-slate-400 px-2 py-2 text-right tabular-nums">
                           {formatAmountPlain(payload.closing.totalOpeningBalance)}
                         </td>
@@ -326,8 +328,8 @@ export const RechargePrintModal: React.FC<RechargePrintModalProps> = ({
                           <tr className="bg-slate-100 text-left">
                             <th className="border border-slate-400 px-2 py-1 font-bold">Transaction Date</th>
                             <th className="border border-slate-400 px-2 py-1 text-center font-bold">Txns</th>
-                            <th className="border border-slate-400 px-2 py-1 text-right font-bold">Recharge Sales (QAR)</th>
-                            <th className="border border-slate-400 px-2 py-1 text-right font-bold">Recharge Profit (QAR)</th>
+                            <th className="border border-slate-400 px-2 py-1 text-right font-bold">Recharge Sales ({normalizeCurrencyCode(erpStore.settings?.currency)})</th>
+                            <th className="border border-slate-400 px-2 py-1 text-right font-bold">Recharge Profit ({normalizeCurrencyCode(erpStore.settings?.currency)})</th>
                             <th className="border border-slate-400 px-2 py-1 font-bold">ERP Transfer Category</th>
                           </tr>
                         </thead>

@@ -97,6 +97,7 @@ import {
   ERP_ENTRY_LOCK_NOTICE,
   getErpKeyBtnClass,
 } from '../utils/erpToolbarTheme';
+import { normalizeCurrencyCode } from '../utils/countryRules';
 
 interface PurchaseManagementViewProps {
   currentUser: EmployeeUser;
@@ -299,8 +300,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   const cellRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({});
 
   // Footer Summary Financials
+  const activeCurrency = normalizeCurrencyCode(erpStore.settings?.currency);
   const [advancePaid, setAdvancePaid] = useState<number>(0);
-  const [purchaseCurrency, setPurchaseCurrency] = useState<string>('QR');
+  const [purchaseCurrency, setPurchaseCurrency] = useState<string>(activeCurrency);
   const [currRate, setCurrRate] = useState<number>(1);
   const [additionalExpenses, setAdditionalExpenses] = useState<number>(0);
   const [discountPercent, setDiscountPercent] = useState<number>(0);
@@ -710,11 +712,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     };
   };
 
-  const handleCurrencyChange = (cur: string) => {
-    setPurchaseCurrency(cur);
-    setCurrRate(CURRENCY_RATE_DEFAULTS[cur] ?? 1);
-  };
-
   const handleAccountCategoryChange = (dept: TransactionType) => {
     const resolvedDept = lockedPurchaseType || dept;
     setPurchaseType(resolvedDept);
@@ -738,7 +735,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setGoodsReceiptOnly(false);
     setPaymentMode('credit');
     setPaymentMethod('cash');
-    setPurchaseCurrency('QR');
+    setPurchaseCurrency(activeCurrency);
     setCurrRate(1);
     setAdditionalExpenses(0);
     setDiscountPercent(0);
@@ -775,7 +772,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setSupplierSuggestOpen(false);
     setPaymentMode(p.paymentType === 'credit' ? 'credit' : 'cash');
     setPaymentMethod(p.paymentMethod === 'credit' ? 'cash' : p.paymentMethod);
-    setPurchaseCurrency(p.purchaseCurrency || p.currency || 'QR');
+    setPurchaseCurrency(activeCurrency);
     setCurrRate(p.exchangeRate || 1);
     setAdditionalExpenses(p.additionalExpenses || 0);
     const loadedRate = p.exchangeRate || 1;
@@ -2596,7 +2593,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             />
           </div>
           <div>
-            <label className="text-[11px] text-[#554246] dark:text-slate-400 block mb-0.5 font-semibold">{t('Opening Payable (QR)')}</label>
+            <label className="text-[11px] text-[#554246] dark:text-slate-400 block mb-0.5 font-semibold">{`${t('Opening Payable')} (${activeCurrency})`}</label>
             <NumericInput
               mode="decimal"
               min={0}
@@ -2721,7 +2718,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       <span className="truncate" title={formatPurchaseHistoryStamp(p)}>
                         {formatPurchaseHistoryStamp(p)}
                       </span>
-                      <span className="font-semibold text-[#23191B] dark:text-slate-200 shrink-0">QR {p.totalAmount.toFixed(2)}</span>
+                      <span className="font-semibold text-[#23191B] dark:text-slate-200 shrink-0">{activeCurrency} {p.totalAmount.toFixed(2)}</span>
                     </div>
                   </button>
                 );
@@ -2745,7 +2742,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   <span className="text-[10.5px] font-mono truncate text-[#554246] dark:text-slate-400">
                     {t('Outstanding')}:{' '}
                     <strong className={`tabular-nums ltr-keep ${supplierOutstanding > 0 ? 'text-[#BA1A1A] dark:text-rose-400' : 'text-[#15803D] dark:text-emerald-400'}`}>
-                      QR {supplierOutstanding.toFixed(2)}
+                      {activeCurrency} {supplierOutstanding.toFixed(2)}
                     </strong>
                   </span>
                 </div>
@@ -2797,7 +2794,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             </div>
                             {sup.id !== 'CASH_SUPPLIER' && (
                               <span className={`text-[10.5px] font-mono font-semibold tabular-nums ltr-keep ${payable > 0 ? 'text-[#BA1A1A] dark:text-rose-400' : 'text-[#15803D] dark:text-emerald-400'}`}>
-                                {t('Payable')}: QR {payable.toFixed(2)}
+                                {t('Payable')}: {activeCurrency} {payable.toFixed(2)}
                               </span>
                             )}
                           </button>
@@ -3274,11 +3271,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                     <div className="flex items-center gap-1.5 shrink-0">
                                       <div className="text-right font-mono tabular-nums leading-tight ltr-keep">
                                         <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                                          {t('Cost')}: {canViewCost ? `QR ${mCost.toFixed(2)}` : MASKED_COST_TEXT}
+                                          {t('Cost')}: {canViewCost ? `${activeCurrency} ${mCost.toFixed(2)}` : MASKED_COST_TEXT}
                                           {canViewPricePoints && mPriceCode ? ` (${mPriceCode})` : ''}
                                         </div>
                                         <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                          {t('Sell')}: {m.sellingPrice > 0 ? `QR ${m.sellingPrice.toFixed(0)}` : '—'}
+                                          {t('Sell')}: {m.sellingPrice > 0 ? `${activeCurrency} ${m.sellingPrice.toFixed(0)}` : '—'}
                                         </div>
                                       </div>
                                       {!m.isNoStockService && (
@@ -3456,7 +3453,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       </div>
                                     </div>
                                     <div className="text-right font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0 ltr-keep">
-                                      QR {Number(ep.purchasePrice || 0).toFixed(2)}
+                                      {activeCurrency} {Number(ep.purchasePrice || 0).toFixed(2)}
                                     </div>
                                   </div>
                                 ))}
@@ -3537,11 +3534,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       <div className="flex items-center gap-1.5 shrink-0">
                                         <div className="text-right font-mono tabular-nums leading-tight ltr-keep">
                                           <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                                            {t('Cost')}: {canViewCost ? `QR ${mCost.toFixed(2)}` : MASKED_COST_TEXT}
+                                            {t('Cost')}: {canViewCost ? `${activeCurrency} ${mCost.toFixed(2)}` : MASKED_COST_TEXT}
                                             {canViewPricePoints && mPriceCode ? ` (${mPriceCode})` : ''}
                                           </div>
                                           <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                            {t('Sell')}: {m.sellingPrice > 0 ? `QR ${m.sellingPrice.toFixed(0)}` : '—'}
+                                            {t('Sell')}: {m.sellingPrice > 0 ? `${activeCurrency} ${m.sellingPrice.toFixed(0)}` : '—'}
                                           </div>
                                         </div>
                                         {!m.isNoStockService && (
@@ -3967,20 +3964,13 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   {t('Currency & Rate')}
                 </label>
                 <div className="flex items-center gap-1">
-                  <select
-                    disabled={!isEditingLoaded || isReadOnly}
-                    value={purchaseCurrency}
-                    onChange={(e) => handleCurrencyChange(e.target.value)}
-                    className="purchase-bottom-input w-14 bg-white dark:bg-slate-950 border border-[#DBC0C5] dark:border-slate-700 focus:border-[#A4355D] rounded-md px-1 text-base md:text-[12px] font-mono text-[#23191B] dark:text-white shrink-0 outline-none"
+                  <div
+                    title={t('Currency is locked in Settings (only Admin can change from Settings).')}
+                    className="purchase-bottom-input w-14 flex items-center justify-center gap-0.5 bg-[#F7E3E6]/80 dark:bg-slate-900 border border-[#DBC0C5] dark:border-slate-700 rounded-md px-1 text-[11px] font-mono font-bold text-[#23191B] dark:text-white shrink-0 select-none"
                   >
-                    <option value="QR">QR</option>
-                    <option value="USD">USD</option>
-                    <option value="AED">AED</option>
-                    <option value="SAR">SAR</option>
-                    <option value="EUR">EUR</option>
-                    <option value="NPR">NPR</option>
-                    <option value="INR">INR</option>
-                  </select>
+                    <Lock className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                    <span>{activeCurrency}</span>
+                  </div>
                   <NumericInput
                     mode="decimal"
                     min={0.0001}
@@ -3988,7 +3978,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                     disabled={!isEditingLoaded || isReadOnly}
                     value={currRate}
                     onChangeValue={(v) => setCurrRate(Math.max(0.0001, v || 1))}
-                    title={t('Curr. Rate to QR')}
+                    title={`${t('Curr. Rate to')} ${activeCurrency}`}
                     className="purchase-bottom-input flex-1 min-w-0 bg-white dark:bg-slate-950 border border-[#DBC0C5] dark:border-slate-700 focus:border-[#A4355D] rounded-md text-base md:text-[12px] font-mono tabular-nums text-right text-[#23191B] dark:text-white outline-none"
                   />
                 </div>
@@ -3996,10 +3986,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
               <div className="min-w-0">
                 <label className="purchase-bottom-label font-semibold uppercase text-[#554246] dark:text-slate-400 block truncate">
-                  {t('Supplier Cost (QR)')}
+                  {`${t('Supplier Cost')} (${activeCurrency})`}
                 </label>
                 <div className="purchase-bottom-input flex items-center justify-end bg-[#F7E3E6]/80 dark:bg-slate-950 border border-[#DBC0C5] dark:border-slate-800 rounded-md font-mono font-semibold text-[12px] tabular-nums whitespace-nowrap text-[#23191B] dark:text-white ltr-keep">
-                  {canViewCost ? `QR ${supplierCostInQr.toFixed(2)}` : MASKED_COST_TEXT}
+                  {canViewCost ? `${activeCurrency} ${supplierCostInQr.toFixed(2)}` : MASKED_COST_TEXT}
                 </div>
               </div>
 
@@ -4025,7 +4015,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   {t('Grand Total')}
                 </label>
                 <div className="purchase-bottom-input flex items-center justify-end bg-white dark:bg-emerald-950/60 border border-[#A4355D]/60 dark:border-emerald-500 rounded-md font-mono font-bold text-[13px] tabular-nums whitespace-nowrap text-[#5F002B] dark:text-emerald-300 ltr-keep shadow-2xs">
-                  {canViewCost ? `QR ${grandTotalQr.toFixed(2)}` : MASKED_COST_TEXT}
+                  {canViewCost ? `${activeCurrency} ${grandTotalQr.toFixed(2)}` : MASKED_COST_TEXT}
                 </div>
               </div>
             </div>
@@ -4035,10 +4025,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
               <div className="text-[11px] leading-tight text-[#554246] dark:text-slate-400 flex items-center gap-3 whitespace-nowrap shrink-0">
                 <span>{t('Branch')}: <span className="font-semibold text-[#23191B] dark:text-slate-200">{activeBranch?.name}</span></span>
                 {supplierPvTotal > 0 && (
-                  <span>{t('Supplier PVs')}: <span className="font-mono font-semibold text-[#A4355D] dark:text-cyan-300 ltr-keep">QR {supplierPvTotal.toFixed(2)}</span></span>
+                  <span>{t('Supplier PVs')}: <span className="font-mono font-semibold text-[#A4355D] dark:text-cyan-300 ltr-keep">{activeCurrency} {supplierPvTotal.toFixed(2)}</span></span>
                 )}
                 {(totalRowDiscountsQr > 0 || discountAmt > 0) && (
-                  <span>{t('Discounts')}: <span className="font-mono text-[#BA1A1A] dark:text-rose-400 ltr-keep">{canViewCost ? `QR ${(totalRowDiscountsQr + discountAmt).toFixed(2)}` : MASKED_COST_TEXT}</span></span>
+                  <span>{t('Discounts')}: <span className="font-mono text-[#BA1A1A] dark:text-rose-400 ltr-keep">{canViewCost ? `${activeCurrency} ${(totalRowDiscountsQr + discountAmt).toFixed(2)}` : MASKED_COST_TEXT}</span></span>
                 )}
               </div>
 
@@ -4121,7 +4111,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                     <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80">{t('Description')}</th>
                     <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80">{t('Stock')}</th>
                     <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-right">{t('Last Cost / Code')}</th>
-                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-right">{t('Sell (QR)')}</th>
+                    <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-right">{`${t('Sell')} (${activeCurrency})`}</th>
                     <th className="px-2 py-1.5 border border-slate-200 dark:border-slate-700/80 text-center w-32">{t('Add')}</th>
                   </tr>
                 </thead>
@@ -4301,7 +4291,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 />
               </div>
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Adjusted Paid Amount (QR)')}</label>
+                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{`${t('Adjusted Paid Amount')} (${activeCurrency})`}</label>
                 <NumericInput
                   mode="decimal"
                   min={0}
@@ -4425,11 +4415,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
               {t('Super Admin Cost Override')}
             </div>
             <p className="text-slate-600 dark:text-slate-300">
-              {t('Item')}: <strong className="text-slate-900 dark:text-white">{costOverrideTarget.itemName}</strong> ({t('Locked Cost')}: <span className="ltr-keep">QR {costOverrideTarget.currentCost.toFixed(2)}</span>)
+              {t('Item')}: <strong className="text-slate-900 dark:text-white">{costOverrideTarget.itemName}</strong> ({t('Locked Cost')}: <span className="ltr-keep">{activeCurrency} {costOverrideTarget.currentCost.toFixed(2)}</span>)
             </p>
             <div className="space-y-3">
               <div>
-                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('New Landed Unit Cost (QR)')} *</label>
+                <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{`${t('New Landed Unit Cost')} (${activeCurrency})`} *</label>
                 <NumericInput
                   mode="decimal"
                   min={0}
