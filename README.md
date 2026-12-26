@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.11`
-- **Build Number:** `20261226.11011`
+- **Current Version:** `v1.10.12`
+- **Build Number:** `20261226.11012`
 - **Release Date:** `2026-12-26`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.12 (Build 20261226.11012) — 2026-12-26
+- Auto-release v1.10.12: refactor: clean and format product display colors in inventory and sales views
 
 ### v1.10.11 (Build 20261226.11011) — 2026-12-26
 - Auto-release v1.10.11: fix(ui): dynamic currency codes and improve backup scheduling
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.4 (Build 20261202.104) — 2026-12-02
 - Fix duplicate Invoice Cancel confirmation popup and enforce compact centered content-fitted Liquid Glass dialog sizing
-
-### v1.0.3 (Build 20261202.103) — 2026-12-02
-- Apple iOS 26 Liquid Glass UI design, ultra-fast 120-180ms GPU animations, and low-spec PC animation/glass controls

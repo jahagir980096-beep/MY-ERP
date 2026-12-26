@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261226.11011",
+  "buildNumber": "20261226.11012",
   "releaseDate": "2026-12-26",
-  "releaseNotes": "Auto-release v1.10.11: fix(ui): dynamic currency codes and improve backup scheduling",
+  "releaseNotes": "Auto-release v1.10.12: refactor: clean and format product display colors in inventory and sales views",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.12",
+      "buildNumber": "20261226.11012",
+      "releaseDate": "2026-12-26",
+      "notes": "Auto-release v1.10.12: refactor: clean and format product display colors in inventory and sales views"
+    },
     {
       "version": "1.10.11",
       "buildNumber": "20261226.11011",
