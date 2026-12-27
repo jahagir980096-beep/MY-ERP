@@ -131,8 +131,8 @@ describe('AboutMe Branch Branding & Automatic Version Change Option', () => {
     expect(serverSrc).toContain('startsWith(__dirname + path.sep)');
     expect(serverSrc).toContain('restoreVersionFiles()');
 
-    expect(workflowSrc).toContain('push:');
-    expect(workflowSrc).toContain('- main');
+    expect(workflowSrc).toContain('workflow_dispatch:');
+    expect(workflowSrc).not.toContain('\n  push:\n');
     expect(workflowSrc).toContain('concurrency:');
     expect(workflowSrc).toContain('fetch-depth: 0');
     expect(workflowSrc).toContain('bump:');

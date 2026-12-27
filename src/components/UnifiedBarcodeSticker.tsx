@@ -719,7 +719,7 @@ export function toZebraRenderableItem(
   );
   return {
     branchName,
-    nameEn: strippedNameEn,
+    nameEn: strippedNameEn.toUpperCase(),
     arabicName: item.arabicName,
     ram: item.ram,
     storage: item.storage,
@@ -1883,7 +1883,7 @@ export const UnifiedBarcodeStickerCard: React.FC<UnifiedBarcodeStickerCardProps>
 }) => {
   const branchHeaderText = resolveDynamicBarcodeBranchName(item.branchId, item.branchName);
   const ramStorage = formatRamStorageSpec(item.ram, item.storage);
-  const displayNameEn = stripVariantSpecFromTitle(item.nameEn, item.ram, item.storage);
+  const displayNameEn = stripVariantSpecFromTitle(item.nameEn, item.ram, item.storage).toUpperCase();
   const effectivePrice =
     item.mrp && item.mrp > 0
       ? item.mrp
@@ -3203,8 +3203,8 @@ export const QuickUnifiedBarcodeModal: React.FC<QuickBarcodeModalProps> = ({
 
             <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <div className="min-w-0">
-                <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px]">
-                  {resolvedItem.nameEn}
+                <div className="font-bold text-slate-900 dark:text-white truncate text-[11.5px] uppercase">
+                  {resolvedItem.nameEn.toUpperCase()}
                 </div>
                 <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate ltr-keep">
                   {resolvedItem.branchName} · {resolvedItem.barcode}

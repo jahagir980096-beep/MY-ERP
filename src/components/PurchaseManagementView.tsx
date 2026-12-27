@@ -287,18 +287,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   const [supplierSuggestOpen, setSupplierSuggestOpen] = useState<boolean>(false);
   const supplierManuallySelectedRef = useRef<boolean>(false);
 
-  const autoFillSupplierFromProduct = (rawName?: string) => {
-    const trimmed = (rawName || '').trim();
-    if (!trimmed || supplierManuallySelectedRef.current) return;
-    const branchSuppliers = erpStore.getBranchSuppliers(selectedBranchId);
-    const low = trimmed.toLowerCase();
-    const match = branchSuppliers.find((s) => (s.name || '').trim().toLowerCase() === low);
-    if (match) {
-      setPartyId(match.id);
-      setSupplierQuery(match.name);
-    } else {
-      setSupplierQuery(trimmed);
-    }
+  // Product's saved supplier/distributor goes ONLY into that row's Sub-Supplier / Distributor field
+  // and NEVER overwrites the top Main Supplier (partyId / supplierQuery).
+  const resolveProductDistributorName = (rawDistributor?: string, rawSupplier?: string): string => {
+    const pick = (raw?: string): string => {
+      const cleaned = erpStore.normalizeDistributorName(raw);
+      if (!cleaned || /^cash supplier/i.test(cleaned)) return '';
+      return erpStore.registerDistributorName(cleaned);
+    };
+    return pick(rawDistributor) || pick(rawSupplier) || '';
   };
 
   // Payment Mode & Method (default Credit across all dynamic branches; user can freely switch to Cash)
@@ -1114,6 +1111,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 priceCodeEdited: false,
                 color: match.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor(mb?.color || (match.raw as any)?.color) : '',
                 warranty: mb?.warrantyPeriod || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
+                distributorName: resolveProductDistributorName(mb?.distributorName || (match.raw as any)?.distributorName, (match.raw as any)?.supplierName || (match as any).supplierName),
                 storage: (match.raw as any)?.storage || match.storage || '',
                 ram: (match.raw as any)?.ram || match.ram || '',
                 availableStock: match.availableStock,
@@ -1127,9 +1125,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             setRows((prev) => prev.map((r, i) => (i === targetIdx ? nextRow : r)));
           } else {
             setRows((prev) => [...prev, nextRow]);
-          }
-          if (match) {
-            autoFillSupplierFromProduct((match.raw as any)?.supplierName || (match as any).supplierName);
           }
           setActiveRowIdx(targetIdx);
         } else {
@@ -1163,6 +1158,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       sell: number;
       barcodePrintPrice?: number;
       supplierName?: string;
+      distributorName?: string;
       barcodeQty: number;
       groupKey: string;
       groupQty: number;
@@ -1182,6 +1178,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         if (!existing.ram && entry.ram) existing.ram = entry.ram;
         if (!existing.storage && entry.storage) existing.storage = entry.storage;
         if (!existing.supplierName && entry.supplierName) existing.supplierName = entry.supplierName;
+        if (!existing.distributorName && entry.distributorName) existing.distributorName = entry.distributorName;
         return;
       }
       byBarcodeMap.set(key, {
@@ -1220,6 +1217,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           sell: Number(m.sellingPrice) || 0,
           barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
           supplierName: m.supplierName,
+          distributorName: m.distributorName,
           barcodeQty: m.status === 'in_stock' ? 1 : 0,
           groupKey: `mobile::${canonName}`,
         });
@@ -1253,6 +1251,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           sell: Number(w.sellingPrice) || 0,
           barcodePrintPrice: w.barcodePrintPrice ?? w.mrp,
           supplierName: w.supplierName,
+          distributorName: w.distributorName,
           barcodeQty: Math.max(0, Number(w.stock) || 0),
           groupKey: `watch::${canonName}`,
         });
@@ -1286,6 +1285,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           sell: Number(a.sellingPrice) || 0,
           barcodePrintPrice: a.barcodePrintPrice ?? a.mrp,
           supplierName: a.supplierName,
+          distributorName: a.distributorName,
           barcodeQty: a.noStockServiceWork ? 0 : Math.max(0, Number(a.stock) || 0),
           groupKey: `service::${canonName}`,
         });
@@ -1355,6 +1355,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       serialNumber: '',
       priceCode,
       color: cleanDisplayColor((item as any).color),
+      distributorName: resolveProductDistributorName(item.distributorName, item.supplierName),
     };
     if (targetIdx !== -1) {
       const next = [...rows];
@@ -1365,7 +1366,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       setRows([...rows, newRow]);
       setActiveRowIdx(rows.length);
     }
-    autoFillSupplierFromProduct(item.supplierName);
     setShowItemsListModal(false);
   };
 
@@ -1453,12 +1453,17 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           barcodePrintPrice: row.barcodePrintPrice ?? mb?.barcodePrintPrice ?? p.barcodePrintPrice ?? p.mrp,
           color: p.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor(row.color || mb?.color || (p.raw as any)?.color) : '',
           warranty: row.warranty || mb?.warrantyPeriod || p.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
+          distributorName:
+            row.distributorName?.trim() ||
+            resolveProductDistributorName(
+              mb?.distributorName || (p.raw as any)?.distributorName,
+              (p.raw as any)?.supplierName || (p as any).supplierName
+            ),
           storage: row.storage || p.storage || '',
           ram: row.ram || p.ram || '',
           availableStock: p.availableStock,
           priceCode: row.priceCodeEdited ? row.priceCode : (mb?.priceCode || p.priceCode || row.priceCode),
         });
-        autoFillSupplierFromProduct((p.raw as any)?.supplierName || (p as any).supplierName);
         return;
       }
     }
@@ -1495,9 +1500,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         barcodePrintPrice: row.barcodePrintPrice ?? match.barcodePrintPrice ?? match.mrp,
         color: (row.itemType || matchedType) === 'mobile' && mobileColorEnabled ? cleanDisplayColor(row.color || match.color) : '',
         warranty: row.warranty || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
+        distributorName:
+          row.distributorName?.trim() ||
+          resolveProductDistributorName((match as any).distributorName, (match as any).supplierName),
         availableStock: match.availableStock,
       });
-      autoFillSupplierFromProduct((match as any).supplierName);
     }
   };
 
@@ -2179,6 +2186,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       priceCodeEdited: false,
       color: showColorCol ? cleanDisplayColor(created.color) : '',
       warranty: created.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
+      distributorName: resolveProductDistributorName(created.distributorName, created.supplierName),
       storage: created.storage || '',
       ram: created.ram || '',
       availableStock: 0,
@@ -2194,7 +2202,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     } else {
       setRows((prev) => [...prev, newGridRow]);
     }
-    autoFillSupplierFromProduct(created.supplierName);
     setActiveRowIdx(targetIdx);
 
     // Immediately focus the Purchase Quantity input so staff can enter purchased quantity right away
@@ -3293,11 +3300,13 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           priceCodeEdited: false,
                                           color: m.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor((m.raw as any)?.color) : '',
                                           warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
+                                          distributorName:
+                                            row.distributorName?.trim() ||
+                                            resolveProductDistributorName((m.raw as any)?.distributorName, (m.raw as any)?.supplierName),
                                           storage: (m.raw as any)?.storage || m.storage || '',
                                           ram: (m.raw as any)?.ram || m.ram || '',
                                           availableStock: m.availableStock,
                                         });
-                                        autoFillSupplierFromProduct((m.raw as any)?.supplierName);
                                         setActiveSuggestCell(null);
                                       }, 180);
                                     }}
@@ -3361,17 +3370,19 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                           })()}
                         </td>
 
-                        {/* 4. BarCode (Strictly Auto-Generated & Read-Only) */}
+                        {/* 4. BarCode (Scan or Search Existing; Leave Blank to Auto-Generate) */}
                         <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5">
                           <input
                             ref={(el) => { cellRefs.current[`${idx}-barcode`] = el; }}
                             type="text"
-                            readOnly
-                            disabled
+                            disabled={disabled}
                             value={row.barcode}
-                            placeholder={t('Auto (Branch)')}
-                            title={t('Auto-generated unique branch barcode (read-only)')}
-                            className="w-full bg-[#FFF0F2]/80 dark:bg-slate-800/70 border border-[#DBC0C5]/80 dark:border-slate-700/70 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-mono text-[#A4355D] dark:text-cyan-300 outline-none cursor-not-allowed select-all ltr-keep"
+                            onChange={(e) => updateRowField(idx, { barcode: e.target.value })}
+                            onBlur={() => handleRowAutoLookup(idx)}
+                            onKeyDown={(e) => handleCellKeyDown(e, idx, 'barcode')}
+                            placeholder={t('Scan / Auto')}
+                            title={t('Scan or enter existing barcode (leave blank to auto-generate unique branch barcode)')}
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-[#DBC0C5]/80 dark:border-slate-700/70 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-mono text-[#A4355D] dark:text-cyan-300 outline-none select-all ltr-keep disabled:opacity-60 disabled:cursor-not-allowed"
                           />
                         </td>
 
@@ -3385,13 +3396,13 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               value={row.description}
                               onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'description' })}
                               onChange={(e) => {
-                                updateRowField(idx, { description: e.target.value });
+                                updateRowField(idx, { description: e.target.value.toUpperCase() });
                                 setActiveSuggestCell({ rowIdx: idx, field: 'description' });
                               }}
                               onBlur={() => setTimeout(() => setActiveSuggestCell((c) => (c?.rowIdx === idx && c.field === 'description' ? null : c)), 180)}
                               onKeyDown={(e) => handleCellKeyDown(e, idx, 'description')}
                               placeholder={t('Type product name...')}
-                              className="flex-1 min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold text-slate-900 dark:text-white outline-none leading-tight"
+                              className="flex-1 min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold uppercase text-slate-900 dark:text-white outline-none leading-tight"
                             />
                             {(row.description.trim() || row.itemCode.trim() || row.barcode.trim() || row.isExpenseProduct) && (
                               <button
@@ -3548,11 +3559,13 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             priceCodeEdited: false,
                                             color: m.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor((m.raw as any)?.color) : '',
                                             warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
+                                            distributorName:
+                                              row.distributorName?.trim() ||
+                                              resolveProductDistributorName((m.raw as any)?.distributorName, (m.raw as any)?.supplierName),
                                             storage: (m.raw as any)?.storage || m.storage || '',
                                             ram: (m.raw as any)?.ram || m.ram || '',
                                             availableStock: m.availableStock,
                                           });
-                                          autoFillSupplierFromProduct((m.raw as any)?.supplierName);
                                           setActiveSuggestCell(null);
                                         }, 180);
                                       }}

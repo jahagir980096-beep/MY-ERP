@@ -4615,6 +4615,12 @@ class ErpDataStore {
     const regHit = this.barcodeRegistry.find((r) => {
       if ((r.barcode || r.id || '').trim().toLowerCase() !== clean) return false;
       if (excludeSet.has(r.itemId)) return false;
+      // Ignore stale registry locks pointing strictly to a soft-deleted record (e.g. deleted purchase)
+      const ownerDeleted =
+        this.mobilePhones.some((m) => m.id === r.itemId && m.isDeleted) ||
+        this.watches.some((w) => w.id === r.itemId && w.isDeleted) ||
+        this.accessories.some((a) => a.id === r.itemId && a.isDeleted);
+      if (ownerDeleted) return false;
       const rModNorm = r.module === 'service' ? 'accessory' : r.module;
       const inSameBranch = this.matchesTargetBranch(r.branchId, targetBranch);
       const rProdNorm = this.normalizeProductNameIdentity(r.productIdentity);
@@ -7795,7 +7801,8 @@ class ErpDataStore {
           mrp: exactMob.barcodePrintPrice ?? exactMob.mrp,
           costCode: pCode,
           priceCode: pCode,
-          availableStock: exactMob.status === 'in_stock' ? 1 : 0,
+          availableStock:
+            exactMob.status === 'in_stock' && (exactMob.quantity === undefined || Number(exactMob.quantity) > 0) ? 1 : 0,
           imei1: exactMob.imei1,
           imei2: exactMob.imei2,
           serialNumber: exactMob.serialNumber,
@@ -13263,7 +13270,6 @@ class ErpDataStore {
             sellingPrice: finalSellingPrice,
             barcodePrintPrice: finalBarcodePrintPrice,
             warrantyPeriod: resolvedWarranty,
-            supplierName: newInvoice.partyName,
           });
         }
       } else if (targetType === 'watch') {
@@ -13299,7 +13305,7 @@ class ErpDataStore {
               existing.barcodePrintPrice = explicitBarcodePrintPrice;
               existing.mrp = explicitBarcodePrintPrice;
             }
-            if (newInvoice.partyName) existing.supplierName = newInvoice.partyName;
+            if (newInvoice.partyName && !existing.supplierName) existing.supplierName = newInvoice.partyName;
           }
           finalSellingPrice = Number(existing.sellingPrice || 0);
           finalBarcodePrintPrice = existing.barcodePrintPrice ?? existing.mrp;
@@ -13376,7 +13382,7 @@ class ErpDataStore {
               existing.barcodePrintPrice = explicitBarcodePrintPrice;
               existing.mrp = explicitBarcodePrintPrice;
             }
-            if (newInvoice.partyName) existing.supplierName = newInvoice.partyName;
+            if (newInvoice.partyName && !existing.supplierName) existing.supplierName = newInvoice.partyName;
           }
           finalSellingPrice = Number(existing.sellingPrice || 0);
           finalBarcodePrintPrice = existing.barcodePrintPrice ?? existing.mrp;
@@ -13698,13 +13704,22 @@ class ErpDataStore {
       add(b.distributorName);
     });
     this.mobilePhones.forEach((m) => {
-      if (!m.isDeleted && matchBranch(m.branchId)) add(m.distributorName);
+      if (!m.isDeleted && matchBranch(m.branchId)) {
+        add(m.distributorName);
+        if (m.supplierName && !/^cash supplier/i.test(m.supplierName.trim())) add(m.supplierName);
+      }
     });
     this.watches.forEach((w) => {
-      if (!w.isDeleted && matchBranch(w.branchId)) add(w.distributorName);
+      if (!w.isDeleted && matchBranch(w.branchId)) {
+        add(w.distributorName);
+        if (w.supplierName && !/^cash supplier/i.test(w.supplierName.trim())) add(w.supplierName);
+      }
     });
     this.accessories.forEach((a) => {
-      if (!a.isDeleted && matchBranch(a.branchId)) add(a.distributorName);
+      if (!a.isDeleted && matchBranch(a.branchId)) {
+        add(a.distributorName);
+        if (a.supplierName && !/^cash supplier/i.test(a.supplierName.trim())) add(a.supplierName);
+      }
     });
 
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
@@ -23567,6 +23582,10 @@ class ErpDataStore {
           minStockAlert: payload.minStockAlert ?? (this.settings.lowStockThresholdDefault || 2),
           status: 'out_of_stock',
           supplierName: payload.supplierName?.trim() || undefined,
+          distributorName:
+            payload.supplierName?.trim() && !/^cash supplier/i.test(payload.supplierName.trim())
+              ? this.registerDistributorName(payload.supplierName.trim())
+              : undefined,
           description: payload.description?.trim() || undefined,
           barcode: resolvedBarcode,
           historicalBarcodes: payload.historicalBarcodes,
@@ -26356,7 +26375,12 @@ class ErpDataStore {
     this.repairMisclassifiedWatchesInStore();
     const out: FastSearchProduct[] = [];
     this.mobilePhones
-      .filter((m) => !m.isDeleted && (!m.status || String(m.status).toLowerCase() === 'in_stock'))
+      .filter(
+        (m) =>
+          !m.isDeleted &&
+          (!m.status || String(m.status).toLowerCase() === 'in_stock') &&
+          (m.quantity === undefined || Number(m.quantity) > 0)
+      )
       .forEach((m) => {
         const parsedSpec = parseRamStorage(m.ram, m.storage, m.storageRam);
         const nameEn = formatProductDisplayName(
@@ -26648,6 +26672,79 @@ class ErpDataStore {
     if (options?.includeZeroStock) {
       const indexedIds = new Set(this.fastSearchIndex.map((x) => x.id));
       const zeroExtras: FastSearchProduct[] = [];
+      const seenZeroMobKeys = new Set<string>();
+      for (const m of this.mobilePhones) {
+        if (m.isDeleted || indexedIds.has(m.id)) continue;
+        const parsedSpec = parseRamStorage(m.ram, m.storage, m.storageRam);
+        const bc = m.barcode && !this.isLikelyImei(m.barcode, m.imei1, m.imei2, true) ? m.barcode.trim() : '';
+        const pc = (m.productCode || bc || '').trim();
+        const nameEn = formatProductDisplayName(
+          m.nameEn || `${m.brand} ${m.model}`,
+          parsedSpec.ram,
+          parsedSpec.storage,
+          m.storageRam,
+          ' / ',
+          m.model
+        );
+        const brKey = this.resolveCanonicalBranchId(m.branchId || 'br-main');
+        const dedupeKey = bc
+          ? `${brKey}|mob|bc:${bc.toLowerCase()}`
+          : `${brKey}|mob|pc:${pc.toLowerCase()}|n:${nameEn.toLowerCase()}`;
+        if (seenZeroMobKeys.has(dedupeKey)) continue;
+        seenZeroMobKeys.add(dedupeKey);
+        const pCode = m.priceCode || m.costCode || this.generatePriceCodeForCost(m.purchasePrice).priceCode;
+        const tokens = [
+          nameEn,
+          m.localName || '',
+          ...Object.values(m.translations || {}),
+          ...(m.historicalNames || []),
+          bc,
+          ...(m.historicalBarcodes || []),
+          pc,
+          m.imei1 || '',
+          m.imei2 || '',
+          m.serialNumber || '',
+          m.brand,
+          m.model,
+          m.color || '',
+          parsedSpec.ram,
+          parsedSpec.storage,
+          m.storageRam || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        zeroExtras.push({
+          id: m.id,
+          itemType: 'mobile',
+          productCode: pc,
+          barcode: bc,
+          nameEn,
+          localName: m.localName,
+          translations: m.translations,
+          imageUrl: m.imageUrl,
+          brand: m.brand,
+          model: m.model,
+          color: this.settings.mobileColorEnabled !== false ? (cleanDisplayColor(m.color) || undefined) : undefined,
+          warrantyPeriod: m.warrantyPeriod,
+          unit: m.unit || 'PCS',
+          piecesPerBox: normalizePiecesPerBox(m.piecesPerBox) || undefined,
+          purchasePrice: Number(m.purchasePrice || 0),
+          sellingPrice: Number(m.sellingPrice || m.barcodePrintPrice || m.mrp || 0),
+          barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
+          mrp: m.barcodePrintPrice ?? m.mrp,
+          costCode: pCode,
+          priceCode: pCode,
+          availableStock: 0,
+          imei1: m.imei1,
+          imei2: m.imei2,
+          serialNumber: m.serialNumber,
+          ram: parsedSpec.ram || undefined,
+          storage: parsedSpec.storage || undefined,
+          batches: [],
+          searchTokens: tokens,
+          raw: m,
+        });
+      }
       for (const w of this.watches) {
         if (w.isDeleted || indexedIds.has(w.id)) continue;
         const parsedSpec = parseRamStorage(w.ram, w.storage);
@@ -26858,14 +26955,14 @@ class ErpDataStore {
         if (!existing) {
           groupedItems.set(groupKey, {
             ...item,
-            availableStock: item.availableStock || 1,
+            availableStock: Math.max(0, Number(item.availableStock ?? 0)),
             batches: item.batches ? [...item.batches] : [],
             // Keep imei1 empty on multi-unit grouped templates unless exact IMEI was searched
             imei1: undefined,
             imei2: undefined,
           });
         } else {
-          existing.availableStock += item.availableStock || 1;
+          existing.availableStock += Math.max(0, Number(item.availableStock ?? 0));
           if (!existing.sellingPrice && item.sellingPrice) existing.sellingPrice = item.sellingPrice;
           if (!existing.mrp && (item.mrp || item.barcodePrintPrice)) existing.mrp = item.mrp || item.barcodePrintPrice;
           if (!existing.purchasePrice && item.purchasePrice) existing.purchasePrice = item.purchasePrice;

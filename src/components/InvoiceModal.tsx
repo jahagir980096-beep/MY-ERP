@@ -1066,7 +1066,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               resolvedCatMob?.model || (it as any).model
             );
         return {
-          nameEn: resolvedNameWithSpec,
+          nameEn: String(resolvedNameWithSpec || '').toUpperCase(),
           nameAr: secondaryLang !== 'none' ? secName : undefined,
           quantity: it.quantity,
           unit: it.unit || 'PCS',
@@ -2500,8 +2500,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                     {idx + 1}
                                   </td>
                                   <td className="border-r border-[#781239] px-2.5 py-1.5 align-top text-left">
-                                    <div className="font-medium text-slate-900 leading-snug break-words whitespace-normal text-left">
-                                      {resolvedProductName}
+                                    <div className="font-medium uppercase text-slate-900 leading-snug break-words whitespace-normal text-left">
+                                      {String(resolvedProductName || '').toUpperCase()}
                                       {hasLinkedSalesReturn &&
                                         linkedSaleReturnSummary &&
                                         (linkedSaleReturnSummary.lineReturnedQty[idx] || 0) > 0 && (
@@ -2994,7 +2994,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               <div className="font-normal uppercase leading-snug text-black text-[0.98em] break-words whitespace-normal text-left">
                                 <span className="mr-1 tabular-nums">{idx + 1}.</span>
                                 {(() => {
-                                  if (isStockCheck) return item.nameEn;
+                                  if (isStockCheck) return String(item.nameEn || '').toUpperCase();
                                   const catMob = item.itemId ? erpStore.mobilePhones.find((m) => m.id === item.itemId) : undefined;
                                   const catWat = !catMob && item.itemId ? erpStore.watches.find((w) => w.id === item.itemId) : undefined;
                                   const catAcc = !catMob && !catWat && item.itemId ? erpStore.accessories.find((a) => a.id === item.itemId) : undefined;
@@ -3005,7 +3005,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                                     catMob?.storageRam,
                                     ' / ',
                                     catMob?.model || (item as any).model
-                                  );
+                                  ).toUpperCase();
                                 })()}
                               </div>
                               {secondaryLang !== 'none' && secName && secName !== item.nameEn && (

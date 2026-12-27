@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.15`
-- **Build Number:** `20261227.11015`
+- **Current Version:** `v1.10.16`
+- **Build Number:** `20261227.11016`
 - **Release Date:** `2026-12-27`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.16 (Build 20261227.11016) — 2026-12-27
+- Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
 
 ### v1.10.15 (Build 20261227.11015) — 2026-12-27
 - Auto-release v1.10.15: fix(erp): keep origPurchase.balance intact on purchase return for daily creditPurchasesTotal parity (#32)
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.7 (Build 20261206.107) — 2026-12-06
 - Full ERP System Audit: Unified cross-module calculations (Sales, Purchase, Stock, Reports, Monthly Profit), Unified Print Header across all 8 printable modules (Customer Copy untouched), Duplicate Icon cleanup across 10 views, End-to-End Integration & Branch Isolation verification, and my-erp-shop-updates Firebase Hosting update feed.
-
-### v1.0.6 (Build 20261206.106) — 2026-12-06
-- ATM/Card Tips (Driver/Staff/Other/Custom) with unchanged Customer Copy, Daily Cash Closing TOTAL ATM PAYMENT & Print Summary, Product Category Wise ATM Reporting, Monthly Income/Profit Final Net accuracy, Warranty Diary module, Shop Money Access, and dependency updates.

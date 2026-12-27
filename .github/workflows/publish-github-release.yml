@@ -1,10 +1,6 @@
 name: Build & Publish MY ERP SHOP Release (EXE + Offline ZIP + Android APK)
 
 on:
-  push:
-    branches:
-      - main
-      - master
   workflow_dispatch:
     inputs:
       bump:

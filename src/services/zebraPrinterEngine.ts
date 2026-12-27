@@ -539,7 +539,7 @@ export async function renderLabelToZplGfa(
   if (typeof document === 'undefined') {
     // Fallback pure ZPL if invoked outside browser DOM (centered native Zebra Code 128 ^BCN only — NO QR code)
     const safeBranch = sanitizeZplFieldText(branchHeader).slice(0, 34);
-    const safeName = sanitizeZplFieldText(item.nameEn || 'Product').slice(0, 32);
+    const safeName = sanitizeZplFieldText((item.nameEn || 'Product').toUpperCase()).slice(0, 32);
     const safeSpec = sanitizeZplFieldText(formatSpec(item.ram, item.storage)).slice(0, 24);
     const zeroPriceFallback = `${item.currency || 'QAR'} 00.00`;
     const safePrice = sanitizeZplFieldText(
@@ -674,7 +674,7 @@ export async function renderLabelToZplGfa(
   const effectiveEngSize = Math.max(5, Math.min(14, Number(cfg.englishFontSizePx ?? effectiveMasterFont) || 6));
   const titleFontSize = Math.max(10, Math.round(effectiveEngSize * 2.15 * scale));
   const titleWeight = Math.max(400, Math.min(900, Math.round(cfg.productNameFontWeight || 400)));
-  const rawTitleText = (item.nameEn || 'Product').trim();
+  const rawTitleText = (item.nameEn || 'Product').trim().toUpperCase();
   const titleHasArabic = /[\u0600-\u06FF]/.test(rawTitleText);
   // NEVER apply letterSpacing to Arabic/Devanagari scripts (preserves Arabic RTL letter joining!)
   const ctxSpacing = ctx as unknown as { letterSpacing?: string };

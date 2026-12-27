@@ -158,6 +158,7 @@ import { NotificationBell } from './components/NotificationBell';
 import { ToastContainer } from './components/ToastContainer';
 import { SaveStatusBar } from './components/SaveStatusBar';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
+import { DesktopTopMenuBar } from './components/DesktopTopMenuBar';
 import { DesktopUpdatesPanel } from './components/DesktopUpdatesPanel';
 import { registerActiveBillingGuard } from './services/appUpdateService';
 import { DriverPortalView } from './components/DriverPortalView';
@@ -1471,6 +1472,9 @@ export default function App() {
   };
 
   const [exitLocalFolder, setExitLocalFolder] = useState<LocalBackupFolderStatus | null>(null);
+  const [exitFolderPwdModalOpen, setExitFolderPwdModalOpen] = useState(false);
+  const [exitFolderPwdInput, setExitFolderPwdInput] = useState('');
+  const [exitFolderPwdError, setExitFolderPwdError] = useState<string | null>(null);
 
   const handleRequestLogout = () => {
     setLogoutNotice(null);
@@ -1478,21 +1482,55 @@ export default function App() {
     setCloudBackupState('idle');
     setLogoutFallbackReady(false);
     setLogoutStageMessage('');
+    setExitFolderPwdModalOpen(false);
+    setExitFolderPwdInput('');
+    setExitFolderPwdError(null);
     setLogoutModalOpen(true);
     void getSavedLocalBackupFolder().then(setExitLocalFolder).catch(() => {});
   };
 
-  const handleSelectFolderInExitModal = async () => {
+  const runSelectFolderInExitModal = async () => {
     setLogoutNotice(null);
     try {
       const status = await selectLocalBackupFolder();
       setExitLocalFolder(status);
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('my_erp_backup_folder_locked_v1', '1');
+        }
+      } catch {
+        // ignore
+      }
       setLogoutNotice(`Local Backup Folder selected: "${status.folderName}".`);
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
         setLogoutNotice(err?.message || 'Unable to select local backup folder.');
       }
     }
+  };
+
+  const handleSelectFolderInExitModal = () => {
+    setExitFolderPwdInput('');
+    setExitFolderPwdError(null);
+    setExitFolderPwdModalOpen(true);
+  };
+
+  const handleConfirmExitFolderPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    if (!exitFolderPwdInput.trim()) {
+      setExitFolderPwdError(t('Please enter your login password.'));
+      return;
+    }
+    const ok = erpStore.verifyLoggedInEmployeePassword(currentUser, exitFolderPwdInput);
+    if (!ok) {
+      setExitFolderPwdError(t('Incorrect password for your logged-in account.'));
+      return;
+    }
+    setExitFolderPwdModalOpen(false);
+    setExitFolderPwdInput('');
+    setExitFolderPwdError(null);
+    void runSelectFolderInExitModal();
   };
 
   const withBoundedTimeout = async <T,>(
@@ -1753,9 +1791,10 @@ export default function App() {
                 type="button"
                 disabled={logoutBusy}
                 onClick={handleSelectFolderInExitModal}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold shrink-0"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold shrink-0 inline-flex items-center gap-1"
               >
-                {exitLocalFolder.hasHandle ? t('Change') : t('Select Folder')}
+                <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>{exitLocalFolder.hasHandle ? t('Change') : t('Select Folder')}</span>
               </button>
             )}
           </div>
@@ -1900,6 +1939,64 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {exitFolderPwdModalOpen && currentUser && (
+          <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <form
+              onSubmit={handleConfirmExitFolderPassword}
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-3"
+            >
+              <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black">{t('Backup Folder Locked')}</h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t('Enter your login password')} ({currentUser.name}) {t('to change the backup folder.')}
+                  </p>
+                </div>
+              </div>
+              <input
+                type="password"
+                autoFocus
+                value={exitFolderPwdInput}
+                onChange={(e) => {
+                  setExitFolderPwdInput(e.target.value);
+                  setExitFolderPwdError(null);
+                }}
+                placeholder={t('Enter your login password...')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              {exitFolderPwdError && (
+                <div className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{exitFolderPwdError}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExitFolderPwdModalOpen(false);
+                    setExitFolderPwdInput('');
+                    setExitFolderPwdError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center gap-1.5"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  {t('Unlock & Change Folder')}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     ) : null;
 
@@ -3445,6 +3542,16 @@ export default function App() {
       className="h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-transparent text-slate-900 dark:text-slate-100 flex flex-col antialiased"
       dir={dir}
     >
+      {/* Compact Classic Desktop Grouped Top Menu Bar (Absolute Top Edge; Existing Left Sidebar Kept Intact) */}
+      <DesktopTopMenuBar
+        items={filteredVisibleMenuItems}
+        activeModule={activeModule}
+        onSelect={(modId) => {
+          lastClickedSidebarModuleRef.current = modId;
+          handleNavigate(modId, undefined, { fromSidebar: true });
+        }}
+      />
+
       {/* FULL-SCREEN WORKSPACE COMPACT BAR (Always visible across ALL Full-Screen modules so Back Button never disappears) */}
       {isFullScreenWorkspace && (() => {
         const activeProfile = isAllBranchesSelected ? null : erpStore.getBranchProfile(effectiveHeaderBranchId);
@@ -3474,7 +3581,7 @@ export default function App() {
                 onClick={toggleGlobalSidebar}
                 aria-label={t('Toggle Side Menu')}
                 title={t('Show / Hide Side Menu')}
-                className="shrink-0 px-2 py-1 rounded-lg bg-white/14 hover:bg-white/24 border border-[#E9B7C8]/35 text-white font-bold flex items-center gap-1 liquid-glass-btn-press"
+                className="shrink-0 px-2 py-1 rounded-lg bg-white/14 hover:bg-white/24 border border-[#E9B7C8]/35 text-white font-bold flex lg:hidden items-center gap-1 liquid-glass-btn-press"
               >
                 <PanelLeft className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">{t('Menu')}</span>
@@ -3628,7 +3735,7 @@ export default function App() {
                 onClick={toggleGlobalSidebar}
                 aria-label={t('Toggle Side Menu')}
                 title={t('Show / Hide Side Menu')}
-                className="shrink-0 flex items-center justify-center w-9 h-9 rounded-xl liquid-glass-control border text-[#4A102D] dark:text-slate-200 liquid-glass-btn-press"
+                className="shrink-0 flex lg:hidden items-center justify-center w-9 h-9 rounded-xl liquid-glass-control border text-[#4A102D] dark:text-slate-200 liquid-glass-btn-press"
               >
                 <PanelLeft className="w-4 h-4" />
               </button>
@@ -4048,16 +4155,12 @@ export default function App() {
           aria-label={t('ERP Navigation Menu')}
           className={`no-print fixed top-0 ${
             isRtl ? 'right-0 border-l' : 'left-0 border-r'
-          } h-[100dvh] z-50 overflow-y-auto overscroll-contain touch-pan-y lg:static lg:h-full lg:z-auto lg:overflow-hidden shrink-0 transition-all duration-300 ease-in-out ${
-            desktopSidebarVisible
-              ? `${sidebarWidthClass} lg:opacity-100`
-              : 'w-[82vw] max-w-[280px] lg:w-0 lg:max-w-0 lg:min-w-0 lg:border-0 lg:opacity-0 lg:pointer-events-none'
-          } liquid-glass-sidebar liquid-sidebar-drawer border-slate-200/80 dark:border-slate-700/60 flex flex-col ${
+          } h-[100dvh] z-50 overflow-y-auto overscroll-contain touch-pan-y shrink-0 transition-transform duration-300 ease-in-out w-[82vw] max-w-[280px] liquid-glass-sidebar liquid-sidebar-drawer border-slate-200/80 dark:border-slate-700/60 flex flex-col lg:hidden ${
             sidebarOpen
               ? 'translate-x-0 shadow-2xl'
               : isRtl
-              ? 'translate-x-full lg:translate-x-0'
-              : '-translate-x-full lg:translate-x-0'
+              ? 'translate-x-full'
+              : '-translate-x-full'
           }`}
         >
           {/* Mobile Drawer Top Header with Prominent Close (X) Button */}
