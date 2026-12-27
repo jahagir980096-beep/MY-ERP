@@ -16474,16 +16474,6 @@ class ErpDataStore {
           branchId
         );
       }
-      if (origPurchase && payableReduction > 0) {
-        const nextBalance = Math.max(0, subMoney(Number(origPurchase.balance || 0), payableReduction));
-        origPurchase.balance = nextBalance;
-        origPurchase.settlementStatus = this.computePurchaseSettlementStatus(
-          Number(origPurchase.totalAmount || 0),
-          Number(origPurchase.paidAmount || 0),
-          nextBalance
-        );
-        this.persistDoc('purchases', origPurchase.id, origPurchase);
-      }
     }
     if ((full.cashReceivedAmount || 0) > 0) {
       this.addCashbookEntry(
