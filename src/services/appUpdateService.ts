@@ -254,6 +254,7 @@ let downloadInFlight = false;
 let installInFlight = false;
 let offlineInstallInFlight = false;
 let activeBillingGuard: (() => boolean) | null = null;
+const autoDownloadedVersions = new Set<string>();
 const listeners = new Set<() => void>();
 
 /**
@@ -373,7 +374,7 @@ function recomputeCombinedState(
   if (desktopStatus) {
     if (desktopStatus.state === 'installing') {
       phase = 'installing';
-    } else if (desktopStatus.state === 'downloaded') {
+    } else if (desktopStatus.state === 'downloaded' || state.restartRequired) {
       phase = 'downloaded';
     } else if (desktopStatus.state === 'downloading') {
       phase = 'downloading';
@@ -392,6 +393,8 @@ function recomputeCombinedState(
     } else if (desktopStatus.state === 'not-available' || state.lastCheckedAt) {
       phase = 'up-to-date';
     }
+  } else if (state.restartRequired) {
+    phase = 'downloaded';
   } else if (hasNewerVersion) {
     phase = 'available';
   } else if (!silent && cloudError) {
@@ -508,7 +511,7 @@ function wireOnlineReconnectListener() {
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      void checkForAppUpdates({ silent: true, force: true });
+      void checkForAppUpdates({ silent: true, force: true, autoDownload: true });
     }, 1500);
   };
   window.addEventListener('online', handleOnline);
@@ -1024,11 +1027,13 @@ export async function fetchReleaseHistory(): Promise<AppReleaseRecord[]> {
 export async function checkForAppUpdates(options?: {
   force?: boolean;
   silent?: boolean;
+  autoDownload?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<UnifiedUpdaterSnapshot> {
   wireElectronUpdaterEvents();
   const force = Boolean(options?.force);
   const silent = Boolean(options?.silent);
+  const autoDownload = Boolean(options?.autoDownload);
 
   // Silent background checks must NEVER interrupt offline POS terminals
   if (silent && typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1166,6 +1171,46 @@ export async function checkForAppUpdates(options?: {
     } else {
       recomputeCombinedState(effectiveRelease, state.desktopStatus, { cloudError, silent });
     }
+
+    // Automatic background download on Desktop when explicitly requested (e.g., app open / reconnect).
+    // Never auto-restarts on its own; only queues download of a verified Online ZIP or packaged EXE
+    // once per version so the user immediately gets a ready "Restart" button.
+    if (
+      autoDownload &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      !downloadInFlight &&
+      !offlineInstallInFlight &&
+      !installInFlight &&
+      state.phase !== 'downloading' &&
+      state.phase !== 'downloaded' &&
+      state.phase !== 'installing' &&
+      !state.restartRequired
+    ) {
+      const summary = resolveUpdateVersionSummary(state);
+      const targetVer = summary.newerAvailableVersion;
+      const hasVerifiedOnlineZip = Boolean(
+        typeof bridge.updater.downloadOnlineZip === 'function' &&
+          state.hostedOnlineZip &&
+          state.hostedOnlineZip.downloadUrl &&
+          /^[a-f0-9]{64}$/i.test(String(state.hostedOnlineZip.sha256 || '').trim()) &&
+          compareSemver(state.hostedOnlineZip.version, state.currentVersion) > 0
+      );
+      const hasPackagedExeUpdate = Boolean(
+        state.isPackagedDesktop &&
+          (state.desktopStatus?.state === 'available' || effectiveRelease?.status === 'active')
+      );
+
+      if (
+        summary.hasNewerVersion &&
+        targetVer &&
+        !autoDownloadedVersions.has(targetVer) &&
+        (hasVerifiedOnlineZip || hasPackagedExeUpdate)
+      ) {
+        autoDownloadedVersions.add(targetVer);
+        void downloadAppUpdate();
+      }
+    }
+
     return state;
   }
 
@@ -1305,6 +1350,13 @@ export async function downloadAndInstallOnlineZipUpdate(): Promise<{
   if (bridge?.isDesktop && typeof bridge.updater?.downloadOnlineZip === 'function') {
     downloadInFlight = true;
     offlineInstallInFlight = true;
+    if (state.phase !== 'downloading') {
+      setState({
+        phase: 'downloading',
+        progressPercent: state.progressPercent > 0 && state.progressPercent < 100 ? state.progressPercent : 0,
+        errorMessage: '',
+      });
+    }
     try {
       const res = await bridge.updater.downloadOnlineZip({
         zipUrl: zipPkg.downloadUrl,
@@ -1329,6 +1381,8 @@ export async function downloadAndInstallOnlineZipUpdate(): Promise<{
       }
       recordOnlineZipInstalledVersion(res.version || zipPkg.version);
       setState({
+        phase: 'downloaded',
+        progressPercent: 100,
         verificationStatus: 'verified-sha256',
         restartRequired: true,
         infoMessage: `Verified Online ZIP v${res.version || zipPkg.version} installed with automatic pre-update backup. Restart MY ERP SHOP when billing is idle.`,
@@ -2527,6 +2581,7 @@ export function __resetAppUpdateServiceForTests() {
   installInFlight = false;
   offlineInstallInFlight = false;
   activeBillingGuard = null;
+  autoDownloadedVersions.clear();
   listeners.clear();
 }
 

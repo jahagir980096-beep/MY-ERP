@@ -126,6 +126,111 @@ describe('1-Click Direct Update & Auto-Restart + Login Header Update Control', (
     expect(loginSrc).toContain('performOneClickDirectUpdate');
 
     expect(bannerSrc).toContain('performOneClickDirectUpdate');
+    expect(bannerSrc).toContain('autoDownload: true');
+    expect(bannerSrc).toContain('isReadyToRestart');
+    expect(loginSrc).toContain('autoDownload: true');
+    expect(loginSrc).toContain('isReadyToRestart');
     expect(panelSrc).toContain('performOneClickDirectUpdate');
   });
+
+  it('automatically downloads newer verified Online ZIP once on Desktop startup check without auto-restarting', async () => {
+    const sha256Hex = 'c'.repeat(64);
+    const downloadOnlineZipMock = vi.fn(async () => ({
+      ok: true,
+      version: '9.9.10',
+      buildNumber: '20261226.9910',
+      restartRequired: true,
+    }));
+    const installAndRestartMock = vi.fn(async () => ({ ok: true }));
+
+    if (typeof (globalThis as any).window === 'undefined') {
+      (globalThis as any).window = globalThis;
+    }
+    (globalThis as any).window.myErpDesktop = {
+      isDesktop: true,
+      getAppInfo: vi.fn(async () => ({
+        version: '1.10.11',
+        buildNumber: '20261226.11011',
+        isPackaged: true,
+      })),
+      updater: {
+        getStatus: vi.fn(async () => ({ ok: true, isPackaged: true, currentVersion: '1.10.11' })),
+        getOfflineState: vi.fn(async () => null),
+        checkForUpdates: vi.fn(async () => ({
+          ok: true,
+          status: { state: 'available', availableVersion: '9.9.10', currentVersion: '1.10.11' },
+        })),
+        downloadOnlineZip: downloadOnlineZipMock,
+        installAndRestart: installAndRestartMock,
+        restartApp: vi.fn(async () => ({ ok: true })),
+        onStatus: () => () => {},
+        onStatusChange: () => () => {},
+        onOfflineProgress: () => () => {},
+      },
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('release-manifest.json')) {
+        return new Response(
+          JSON.stringify({
+            version: '9.9.10',
+            buildNumber: '20261226.9910',
+            releaseDate: '2026-12-26',
+            releaseNotes: 'Auto-download on open test',
+            zipFileName: 'MY-ERP-SHOP-Update-v9.9.10-build-20261226.9910.zip',
+            zipDownloadUrl:
+              'https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download/MY-ERP-SHOP-Update-v9.9.10-build-20261226.9910.zip',
+            zipSha256: sha256Hex,
+            zipSizeBytes: 2100000,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await checkForAppUpdates({ silent: true, autoDownload: true, fetchImpl: mockFetch });
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 20));
+    const snapAfterSecondCheck = await checkForAppUpdates({
+      silent: true,
+      autoDownload: true,
+      fetchImpl: mockFetch,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(downloadOnlineZipMock).toHaveBeenCalledTimes(1);
+    expect(installAndRestartMock).not.toHaveBeenCalled();
+    expect(snapAfterSecondCheck.phase).toBe('downloaded');
+    expect(snapAfterSecondCheck.restartRequired).toBe(true);
+  });
+
+  it('never triggers automatic file downloads in Web browser mode', async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('release-manifest.json')) {
+        return new Response(
+          JSON.stringify({
+            version: '9.9.11',
+            buildNumber: '20261226.9911',
+            releaseDate: '2026-12-26',
+            releaseNotes: 'Web no auto-download test',
+            zipFileName: 'MY-ERP-SHOP-Update-v9.9.11-build-20261226.9911.zip',
+            zipDownloadUrl:
+              'https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download/MY-ERP-SHOP-Update-v9.9.11-build-20261226.9911.zip',
+            zipSha256: 'd'.repeat(64),
+            zipSizeBytes: 2100000,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const snap = await checkForAppUpdates({ silent: true, autoDownload: true, fetchImpl: mockFetch });
+    expect(snap.phase).toBe('available');
+    expect(snap.restartRequired).toBe(false);
+  });
 });
+

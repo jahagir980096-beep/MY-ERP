@@ -37,13 +37,14 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
   const updater = useDesktopUpdater();
 
   // Single lightweight startup check (1 Firestore doc read, cached 30 min)
+  // Automatically starts downloading verified updates in the background on Desktop.
   useEffect(() => {
     if (!currentUser?.id) return;
     const timer = setTimeout(() => {
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        void checkForAppUpdates({ silent: true });
+        void checkForAppUpdates({ silent: true, autoDownload: true });
       }
-    }, 6000);
+    }, 2000);
     return () => clearTimeout(timer);
   }, [currentUser?.id]);
 
@@ -58,11 +59,20 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
   }, [onOpenUpdates]);
 
   const versionSummary = resolveUpdateVersionSummary(updater);
-  const targetVersion = versionSummary.newerAvailableVersion;
+  const targetVersion =
+    versionSummary.newerAvailableVersion ||
+    updater.hostedOnlineZip?.version ||
+    updater.desktopStatus?.availableVersion ||
+    updater.latestRelease?.version ||
+    '';
+  const isReadyToRestart =
+    (updater.phase === 'downloaded' || updater.restartRequired) &&
+    updater.phase !== 'installing' &&
+    updater.phase !== 'downloading';
 
   const shouldShow =
     updater.phase === 'downloading' ||
-    updater.phase === 'downloaded' ||
+    isReadyToRestart ||
     updater.phase === 'installing' ||
     (updater.phase === 'available' &&
       versionSummary.hasNewerVersion &&
@@ -119,7 +129,7 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
         <div className="flex items-center gap-2.5 min-w-0">
           {updater.phase === 'downloading' || updater.phase === 'installing' ? (
             <Loader2 className="w-4 h-4 animate-spin shrink-0 text-[#F8E9EF]" />
-          ) : updater.phase === 'downloaded' ? (
+          ) : isReadyToRestart ? (
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-300" />
           ) : (
             <Sparkles className="w-4 h-4 shrink-0 text-amber-300" />
@@ -129,18 +139,18 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
             <div className="flex flex-wrap items-center gap-2 font-bold">
               {updater.phase === 'downloading' && (
                 <span>
-                  {t('Downloading MY ERP SHOP')} v{targetVersion} ({updater.progressPercent.toFixed(0)}%)
+                  {t('Downloading MY ERP SHOP')} {targetVersion ? `v${targetVersion} ` : ''}({updater.progressPercent.toFixed(0)}%)
                 </span>
               )}
-              {updater.phase === 'downloaded' && (
+              {isReadyToRestart && (
                 <span>
-                  {t('Update Ready to Install')}: v{targetVersion} — {t('All Firestore & Local Data Safe')}
+                  {t('Update Ready to Install')}{targetVersion ? `: v${targetVersion}` : ''} — {t('All Firestore & Local Data Safe')}
                 </span>
               )}
               {updater.phase === 'installing' && (
                 <span>{t('Installing verified update and restarting MY ERP SHOP...')}</span>
               )}
-              {updater.phase === 'available' && (
+              {updater.phase === 'available' && !isReadyToRestart && (
                 <span>
                   {t('New Software Update Available')}: v{targetVersion} ({t('Current')}: v{updater.currentVersion})
                 </span>
@@ -171,7 +181,7 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {updater.phase === 'available' && (
+          {updater.phase === 'available' && !isReadyToRestart && (
             <button
               type="button"
               onClick={() => void performOneClickDirectUpdate()}
@@ -182,7 +192,7 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({
             </button>
           )}
 
-          {updater.phase === 'downloaded' && (
+          {isReadyToRestart && (
             <button
               type="button"
               onClick={() => void installAppUpdateAndRestart()}

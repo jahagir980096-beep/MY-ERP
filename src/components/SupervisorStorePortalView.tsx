@@ -1316,6 +1316,11 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     return map;
   }, [branchCashLedgers, scopedCollections, activeVoucherCoverage, resolveCanonBranch]);
 
+  const totalPendingVoucherRowsCount = useMemo(
+    () => Array.from(pendingRowsByBranch.values()).reduce((sum, rows) => sum + rows.length, 0),
+    [pendingRowsByBranch],
+  );
+
   const selectedBranchPendingRows = useMemo(() => {
     if (!selectedBranchLedger) return [];
     return pendingRowsByBranch.get(selectedBranchLedger.branchId) || [];
@@ -1988,7 +1993,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     { id: 'driver_collection', label: pt('sup_mod_driver_collection'), icon: <Truck className="w-4 h-4" /> },
     { id: 'cash_handover', label: pt('sup_mod_cash_handover'), icon: <ArrowLeftRight className="w-4 h-4" />, badge: pendingHandovers.length },
     { id: 'supervisor_receiving', label: pt('sup_mod_supervisor_receiving'), icon: <HandCoins className="w-4 h-4" />, badge: pendingHandovers.length },
-    { id: 'daily_vouchers', label: pt('sup_mod_daily_vouchers'), icon: <Receipt className="w-4 h-4" />, badge: scopedVouchers.filter((v) => v.approvalStatus !== 'cancelled').length },
+    { id: 'daily_vouchers', label: pt('sup_mod_daily_vouchers'), icon: <Receipt className="w-4 h-4" />, badge: totalPendingVoucherRowsCount },
     { id: 'store_accounts', label: pt('sup_mod_store_accounts'), icon: <Store className="w-4 h-4" /> },
     { id: 'store_payment', label: pt('sup_mod_store_payment'), icon: <CreditCard className="w-4 h-4" /> },
     { id: 'purchase_bills', label: pt('sup_mod_purchase_bills'), icon: <ShoppingBag className="w-4 h-4" /> },

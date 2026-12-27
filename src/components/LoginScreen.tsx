@@ -394,11 +394,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     };
   }, [updatePopoverOpen]);
 
-  // Lightweight silent update check on Login Screen (never interrupts offline usage)
+  // Lightweight silent update check on Login Screen — automatically starts downloading verified updates on Desktop
   useEffect(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const timer = setTimeout(() => {
-      void checkForAppUpdates({ silent: true });
+      void checkForAppUpdates({ silent: true, autoDownload: true });
     }, 1500);
     return () => clearTimeout(timer);
   }, []);
@@ -874,7 +874,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
           <div ref={updateRef} className="sm:relative">
             {(() => {
-              const hasNew = loginUpdateSummary.hasNewerVersion || updater.restartRequired || updater.phase === 'downloaded';
+              const isReadyToRestart =
+                (updater.restartRequired || updater.phase === 'downloaded') &&
+                updater.phase !== 'installing' &&
+                updater.phase !== 'downloading';
+              const hasNew = loginUpdateSummary.hasNewerVersion || isReadyToRestart;
               const targetVer = loginUpdateSummary.newerAvailableVersion || loginUpdateSummary.latestAvailableVersion;
               const isBusy =
                 updateActionBusy ||
@@ -896,7 +900,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   aria-label={t('Software Update')}
                   aria-expanded={updatePopoverOpen}
                   title={
-                    hasNew
+                    isReadyToRestart
+                      ? `${t('Restart & Apply')}${targetVer ? ` v${targetVer}` : ''}`
+                      : hasNew
                       ? `${t('Update & Restart')} v${targetVer}`
                       : `${t('Check Update')} (v${loginUpdateSummary.installedVersion})`
                   }
@@ -908,6 +914,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 >
                   {isBusy ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : isReadyToRestart ? (
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                   ) : hasNew ? (
                     <Download className="w-3.5 h-3.5 shrink-0" />
                   ) : (
@@ -916,8 +924,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <span className="whitespace-nowrap ltr-keep text-[11px] sm:text-xs">
                     {updater.phase === 'downloading'
                       ? `${Math.round(updater.progressPercent)}%`
-                      : updater.phase === 'installing' || updater.restartRequired
+                      : updater.phase === 'installing'
                       ? t('Restarting...')
+                      : isReadyToRestart
+                      ? `${t('Restart')}${targetVer ? ` v${targetVer}` : ''}`
                       : hasNew
                       ? `${t('Update')} v${targetVer}`
                       : t('Update')}
