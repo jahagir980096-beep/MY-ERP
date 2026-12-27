@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261227.11014",
+  "buildNumber": "20261227.11015",
   "releaseDate": "2026-12-27",
-  "releaseNotes": "Auto-release v1.10.14: Puse",
+  "releaseNotes": "Auto-release v1.10.15: fix(erp): keep origPurchase.balance intact on purchase return for daily creditPurchasesTotal parity (#32)",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.15",
+      "buildNumber": "20261227.11015",
+      "releaseDate": "2026-12-27",
+      "notes": "Auto-release v1.10.15: fix(erp): keep origPurchase.balance intact on purchase return for daily creditPurchasesTotal parity (#32)"
+    },
     {
       "version": "1.10.14",
       "buildNumber": "20261227.11014",

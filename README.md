@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.14`
-- **Build Number:** `20261227.11014`
+- **Current Version:** `v1.10.15`
+- **Build Number:** `20261227.11015`
 - **Release Date:** `2026-12-27`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.15 (Build 20261227.11015) — 2026-12-27
+- Auto-release v1.10.15: fix(erp): keep origPurchase.balance intact on purchase return for daily creditPurchasesTotal parity (#32)
 
 ### v1.10.14 (Build 20261227.11014) — 2026-12-27
 - Auto-release v1.10.14: Puse
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.6 (Build 20261206.106) — 2026-12-06
 - ATM/Card Tips (Driver/Staff/Other/Custom) with unchanged Customer Copy, Daily Cash Closing TOTAL ATM PAYMENT & Print Summary, Product Category Wise ATM Reporting, Monthly Income/Profit Final Net accuracy, Warranty Diary module, Shop Money Access, and dependency updates.
-
-### v1.0.5 (Build 20261205.105) — 2026-12-05
-- Stale offline-ZIP bundle auto-superseding for v1.0.5 Windows EXE and legacy cache/translation cleanup.
