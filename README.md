@@ -2,9 +2,9 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.12`
-- **Build Number:** `20261226.11012`
-- **Release Date:** `2026-12-26`
+- **Current Version:** `v1.10.13`
+- **Build Number:** `20261227.11013`
+- **Release Date:** `2026-12-27`
 - **Channel:** `stable`
 
 ## Key Capabilities
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.13 (Build 20261227.11013) — 2026-12-27
+- Auto-release v1.10.13: fix(ts): fix kind/itemType types and import erpStore in stockMasterLedger
 
 ### v1.10.12 (Build 20261226.11012) — 2026-12-26
 - Auto-release v1.10.12: refactor: clean and format product display colors in inventory and sales views
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.5 (Build 20261203.105) — 2026-12-03
 - Fix Cloudflare Workers deployment lockfile mismatch by removing bun.lock and standardizing on npm package-lock.json
-
-### v1.0.4 (Build 20261202.104) — 2026-12-02
-- Fix duplicate Invoice Cancel confirmation popup and enforce compact centered content-fitted Liquid Glass dialog sizing
