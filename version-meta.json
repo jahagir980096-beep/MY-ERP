@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261227.11013",
+  "buildNumber": "20261227.11014",
   "releaseDate": "2026-12-27",
-  "releaseNotes": "Auto-release v1.10.13: fix(ts): fix kind/itemType types and import erpStore in stockMasterLedger",
+  "releaseNotes": "Auto-release v1.10.14: Puse",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.14",
+      "buildNumber": "20261227.11014",
+      "releaseDate": "2026-12-27",
+      "notes": "Auto-release v1.10.14: Puse"
+    },
     {
       "version": "1.10.13",
       "buildNumber": "20261227.11013",

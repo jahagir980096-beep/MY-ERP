@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.13`
-- **Build Number:** `20261227.11013`
+- **Current Version:** `v1.10.14`
+- **Build Number:** `20261227.11014`
 - **Release Date:** `2026-12-27`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.14 (Build 20261227.11014) — 2026-12-27
+- Auto-release v1.10.14: Puse
 
 ### v1.10.13 (Build 20261227.11013) — 2026-12-27
 - Auto-release v1.10.13: fix(ts): fix kind/itemType types and import erpStore in stockMasterLedger
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.5 (Build 20261205.105) — 2026-12-05
 - Stale offline-ZIP bundle auto-superseding for v1.0.5 Windows EXE and legacy cache/translation cleanup.
-
-### v1.0.5 (Build 20261203.105) — 2026-12-03
-- Fix Cloudflare Workers deployment lockfile mismatch by removing bun.lock and standardizing on npm package-lock.json
