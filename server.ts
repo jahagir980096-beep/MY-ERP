@@ -246,18 +246,72 @@ function filterCollectionsForBranch(collections: Record<string, any>, branchId: 
   return filtered;
 }
 
+function parseRecordTimestamp(rec: any): number {
+  if (!rec || typeof rec !== 'object') return 0;
+  const raw = rec.updatedAt || rec.deletedAt || rec.createdAt || '';
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return 0;
+}
+
+function mergeRecordVersion(existing: any, incoming: any): any {
+  if (!existing || typeof existing !== 'object') return incoming;
+  if (!incoming || typeof incoming !== 'object') return existing;
+  // Monotonic soft-delete: never allow a stale client to resurrect a soft-deleted record
+  if (existing.isDeleted && !incoming.isDeleted) {
+    return existing;
+  }
+  if (!existing.isDeleted && incoming.isDeleted) {
+    return incoming;
+  }
+  const existingTs = parseRecordTimestamp(existing);
+  const incomingTs = parseRecordTimestamp(incoming);
+  if (existingTs > 0 && incomingTs > 0 && incomingTs < existingTs) {
+    return existing;
+  }
+  return incoming;
+}
+
+function mergeCollectionArrayById(existingArr: any[], incomingArr: any[]): any[] {
+  const safeExisting = Array.isArray(existingArr) ? existingArr : [];
+  const safeIncoming = Array.isArray(incomingArr) ? incomingArr : [];
+  const byId = new Map<string, any>();
+  for (const item of safeExisting) {
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '');
+    if (id) byId.set(id, item);
+  }
+  for (const item of safeIncoming) {
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '');
+    if (!id) continue;
+    byId.set(id, mergeRecordVersion(byId.get(id), item));
+  }
+  return Array.from(byId.values());
+}
+
 function mergeBranchScopedArray(key: string, existingArr: any[], incomingArr: any[], branchId: string): any[] {
   const safeExisting = Array.isArray(existingArr) ? existingArr : [];
   const safeIncoming = Array.isArray(incomingArr) ? incomingArr : [];
-  // Keep all records belonging to OTHER branches (and shared 'ALL' records for restricted writers) completely untouched
-  const preservedForeign = safeExisting.filter((item) => {
-    if (PORTAL_ALL_OR_BRANCH_RELAY_KEYS.has(key) && String(item?.branchId || '').trim() === 'ALL') {
-      return true;
+  // Keep ALL existing records (both foreign branches AND existing records in this branch) so concurrent devices never wipe each other
+  const byId = new Map<string, any>();
+  const protectedForeignIds = new Set<string>();
+  for (const item of safeExisting) {
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '');
+    if (!id) continue;
+    byId.set(id, item);
+    const isForeign =
+      (PORTAL_ALL_OR_BRANCH_RELAY_KEYS.has(key) && String(item.branchId || '').trim() === 'ALL') ||
+      !itemBelongsToBranch(key, item, branchId);
+    if (isForeign) {
+      protectedForeignIds.add(id);
     }
-    return !itemBelongsToBranch(key, item, branchId);
-  });
+  }
   // Only accept incoming records belonging to the caller's locked branch (auto-binding missing branchId on branch-scoped keys)
-  const acceptedLocal: any[] = [];
   for (const rawItem of safeIncoming) {
     if (!rawItem || typeof rawItem !== 'object') continue;
     const item = { ...rawItem };
@@ -271,16 +325,9 @@ function mergeBranchScopedArray(key: string, existingArr: any[], incomingArr: an
     } else if (!itemBelongsToBranch(key, item, branchId)) {
       continue;
     }
-    acceptedLocal.push(item);
-  }
-  const byId = new Map<string, any>();
-  for (const item of preservedForeign) {
-    const id = String(item?.id || '');
-    if (id) byId.set(id, item);
-  }
-  for (const item of acceptedLocal) {
-    const id = String(item?.id || '');
-    if (id) byId.set(id, item);
+    const id = String(item.id || '');
+    if (!id || protectedForeignIds.has(id)) continue;
+    byId.set(id, mergeRecordVersion(byId.get(id), item));
   }
   return Array.from(byId.values());
 }
@@ -496,7 +543,9 @@ function readSharedSyncState(): { updatedAt: string; collections: Record<string,
 
 function writeSharedSyncState(state: { updatedAt: string; collections: Record<string, any> }) {
   ensureDataDir();
-  fs.writeFileSync(SYNC_STATE_FILE, JSON.stringify(state), 'utf8');
+  const tmpFile = `${SYNC_STATE_FILE}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(state), 'utf8');
+  fs.renameSync(tmpFile, SYNC_STATE_FILE);
 }
 
 async function startServer() {
@@ -662,11 +711,7 @@ async function startServer() {
           for (const b of val) {
             if (!b || typeof b !== 'object' || !b.id || isLegacyDummyBranch(b)) continue;
             const prev = byId.get(String(b.id));
-            if (prev?.isDeleted && !b.isDeleted) {
-              // Never allow a stale client to resurrect a soft-deleted branch
-              continue;
-            }
-            byId.set(String(b.id), b);
+            byId.set(String(b.id), mergeRecordVersion(prev, b));
           }
           mergedCollections.branches = Array.from(byId.values());
           continue;
@@ -684,10 +729,7 @@ async function startServer() {
           for (const u of val) {
             if (!u || typeof u !== 'object' || !u.id || isLegacyDummyEmployee(u)) continue;
             const prev = byId.get(String(u.id));
-            if (prev?.isDeleted && !u.isDeleted) {
-              continue;
-            }
-            byId.set(String(u.id), u);
+            byId.set(String(u.id), mergeRecordVersion(prev, u));
           }
           mergedCollections.users = Array.from(byId.values());
           continue;
@@ -785,7 +827,14 @@ async function startServer() {
             continue;
           }
         }
-        mergedCollections[key] = val;
+        if (Array.isArray(val)) {
+          mergedCollections[key] = mergeCollectionArrayById(
+            Array.isArray(mergedCollections[key]) ? mergedCollections[key] : [],
+            val
+          );
+        } else {
+          mergedCollections[key] = val;
+        }
       }
       const now = new Date().toISOString();
       const updated = { updatedAt: now, collections: { ...mergedCollections } };

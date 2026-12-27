@@ -298,7 +298,8 @@ export const DriverCollectionView: React.FC<DriverCollectionViewProps> = ({ curr
         receivedAmt,
         currentUser.name,
         currentUser.role,
-        allocation
+        allocation,
+        currentUser
       );
       setConfirmTarget(null);
       setSuccessMsg(

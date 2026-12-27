@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Banknote, Printer, CheckCircle2, X, ArrowLeft } from 'lucide-react';
 import { EmployeeUser, PaymentMethod, SalaryPayment } from '../types/erp';
 import { erpStore } from '../services/erpStore';
@@ -21,7 +21,16 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
   const isReadOnly = isReadOnlySupervisor(currentUser.role);
   const activeBranchId = erpStore.activeBranchId === 'ALL' ? erpStore.getDefaultBranchId(currentUser.branchId) : erpStore.activeBranchId;
 
-  const [selectedEmpId, setSelectedEmpId] = useState(erpStore.employees[1]?.id || erpStore.employees[0]?.id || '');
+  const [, setStoreTick] = useState(0);
+  useEffect(() => {
+    const unsub = erpStore.subscribe(() => setStoreTick((v) => v + 1));
+    return unsub;
+  }, []);
+
+  const [selectedEmpId, setSelectedEmpId] = useState(() => {
+    const branchEmps = erpStore.filterByBranch(erpStore.employees);
+    return branchEmps[1]?.id || branchEmps[0]?.id || '';
+  });
 
   // Advance Loan state
   const [advAmount, setAdvAmount] = useState('');
@@ -53,11 +62,14 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const employees = erpStore.filterByBranch(erpStore.employees);
+  const salaryPayments = erpStore.filterByBranch(erpStore.salaryPayments);
+  const advanceLoans = erpStore.filterByBranch(erpStore.advanceLoans);
   const targetEmp = employees.find((e) => e.id === selectedEmpId) || employees[0];
-  const baseSalary = targetEmp?.monthlySalary || 3500;
-  const activeAdvances = erpStore.advanceLoans.filter((a) => a.employeeId === targetEmp?.id && a.remainingBalance > 0);
+  const baseSalary = targetEmp?.monthlySalary ?? 0;
+  const activeAdvances = advanceLoans.filter((a) => a.employeeId === targetEmp?.id && a.remainingBalance > 0);
   const scheduledAdvDeduct = activeAdvances.reduce((s, a) => s + Math.min(a.remainingBalance, a.monthlyDeduction), 0);
-  const leaveDeduction = Math.round((baseSalary / 30) * unpaidLeaves);
+  const clampedUnpaidLeaves = Math.min(30, Math.max(0, Number.isFinite(unpaidLeaves) ? unpaidLeaves : 0));
+  const leaveDeduction = Math.round((baseSalary / 30) * clampedUnpaidLeaves);
   const netPayable = Math.max(0, baseSalary - scheduledAdvDeduct - leaveDeduction - otherDeductions);
 
   const handleIssueAdvance = (e: React.FormEvent) => {
@@ -101,9 +113,9 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
           employeeName: targetEmp.name,
           month: salMonth,
           baseSalary,
-          workingDays: 30 - unpaidLeaves,
+          workingDays: 30 - clampedUnpaidLeaves,
           paidLeaveDays: 0,
-          unpaidLeaveDays: unpaidLeaves,
+          unpaidLeaveDays: clampedUnpaidLeaves,
           advanceDeduction: scheduledAdvDeduct,
           otherDeductions: otherDeductions + leaveDeduction,
           netPayable,
@@ -165,7 +177,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
               <div>
                 <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Select Employee')}</label>
                 <select value={selectedEmpId} onChange={(e) => setSelectedEmpId(e.target.value)} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white">
-                  {employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({t('Base')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {e.monthlySalary || 3500})</option>)}
+                  {employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({t('Base')}: {normalizeCurrencyCode(erpStore.settings?.currency)} {e.monthlySalary ?? 0})</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -175,7 +187,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                 </div>
                 <div>
                   <label className="text-slate-600 dark:text-slate-400 block mb-1 font-semibold">{t('Unpaid Leave Days')}</label>
-                  <input type="number" min={0} value={unpaidLeaves} onChange={(e) => setUnpaidLeaves(Number(e.target.value))} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" dir="ltr" />
+                  <input type="number" min={0} max={30} value={clampedUnpaidLeaves} onChange={(e) => setUnpaidLeaves(Math.min(30, Math.max(0, Number(e.target.value) || 0)))} className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white font-mono" dir="ltr" />
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5 text-slate-700 dark:text-slate-300">
@@ -218,7 +230,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {erpStore.salaryPayments.map((s) => (
+                  {salaryPayments.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="p-2.5 font-mono text-cyan-600 dark:text-cyan-400 font-bold" dir="ltr">{s.voucherNumber}</td>
                       <td className="p-2.5 text-slate-900 dark:text-white font-semibold">{s.employeeName}</td>
@@ -231,7 +243,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                       </td>
                     </tr>
                   ))}
-                  {erpStore.salaryPayments.length === 0 && (
+                  {salaryPayments.length === 0 && (
                     <tr><td colSpan={5} className="p-5 text-center text-slate-500">{t('No monthly salary payments recorded yet.')}</td></tr>
                   )}
                 </tbody>
@@ -250,7 +262,7 @@ export const StaffHrView: React.FC<StaffHrViewProps> = ({ currentUser, onBack })
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {erpStore.advanceLoans.map((a) => (
+                  {advanceLoans.map((a) => (
                     <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="p-2.5 text-slate-900 dark:text-white font-bold">{a.employeeName}</td>
                       <td className="p-2.5 text-slate-500 dark:text-slate-400">{a.reason}</td>

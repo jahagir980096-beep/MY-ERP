@@ -285,6 +285,21 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   const [partyId, setPartyId] = useState<string>(suppliers[0]?.id || 'CASH_SUPPLIER');
   const [supplierQuery, setSupplierQuery] = useState<string>(suppliers[0]?.name || 'Cash Supplier (Direct Walk-In)');
   const [supplierSuggestOpen, setSupplierSuggestOpen] = useState<boolean>(false);
+  const supplierManuallySelectedRef = useRef<boolean>(false);
+
+  const autoFillSupplierFromProduct = (rawName?: string) => {
+    const trimmed = (rawName || '').trim();
+    if (!trimmed || supplierManuallySelectedRef.current) return;
+    const branchSuppliers = erpStore.getBranchSuppliers(selectedBranchId);
+    const low = trimmed.toLowerCase();
+    const match = branchSuppliers.find((s) => (s.name || '').trim().toLowerCase() === low);
+    if (match) {
+      setPartyId(match.id);
+      setSupplierQuery(match.name);
+    } else {
+      setSupplierQuery(trimmed);
+    }
+  };
 
   // Payment Mode & Method (default Credit across all dynamic branches; user can freely switch to Cash)
   const [paymentMode, setPaymentMode] = useState<'cash' | 'credit'>('credit');
@@ -344,6 +359,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setDiscountPercent(0);
     setDiscountAmt(0);
     setAdvancePaid(0);
+    supplierManuallySelectedRef.current = false;
     setSuccessMsg('Changes canceled. Form reset to read-only state.');
   };
 
@@ -533,9 +549,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   const supplierPvTotal = useMemo(() => {
     if (!selectedSupplier) return 0;
     return erpStore.paymentVouchers
-      .filter((pv) => pv.supplierId === selectedSupplier.id)
+      .filter(
+        (pv) =>
+          !pv.isDeleted &&
+          pv.status !== 'unposted' &&
+          erpStore.isSameBranch(pv.branchId, selectedBranchId) &&
+          pv.supplierId === selectedSupplier.id
+      )
       .reduce((sum, pv) => sum + pv.amount, 0);
-  }, [erpStore.storeVersion, selectedSupplier, erpStore.paymentVouchers]);
+  }, [erpStore.storeVersion, selectedSupplier, selectedBranchId, erpStore.paymentVouchers]);
 
   // Keep selectedBranchId aligned with activeBranchId when not viewing a specific loaded bill
   useEffect(() => {
@@ -549,6 +571,19 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       setSelectedBranchId(erpStore.activeBranchId);
     }
   }, [erpStore.activeBranchId, canSwitchBranch, currentUser.branchId, loadedPurchaseId, selectedBranchId]);
+
+  // Reset stale supplier when switching branches if current partyId is not valid in the new branch
+  useEffect(() => {
+    if (partyId === 'CASH_SUPPLIER') return;
+    const branchSuppliers = erpStore.getBranchSuppliers(selectedBranchId);
+    const isStillValid = branchSuppliers.some((s) => s.id === partyId);
+    if (!isStillValid) {
+      const fallback = branchSuppliers[0];
+      setPartyId(fallback?.id || 'CASH_SUPPLIER');
+      setSupplierQuery(fallback?.name || 'Cash Supplier (Direct Walk-In)');
+      supplierManuallySelectedRef.current = false;
+    }
+  }, [selectedBranchId, partyId, erpStore.storeVersion]);
 
   // Sync locked department when navigating between isolated purchase modules
   useEffect(() => {
@@ -746,6 +781,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setAttachmentName('');
     setRows([createBlankRow()]);
     setActiveRowIdx(0);
+    supplierManuallySelectedRef.current = false;
   };
 
   // Load any historical purchase from left sidebar
@@ -757,7 +793,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setEditingExistingPurchaseId(null);
     setVerifiedEditPassword('');
     setIsEditingLoaded(false);
-    setSelectedBranchId(p.branchId || initialBranch);
+    const targetBranchId = p.branchId || initialBranch;
+    setSelectedBranchId(targetBranchId);
     setPurchaseType(p.type);
     setSubCategory(p.subCategory || ACCOUNT_CATEGORY_MAP[p.type]?.subCategories[0] || 'General');
     setInvoiceNumber(p.invoiceNumber);
@@ -767,9 +804,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     setSalesman(p.salesman || p.employeeName || currentUser.name);
     setNotes(p.notes || '');
     setGoodsReceiptOnly(Boolean(p.goodsReceiptOnly));
-    const resolvedSup = suppliers.find((s) => s.id === p.partyId);
+    const branchSuppliers = erpStore.getBranchSuppliers(targetBranchId);
+    const resolvedSup = branchSuppliers.find((s) => s.id === p.partyId);
     setPartyId(resolvedSup ? resolvedSup.id : 'CASH_SUPPLIER');
     setSupplierQuery(resolvedSup ? resolvedSup.name : 'Cash Supplier (Direct Walk-In)');
+    supplierManuallySelectedRef.current = true;
     setSupplierSuggestOpen(false);
     setPaymentMode(p.paymentType === 'credit' ? 'credit' : 'cash');
     setPaymentMethod(p.paymentMethod === 'credit' ? 'cash' : p.paymentMethod);
@@ -1089,6 +1128,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           } else {
             setRows((prev) => [...prev, nextRow]);
           }
+          if (match) {
+            autoFillSupplierFromProduct((match.raw as any)?.supplierName || (match as any).supplierName);
+          }
           setActiveRowIdx(targetIdx);
         } else {
           zebraBuffer = '';
@@ -1120,6 +1162,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       cost: number;
       sell: number;
       barcodePrintPrice?: number;
+      supplierName?: string;
       barcodeQty: number;
       groupKey: string;
       groupQty: number;
@@ -1138,6 +1181,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         if (!existing.itemCode && entry.itemCode) existing.itemCode = entry.itemCode;
         if (!existing.ram && entry.ram) existing.ram = entry.ram;
         if (!existing.storage && entry.storage) existing.storage = entry.storage;
+        if (!existing.supplierName && entry.supplierName) existing.supplierName = entry.supplierName;
         return;
       }
       byBarcodeMap.set(key, {
@@ -1175,6 +1219,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           cost: Number(m.purchasePrice) || 0,
           sell: Number(m.sellingPrice) || 0,
           barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
+          supplierName: m.supplierName,
           barcodeQty: m.status === 'in_stock' ? 1 : 0,
           groupKey: `mobile::${canonName}`,
         });
@@ -1207,6 +1252,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           cost: Number(w.purchasePrice) || 0,
           sell: Number(w.sellingPrice) || 0,
           barcodePrintPrice: w.barcodePrintPrice ?? w.mrp,
+          supplierName: w.supplierName,
           barcodeQty: Math.max(0, Number(w.stock) || 0),
           groupKey: `watch::${canonName}`,
         });
@@ -1239,6 +1285,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           cost: Number(a.purchasePrice) || 0,
           sell: Number(a.sellingPrice) || 0,
           barcodePrintPrice: a.barcodePrintPrice ?? a.mrp,
+          supplierName: a.supplierName,
           barcodeQty: a.noStockServiceWork ? 0 : Math.max(0, Number(a.stock) || 0),
           groupKey: `service::${canonName}`,
         });
@@ -1318,6 +1365,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       setRows([...rows, newRow]);
       setActiveRowIdx(rows.length);
     }
+    autoFillSupplierFromProduct(item.supplierName);
     setShowItemsListModal(false);
   };
 
@@ -1410,6 +1458,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           availableStock: p.availableStock,
           priceCode: row.priceCodeEdited ? row.priceCode : (mb?.priceCode || p.priceCode || row.priceCode),
         });
+        autoFillSupplierFromProduct((p.raw as any)?.supplierName || (p as any).supplierName);
         return;
       }
     }
@@ -1448,6 +1497,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         warranty: row.warranty || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
         availableStock: match.availableStock,
       });
+      autoFillSupplierFromProduct((match as any).supplierName);
     }
   };
 
@@ -1574,6 +1624,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
     setPartyId(newParty.id);
     setSupplierQuery(newParty.name);
+    supplierManuallySelectedRef.current = true;
     setSupplierSuggestOpen(false);
     setShowNewSupplier(false);
     setNewSupName('');
@@ -2143,6 +2194,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     } else {
       setRows((prev) => [...prev, newGridRow]);
     }
+    autoFillSupplierFromProduct(created.supplierName);
     setActiveRowIdx(targetIdx);
 
     // Immediately focus the Purchase Quantity input so staff can enter purchased quantity right away
@@ -2757,6 +2809,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                     onBlur={() => setTimeout(() => setSupplierSuggestOpen(false), 180)}
                     onChange={(e) => {
                       const val = e.target.value;
+                      supplierManuallySelectedRef.current = true;
                       setSupplierQuery(val);
                       setSupplierSuggestOpen(true);
                       const exact = suppliers.find((s) => s.name.trim().toLowerCase() === val.trim().toLowerCase());
@@ -2782,6 +2835,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             type="button"
                             onMouseDown={(ev) => {
                               ev.preventDefault();
+                              supplierManuallySelectedRef.current = true;
                               setPartyId(sup.id);
                               setSupplierQuery(sup.name);
                               setSupplierSuggestOpen(false);
@@ -3243,6 +3297,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           ram: (m.raw as any)?.ram || m.ram || '',
                                           availableStock: m.availableStock,
                                         });
+                                        autoFillSupplierFromProduct((m.raw as any)?.supplierName);
                                         setActiveSuggestCell(null);
                                       }, 180);
                                     }}
@@ -3497,6 +3552,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             ram: (m.raw as any)?.ram || m.ram || '',
                                             availableStock: m.availableStock,
                                           });
+                                          autoFillSupplierFromProduct((m.raw as any)?.supplierName);
                                           setActiveSuggestCell(null);
                                         }, 180);
                                       }}

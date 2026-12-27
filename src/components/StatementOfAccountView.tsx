@@ -461,6 +461,7 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
       'BANK ACCOUNT': 'GL-1025',
       'SALES RETURNS': 'GL-4020',
       'PURCHASE RETURNS': 'GL-2020',
+      'PURCHASE DISCOUNT RECEIVED': 'GL-4030',
       'ACCOUNT ADJUSTMENT': 'GL-5090',
     };
 
@@ -504,17 +505,19 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
       accountNoMap.set(upper, emp.employeeCode || `STF-${String(101 + idx)}`);
     });
 
-    // Track purchase amounts cleared via Payment Vouchers in THIS branch
+    // Track purchase amounts cleared via posted Payment Vouchers in THIS branch (including bill discounts)
     const branchPVs = erpStore.paymentVouchers.filter(
-      (pv) => !pv.isDeleted && erpStore.isSameBranch(pv.branchId, selectedBranchId)
+      (pv) => !pv.isDeleted && pv.status !== 'unposted' && erpStore.isSameBranch(pv.branchId, selectedBranchId)
     );
     const pvClearedByPurchaseId = new Map<string, number>();
     branchPVs.forEach((pv) => {
+      if (pv.isAdvancePv) return;
       (pv.clearedInvoices || []).forEach((ci) => {
         if (ci.purchaseId) {
+          const settled = Number(((ci.clearingAmt || 0) + (ci.discount || 0)).toFixed(2));
           pvClearedByPurchaseId.set(
             ci.purchaseId,
-            (pvClearedByPurchaseId.get(ci.purchaseId) || 0) + (ci.clearingAmt || 0)
+            Number(((pvClearedByPurchaseId.get(ci.purchaseId) || 0) + settled).toFixed(2))
           );
         }
       });
@@ -752,6 +755,19 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
       const jobNo = pv.jobNo || pv.costCenter || '';
       const staff = pv.employeeName || pv.preparedBy || pv.createdBy || 'Staff';
       const amt = Number(pv.amount || 0);
+      const clearedDiscountSum = !pv.isAdvancePv
+        ? Number(
+            (pv.clearedInvoices || [])
+              .reduce((sum, ci) => sum + Number(ci.discount || 0), 0)
+              .toFixed(2)
+          )
+        : 0;
+      const discountAmt = Math.max(
+        0,
+        Number(
+          (pv.totalDiscount !== undefined ? Number(pv.totalDiscount || 0) : clearedDiscountSum).toFixed(2)
+        )
+      );
 
       if (amt > 0) {
         rows.push({
@@ -788,6 +804,47 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
           staffName: staff,
           debit: 0,
           credit: amt,
+        });
+      }
+
+      if (discountAmt > 0.005) {
+        const discountAcc = (pv.discountAccount || 'PURCHASE DISCOUNT RECEIVED').trim().toUpperCase();
+        const discDetail = pv.discountDetails ? ` :: ${pv.discountDetails}` : refDetail;
+        const discParticulars = `Payment Voucher Discount :: ${pv.pvNumber}${discDetail}`;
+        rows.push({
+          id: `py-disc-dr-${pv.id}`,
+          branchId: selectedBranchId,
+          branchName: activeBranchLabel,
+          date: dateYmd,
+          sortTs: sortTs + 2,
+          type: 'PY',
+          refNo: pv.pvNumber,
+          accountNo: resolveAccountNo(supplierAcc, pv.supplierId),
+          accountName: supplierAcc,
+          accountCategory: 'party',
+          partyId: pv.supplierId,
+          particulars: discParticulars,
+          jobNo,
+          staffName: staff,
+          debit: discountAmt,
+          credit: 0,
+        });
+        rows.push({
+          id: `py-disc-cr-${pv.id}`,
+          branchId: selectedBranchId,
+          branchName: activeBranchLabel,
+          date: dateYmd,
+          sortTs: sortTs + 3,
+          type: 'PY',
+          refNo: pv.pvNumber,
+          accountNo: resolveAccountNo(discountAcc),
+          accountName: discountAcc,
+          accountCategory: 'ledger',
+          particulars: discParticulars,
+          jobNo,
+          staffName: staff,
+          debit: 0,
+          credit: discountAmt,
         });
       }
     });
@@ -845,7 +902,20 @@ export const StatementOfAccountView: React.FC<StatementOfAccountViewProps> = ({
           });
         } else {
           const particulars = `Account Adjustment :: ${pt.notes || refNo}`;
-          const isDr = pt.amount >= 0;
+          const explicitBalanceDelta = (pt as { balanceDelta?: unknown }).balanceDelta;
+          const computedBalanceDelta =
+            typeof explicitBalanceDelta === 'number' && Number.isFinite(explicitBalanceDelta)
+              ? explicitBalanceDelta
+              : typeof pt.balanceAfter === 'number' &&
+                typeof pt.previousBalance === 'number' &&
+                Number.isFinite(pt.balanceAfter) &&
+                Number.isFinite(pt.previousBalance)
+              ? Number((pt.balanceAfter - pt.previousBalance).toFixed(2))
+              : null;
+          const isDr =
+            computedBalanceDelta !== null && Math.abs(computedBalanceDelta) > 0.0001
+              ? computedBalanceDelta >= 0
+              : pt.amount >= 0;
           rows.push({
             id: `adj-1-${pt.id}`,
             branchId: selectedBranchId,
