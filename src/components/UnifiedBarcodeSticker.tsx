@@ -410,6 +410,7 @@ export function buildUnifiedStickerItem(
     itemCode?: string;
     productCode?: string;
     sku?: string;
+    itemType?: string;
     model?: string;
     color?: string;
     warrantyPeriod?: string;

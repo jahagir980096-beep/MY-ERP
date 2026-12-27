@@ -14,6 +14,7 @@ import {
 } from '../types/erp';
 import { resolveTranslatedName } from '../services/autoTranslate';
 import { normalizeDisplayedPriceCode } from '../services/security';
+import { erpStore } from '../services/erpStore';
 import {
   formatNoStockTargetLabel,
   isGeneralAccessoryItem,

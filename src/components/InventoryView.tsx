@@ -3002,7 +3002,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       {[
                         canViewPricePoints && selectedProduct.costCode ? selectedProduct.costCode : '',
                         formatRamStorage(selectedProduct.ram, selectedProduct.storage),
-                        selectedProduct.itemType === 'mobile' && !mobileColorEnabled
+                        selectedProduct.kind === 'mobile' && !mobileColorEnabled
                           ? ''
                           : cleanDisplayColor(selectedProduct.color),
                       ]
