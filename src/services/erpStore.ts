@@ -15385,11 +15385,13 @@ class ErpDataStore {
           const oldCard = roundMoney(Math.max(0, Number(existing.splitPayment.card || 0)));
           const oldBank = roundMoney(Math.max(0, Number(existing.splitPayment.bankTransfer || 0)));
           const oldCardNetSplit = oldCard > 0 ? this.getSaleCardNetAmount(existing) : 0;
-          const oldParts: Array<{ method: PaymentMethod; amt: number }> = [
-            { method: 'cash', amt: oldCash },
-            { method: 'card', amt: oldCardNetSplit > 0 ? oldCardNetSplit : oldCard },
-            { method: 'bank_transfer', amt: oldBank },
-          ].filter((p) => p.amt > 0);
+          const oldParts: Array<{ method: PaymentMethod; amt: number }> = (
+            [
+              { method: 'cash', amt: oldCash },
+              { method: 'card', amt: oldCardNetSplit > 0 ? oldCardNetSplit : oldCard },
+              { method: 'bank_transfer', amt: oldBank },
+            ] as Array<{ method: PaymentMethod; amt: number }>
+          ).filter((p) => p.amt > 0);
           if (oldParts.length > 0) {
             for (const part of oldParts) {
               this.addCashbookEntry(
@@ -15454,11 +15456,13 @@ class ErpDataStore {
           const newCash = roundMoney(Math.max(0, Number(updates.splitPayment.cash || 0)));
           const newCard = roundMoney(Math.max(0, Number(updates.splitPayment.card || 0)));
           const newBank = roundMoney(Math.max(0, Number(updates.splitPayment.bankTransfer || 0)));
-          const newParts: Array<{ method: PaymentMethod; amt: number }> = [
-            { method: 'cash', amt: newCash },
-            { method: 'card', amt: newCard > 0 ? cardCalc.cardNetAmount : 0 },
-            { method: 'bank_transfer', amt: newBank },
-          ].filter((p) => p.amt > 0);
+          const newParts: Array<{ method: PaymentMethod; amt: number }> = (
+            [
+              { method: 'cash', amt: newCash },
+              { method: 'card', amt: newCard > 0 ? cardCalc.cardNetAmount : 0 },
+              { method: 'bank_transfer', amt: newBank },
+            ] as Array<{ method: PaymentMethod; amt: number }>
+          ).filter((p) => p.amt > 0);
           if (newParts.length > 0) {
             for (const part of newParts) {
               this.addCashbookEntry(
@@ -15616,7 +15620,7 @@ class ErpDataStore {
       (r) =>
         !(r as { isDeleted?: boolean }).isDeleted &&
         this.isSameBranch(r.branchId, sale.branchId) &&
-        (r.originalSaleId === sale.id ||
+        (r.originalInvoiceId === sale.id ||
           (r.originalInvoiceNumber &&
             r.originalInvoiceNumber.trim().toLowerCase() === sale.invoiceNumber.trim().toLowerCase()))
     );
@@ -15720,11 +15724,13 @@ class ErpDataStore {
     if (sale.paidAmount > 0) {
       const refundDate = getQatarTodayYmd();
       if (sale.paymentMethod === 'split' && sale.splitPayment) {
-        const splitParts: Array<{ method: PaymentMethod; amt: number }> = [
-          { method: 'cash', amt: roundMoney(Math.max(0, Number(sale.splitPayment.cash || 0))) },
-          { method: 'card', amt: roundMoney(Math.max(0, Number(sale.splitPayment.card || 0))) },
-          { method: 'bank_transfer', amt: roundMoney(Math.max(0, Number(sale.splitPayment.bankTransfer || 0))) },
-        ].filter((p) => p.amt > 0);
+        const splitParts: Array<{ method: PaymentMethod; amt: number }> = (
+          [
+            { method: 'cash', amt: roundMoney(Math.max(0, Number(sale.splitPayment.cash || 0))) },
+            { method: 'card', amt: roundMoney(Math.max(0, Number(sale.splitPayment.card || 0))) },
+            { method: 'bank_transfer', amt: roundMoney(Math.max(0, Number(sale.splitPayment.bankTransfer || 0))) },
+          ] as Array<{ method: PaymentMethod; amt: number }>
+        ).filter((p) => p.amt > 0);
         if (splitParts.length > 0) {
           for (const part of splitParts) {
             this.addCashbookEntry({
@@ -16538,7 +16544,7 @@ class ErpDataStore {
           const retQty = Math.max(0, Number(item.quantity || 0));
           const prev = watchReqById.get(wat.id);
           const totalReq = (prev?.qty || 0) + retQty;
-          watchReqById.set(wat.id, { wat, qty: totalReq, label: item.nameEn || wat.nameEn });
+          watchReqById.set(wat.id, { wat, qty: totalReq, label: item.nameEn || wat.nameEn || wat.model || '' });
           const availWatch = Number(wat.stock || 0);
           if (availWatch < totalReq) {
             throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availWatch)} PCS available, cannot deduct ${totalReq} PCS.`);
@@ -16555,7 +16561,7 @@ class ErpDataStore {
           const retQty = Math.max(0, Number(item.quantity || 0));
           const prev = accReqById.get(acc.id);
           const totalReq = (prev?.qty || 0) + retQty;
-          accReqById.set(acc.id, { acc, qty: totalReq, label: item.nameEn || acc.nameEn });
+          accReqById.set(acc.id, { acc, qty: totalReq, label: item.nameEn || acc.nameEn || '' });
           const availAcc = Number(acc.stock || 0);
           if (availAcc < totalReq) {
             throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availAcc)} PCS available, cannot deduct ${totalReq} PCS.`);
