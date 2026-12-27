@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.16`
-- **Build Number:** `20261227.11016`
+- **Current Version:** `v1.10.17`
+- **Build Number:** `20261227.11017`
 - **Release Date:** `2026-12-27`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.17 (Build 20261227.11017) — 2026-12-27
+- Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
 
 ### v1.10.16 (Build 20261227.11016) — 2026-12-27
 - Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.8 (Build 20261207.108) — 2026-12-07
 - Premium Mobile App UI/UX Redesign + Single-Screen Mobile POS, Premium Admin Portal (Desktop + Mobile), All Branches View-Only Overview & Full Branch Working Mode, Back Button & Navigation History System (Desktop + Mobile + Browser/Android Back), Super Admin Global Access & Firestore Protection, Per-Item Distributor Tracking & Zebra GC420t High-Clarity English/Arabic Barcode Printing.
-
-### v1.0.7 (Build 20261206.107) — 2026-12-06
-- Full ERP System Audit: Unified cross-module calculations (Sales, Purchase, Stock, Reports, Monthly Profit), Unified Print Header across all 8 printable modules (Customer Copy untouched), Duplicate Icon cleanup across 10 views, End-to-End Integration & Branch Isolation verification, and my-erp-shop-updates Firebase Hosting update feed.
