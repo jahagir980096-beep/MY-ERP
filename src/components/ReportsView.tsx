@@ -1004,12 +1004,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 ).toFixed(2)
               );
         const srvRev = serviceJobs.reduce((s, j) => s + j.totalAmount, 0);
-        const rechargeClosings =
+        const rawRechargeEntries =
           normalizedCatScope === 'all'
             ? cashbook.filter(
                 (c) => !c.isDeleted && (c.category === 'recharge_daily_profit' || c.category === 'recharge_monthly_closing')
               )
             : [];
+        const rechargeClosingKeys = new Set(
+          rawRechargeEntries
+            .filter((c) => c.category === 'recharge_monthly_closing' && c.rechargeMonthKey)
+            .map((c) => `${erpStore.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+        );
+        const rechargeClosings = rawRechargeEntries.filter(
+          (c) =>
+            c.category === 'recharge_monthly_closing' ||
+            !c.rechargeMonthKey ||
+            !rechargeClosingKeys.has(`${erpStore.resolveCanonicalBranchId(c.branchId)}::${c.rechargeMonthKey}`)
+        );
         const rechargeNetProfit = rechargeClosings.reduce((s, c) => s + Number(c.rechargeProfitTotal ?? c.amount ?? 0), 0);
         const rechargeSalesVol = rechargeClosings.reduce((s, c) => s + Number(c.rechargeSalesTotal ?? 0), 0);
         const salesNetRev =

@@ -30,6 +30,7 @@ import { DEFAULT_PHONE_COUNTRY_CODE, formatWhatsAppDigits } from '../utils/phone
 import { useDirtyCloseGuard } from '../hooks/useCancelGuard';
 import { useListFocusScrollRestore } from '../hooks/useListFocusScrollRestore';
 import { buildBranchViewKey } from '../utils/viewStateRegistry';
+import { isConfirmedPurchaseReturn } from '../utils/cashClosingAccounting';
 
 interface PartiesViewProps {
   mode: 'customers' | 'suppliers' | 'purchase_parties' | 'sales_parties' | 'customer_dues';
@@ -65,6 +66,12 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
 
   const formatWaNumber = (raw: string) =>
     formatWhatsAppDigits(raw, erpStore.settings.defaultWhatsappCountryCode || DEFAULT_PHONE_COUNTRY_CODE);
+
+  const [, setStoreTick] = useState(0);
+  useEffect(() => {
+    const unsub = erpStore.subscribe(() => setStoreTick((v) => v + 1));
+    return unsub;
+  }, []);
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -380,90 +387,170 @@ export const PartiesView: React.FC<PartiesViewProps> = ({ mode, currentUser, onB
       });
     }
 
-    erpStore.filterByBranch(erpStore.purchases)
-      .filter((p) => p.partyId === party.id && p.status === 'posted')
-      .forEach((p) => {
+    const scopedCashbook = erpStore.filterByBranch(erpStore.cashbook).filter((c) => !c.isDeleted);
+    const partyPaymentEntries = scopedCashbook.filter(
+      (c) => c.referenceId === party.id && c.referenceType === 'party_payment'
+    );
+    let remainingSupplierPartyPay = Number(
+      partyPaymentEntries
+        .filter((c) => c.type === 'cash_out')
+        .reduce((sum, c) => sum + Number(c.amount || 0), 0)
+        .toFixed(2)
+    );
+    let remainingCustomerPartyPay = Number(
+      partyPaymentEntries
+        .filter((c) => c.type === 'cash_in')
+        .reduce((sum, c) => sum + Number(c.amount || 0), 0)
+        .toFixed(2)
+    );
+
+    const partyPurchases = erpStore
+      .filterByBranch(erpStore.purchases)
+      .filter((p) => !p.isDeleted && !p.goodsReceiptOnly && p.partyId === party.id && p.status === 'posted')
+      .sort(
+        (a, b) =>
+          (a.purchaseDate || a.createdAt || '').localeCompare(b.purchaseDate || b.createdAt || '') ||
+          (a.createdAt || '').localeCompare(b.createdAt || '')
+      );
+    const purchaseDirectPaid = new Map<string, number>();
+    for (const p of partyPurchases) {
+      purchaseDirectPaid.set(p.id, Number(p.paidAmount || 0));
+    }
+    // Subtract dues settlements already recorded in cashbook party_payment entries (credit bills first, then oldest-first)
+    for (const creditOnly of [true, false]) {
+      for (const p of partyPurchases) {
+        if (remainingSupplierPartyPay <= 0) break;
+        if (creditOnly && p.paymentMethod !== 'credit') continue;
+        const avail = purchaseDirectPaid.get(p.id) || 0;
+        if (avail <= 0) continue;
+        const settled = Number(Math.min(avail, remainingSupplierPartyPay).toFixed(2));
+        purchaseDirectPaid.set(p.id, Number(Math.max(0, avail - settled).toFixed(2)));
+        remainingSupplierPartyPay = Number(Math.max(0, remainingSupplierPartyPay - settled).toFixed(2));
+      }
+    }
+    partyPurchases.forEach((p) => {
+      txs.push({
+        date: p.purchaseDate,
+        type: `${p.type.toUpperCase()} Purchase`,
+        reference: p.invoiceNumber,
+        debit: 0,
+        credit: p.totalAmount,
+        notes: `Purchase total: ${erpStore.formatMoney(p.totalAmount)}`,
+      });
+      const directPaid = purchaseDirectPaid.get(p.id) || 0;
+      if (directPaid > 0) {
         txs.push({
           date: p.purchaseDate,
-          type: `${p.type.toUpperCase()} Purchase`,
+          type: 'Payment Made (at Purchase)',
           reference: p.invoiceNumber,
-          debit: 0,
-          credit: p.totalAmount,
-          notes: `Purchase total: ${erpStore.formatMoney(p.totalAmount)}`,
+          debit: directPaid,
+          credit: 0,
+          notes: `Paid via ${p.paymentMethod}`,
         });
-        if (p.paidAmount > 0) {
-          txs.push({
-            date: p.purchaseDate,
-            type: 'Payment Made (at Purchase)',
-            reference: p.invoiceNumber,
-            debit: p.paidAmount,
-            credit: 0,
-            notes: `Paid via ${p.paymentMethod}`,
-          });
-        }
-      });
+      }
+    });
 
-    erpStore.filterByBranch(erpStore.sales)
-      .filter((s) => s.customerId === party.id && s.status === 'posted')
-      .forEach((s) => {
+    const partySales = erpStore
+      .filterByBranch(erpStore.sales)
+      .filter((s) => !s.isDeleted && s.customerId === party.id && s.status === 'posted')
+      .sort(
+        (a, b) =>
+          (a.saleDate || a.createdAt || '').localeCompare(b.saleDate || b.createdAt || '') ||
+          (a.createdAt || '').localeCompare(b.createdAt || '')
+      );
+    const saleDirectPaid = new Map<string, number>();
+    for (const s of partySales) {
+      saleDirectPaid.set(s.id, Number(s.paidAmount || 0));
+    }
+    for (const creditOnly of [true, false]) {
+      for (const s of partySales) {
+        if (remainingCustomerPartyPay <= 0) break;
+        if (creditOnly && s.paymentMethod !== 'credit') continue;
+        const avail = saleDirectPaid.get(s.id) || 0;
+        if (avail <= 0) continue;
+        const settled = Number(Math.min(avail, remainingCustomerPartyPay).toFixed(2));
+        saleDirectPaid.set(s.id, Number(Math.max(0, avail - settled).toFixed(2)));
+        remainingCustomerPartyPay = Number(Math.max(0, remainingCustomerPartyPay - settled).toFixed(2));
+      }
+    }
+    partySales.forEach((s) => {
+      txs.push({
+        date: s.saleDate,
+        type: `${s.type.toUpperCase()} Sale`,
+        reference: s.invoiceNumber,
+        debit: s.grandTotal,
+        credit: 0,
+        notes: `Sales invoice total: ${erpStore.formatMoney(s.grandTotal)}`,
+      });
+      const directPaid = saleDirectPaid.get(s.id) || 0;
+      if (directPaid > 0) {
         txs.push({
           date: s.saleDate,
-          type: `${s.type.toUpperCase()} Sale`,
+          type: 'Payment Received (at Sale)',
           reference: s.invoiceNumber,
-          debit: s.grandTotal,
-          credit: 0,
-          notes: `Sales invoice total: ${erpStore.formatMoney(s.grandTotal)}`,
+          debit: 0,
+          credit: directPaid,
+          notes: `Received via ${s.paymentMethod}`,
         });
-        if (s.paidAmount > 0) {
+      }
+    });
+
+    erpStore
+      .filterByBranch(erpStore.salesReturns)
+      .filter((r) => !(r as { isDeleted?: boolean }).isDeleted && r.customerId === party.id)
+      .forEach((r) => {
+        const linkedCashRefund = scopedCashbook
+          .filter((c) => c.referenceType === 'return' && c.referenceId === r.id && c.type === 'cash_out')
+          .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+        const cashRefunded = Math.max(Number(r.cashRefundAmount || 0), linkedCashRefund);
+        const creditReduction = r.creditNoteIssued
+          ? Number(r.totalRefund || 0)
+          : Number(Math.max(0, Number(r.totalRefund || 0) - cashRefunded).toFixed(2));
+        if (creditReduction > 0) {
           txs.push({
-            date: s.saleDate,
-            type: 'Payment Received (at Sale)',
-            reference: s.invoiceNumber,
+            date: r.returnDate,
+            type: 'Sales Return / Credit',
+            reference: r.returnNumber,
             debit: 0,
-            credit: s.paidAmount,
-            notes: `Received via ${s.paymentMethod}`,
+            credit: creditReduction,
+            notes: r.reason,
           });
         }
       });
 
-    erpStore.filterByBranch(erpStore.salesReturns)
-      .filter((r) => r.customerId === party.id)
+    erpStore
+      .filterByBranch(erpStore.purchaseReturns)
+      .filter(
+        (r) =>
+          !(r as { isDeleted?: boolean }).isDeleted &&
+          r.supplierId === party.id &&
+          r.supplierBalanceAdjusted &&
+          isConfirmedPurchaseReturn(r)
+      )
       .forEach((r) => {
-        txs.push({
-          date: r.returnDate,
-          type: 'Sales Return / Credit',
-          reference: r.returnNumber,
-          debit: 0,
-          credit: r.totalRefund,
-          notes: r.reason,
-        });
+        const dueReduction = Number(Math.max(0, Number(r.returnAmount || 0) - Number(r.cashReceivedAmount || 0)).toFixed(2));
+        if (dueReduction > 0) {
+          txs.push({
+            date: r.returnDate,
+            type: `Purchase Return (${r.status})`,
+            reference: r.returnNumber,
+            debit: dueReduction,
+            credit: 0,
+            notes: r.reason,
+          });
+        }
       });
 
-    erpStore.filterByBranch(erpStore.purchaseReturns)
-      .filter((r) => r.supplierId === party.id && r.supplierBalanceAdjusted)
-      .forEach((r) => {
-        txs.push({
-          date: r.returnDate,
-          type: `Purchase Return (${r.status})`,
-          reference: r.returnNumber,
-          debit: r.returnAmount,
-          credit: 0,
-          notes: r.reason,
-        });
+    partyPaymentEntries.forEach((c) => {
+      txs.push({
+        date: c.date,
+        type: c.type === 'cash_in' ? 'Customer Dues Receipt' : 'Supplier Payment Voucher',
+        reference: c.voucherNumber || 'VOUCHER',
+        debit: c.type === 'cash_out' ? c.amount : 0,
+        credit: c.type === 'cash_in' ? c.amount : 0,
+        notes: c.description,
       });
-
-    erpStore.filterByBranch(erpStore.cashbook)
-      .filter((c) => c.referenceId === party.id && c.referenceType === 'party_payment')
-      .forEach((c) => {
-        txs.push({
-          date: c.date,
-          type: c.type === 'cash_in' ? 'Customer Dues Receipt' : 'Supplier Payment Voucher',
-          reference: c.voucherNumber || 'VOUCHER',
-          debit: c.type === 'cash_out' ? c.amount : 0,
-          credit: c.type === 'cash_in' ? c.amount : 0,
-          notes: c.description,
-        });
-      });
+    });
 
     const sorted = txs.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
     if (statementMonth === 'all') return sorted;

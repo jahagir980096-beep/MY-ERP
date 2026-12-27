@@ -41,6 +41,7 @@ interface PurchaseCatalogItem {
   purchasePrice: number;
   sellingPrice: number;
   distributorName: string;
+  supplierName?: string;
 }
 
 interface PurchaseLineDraft {
@@ -84,10 +85,7 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
   useEffect(() => erpStore.subscribe(() => setStoreTick((n) => n + 1)), []);
 
   const suppliers = useMemo(
-    () =>
-      erpStore
-        .filterByBranch(erpStore.parties, activeBranchId)
-        .filter((p) => !p.isDeleted && (p.type === 'supplier' || p.type === 'both')),
+    () => erpStore.getBranchSuppliers(activeBranchId),
     [activeBranchId, storeTick]
   );
 
@@ -123,6 +121,7 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
         purchasePrice: Number(v.purchasePrice || 0),
         sellingPrice: Number(v.sellingPrice || 0),
         distributorName: v.supplierName || '',
+        supplierName: v.supplierName || '',
       });
     });
 
@@ -142,6 +141,7 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
           purchasePrice: Number(w.purchasePrice || 0),
           sellingPrice: Number(w.sellingPrice || 0),
           distributorName: w.distributorName || '',
+          supplierName: w.supplierName || '',
         });
       });
 
@@ -161,6 +161,7 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
           purchasePrice: Number(a.purchasePrice || 0),
           sellingPrice: Number(a.sellingPrice || 0),
           distributorName: a.distributorName || '',
+          supplierName: a.supplierName || '',
         });
       });
 
@@ -199,6 +200,13 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
   const addProductLine = (item: PurchaseCatalogItem) => {
     setErrorMsg(null);
     setSuccessMsg(null);
+    if (!supplierId && item.supplierName?.trim()) {
+      const target = item.supplierName.trim().toLowerCase();
+      const matched = suppliers.find((s) => (s.name || '').trim().toLowerCase() === target);
+      if (matched) {
+        setSupplierId(matched.id);
+      }
+    }
     setLines((prev) => {
       const idx = prev.findIndex((l) => l.itemId === item.id);
       if (idx >= 0) {
@@ -336,6 +344,7 @@ export const MobilePurchaseView: React.FC<MobilePurchaseViewProps> = ({ currentU
           discount: discountVal,
           tax: taxVal,
           totalAmount: grandTotal,
+          paymentType: paymentMethod === 'credit' ? 'credit' : 'cash',
           paymentMethod,
           paidAmount: paidVal,
           balance: supplierDue,

@@ -7203,7 +7203,7 @@ class ErpDataStore {
     branchId: string,
     type: TransactionType,
     query: { itemId?: string; barcode?: string; itemCode?: string; brand?: string; model?: string; nameEn?: string; color?: string; ram?: string; storage?: string }
-  ): { id?: string; barcode?: string; itemCode?: string; sellingPrice?: number; barcodePrintPrice?: number; mrp?: number; brand?: string; model?: string; nameEn?: string; localName?: string; color?: string; warrantyPeriod?: string; availableStock?: number; imageUrl?: string; translations?: Partial<Record<string, string>> } | null {
+  ): { id?: string; barcode?: string; itemCode?: string; sellingPrice?: number; barcodePrintPrice?: number; mrp?: number; brand?: string; model?: string; nameEn?: string; localName?: string; color?: string; warrantyPeriod?: string; availableStock?: number; imageUrl?: string; supplierName?: string; translations?: Partial<Record<string, string>> } | null {
     const bc = query.barcode?.trim().toLowerCase();
     const ic = query.itemCode?.trim().toLowerCase();
     const br = query.brand?.trim().toLowerCase();
@@ -7248,6 +7248,7 @@ class ErpDataStore {
         warrantyPeriod: m.warrantyPeriod,
         availableStock: inStockCount,
         imageUrl: m.imageUrl,
+        supplierName: m.supplierName,
         translations: m.translations,
       };
     }
@@ -7279,6 +7280,7 @@ class ErpDataStore {
             warrantyPeriod: w.warrantyPeriod,
             availableStock: w.stock,
             imageUrl: w.imageUrl,
+            supplierName: w.supplierName,
             translations: w.translations,
           }
         : null;
@@ -7309,6 +7311,7 @@ class ErpDataStore {
             warrantyPeriod: a.warrantyPeriod,
             availableStock: a.stock,
             imageUrl: a.imageUrl,
+            supplierName: a.supplierName,
             translations: a.translations,
           }
         : null;
@@ -12698,10 +12701,14 @@ class ErpDataStore {
     }
     const check = this.canDeleteProduct(module, itemId);
     if (!check.allowed) throw new Error(check.reason);
+    const lockedBranch = this.getLockedSessionBranchId();
     const nowIso = new Date().toISOString();
     if (module === 'mobile') {
       const m = this.mobilePhones.find((x) => x.id === itemId);
       if (!m) throw new Error('Mobile record not found.');
+      if (lockedBranch && this.resolveCanonicalBranchId(m.branchId) !== lockedBranch) {
+        throw new Error('Access Denied: You can only archive products belonging to your assigned branch.');
+      }
       m.isDeleted = true;
       m.deletedAt = nowIso;
       m.deletedBy = operator;
@@ -12710,6 +12717,9 @@ class ErpDataStore {
     } else if (module === 'watch') {
       const w = this.watches.find((x) => x.id === itemId);
       if (!w) throw new Error('Watch record not found.');
+      if (lockedBranch && this.resolveCanonicalBranchId(w.branchId) !== lockedBranch) {
+        throw new Error('Access Denied: You can only archive products belonging to your assigned branch.');
+      }
       w.isDeleted = true;
       w.deletedAt = nowIso;
       w.deletedBy = operator;
@@ -12718,6 +12728,9 @@ class ErpDataStore {
     } else {
       const a = this.accessories.find((x) => x.id === itemId);
       if (!a) throw new Error('Product record not found.');
+      if (lockedBranch && this.resolveCanonicalBranchId(a.branchId) !== lockedBranch) {
+        throw new Error('Access Denied: You can only archive products belonging to your assigned branch.');
+      }
       a.isDeleted = true;
       a.deletedAt = nowIso;
       a.deletedBy = operator;
@@ -12734,6 +12747,10 @@ class ErpDataStore {
     if (!isAdminRole(operatorRole)) throw new Error('Only Admin/Owner can archive service jobs.');
     const job = this.serviceJobs.find((j) => j.id === jobId);
     if (!job) throw new Error('Service job not found.');
+    const lockedBranch = this.getLockedSessionBranchId();
+    if (lockedBranch && this.resolveCanonicalBranchId(job.branchId) !== lockedBranch) {
+      throw new Error('Access Denied: You can only archive service jobs belonging to your assigned branch.');
+    }
     job.isDeleted = true;
     job.deletedAt = new Date().toISOString();
     job.deletedBy = operator;
@@ -12749,6 +12766,10 @@ class ErpDataStore {
     if (!reason.trim()) throw new Error('Mandatory audit reason required to archive a financial record.');
     const entry = this.cashbook.find((c) => c.id === entryId);
     if (!entry) throw new Error('Cashbook entry not found.');
+    const lockedBranch = this.getLockedSessionBranchId();
+    if (lockedBranch && this.resolveCanonicalBranchId(entry.branchId) !== lockedBranch) {
+      throw new Error('Access Denied: You can only archive cashbook entries belonging to your assigned branch.');
+    }
     entry.isDeleted = true;
     entry.deletedAt = new Date().toISOString();
     entry.deletedBy = operator;
@@ -12801,6 +12822,11 @@ class ErpDataStore {
       const pu = this.purchases.find((x) => x.id === id);
       if (!pu) throw new Error('Purchase record not found.');
       assertBranchOwn(pu);
+      if (pu.status === 'posted' || pu.isFinalized) {
+        throw new Error(
+          `Cannot directly restore archived posted purchase #${pu.invoiceNumber} because its stock and ledger entries were reversed on archive. Please create a new purchase invoice instead.`
+        );
+      }
       clearFlags(pu);
       this.persistDoc('purchases', pu.id, pu);
     } else if (module === 'sales') {
@@ -13569,17 +13595,21 @@ class ErpDataStore {
         );
       }
 
-      if (newInvoice.paidAmount > 0) {
+      const cashPaidNow =
+        newInvoice.paymentType === 'credit'
+          ? Math.max(0, subMoney(Number(newInvoice.paidAmount || 0), Number(newInvoice.advancePaid || 0)))
+          : Number(newInvoice.paidAmount || 0);
+      if (cashPaidNow > 0) {
         this.addCashbookEntry(
           {
             branchId,
             type: 'cash_out',
             category: 'purchase',
-            amount: newInvoice.paidAmount,
+            amount: cashPaidNow,
             paymentMethod: newInvoice.paymentMethod,
             currency: newInvoice.currency || 'QAR',
             exchangeRate: newInvoice.exchangeRate || 1,
-            baseAmountQar: newInvoice.paidAmount,
+            baseAmountQar: cashPaidNow,
             referenceId: newInvoice.id,
             referenceType: 'purchase',
             partyName: newInvoice.partyName,
@@ -13889,6 +13919,10 @@ class ErpDataStore {
     }
     const existing = this.purchases.find((p) => p.id === purchaseId);
     if (!existing) throw new Error('Purchase document not found.');
+    const lockedBranch = this.getLockedSessionBranchId();
+    if (lockedBranch && this.resolveCanonicalBranchId(existing.branchId) !== lockedBranch) {
+      throw new Error('Access Denied: You can only edit purchase bills belonging to your assigned branch.');
+    }
     if (!updates.partyName?.trim()) {
       throw new Error('Please select or enter a Supplier / Party Name before saving.');
     }
@@ -14033,17 +14067,21 @@ class ErpDataStore {
             );
           }
         }
-        if (existing.paidAmount > 0) {
+        const existingDirectCashPaid =
+          existing.paymentType === 'credit'
+            ? Math.max(0, subMoney(Number(existing.paidAmount || 0), Number(existing.advancePaid || 0)))
+            : Number(existing.paidAmount || 0);
+        if (existingDirectCashPaid > 0) {
           this.addCashbookEntry(
             {
               branchId: oldBranchId,
               type: 'cash_in',
               category: 'purchase',
-              amount: existing.paidAmount,
+              amount: existingDirectCashPaid,
               paymentMethod: existing.paymentMethod,
               currency: existing.currency || 'QAR',
               exchangeRate: existing.exchangeRate || 1,
-              baseAmountQar: existing.paidAmount,
+              baseAmountQar: existingDirectCashPaid,
               referenceId: existing.id,
               referenceType: 'purchase',
               partyName: existing.partyName,
@@ -14129,6 +14167,11 @@ class ErpDataStore {
     }
     const pur = this.purchases.find((p) => p.id === purchaseId);
     if (!pur) throw new Error('Purchase document not found.');
+    if (pur.isDeleted) return;
+    const lockedBranch = this.getLockedSessionBranchId();
+    if (lockedBranch && this.resolveCanonicalBranchId(pur.branchId) !== lockedBranch) {
+      throw new Error('Access Denied: You can only delete purchase bills belonging to your assigned branch.');
+    }
 
     let authorizer = operator;
     if (adminPassword) {
@@ -14137,12 +14180,151 @@ class ErpDataStore {
       authorizer = adm.name;
     }
 
+    const wasPosted = pur.status === 'posted' || pur.isFinalized;
+    const purBranchId = pur.branchId || 'br-main';
+    if (wasPosted) {
+      const oldMobiles = this.mobilePhones.filter(
+        (m) => m.purchaseInvoiceId === pur.id && !m.isDeleted && m.status === 'in_stock'
+      );
+      const removedMobCountsByKey = new Map<string, { batchId?: string; barcode?: string; count: number }>();
+      for (const m of oldMobiles) {
+        m.isDeleted = true;
+        m.status = 'returned';
+        this.persistDoc('mobile_inventory', m.id, m);
+        const key = (m.batchId || m.barcode || m.id).toLowerCase();
+        const prev = removedMobCountsByKey.get(key);
+        if (prev) prev.count += 1;
+        else removedMobCountsByKey.set(key, { batchId: m.batchId, barcode: m.barcode, count: 1 });
+      }
+      for (const { batchId, barcode, count } of removedMobCountsByKey.values()) {
+        let toSub = count;
+        const bcLow = (barcode || '').trim().toLowerCase();
+        const mobBatches = this.stockBatches.filter(
+          (b) =>
+            !b.isDeleted &&
+            this.isSameBranch(b.branchId, purBranchId) &&
+            b.itemType === 'mobile' &&
+            ((batchId && b.id === batchId) || (bcLow !== '' && (b.barcode || '').trim().toLowerCase() === bcLow))
+        );
+        for (const b of mobBatches) {
+          if (toSub <= 0) break;
+          const avail = Math.max(0, Number(b.remainingQty || 0));
+          if (avail <= 0) continue;
+          const take = Math.min(avail, toSub);
+          b.remainingQty = Math.max(0, avail - take);
+          b.initialQty = Math.max(b.remainingQty, Math.max(0, Number(b.initialQty || 0)) - take);
+          toSub -= take;
+          this.persistDoc('stock_batches', b.id, b);
+        }
+      }
+
+      for (const oldItem of pur.items || []) {
+        const iType = oldItem.itemType || pur.type;
+        if (iType === 'mobile' || iType === 'no_stock_service' || oldItem.isNoStockService || oldItem.isExpenseProduct) continue;
+        const oldQty = Math.max(1, Number(oldItem.convertedQty || oldItem.quantity || 1));
+        if (iType === 'watch') {
+          const w = this.watches.find(
+            (x) =>
+              !x.isDeleted &&
+              this.isSameBranch(x.branchId, purBranchId) &&
+              (x.id === oldItem.itemId ||
+                (oldItem.barcode && x.barcode === oldItem.barcode) ||
+                (oldItem.productCode && x.itemCode === oldItem.productCode) ||
+                (x.nameEn || `${x.brand} ${x.model}`).toLowerCase() === oldItem.nameEn.toLowerCase())
+          );
+          if (w) {
+            w.stock = Math.max(0, Number(w.stock || 0) - oldQty);
+            this.persistDoc('watch_inventory', w.id, w);
+            this.reconcileStockBatchesForMasterStock({
+              module: 'watch',
+              branchId: purBranchId,
+              item: w,
+              targetStock: w.stock,
+              oldBarcode: oldItem.barcode,
+              oldProductCode: oldItem.productCode,
+              adjustInitialQty: true,
+            });
+          }
+        } else {
+          const a = this.accessories.find(
+            (x) =>
+              !x.isDeleted &&
+              this.isSameBranch(x.branchId, purBranchId) &&
+              (x.id === oldItem.itemId ||
+                (oldItem.barcode && x.barcode === oldItem.barcode) ||
+                (oldItem.productCode && (x.itemCode === oldItem.productCode || x.sku === oldItem.productCode)) ||
+                x.nameEn?.toLowerCase() === oldItem.nameEn.toLowerCase())
+          );
+          if (a) {
+            a.stock = Math.max(0, Number(a.stock || 0) - oldQty);
+            this.persistDoc('accessory_inventory', a.id, a);
+            this.reconcileStockBatchesForMasterStock({
+              module: 'accessory',
+              branchId: purBranchId,
+              item: a,
+              targetStock: a.stock,
+              oldBarcode: oldItem.barcode,
+              oldProductCode: oldItem.productCode,
+              adjustInitialQty: true,
+            });
+          }
+        }
+      }
+
+      if (!pur.goodsReceiptOnly) {
+        const party = this.parties.find((p) => p.id === pur.partyId);
+        if (party) {
+          const remainingDue = Number((pur.totalAmount - pur.paidAmount).toFixed(2));
+          if (remainingDue !== 0) {
+            this.recordPartyTx(
+              party,
+              'adjustment',
+              Math.abs(remainingDue),
+              remainingDue,
+              pur.invoiceNumber,
+              `Delete reversal for Purchase #${pur.invoiceNumber}`,
+              getQatarTodayYmd(),
+              authorizer,
+              purBranchId
+            );
+          }
+        }
+        const directCashPaid =
+          pur.paymentType === 'credit'
+            ? Math.max(0, subMoney(Number(pur.paidAmount || 0), Number(pur.advancePaid || 0)))
+            : Number(pur.paidAmount || 0);
+        if (directCashPaid > 0) {
+          this.addCashbookEntry(
+            {
+              branchId: purBranchId,
+              type: 'cash_in',
+              category: 'purchase',
+              amount: directCashPaid,
+              paymentMethod: pur.paymentMethod,
+              currency: pur.currency || 'QAR',
+              exchangeRate: pur.exchangeRate || 1,
+              baseAmountQar: directCashPaid,
+              referenceId: pur.id,
+              referenceType: 'purchase',
+              partyName: pur.partyName,
+              description: `Delete reversal for Purchase ${pur.invoiceNumber} (Auth: ${authorizer})`,
+              date: getQatarTodayYmd(),
+              createdBy: authorizer,
+            },
+            authorizer,
+            operatorRole
+          );
+        }
+      }
+    }
+
     pur.isDeleted = true;
     pur.deletedAt = new Date().toISOString();
     pur.deletedBy = authorizer;
     pur.deleteReason = reason.trim() || 'Archived via Purchase Toolbar (F8)';
 
     await this.persistDoc('purchases', pur.id, pur);
+    this.buildFastSearchIndex();
     this.addAuditLog(
       'SOFT_DELETE_PURCHASE',
       'purchase_management',
@@ -14177,12 +14359,35 @@ class ErpDataStore {
 
     const prevSnapshot = JSON.stringify({ paidAmount: pur.paidAmount, balance: pur.balance, notes: pur.notes });
     if (typeof paidAmountAdjustment === 'number' && paidAmountAdjustment !== pur.paidAmount) {
-      const diff = paidAmountAdjustment - pur.paidAmount;
-      pur.paidAmount = paidAmountAdjustment;
-      pur.balance = Math.max(0, pur.totalAmount - pur.paidAmount);
-      const party = this.parties.find((p) => p.id === pur.partyId);
-      if (party && !pur.goodsReceiptOnly) {
-        this.recordPartyTx(party, 'adjustment', Math.abs(diff), diff, pur.invoiceNumber, `Purchase Correction: ${reason}`, getQatarTodayYmd(), admin.name, pur.branchId);
+      const diff = roundMoney(paidAmountAdjustment - pur.paidAmount);
+      pur.paidAmount = roundMoney(paidAmountAdjustment);
+      pur.balance = Math.max(0, subMoney(pur.totalAmount, pur.paidAmount));
+      pur.settlementStatus = this.computePurchaseSettlementStatus(pur.totalAmount, pur.paidAmount, pur.balance);
+      if (!pur.goodsReceiptOnly && diff !== 0) {
+        const party = this.parties.find((p) => p.id === pur.partyId);
+        if (party) {
+          this.recordPartyTx(party, 'adjustment', Math.abs(diff), diff, pur.invoiceNumber, `Purchase Correction: ${reason}`, getQatarTodayYmd(), admin.name, pur.branchId);
+        }
+        this.addCashbookEntry(
+          {
+            branchId: pur.branchId,
+            type: diff > 0 ? 'cash_out' : 'cash_in',
+            category: 'purchase',
+            amount: Math.abs(diff),
+            paymentMethod: pur.paymentMethod,
+            currency: pur.currency || 'QAR',
+            exchangeRate: pur.exchangeRate || 1,
+            baseAmountQar: Math.abs(diff),
+            referenceId: pur.id,
+            referenceType: 'purchase',
+            partyName: pur.partyName,
+            description: `Purchase payment correction for #${pur.invoiceNumber}: ${reason}`,
+            date: getQatarTodayYmd(),
+            createdBy: admin.name,
+          },
+          admin.name,
+          admin.role
+        );
       }
     }
     pur.notes = notesUpdate;
@@ -14902,6 +15107,55 @@ class ErpDataStore {
       throw new Error(editStockErr);
     }
 
+    // Pre-validate IMEIs and payment/card settlement BEFORE Step 1 stock mutations
+    for (const item of normalizedItems) {
+      const iType = item.itemType || updates.type;
+      if (item.isNoStockService || iType === 'no_stock_service') continue;
+      if (iType === 'mobile') {
+        const cleanItemImei = (item.imei1 || '').trim();
+        if (cleanItemImei) {
+          const soldSameImei = this.mobilePhones.find(
+            (m) =>
+              !m.isDeleted &&
+              m.status === 'sold' &&
+              m.saleInvoiceId !== existing.id &&
+              (m.imei1 === cleanItemImei || m.imei2 === cleanItemImei)
+          );
+          if (soldSameImei) {
+            throw new Error(`IMEI ${cleanItemImei} was already sold on invoice ${soldSameImei.saleInvoiceNumber || 'another bill'}!`);
+          }
+        }
+      }
+    }
+
+    const tendered = typeof updates.receivedAmount === 'number' ? Math.max(0, updates.receivedAmount) : Math.max(0, updates.paidAmount);
+    const settledPaid = updates.paymentMethod === 'credit'
+      ? Math.min(normalizedGrandTotal, Math.max(0, updates.paidAmount))
+      : Math.min(normalizedGrandTotal, tendered);
+    const changeOut = updates.paymentMethod === 'cash'
+      ? Math.max(0, Number((tendered - normalizedGrandTotal).toFixed(2)))
+      : (typeof updates.returnChange === 'number' ? Math.max(0, updates.returnChange) : 0);
+    const computedBalance = Math.max(0, Number((normalizedGrandTotal - settledPaid).toFixed(2)));
+
+    const rawCardGross =
+      updates.paymentMethod === 'card'
+        ? settledPaid
+        : updates.paymentMethod === 'split' && updates.splitPayment
+        ? Math.min(settledPaid, Math.max(0, Number(updates.splitPayment.card || 0)))
+        : 0;
+    const rawCardTips =
+      rawCardGross > 0 && typeof updates.cardTipsAmount === 'number' && !isNaN(updates.cardTipsAmount)
+        ? Math.max(0, updates.cardTipsAmount)
+        : 0;
+    const requestedManualNet =
+      typeof updates.cardNetAmount === 'number' && !isNaN(updates.cardNetAmount) && rawCardGross > 0
+        ? updates.cardNetAmount
+        : undefined;
+    const cardCalc = this.calculateCardSettlement(rawCardGross, requestedManualNet, rawCardTips);
+    if (rawCardGross > 0 && requestedManualNet === undefined && cardCalc.roundingValidationError) {
+      throw new Error(cardCalc.roundingValidationError);
+    }
+
     // 1. Restore previous posted stock & batch allocations of this invoice before re-allocating edited lines
     const linkedSoldMobiles = this.mobilePhones.filter((m) => m.saleInvoiceId === existing.id && m.status === 'sold');
     for (const device of linkedSoldMobiles) {
@@ -14927,7 +15181,12 @@ class ErpDataStore {
       if (oldItem.isNoStockService || iType === 'no_stock_service') continue;
       if (iType === 'mobile') {
         if (linkedSoldMobiles.length === 0) {
-          const device = this.mobilePhones.find((m) => m.id === oldItem.itemId || (oldItem.imei1 && m.imei1 === oldItem.imei1));
+          const device = this.mobilePhones.find(
+            (m) =>
+              !m.isDeleted &&
+              this.isSameBranch(m.branchId, branchId) &&
+              (m.id === oldItem.itemId || (oldItem.imei1 && m.imei1 === oldItem.imei1))
+          );
           if (device && device.status === 'sold') {
             device.status = 'in_stock';
             device.saleInvoiceId = undefined;
@@ -14937,14 +15196,24 @@ class ErpDataStore {
           }
         }
       } else if (iType === 'watch') {
-        const watch = this.watches.find((w) => w.id === oldItem.itemId || (oldItem.barcode && w.barcode === oldItem.barcode));
+        const watch = this.watches.find(
+          (w) =>
+            !w.isDeleted &&
+            this.isSameBranch(w.branchId, branchId) &&
+            (w.id === oldItem.itemId || (oldItem.barcode && w.barcode === oldItem.barcode))
+        );
         if (watch) {
           watch.stock = Number(watch.stock || 0) + oldItem.quantity;
           this.persistDoc('watch_inventory', watch.id, watch);
           this.restoreBatchAllocations(oldItem, oldItem.quantity, branchId);
         }
       } else if (iType === 'accessory' || iType === 'service') {
-        const acc = this.accessories.find((a) => a.id === oldItem.itemId || (oldItem.barcode && a.barcode === oldItem.barcode));
+        const acc = this.accessories.find(
+          (a) =>
+            !a.isDeleted &&
+            this.isSameBranch(a.branchId, branchId) &&
+            (a.id === oldItem.itemId || (oldItem.barcode && a.barcode === oldItem.barcode))
+        );
         if (acc && !acc.noStockServiceWork) {
           acc.stock = Number(acc.stock || 0) + oldItem.quantity;
           this.persistDoc('accessory_inventory', acc.id, acc);
@@ -14965,14 +15234,6 @@ class ErpDataStore {
       if (item.isNoStockService || iType === 'no_stock_service') continue;
       if (iType === 'mobile') {
         const cleanItemImei = (item.imei1 || '').trim();
-        if (cleanItemImei) {
-          const soldSameImei = this.mobilePhones.find(
-            (m) => !m.isDeleted && m.status === 'sold' && (m.imei1 === cleanItemImei || m.imei2 === cleanItemImei)
-          );
-          if (soldSameImei) {
-            throw new Error(`IMEI ${cleanItemImei} was already sold on invoice ${soldSameImei.saleInvoiceNumber || 'another bill'}!`);
-          }
-        }
         const reqQty = Math.max(1, item.quantity || 1);
         const branchPool = this.mobilePhones.filter((m) => {
           if (m.isDeleted || (m.status && String(m.status).toLowerCase() !== 'in_stock')) return false;
@@ -15040,6 +15301,13 @@ class ErpDataStore {
           device.customerName = updates.customerName;
           device.customerPhone = updates.customerPhone;
           this.persistDoc('mobile_inventory', device.id, device);
+          if (device.batchId && !item.batchAllocations?.length) {
+            const mb = this.stockBatches.find((b) => b.id === device.batchId);
+            if (mb && Number(mb.remainingQty || 0) > 0) {
+              mb.remainingQty = Math.max(0, Number(mb.remainingQty || 0) - 1);
+              this.persistDoc('stock_batches', mb.id, mb);
+            }
+          }
         });
         if (item.batchAllocations?.length) {
           this.commitBatchAllocations(item.batchAllocations, branchId, 'mobile', toSell[0]?.id || item.itemId);
@@ -15061,34 +15329,7 @@ class ErpDataStore {
       }
     }
 
-    // 4. Recompute payment settlement, party balance delta, and cashbook delta
-    const tendered = typeof updates.receivedAmount === 'number' ? Math.max(0, updates.receivedAmount) : Math.max(0, updates.paidAmount);
-    const settledPaid = updates.paymentMethod === 'credit'
-      ? Math.min(normalizedGrandTotal, Math.max(0, updates.paidAmount))
-      : Math.min(normalizedGrandTotal, tendered);
-    const changeOut = updates.paymentMethod === 'cash'
-      ? Math.max(0, Number((tendered - normalizedGrandTotal).toFixed(2)))
-      : (typeof updates.returnChange === 'number' ? Math.max(0, updates.returnChange) : 0);
-    const computedBalance = Math.max(0, Number((normalizedGrandTotal - settledPaid).toFixed(2)));
-
-    const rawCardGross =
-      updates.paymentMethod === 'card'
-        ? settledPaid
-        : updates.paymentMethod === 'split' && updates.splitPayment
-        ? Math.min(settledPaid, Math.max(0, Number(updates.splitPayment.card || 0)))
-        : 0;
-    const rawCardTips =
-      rawCardGross > 0 && typeof updates.cardTipsAmount === 'number' && !isNaN(updates.cardTipsAmount)
-        ? Math.max(0, updates.cardTipsAmount)
-        : 0;
-    const requestedManualNet =
-      typeof updates.cardNetAmount === 'number' && !isNaN(updates.cardNetAmount) && rawCardGross > 0
-        ? updates.cardNetAmount
-        : undefined;
-    const cardCalc = this.calculateCardSettlement(rawCardGross, requestedManualNet, rawCardTips);
-    if (rawCardGross > 0 && requestedManualNet === undefined && cardCalc.roundingValidationError) {
-      throw new Error(cardCalc.roundingValidationError);
-    }
+    // 4. Recompute party balance delta and cashbook delta
     const resolvedTipsRecipientType: CardTipRecipientType | undefined =
       cardCalc.cardTipsAmount > 0 ? updates.cardTipsRecipientType || existing.cardTipsRecipientType || 'driver' : undefined;
     const resolvedTipsRecipientName: string | undefined =
@@ -15134,45 +15375,149 @@ class ErpDataStore {
     const oldPaid = Number(existing.paidAmount || 0);
     const oldCardNet = existing.paymentMethod === 'card' ? this.getSaleCardNetAmount(existing) : oldPaid;
     const newCardNet = updates.paymentMethod === 'card' ? cardCalc.cardNetAmount : settledPaid;
-    if (oldPaid !== settledPaid || existing.paymentMethod !== updates.paymentMethod || oldCardNet !== newCardNet) {
+    const oldSplitKey = existing.paymentMethod === 'split' ? JSON.stringify(existing.splitPayment || {}) : '';
+    const newSplitKey = updates.paymentMethod === 'split' ? JSON.stringify(updates.splitPayment || {}) : '';
+    if (oldPaid !== settledPaid || existing.paymentMethod !== updates.paymentMethod || oldCardNet !== newCardNet || oldSplitKey !== newSplitKey) {
+      const editDate = getQatarTodayYmd();
       if (oldCardNet > 0) {
-        this.addCashbookEntry(
-          {
-            branchId,
-            type: 'cash_out',
-            category: 'sale',
-            amount: oldCardNet,
-            paymentMethod: existing.paymentMethod === 'split' ? 'cash' : existing.paymentMethod,
-            referenceId: existing.id,
-            referenceType: 'sale',
-            partyName: existing.customerName,
-            description: `Edit reversal for Sales Invoice ${existing.invoiceNumber} (Auth: ${admin.name})`,
-            date: getQatarTodayYmd(),
-            createdBy: admin.name,
-          },
-          admin.name,
-          admin.role
-        );
+        if (existing.paymentMethod === 'split' && existing.splitPayment) {
+          const oldCash = roundMoney(Math.max(0, Number(existing.splitPayment.cash || 0)));
+          const oldCard = roundMoney(Math.max(0, Number(existing.splitPayment.card || 0)));
+          const oldBank = roundMoney(Math.max(0, Number(existing.splitPayment.bankTransfer || 0)));
+          const oldCardNetSplit = oldCard > 0 ? this.getSaleCardNetAmount(existing) : 0;
+          const oldParts: Array<{ method: PaymentMethod; amt: number }> = [
+            { method: 'cash', amt: oldCash },
+            { method: 'card', amt: oldCardNetSplit > 0 ? oldCardNetSplit : oldCard },
+            { method: 'bank_transfer', amt: oldBank },
+          ].filter((p) => p.amt > 0);
+          if (oldParts.length > 0) {
+            for (const part of oldParts) {
+              this.addCashbookEntry(
+                {
+                  branchId,
+                  type: 'cash_out',
+                  category: 'sale',
+                  amount: part.amt,
+                  paymentMethod: part.method,
+                  referenceId: existing.id,
+                  referenceType: 'sale',
+                  partyName: existing.customerName,
+                  description: `Edit reversal (${part.method.toUpperCase()}) for Sales Invoice ${existing.invoiceNumber} (Auth: ${admin.name})`,
+                  date: editDate,
+                  createdBy: admin.name,
+                },
+                admin.name,
+                admin.role
+              );
+            }
+          } else {
+            this.addCashbookEntry(
+              {
+                branchId,
+                type: 'cash_out',
+                category: 'sale',
+                amount: oldCardNet,
+                paymentMethod: 'cash',
+                referenceId: existing.id,
+                referenceType: 'sale',
+                partyName: existing.customerName,
+                description: `Edit reversal for Sales Invoice ${existing.invoiceNumber} (Auth: ${admin.name})`,
+                date: editDate,
+                createdBy: admin.name,
+              },
+              admin.name,
+              admin.role
+            );
+          }
+        } else {
+          this.addCashbookEntry(
+            {
+              branchId,
+              type: 'cash_out',
+              category: 'sale',
+              amount: oldCardNet,
+              paymentMethod: existing.paymentMethod,
+              referenceId: existing.id,
+              referenceType: 'sale',
+              partyName: existing.customerName,
+              description: `Edit reversal for Sales Invoice ${existing.invoiceNumber} (Auth: ${admin.name})`,
+              date: editDate,
+              createdBy: admin.name,
+            },
+            admin.name,
+            admin.role
+          );
+        }
       }
       if (settledPaid > 0) {
-        const payAmt = updates.paymentMethod === 'card' ? cardCalc.cardNetAmount : settledPaid;
-        this.addCashbookEntry(
-          {
-            branchId,
-            type: 'cash_in',
-            category: 'sale',
-            amount: payAmt,
-            paymentMethod: updates.paymentMethod === 'split' ? 'cash' : updates.paymentMethod,
-            referenceId: existing.id,
-            referenceType: 'sale',
-            partyName: updates.customerName,
-            description: `Edited Sales Invoice ${existing.invoiceNumber} paid by ${updates.customerName} (Auth: ${admin.name})`,
-            date: getQatarTodayYmd(),
-            createdBy: admin.name,
-          },
-          admin.name,
-          admin.role
-        );
+        if (updates.paymentMethod === 'split' && updates.splitPayment) {
+          const newCash = roundMoney(Math.max(0, Number(updates.splitPayment.cash || 0)));
+          const newCard = roundMoney(Math.max(0, Number(updates.splitPayment.card || 0)));
+          const newBank = roundMoney(Math.max(0, Number(updates.splitPayment.bankTransfer || 0)));
+          const newParts: Array<{ method: PaymentMethod; amt: number }> = [
+            { method: 'cash', amt: newCash },
+            { method: 'card', amt: newCard > 0 ? cardCalc.cardNetAmount : 0 },
+            { method: 'bank_transfer', amt: newBank },
+          ].filter((p) => p.amt > 0);
+          if (newParts.length > 0) {
+            for (const part of newParts) {
+              this.addCashbookEntry(
+                {
+                  branchId,
+                  type: 'cash_in',
+                  category: 'sale',
+                  amount: part.amt,
+                  paymentMethod: part.method,
+                  referenceId: existing.id,
+                  referenceType: 'sale',
+                  partyName: updates.customerName,
+                  description: `Edited Split Sales Invoice (${part.method.toUpperCase()}) ${existing.invoiceNumber} paid by ${updates.customerName} (Auth: ${admin.name})`,
+                  date: editDate,
+                  createdBy: admin.name,
+                },
+                admin.name,
+                admin.role
+              );
+            }
+          } else {
+            this.addCashbookEntry(
+              {
+                branchId,
+                type: 'cash_in',
+                category: 'sale',
+                amount: settledPaid,
+                paymentMethod: 'cash',
+                referenceId: existing.id,
+                referenceType: 'sale',
+                partyName: updates.customerName,
+                description: `Edited Sales Invoice ${existing.invoiceNumber} paid by ${updates.customerName} (Auth: ${admin.name})`,
+                date: editDate,
+                createdBy: admin.name,
+              },
+              admin.name,
+              admin.role
+            );
+          }
+        } else {
+          const payAmt = updates.paymentMethod === 'card' ? cardCalc.cardNetAmount : settledPaid;
+          this.addCashbookEntry(
+            {
+              branchId,
+              type: 'cash_in',
+              category: 'sale',
+              amount: payAmt,
+              paymentMethod: updates.paymentMethod,
+              referenceId: existing.id,
+              referenceType: 'sale',
+              partyName: updates.customerName,
+              description: `Edited Sales Invoice ${existing.invoiceNumber} paid by ${updates.customerName} (Auth: ${admin.name})`,
+              date: editDate,
+              createdBy: admin.name,
+            },
+            admin.name,
+            admin.role
+          );
+        }
       }
     }
 
@@ -15267,6 +15612,20 @@ class ErpDataStore {
     }
     if (sale.status === 'cancelled') throw new Error('Invoice is already cancelled');
 
+    const activeReturns = this.salesReturns.filter(
+      (r) =>
+        !(r as { isDeleted?: boolean }).isDeleted &&
+        this.isSameBranch(r.branchId, sale.branchId) &&
+        (r.originalSaleId === sale.id ||
+          (r.originalInvoiceNumber &&
+            r.originalInvoiceNumber.trim().toLowerCase() === sale.invoiceNumber.trim().toLowerCase()))
+    );
+    if (activeReturns.length > 0) {
+      throw new Error(
+        `Cannot cancel invoice ${sale.invoiceNumber}: ${activeReturns.length} active sales return(s) exist for this bill.`
+      );
+    }
+
     let authorizer = operator;
     if (adminPin) {
       const adm = this.verifyAdminPassword(adminPin);
@@ -15301,9 +15660,15 @@ class ErpDataStore {
 
     for (const item of sale.items) {
       const iType = item.itemType || sale.type;
+      if (item.isNoStockService || iType === 'no_stock_service') continue;
       if (iType === 'mobile') {
         if (linkedSoldMobiles.length === 0) {
-          const device = this.mobilePhones.find((m) => m.id === item.itemId || (item.imei1 && m.imei1 === item.imei1));
+          const device = this.mobilePhones.find(
+            (m) =>
+              !m.isDeleted &&
+              this.isSameBranch(m.branchId, sale.branchId) &&
+              (m.id === item.itemId || (item.imei1 && m.imei1 === item.imei1))
+          );
           if (device) {
             device.status = 'in_stock';
             device.saleInvoiceId = undefined;
@@ -15313,15 +15678,25 @@ class ErpDataStore {
           }
         }
       } else if (iType === 'watch') {
-        const watch = this.watches.find((w) => w.id === item.itemId || (item.barcode && w.barcode === item.barcode));
+        const watch = this.watches.find(
+          (w) =>
+            !w.isDeleted &&
+            this.isSameBranch(w.branchId, sale.branchId) &&
+            (w.id === item.itemId || (item.barcode && w.barcode === item.barcode))
+        );
         if (watch) {
           watch.stock += item.quantity;
           this.persistDoc('watch_inventory', watch.id, watch);
           this.restoreBatchAllocations(item, item.quantity, sale.branchId);
         }
       } else if (iType === 'accessory' || iType === 'service') {
-        const acc = this.accessories.find((a) => a.id === item.itemId || (item.barcode && a.barcode === item.barcode));
-        if (acc) {
+        const acc = this.accessories.find(
+          (a) =>
+            !a.isDeleted &&
+            this.isSameBranch(a.branchId, sale.branchId) &&
+            (a.id === item.itemId || (item.barcode && a.barcode === item.barcode))
+        );
+        if (acc && !acc.noStockServiceWork) {
           acc.stock += item.quantity;
           this.persistDoc('accessory_inventory', acc.id, acc);
           this.restoreBatchAllocations(item, item.quantity, sale.branchId);
@@ -15331,26 +15706,71 @@ class ErpDataStore {
 
     const party = this.parties.find((p) => p.id === sale.customerId);
     if (party) {
-      const remainingDue = sale.grandTotal - sale.paidAmount;
+      const remainingDue = Number(
+        (sale.balance !== undefined && sale.balance !== null
+          ? sale.balance
+          : Math.max(0, sale.grandTotal - sale.paidAmount)
+        ).toFixed(2)
+      );
       if (remainingDue !== 0) {
         this.recordPartyTx(party, 'return', remainingDue, -remainingDue, sale.invoiceNumber, `Cancelled invoice ${sale.invoiceNumber}`, getQatarTodayYmd(), authorizer, sale.branchId);
       }
     }
 
     if (sale.paidAmount > 0) {
-      this.addCashbookEntry({
-        branchId: sale.branchId,
-        type: 'cash_out',
-        category: 'refund',
-        amount: sale.paidAmount,
-        paymentMethod: sale.paymentMethod === 'split' ? 'cash' : sale.paymentMethod,
-        referenceId: sale.id,
-        referenceType: 'return',
-        partyName: sale.customerName,
-        description: `Refund for cancelled invoice ${sale.invoiceNumber}. Reason: ${reason}`,
-        date: getQatarTodayYmd(),
-        createdBy: authorizer,
-      }, authorizer, operatorRole);
+      const refundDate = getQatarTodayYmd();
+      if (sale.paymentMethod === 'split' && sale.splitPayment) {
+        const splitParts: Array<{ method: PaymentMethod; amt: number }> = [
+          { method: 'cash', amt: roundMoney(Math.max(0, Number(sale.splitPayment.cash || 0))) },
+          { method: 'card', amt: roundMoney(Math.max(0, Number(sale.splitPayment.card || 0))) },
+          { method: 'bank_transfer', amt: roundMoney(Math.max(0, Number(sale.splitPayment.bankTransfer || 0))) },
+        ].filter((p) => p.amt > 0);
+        if (splitParts.length > 0) {
+          for (const part of splitParts) {
+            this.addCashbookEntry({
+              branchId: sale.branchId,
+              type: 'cash_out',
+              category: 'refund',
+              amount: part.amt,
+              paymentMethod: part.method,
+              referenceId: sale.id,
+              referenceType: 'return',
+              partyName: sale.customerName,
+              description: `Refund (${part.method.toUpperCase()}) for cancelled split invoice ${sale.invoiceNumber}. Reason: ${reason}`,
+              date: refundDate,
+              createdBy: authorizer,
+            }, authorizer, operatorRole);
+          }
+        } else {
+          this.addCashbookEntry({
+            branchId: sale.branchId,
+            type: 'cash_out',
+            category: 'refund',
+            amount: sale.paidAmount,
+            paymentMethod: 'cash',
+            referenceId: sale.id,
+            referenceType: 'return',
+            partyName: sale.customerName,
+            description: `Refund for cancelled invoice ${sale.invoiceNumber}. Reason: ${reason}`,
+            date: refundDate,
+            createdBy: authorizer,
+          }, authorizer, operatorRole);
+        }
+      } else {
+        this.addCashbookEntry({
+          branchId: sale.branchId,
+          type: 'cash_out',
+          category: 'refund',
+          amount: sale.paidAmount,
+          paymentMethod: sale.paymentMethod,
+          referenceId: sale.id,
+          referenceType: 'return',
+          partyName: sale.customerName,
+          description: `Refund for cancelled invoice ${sale.invoiceNumber}. Reason: ${reason}`,
+          date: refundDate,
+          createdBy: authorizer,
+        }, authorizer, operatorRole);
+      }
     }
 
     this.persistDoc('sales', saleId, sale);
@@ -16032,7 +16452,7 @@ class ErpDataStore {
       this.applyPurchaseReturnStockDeduction(full.items, full.type, branchId);
     }
 
-    if (full.supplierBalanceAdjusted) {
+    if (full.supplierBalanceAdjusted && shouldDeductStockNow) {
       const supplier = this.parties.find((p) => p.id === full.supplierId);
       const payableReduction = roundMoney(Math.max(0, full.returnAmount - (full.cashReceivedAmount || 0)));
       if (supplier && payableReduction > 0) {
@@ -16047,6 +16467,16 @@ class ErpDataStore {
           operator,
           branchId
         );
+      }
+      if (origPurchase && payableReduction > 0) {
+        const nextBalance = Math.max(0, subMoney(Number(origPurchase.balance || 0), payableReduction));
+        origPurchase.balance = nextBalance;
+        origPurchase.settlementStatus = this.computePurchaseSettlementStatus(
+          Number(origPurchase.totalAmount || 0),
+          Number(origPurchase.paidAmount || 0),
+          nextBalance
+        );
+        this.persistDoc('purchases', origPurchase.id, origPurchase);
       }
     }
     if ((full.cashReceivedAmount || 0) > 0) {
@@ -16091,16 +16521,86 @@ class ErpDataStore {
     fallbackType: PurchaseReturn['type'],
     branchId: string
   ) {
+    // Phase 1: Pre-validate stock availability for ALL items before mutating any inventory record
+    const watchReqById = new Map<string, { wat: WatchItem; qty: number; label: string }>();
+    const accReqById = new Map<string, { acc: AccessoryItem; qty: number; label: string }>();
+
+    for (const item of items) {
+      const iType = item.itemType || fallbackType;
+      if (iType === 'watch') {
+        const wat = this.watches.find(
+          (w) =>
+            !w.isDeleted &&
+            this.isSameBranch(w.branchId, branchId) &&
+            (w.id === item.itemId || (item.barcode && w.barcode === item.barcode))
+        );
+        if (wat) {
+          const retQty = Math.max(0, Number(item.quantity || 0));
+          const prev = watchReqById.get(wat.id);
+          const totalReq = (prev?.qty || 0) + retQty;
+          watchReqById.set(wat.id, { wat, qty: totalReq, label: item.nameEn || wat.nameEn });
+          const availWatch = Number(wat.stock || 0);
+          if (availWatch < totalReq) {
+            throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availWatch)} PCS available, cannot deduct ${totalReq} PCS.`);
+          }
+        }
+      } else if (iType !== 'mobile') {
+        const acc = this.accessories.find(
+          (a) =>
+            !a.isDeleted &&
+            this.isSameBranch(a.branchId, branchId) &&
+            (a.id === item.itemId || (item.barcode && a.barcode === item.barcode))
+        );
+        if (acc && !acc.noStockServiceWork) {
+          const retQty = Math.max(0, Number(item.quantity || 0));
+          const prev = accReqById.get(acc.id);
+          const totalReq = (prev?.qty || 0) + retQty;
+          accReqById.set(acc.id, { acc, qty: totalReq, label: item.nameEn || acc.nameEn });
+          const availAcc = Number(acc.stock || 0);
+          if (availAcc < totalReq) {
+            throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availAcc)} PCS available, cannot deduct ${totalReq} PCS.`);
+          }
+        }
+      }
+    }
+
+    // Phase 2: All validations passed — apply stock & batch mutations
+    const deductedMobileIds = new Set<string>();
     for (const item of items) {
       const iType = item.itemType || fallbackType;
       if (iType === 'mobile') {
-        const mob = this.mobilePhones.find(
+        const qtyToDeduct = Math.max(1, Math.round(Number(item.quantity || 1)));
+        const matchedMobiles: MobileDevice[] = [];
+        const primary = this.mobilePhones.find(
           (m) =>
             !m.isDeleted &&
+            !deductedMobileIds.has(m.id) &&
+            m.status !== 'returned' &&
             this.isSameBranch(m.branchId, branchId) &&
             (m.id === item.itemId || (item.imei1 && m.imei1 === item.imei1))
         );
-        if (mob && mob.status !== 'returned') {
+        if (primary) {
+          matchedMobiles.push(primary);
+          deductedMobileIds.add(primary.id);
+        }
+        if (matchedMobiles.length < qtyToDeduct) {
+          const extras = this.mobilePhones.filter(
+            (m) =>
+              !m.isDeleted &&
+              !deductedMobileIds.has(m.id) &&
+              m.status === 'in_stock' &&
+              this.isSameBranch(m.branchId, branchId) &&
+              ((item.barcode && m.barcode === item.barcode) ||
+                (primary?.barcode && m.barcode === primary.barcode) ||
+                (item.nameEn && (m.nameEn || `${m.brand} ${m.model}`.trim()) === item.nameEn))
+          );
+          for (const extra of extras) {
+            if (matchedMobiles.length >= qtyToDeduct) break;
+            matchedMobiles.push(extra);
+            deductedMobileIds.add(extra.id);
+          }
+        }
+        for (const mob of matchedMobiles) {
           mob.status = 'returned';
           this.persistDoc('mobile_inventory', mob.id, mob);
           if (mob.batchId) {
@@ -16121,12 +16621,9 @@ class ErpDataStore {
         if (wat) {
           const retQty = Number(item.quantity || 0);
           const availWatch = Number(wat.stock || 0);
-          if (availWatch < retQty) {
-            throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availWatch)} PCS available, cannot deduct ${retQty} PCS.`);
-          }
           const alloc = this.allocateBatchesPreview(branchId, 'watch', item, wat.purchasePrice, wat.priceCode, wat.warrantyPeriod);
           this.commitBatchAllocations(alloc.allocations, branchId, 'watch', wat.id);
-          wat.stock = availWatch - retQty;
+          wat.stock = Math.max(0, availWatch - retQty);
           this.persistDoc('watch_inventory', wat.id, wat);
         }
       } else {
@@ -16139,12 +16636,9 @@ class ErpDataStore {
         if (acc && !acc.noStockServiceWork) {
           const retQty = Number(item.quantity || 0);
           const availAcc = Number(acc.stock || 0);
-          if (availAcc < retQty) {
-            throw new Error(`Insufficient Stock for Purchase Return: "${item.nameEn}" has ${Math.max(0, availAcc)} PCS available, cannot deduct ${retQty} PCS.`);
-          }
           const alloc = this.allocateBatchesPreview(branchId, 'accessory', item, acc.purchasePrice, acc.priceCode, acc.warrantyPeriod);
           this.commitBatchAllocations(alloc.allocations, branchId, 'accessory', acc.id);
-          acc.stock = availAcc - retQty;
+          acc.stock = Math.max(0, availAcc - retQty);
           this.persistDoc('accessory_inventory', acc.id, acc);
         }
       }
@@ -16156,7 +16650,10 @@ class ErpDataStore {
     const ret = this.purchaseReturns.find((r) => r.id === returnId);
     if (!ret) throw new Error('Purchase return record not found.');
     const oldStatus = ret.status;
-    ret.status = newStatus;
+    if (oldStatus === newStatus) return;
+
+    const wasConfirmed = isConfirmedPurchaseReturn({ ...ret, status: oldStatus });
+    const isNowConfirmed = isConfirmedPurchaseReturn({ ...ret, status: newStatus });
 
     // Idempotent stock deduction: deduct stock ONCE only when stock has never been deducted for this return
     const alreadyDeducted =
@@ -16165,11 +16662,45 @@ class ErpDataStore {
         oldStatus !== 'Not Received' &&
         oldStatus !== 'Pending Supplier Confirmation');
 
-    const isNowConfirmed = isConfirmedPurchaseReturn(ret);
     if (!alreadyDeducted && isNowConfirmed) {
       this.applyPurchaseReturnStockDeduction(ret.items, ret.type, ret.branchId);
       ret.stockDeducted = true;
       this.buildFastSearchIndex();
+    }
+
+    ret.status = newStatus;
+
+    // Keep supplier balance consistent with confirmation status transitions
+    if (ret.supplierBalanceAdjusted) {
+      const supplier = this.parties.find((p) => p.id === ret.supplierId);
+      const payableReduction = roundMoney(Math.max(0, (ret.returnAmount || 0) - (ret.cashReceivedAmount || 0)));
+      if (supplier && payableReduction > 0) {
+        if (!wasConfirmed && isNowConfirmed) {
+          this.recordPartyTx(
+            supplier,
+            'return',
+            payableReduction,
+            payableReduction,
+            ret.returnNumber,
+            `Purchase Return #${ret.returnNumber} confirmed [${newStatus}]`,
+            ret.returnDate,
+            operator,
+            ret.branchId
+          );
+        } else if (wasConfirmed && !isNowConfirmed) {
+          this.recordPartyTx(
+            supplier,
+            'adjustment',
+            -payableReduction,
+            -payableReduction,
+            ret.returnNumber,
+            `Purchase Return #${ret.returnNumber} reverted to [${newStatus}]`,
+            ret.returnDate,
+            operator,
+            ret.branchId
+          );
+        }
+      }
     }
 
     // Keep linked purchase-return cashbook entries strictly consistent with return confirmation status
@@ -16461,10 +16992,12 @@ class ErpDataStore {
         transactionReference: rec.receiptNumber,
         remarks: allocation.remarks?.trim() || `Weekly Supplier Voucher from Driver ${rec.driverName} (Bill ${rec.billNumber || rec.receiptNumber})`,
         voucherSource: 'auto_weekly',
+        status: 'posted',
         driverCollectionId: rec.id,
         driverName: rec.driverName,
         billNumber: rec.billNumber,
         collectionDate: rec.collectionDate,
+        previousSupplierBalance: this.getBranchPartyBalance(supplier.id, rec.branchId),
         createdBy: operator,
         createdAt: pvNowIso,
       };
@@ -16479,6 +17012,7 @@ class ErpDataStore {
         operator,
         pv.branchId
       );
+      pv.remainingSupplierBalance = this.getBranchPartyBalance(supplier.id, pv.branchId);
       const pvCbId = 'cb-' + (Date.now() + 1) + '-' + Math.random().toString(36).substring(2, 5);
       const pvCbEntry: CashbookEntry = {
         id: pvCbId,
@@ -17123,7 +17657,7 @@ class ErpDataStore {
     return this.purchases
       .filter((p) => {
         if (p.isDeleted) return false;
-        if (p.status === 'cancelled') return false;
+        if (p.status !== 'posted') return false;
         if (p.goodsReceiptOnly) return false;
         if (p.partyId !== supplierId) return false;
         if (targetBranch && targetBranch !== 'ALL' && !this.isSameBranch(p.branchId, targetBranch)) return false;
@@ -17335,6 +17869,9 @@ class ErpDataStore {
         if (settled <= 0) continue;
         const pur = this.purchases.find((x) => x.id === line.purchaseId && !x.isDeleted);
         if (!pur) continue;
+        if (pur.status !== 'posted' || pur.goodsReceiptOnly) {
+          throw new Error(`Bill ${pur.invoiceNumber} is not a posted payable purchase invoice and cannot be settled in a Payment Voucher.`);
+        }
         if (!this.isSameBranch(pur.branchId, resolvedBranchId)) {
           throw new Error(`Bill ${pur.invoiceNumber} belongs to another branch and cannot be settled under ${this.getBranchName(resolvedBranchId)}.`);
         }
@@ -18389,7 +18926,9 @@ class ErpDataStore {
     }
     const party = this.parties.find((p) => p.id === partyId);
     if (!party) throw new Error('Party not found');
-    const branchId = this.resolveConcreteWriteBranchId(party.branchId);
+    const preferredBranchId =
+      party.isSharedSupplier && this.activeBranchId !== 'ALL' ? this.activeBranchId : party.branchId;
+    const branchId = this.resolveConcreteWriteBranchId(preferredBranchId);
     this.assertBranchOperational(branchId, 'party payment settlement');
     const today = getQatarTodayYmd();
 
@@ -20877,6 +21416,11 @@ class ErpDataStore {
     if (!record) throw new Error('Cash drawer record not found.');
     const category = record.closingCategory || 'all';
     const summary = this.computeLiveCashSummary(record.date, record.openingCash, record.branchId, record.date, category);
+    const countedCash = roundMoney(actualCountedCash);
+    const diff = calculateCashDifference(countedCash, summary.expectedClosingCash);
+    if (diff !== 0 && !discrepancyReason?.trim()) {
+      throw new Error('Mandatory reason required when shortage or excess occurs.');
+    }
     Object.assign(record, {
       branchName: this.getBranchName(record.branchId),
       openingCash: summary.openingCash,
@@ -20909,14 +21453,9 @@ class ErpDataStore {
       shiftSalesBreakdown: summary.shiftBreakdown,
       itemSummarySnapshot: summary.unifiedSoldItems.slice(0, 200),
     });
-    const countedCash = roundMoney(actualCountedCash);
     record.actualCountedCash = countedCash;
-    const diff = calculateCashDifference(countedCash, summary.expectedClosingCash);
     record.cashDifference = diff;
     record.status = diff === 0 ? 'matched' : diff < 0 ? 'shortage' : 'excess';
-    if (diff !== 0 && !discrepancyReason?.trim()) {
-      throw new Error('Mandatory reason required when shortage or excess occurs.');
-    }
     record.discrepancyReason = discrepancyReason;
     record.closedAt = new Date().toISOString();
     record.closedBy = operator;
@@ -21853,18 +22392,26 @@ class ErpDataStore {
 
   recordAdvanceLoan(adv: Omit<AdvanceLoan, 'id' | 'remainingBalance' | 'createdAt'>, operator: string, operatorRole?: UserRole): AdvanceLoan {
     this.assertNotSupervisor(operatorRole, 'issue staff advance');
+    const cleanAmount = roundMoney(Number(adv.amount));
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+      throw new Error('Advance amount must be greater than QAR 0.00.');
+    }
+    const branchId = this.resolveConcreteWriteBranchId(adv.branchId);
+    this.assertBranchOperational(branchId, 'issue staff advance');
+
     const id = 'adv-' + Date.now();
-    const full: AdvanceLoan = { ...adv, id, remainingBalance: adv.amount, createdAt: new Date().toISOString() };
-    this.advanceLoans.unshift(full);
-    this.persistDoc('advances', id, full);
+    const full: AdvanceLoan = { ...adv, branchId, amount: cleanAmount, id, remainingBalance: cleanAmount, createdAt: new Date().toISOString() };
 
     this.addCashbookEntry({
-      branchId: adv.branchId, type: 'cash_out', category: 'staff_advance', amount: adv.amount, paymentMethod: 'cash',
+      branchId, type: 'cash_out', category: 'staff_advance', amount: cleanAmount, paymentMethod: 'cash',
       partyName: adv.employeeName, referenceId: id, referenceType: 'advance',
       description: `Staff Advance Loan issued to ${adv.employeeName} (${adv.reason})`, date: adv.advanceDate, createdBy: operator,
     }, operator, operatorRole);
 
-    this.addAuditLog('STAFF_ADVANCE_LOAN', 'salary_advance', id, `Advance QAR ${adv.amount} issued to ${adv.employeeName}`, operator, operatorRole, adv.branchId);
+    this.advanceLoans.unshift(full);
+    this.persistDoc('advances', id, full);
+
+    this.addAuditLog('STAFF_ADVANCE_LOAN', 'salary_advance', id, `Advance QAR ${cleanAmount.toFixed(2)} issued to ${adv.employeeName}`, operator, operatorRole, branchId);
     this.notify();
     return full;
   }
@@ -21881,21 +22428,36 @@ class ErpDataStore {
       throw new Error(`Duplicate salary blocked: ${payload.employeeName} has already been paid for ${payload.month} (${duplicate.voucherNumber}).`);
     }
 
+    const cleanNetPayable = roundMoney(Number(payload.netPayable));
+    if (!Number.isFinite(cleanNetPayable) || cleanNetPayable < 0) {
+      throw new Error('Net payable salary cannot be negative.');
+    }
+    const branchId = this.resolveConcreteWriteBranchId(payload.branchId);
+    this.assertBranchOperational(branchId, 'pay salary');
+
     const id = generateUniqueDocId('sal');
     const voucherNumber = nextSequentialNumber(
       `SAL-${payload.month}-`,
       this.salaryPayments.map((s) => s.voucherNumber)
     );
-    const full: SalaryPayment = { ...payload, id, voucherNumber, createdAt: new Date().toISOString() };
+    const full: SalaryPayment = { ...payload, branchId, netPayable: cleanNetPayable, id, voucherNumber, createdAt: new Date().toISOString() };
+
+    if (cleanNetPayable > 0) {
+      this.addCashbookEntry({
+        branchId, voucherNumber, type: 'cash_out', category: 'salary', amount: cleanNetPayable,
+        paymentMethod: payload.paymentMethod, partyName: payload.employeeName, referenceId: id, referenceType: 'salary',
+        description: `Salary Voucher ${voucherNumber} for ${payload.employeeName} (${payload.month})`, date: payload.paidDate, createdBy: operator,
+      }, operator, operatorRole);
+    }
 
     // Auto-deduct from active advance loans
-    let toDeduct = payload.advanceDeduction;
+    let toDeduct = roundMoney(Math.max(0, Number(payload.advanceDeduction || 0)));
     if (toDeduct > 0) {
       for (const adv of this.advanceLoans.filter((a) => a.employeeId === payload.employeeId && a.remainingBalance > 0)) {
         if (toDeduct <= 0) break;
-        const cut = Math.min(adv.remainingBalance, toDeduct);
-        adv.remainingBalance -= cut;
-        toDeduct -= cut;
+        const cut = roundMoney(Math.min(adv.remainingBalance, toDeduct));
+        adv.remainingBalance = Math.max(0, subMoney(adv.remainingBalance, cut));
+        toDeduct = Math.max(0, subMoney(toDeduct, cut));
         this.persistDoc('advances', adv.id, adv);
       }
     }
@@ -21903,13 +22465,7 @@ class ErpDataStore {
     this.salaryPayments.unshift(full);
     this.persistDoc('salaries', id, full);
 
-    this.addCashbookEntry({
-      branchId: payload.branchId, voucherNumber, type: 'cash_out', category: 'salary', amount: payload.netPayable,
-      paymentMethod: payload.paymentMethod, partyName: payload.employeeName, referenceId: id, referenceType: 'salary',
-      description: `Salary Voucher ${voucherNumber} for ${payload.employeeName} (${payload.month})`, date: payload.paidDate, createdBy: operator,
-    }, operator, operatorRole);
-
-    this.addAuditLog('PAY_SALARY', 'salary_advance', id, `Paid salary ${voucherNumber} QAR ${payload.netPayable.toFixed(2)} to ${payload.employeeName}`, operator, operatorRole, payload.branchId);
+    this.addAuditLog('PAY_SALARY', 'salary_advance', id, `Paid salary ${voucherNumber} QAR ${cleanNetPayable.toFixed(2)} to ${payload.employeeName}`, operator, operatorRole, branchId);
     this.notify();
     return full;
   }
@@ -21949,20 +22505,38 @@ class ErpDataStore {
   // --- Analytics Helpers (Two-Month Comparison, Monthly Income & Profit, Item-Wise Profit, Stock History) ---
   getTwoMonthComparison(branchOverride?: string) {
     const scopedSales = this.filterByBranch(this.sales, branchOverride).filter((s) => s.status === 'posted' && !s.isDeleted);
+    const scopedReturns = this.filterByBranch(this.salesReturns, branchOverride).filter(
+      (sr) => !(sr as { isDeleted?: boolean }).isDeleted
+    );
     const currYM = getQatarMonthKey();
     const prevYM = shiftMonthKey(currYM, -1);
 
-    // Monthly Sales Income uses strictly Final Net Amount received after ATM/Card deductions & tips
-    const currSales = roundMoney(
+    const matchYm = (ym: string, d?: unknown, fallbackTs?: unknown): boolean => {
+      const ymd = normalizeToQatarYmd(d) || normalizeToQatarYmd(fallbackTs);
+      return Boolean(ymd && ymd.startsWith(ym));
+    };
+
+    // Monthly Sales Income uses strictly Final Net Amount received after ATM/Card deductions & tips, net of sales returns
+    const currGross = roundMoney(
       scopedSales
-        .filter((s) => (s.saleDate || '').startsWith(currYM))
+        .filter((s) => matchYm(currYM, s.saleDate, s.createdAt))
         .reduce((sum, s) => sum + this.getSaleNetRevenue(s), 0)
     );
-    const prevSales = roundMoney(
+    const currRet = computeSalesReturnPnlImpact(
+      scopedReturns.filter((sr) => matchYm(currYM, sr.returnDate, sr.createdAt))
+    );
+    const currSales = subMoney(currGross, currRet.totalReturnRevenue);
+
+    const prevGross = roundMoney(
       scopedSales
-        .filter((s) => (s.saleDate || '').startsWith(prevYM))
+        .filter((s) => matchYm(prevYM, s.saleDate, s.createdAt))
         .reduce((sum, s) => sum + this.getSaleNetRevenue(s), 0)
     );
+    const prevRet = computeSalesReturnPnlImpact(
+      scopedReturns.filter((sr) => matchYm(prevYM, sr.returnDate, sr.createdAt))
+    );
+    const prevSales = subMoney(prevGross, prevRet.totalReturnRevenue);
+
     const diff = roundMoney(currSales - prevSales);
     const pctChange = prevSales > 0 ? (diff / prevSales) * 100 : currSales > 0 ? 100 : 0;
 
@@ -22737,6 +23311,28 @@ class ErpDataStore {
         throw new Error(
           `Already entered: "${duplicateDisplay}"${specSuffix} already exists in this branch and department.`
         );
+      }
+    }
+
+    const cleanSupplierNameForAutoCreate = payload.supplierName?.trim().replace(/\s+/g, ' ');
+    if (cleanSupplierNameForAutoCreate) {
+      const existingSupplier = this.getBranchSuppliers(branchId).find(
+        (s) => s.name.trim().toLowerCase() === cleanSupplierNameForAutoCreate.toLowerCase()
+      );
+      if (!existingSupplier) {
+        const newSupplier: Party = {
+          id: generateUniqueDocId('party'),
+          branchId,
+          name: cleanSupplierNameForAutoCreate,
+          phone: '',
+          type: 'supplier',
+          category: 'general',
+          openingBalance: 0,
+          currentBalance: 0,
+          createdAt: new Date().toISOString(),
+        };
+        this.parties.unshift(newSupplier);
+        this.persistDoc('parties', newSupplier.id, newSupplier);
       }
     }
 
@@ -30631,16 +31227,28 @@ class ErpDataStore {
       if (delta === 0) continue;
 
       if (item.module === 'watch') {
-        const w = this.watches.find((x) => !x.isDeleted && x.id === item.itemId && (x.branchId || 'br-main') === session.branchId);
+        const w = this.watches.find((x) => !x.isDeleted && x.id === item.itemId && this.isSameBranch(x.branchId, session.branchId));
         if (w) {
           w.stock = Math.max(0, item.physicalCount);
+          this.reconcileStockBatchesForMasterStock({
+            module: 'watch',
+            branchId: session.branchId,
+            item: w,
+            targetStock: w.stock,
+          });
           await this.persistDoc('watch_inventory', w.id, w);
           adjustedCount++;
         }
       } else if (item.module === 'accessory') {
-        const a = this.accessories.find((x) => !x.isDeleted && x.id === item.itemId && (x.branchId || 'br-main') === session.branchId);
+        const a = this.accessories.find((x) => !x.isDeleted && x.id === item.itemId && this.isSameBranch(x.branchId, session.branchId));
         if (a) {
           a.stock = Math.max(0, item.physicalCount);
+          this.reconcileStockBatchesForMasterStock({
+            module: 'accessory',
+            branchId: session.branchId,
+            item: a,
+            targetStock: a.stock,
+          });
           await this.persistDoc('accessory_inventory', a.id, a);
           adjustedCount++;
         }
@@ -30648,7 +31256,7 @@ class ErpDataStore {
         const matchingInStock = this.mobilePhones.filter(
           (m) =>
             !m.isDeleted &&
-            (m.branchId || 'br-main') === session.branchId &&
+            this.isSameBranch(m.branchId, session.branchId) &&
             m.status === 'in_stock' &&
             (m.id === item.itemId || (item.barcode && (m.barcode || m.imei1) === item.barcode))
         );
@@ -30657,11 +31265,21 @@ class ErpDataStore {
           for (const mob of toMark) {
             mob.status = 'damaged';
             mob.notes = `Stock Check Shortage Approved (${session.sessionNumber})`;
+            if (mob.batchId) {
+              const mb = this.stockBatches.find((b) => b.id === mob.batchId && !b.isDeleted);
+              if (mb) {
+                mb.remainingQty = Math.max(0, Number(mb.remainingQty || 0) - 1);
+                await this.persistDoc('stock_batches', mb.id, mb);
+              }
+            }
             await this.persistDoc('mobile_inventory', mob.id, mob);
           }
           adjustedCount++;
         } else if (delta > 0) {
-          const template = this.mobilePhones.find((m) => m.id === item.itemId) || matchingInStock[0];
+          const template =
+            this.mobilePhones.find((m) => m.id === item.itemId && this.isSameBranch(m.branchId, session.branchId)) ||
+            matchingInStock[0] ||
+            this.mobilePhones.find((m) => m.id === item.itemId);
           if (template) {
             for (let q = 0; q < delta; q++) {
               const newMob: MobileDevice = {
@@ -30671,10 +31289,26 @@ class ErpDataStore {
                 imei1: '',
                 imei2: undefined,
                 status: 'in_stock',
+                saleInvoiceId: undefined,
+                saleInvoiceNumber: undefined,
+                saleDate: undefined,
+                customerId: undefined,
+                customerName: undefined,
+                customerPhone: undefined,
+                isDeleted: false,
+                deletedAt: undefined,
+                deletedBy: undefined,
                 notes: `Stock Check Excess Approved (${session.sessionNumber})`,
                 createdAt: nowIso,
               };
               this.mobilePhones.unshift(newMob);
+              if (newMob.batchId) {
+                const mb = this.stockBatches.find((b) => b.id === newMob.batchId && !b.isDeleted);
+                if (mb) {
+                  mb.remainingQty = Number(mb.remainingQty || 0) + 1;
+                  await this.persistDoc('stock_batches', mb.id, mb);
+                }
+              }
               await this.persistDoc('mobile_inventory', newMob.id, newMob);
             }
             adjustedCount++;
@@ -30896,49 +31530,27 @@ class ErpDataStore {
 
     const events: LedgerEvent[] = [];
 
-    // 1. Purchase Invoices for this supplier (excluding goodsReceiptOnly)
-    this.purchases
-      .filter((p) => !p.isDeleted && p.status === 'posted' && !p.goodsReceiptOnly && p.partyId === supplierId && matchBranch(p.branchId))
-      .forEach((p) => {
-        events.push({
-          id: `pur-${p.id}`,
-          branchId: p.branchId,
-          branch: this.getBranchName(p.branchId),
-          date: p.purchaseDate,
-          sortKey: `${p.purchaseDate}T${p.createdAt?.slice(11) || '09:00:00'}`,
-          voucherType: 'Purchase Invoice',
-          referenceNumber: p.supplierBillNumber ? `${p.invoiceNumber} (${p.supplierBillNumber})` : p.invoiceNumber,
-          accountName: p.partyName,
-          particulars: p.items.slice(0, 3).map((i) => `${i.nameEn} x${i.quantity}`).join(', ') + (p.items.length > 3 ? ` +${p.items.length - 3} more` : ''),
-          jobNumber: p.poNumber || '-',
-          debit: 0,
-          credit: Number((p.totalAmount || 0).toFixed(2)),
-        });
-        // If partial or cash paid on invoice itself
-        if ((p.paidAmount || 0) > 0) {
-          events.push({
-            id: `purpay-${p.id}`,
-            branchId: p.branchId,
-            branch: this.getBranchName(p.branchId),
-            date: p.purchaseDate,
-            sortKey: `${p.purchaseDate}T${p.createdAt?.slice(11) || '09:00:01'}`,
-            voucherType: `Purchase Payment (${p.paymentMethod})`,
-            referenceNumber: p.invoiceNumber,
-            accountName: p.paymentMethod === 'cash' ? 'Cash Drawer' : 'Bank / Card',
-            particulars: `Paid at purchase against #${p.invoiceNumber}`,
-            jobNumber: p.poNumber || '-',
-            debit: Number((p.paidAmount || 0).toFixed(2)),
-            credit: 0,
-          });
-        }
-      });
-
-    // 2. Payment Vouchers
+    // 1. Payment Vouchers (posted & active only) — collect first to prevent double-counting against purchase.paidAmount
     const pvIdsUsed = new Set<string>();
+    const pvClearedByPurchaseId = new Map<string, number>();
     this.paymentVouchers
-      .filter((pv) => pv.supplierId === supplierId && matchBranch(pv.branchId))
+      .filter((pv) => !pv.isDeleted && pv.status !== 'unposted' && pv.supplierId === supplierId && matchBranch(pv.branchId))
       .forEach((pv) => {
         pvIdsUsed.add(pv.pvNumber);
+        if (!pv.isAdvancePv && Array.isArray(pv.clearedInvoices)) {
+          for (const ci of pv.clearedInvoices) {
+            if (!ci.purchaseId) continue;
+            const settled = Number(((ci.clearingAmt || 0) + (ci.discount || 0)).toFixed(2));
+            if (settled > 0) {
+              pvClearedByPurchaseId.set(
+                ci.purchaseId,
+                Number(((pvClearedByPurchaseId.get(ci.purchaseId) || 0) + settled).toFixed(2))
+              );
+            }
+          }
+        }
+        const pvTotalDebit = Number(((pv.amount || 0) + (pv.totalDiscount || 0)).toFixed(2));
+        const discountSuffix = (pv.totalDiscount || 0) > 0 ? ` (incl. discount QAR ${Number(pv.totalDiscount).toFixed(2)})` : '';
         events.push({
           id: `pv-${pv.id}`,
           branchId: pv.branchId,
@@ -30948,17 +31560,20 @@ class ErpDataStore {
           voucherType: 'Payment Voucher',
           referenceNumber: pv.pvNumber,
           accountName: pv.cashOrBankAccount || pv.paymentMode,
-          particulars: pv.remarks || `Supplier payment (${pv.paymentMode})`,
+          particulars: `${pv.remarks || `Supplier payment (${pv.paymentMode})`}${discountSuffix}`,
           jobNumber: pv.purchaseReference || '-',
-          debit: Number((pv.amount || 0).toFixed(2)),
+          debit: pvTotalDebit,
           credit: 0,
         });
       });
 
-    // 3. Direct Supplier Payments logged in PartyTransactions not duplicated by PV
+    // 2. Direct Supplier Payments logged in PartyTransactions not duplicated by PV
+    let remainingPartyPaymentAlloc = 0;
     this.partyTransactions
       .filter((pt) => pt.partyId === supplierId && pt.type === 'payment_made' && matchBranch(pt.branchId) && !(pt.referenceInvoice && pvIdsUsed.has(pt.referenceInvoice)))
       .forEach((pt) => {
+        const ptAmt = Number(Math.abs(pt.amount || 0).toFixed(2));
+        remainingPartyPaymentAlloc = Number((remainingPartyPaymentAlloc + ptAmt).toFixed(2));
         events.push({
           id: `pt-${pt.id}`,
           branchId: pt.branchId,
@@ -30970,15 +31585,67 @@ class ErpDataStore {
           accountName: 'Cash / Bank',
           particulars: pt.notes || 'Supplier payment entry',
           jobNumber: '-',
-          debit: Number(Math.abs(pt.amount || 0).toFixed(2)),
+          debit: ptAmt,
           credit: 0,
         });
       });
 
-    // 4. Purchase Returns
+    // 3. Purchase Invoices for this supplier (excluding goodsReceiptOnly)
+    // Sort FIFO (oldest first) so party_payment FIFO allocations are subtracted accurately from p.paidAmount
+    const supplierPurchases = this.purchases
+      .filter((p) => !p.isDeleted && p.status === 'posted' && !p.goodsReceiptOnly && p.partyId === supplierId && matchBranch(p.branchId))
+      .sort(
+        (a, b) =>
+          (a.purchaseDate || a.createdAt || '').localeCompare(b.purchaseDate || b.createdAt || '') ||
+          (a.createdAt || '').localeCompare(b.createdAt || '')
+      );
+    supplierPurchases.forEach((p) => {
+      events.push({
+        id: `pur-${p.id}`,
+        branchId: p.branchId,
+        branch: this.getBranchName(p.branchId),
+        date: p.purchaseDate,
+        sortKey: `${p.purchaseDate}T${p.createdAt?.slice(11) || '09:00:00'}`,
+        voucherType: 'Purchase Invoice',
+        referenceNumber: p.supplierBillNumber ? `${p.invoiceNumber} (${p.supplierBillNumber})` : p.invoiceNumber,
+        accountName: p.partyName,
+        particulars: p.items.slice(0, 3).map((i) => `${i.nameEn} x${i.quantity}`).join(', ') + (p.items.length > 3 ? ` +${p.items.length - 3} more` : ''),
+        jobNumber: p.poNumber || '-',
+        debit: 0,
+        credit: Number((p.totalAmount || 0).toFixed(2)),
+      });
+      // Subtract PV-settled and party-payment-settled amounts so direct purchase payment is never double-counted
+      const pvSettled = pvClearedByPurchaseId.get(p.id) || 0;
+      let directPaid = Math.max(0, Number(((p.paidAmount || 0) - pvSettled).toFixed(2)));
+      if (directPaid > 0 && p.paymentType !== 'cash' && remainingPartyPaymentAlloc > 0) {
+        const deduct = Math.min(directPaid, remainingPartyPaymentAlloc);
+        directPaid = Number((directPaid - deduct).toFixed(2));
+        remainingPartyPaymentAlloc = Number((remainingPartyPaymentAlloc - deduct).toFixed(2));
+      }
+      if (directPaid > 0) {
+        events.push({
+          id: `purpay-${p.id}`,
+          branchId: p.branchId,
+          branch: this.getBranchName(p.branchId),
+          date: p.purchaseDate,
+          sortKey: `${p.purchaseDate}T${p.createdAt?.slice(11) || '09:00:01'}`,
+          voucherType: `Purchase Payment (${p.paymentMethod})`,
+          referenceNumber: p.invoiceNumber,
+          accountName: p.paymentMethod === 'cash' ? 'Cash Drawer' : 'Bank / Card',
+          particulars: `Paid at purchase against #${p.invoiceNumber}`,
+          jobNumber: p.poNumber || '-',
+          debit: directPaid,
+          credit: 0,
+        });
+      }
+    });
+
+    // 4. Purchase Returns (confirmed & supplier balance adjusted, net of cash received)
     this.purchaseReturns
-      .filter((pr) => pr.supplierId === supplierId && matchBranch(pr.branchId))
+      .filter((pr) => !(pr as { isDeleted?: boolean }).isDeleted && pr.supplierId === supplierId && matchBranch(pr.branchId) && pr.supplierBalanceAdjusted && isConfirmedPurchaseReturn(pr))
       .forEach((pr) => {
+        const netReturnDebit = Number(Math.max(0, (pr.returnAmount || 0) - (pr.cashReceivedAmount || 0)).toFixed(2));
+        if (netReturnDebit <= 0) return;
         events.push({
           id: `pret-${pr.id}`,
           branchId: pr.branchId,
@@ -30990,15 +31657,15 @@ class ErpDataStore {
           accountName: pr.supplierName,
           particulars: pr.reason || `Return against ${pr.originalPurchaseNumber}`,
           jobNumber: pr.originalPurchaseNumber || '-',
-          debit: Number((pr.returnAmount || 0).toFixed(2)),
+          debit: netReturnDebit,
           credit: 0,
         });
       });
 
     events.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
-    // Opening balance in party (negative means payable to supplier -> display positive payable balance)
-    const rawOpening = supplier ? Math.abs(Math.min(0, supplier.openingBalance || 0)) : 0;
+    // Opening balance in party (negative means payable to supplier -> positive payable; positive means advance -> negative payable)
+    const rawOpening = supplier ? Number((-(supplier.openingBalance || 0)).toFixed(2)) : 0;
     let openingBalance = rawOpening;
     if (dateFrom) {
       events

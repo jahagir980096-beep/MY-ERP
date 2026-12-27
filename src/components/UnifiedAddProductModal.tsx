@@ -109,6 +109,7 @@ export interface UnifiedCreatedProduct {
   minStockAlert: number;
   unit: string;
   stock: 0;
+  supplierName?: string;
 }
 
 export interface UnifiedAddProductModalProps {
@@ -824,6 +825,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
           minStockAlert: resolvedMinAlert,
           unit: isNoStockCat && resolvedNoStockTarget === 'repairing' ? 'SRV' : 'PCS',
           stock: 0,
+          supplierName: supplierName.trim() || undefined,
         };
 
         onProductCreated?.(createdPayload);
