@@ -689,7 +689,10 @@ export function buildUnifiedStickerItem(
     distributorName: resolvedDistributorName,
     barcode: canonicalBarcode,
     itemCode,
-    color: cleanDisplayColor(raw.color) || undefined,
+    color:
+      raw.itemType === 'mobile' && erpStore.settings.mobileColorEnabled === false
+        ? undefined
+        : cleanDisplayColor(raw.color) || undefined,
     warrantyPeriod: raw.warrantyPeriod,
     currency: normalizeCurrencyCode(currency || erpStore.settings?.currency),
   };

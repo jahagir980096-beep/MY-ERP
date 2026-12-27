@@ -498,7 +498,11 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
     [billLines]
   );
   const discountVal = Math.max(0, Math.min(subtotal, roundMoney(Number(discountInput || 0))));
-  const grandTotal = Math.max(0, subMoney(subtotal, discountVal));
+  const taxableSubtotal = Math.max(0, subMoney(subtotal, discountVal));
+  const vatEnabled = erpStore.settings.vatEnabled !== false;
+  const vatRate = vatEnabled ? Math.max(0, Number(erpStore.settings.taxRatePercent ?? 0)) : 0;
+  const taxAmount = vatRate > 0 ? roundMoney((taxableSubtotal * vatRate) / 100) : 0;
+  const grandTotal = addMoney(taxableSubtotal, taxAmount);
   const totalQty = billLines.reduce((sum, l) => sum + l.qty, 0);
 
   const receivedVal = Math.max(0, roundMoney(Number(receivedInput || 0)));
@@ -516,7 +520,7 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
     () => roundMoney(billLines.reduce((sum, l) => addMoney(sum, roundMoney(Number(l.product.purchaseCost || 0) * l.qty)), 0)),
     [billLines]
   );
-  const totalBillNetSale = Math.max(0, subMoney(grandTotal, billCardDeduction));
+  const totalBillNetSale = Math.max(0, subMoney(taxableSubtotal, billCardDeduction));
   const totalBillProfit = subMoney(totalBillNetSale, totalBillCost);
 
   const handleCompleteSale = async () => {
@@ -558,7 +562,8 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
       const paidAmount = paymentMethod === 'credit' ? 0 : grandTotal;
       const balance = paymentMethod === 'credit' ? grandTotal : 0;
 
-      const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
+      const invPrefix = (erpStore.settings.invoicePrefix || 'INV').replace(/-+$/, '');
+      const invoiceNumber = `${invPrefix}-${Date.now().toString().slice(-6)}`;
       const saved = await erpStore.postSalesInvoice(
         {
           invoiceNumber,
@@ -571,7 +576,7 @@ export const MobileSalesPosView: React.FC<MobileSalesPosViewProps> = ({ currentU
           items: lineItems,
           subtotal,
           discount: discountVal,
-          tax: 0,
+          tax: taxAmount,
           grandTotal,
           paidAmount,
           receivedAmount: paymentMethod === 'cash' && receivedVal > 0 ? receivedVal : paidAmount,

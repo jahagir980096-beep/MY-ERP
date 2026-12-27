@@ -1257,12 +1257,12 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 font-mono text-[11px]">
                     <div>
                       <span className="text-[9px] font-sans uppercase text-slate-500 block">{t('Sales')}</span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 ltr-keep">QAR {brSales.toLocaleString()}</span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400 ltr-keep">{erpStore.settings.currency || 'QAR'} {brSales.toLocaleString()}</span>
                     </div>
                     <div>
                       <span className="text-[9px] font-sans uppercase text-slate-500 block">{t('Purchases')}</span>
                       <span className="font-bold text-cyan-700 dark:text-cyan-300 ltr-keep">
-                        {isCostRevealed ? `QAR ${brPurchases.toLocaleString()}` : MASKED_COST_TEXT}
+                        {isCostRevealed ? `${erpStore.settings.currency || 'QAR'} ${brPurchases.toLocaleString()}` : MASKED_COST_TEXT}
                       </span>
                     </div>
                     <div>
@@ -1270,7 +1270,7 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                       <span className="font-bold text-emerald-700 dark:text-emerald-300 ltr-keep">
                         {canSeeProfit
                           ? isTotalSaleProfitVisible
-                            ? `QAR ${brProfit.toLocaleString()}`
+                            ? `${erpStore.settings.currency || 'QAR'} ${brProfit.toLocaleString()}`
                             : t('Hidden (OFF)')
                           : t('Restricted')}
                       </span>
@@ -1278,20 +1278,20 @@ export const BranchManagementView: React.FC<BranchManagementViewProps> = ({
                     <div>
                       <span className="text-[9px] font-sans uppercase text-slate-500 block">{t('Stock')} (<span className="ltr-keep">{brMobiles + brWatches + brAcc}</span>)</span>
                       <span className="font-bold text-slate-900 dark:text-white ltr-keep">
-                        {isCostRevealed ? `QAR ${brStockValue.toLocaleString()}` : MASKED_COST_TEXT}
+                        {isCostRevealed ? `${erpStore.settings.currency || 'QAR'} ${brStockValue.toLocaleString()}` : MASKED_COST_TEXT}
                       </span>
                     </div>
                     <div>
                       <span className="text-[9px] font-sans uppercase text-slate-500 block">{t('Cash Balance')}</span>
-                      <span className="font-bold text-slate-900 dark:text-white ltr-keep">QAR {brCashBalance.toLocaleString()}</span>
+                      <span className="font-bold text-slate-900 dark:text-white ltr-keep">{erpStore.settings.currency || 'QAR'} {brCashBalance.toLocaleString()}</span>
                     </div>
                     <div>
                       <span className="text-[9px] font-sans uppercase text-slate-500 block">{t('Supplier Dues')}</span>
-                      <span className="font-bold text-rose-600 dark:text-rose-400 ltr-keep">QAR {brSupplierDues.toLocaleString()}</span>
+                      <span className="font-bold text-rose-600 dark:text-rose-400 ltr-keep">{erpStore.settings.currency || 'QAR'} {brSupplierDues.toLocaleString()}</span>
                     </div>
                     <div>
                       <span className="text-[9px] font-sans uppercase text-slate-500 block">{t('Customer Dues')}</span>
-                      <span className="font-bold text-amber-600 dark:text-amber-400 ltr-keep">QAR {brCustomerDues.toLocaleString()}</span>
+                      <span className="font-bold text-amber-600 dark:text-amber-400 ltr-keep">{erpStore.settings.currency || 'QAR'} {brCustomerDues.toLocaleString()}</span>
                     </div>
                   </div>
                 </div>

@@ -12573,6 +12573,7 @@ class ErpDataStore {
       const cleanedBrands = Array.from(new Set(updates.customBrands.map((b) => b.trim()).filter(Boolean)));
       this.settings.customBrands = cleanedBrands;
     }
+    this.buildFastSearchIndex();
     await this.persistDoc('settings', 'general', this.settings);
     this.addAuditLog(
       'UPDATE_IMEI_COLOR_SETTINGS',
@@ -25809,7 +25810,7 @@ class ErpDataStore {
           imageUrl: m.imageUrl,
           brand: m.brand,
           model: m.model,
-          color: cleanDisplayColor(m.color) || undefined,
+          color: this.settings.mobileColorEnabled !== false ? (cleanDisplayColor(m.color) || undefined) : undefined,
           warrantyPeriod: m.warrantyPeriod || batches[0]?.warrantyPeriod,
           unit: m.unit || 'PCS',
           piecesPerBox: normalizePiecesPerBox(m.piecesPerBox) || undefined,

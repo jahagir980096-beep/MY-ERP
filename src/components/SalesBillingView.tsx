@@ -266,7 +266,14 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   const [selectedRowIdx, setSelectedRowIdx] = useState<number>(0);
   const [undoStack, setUndoStack] = useState<LineItem[][]>([]);
   const [globalDiscount, setGlobalDiscount] = useState(0);
-  const [applyVat, setApplyVat] = useState(erpStore.settings.taxRatePercent > 0);
+  const [applyVat, setApplyVat] = useState(
+    () => erpStore.settings.vatEnabled !== false && Number(erpStore.settings.taxRatePercent ?? 0) > 0
+  );
+  useEffect(() => {
+    setApplyVat(
+      erpStore.settings.vatEnabled !== false && Number(erpStore.settings.taxRatePercent ?? 0) > 0
+    );
+  }, [erpStore.settings.vatEnabled, erpStore.settings.taxRatePercent]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [paidAmountInput, setPaidAmountInput] = useState<string>('');
   const [splitCash, setSplitCash] = useState(0);
@@ -851,7 +858,10 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
   const effectiveGlobalDiscount = discountEnabled && loadedInvoice
     ? roundMoney(Math.max(0, Number(globalDiscount) || 0))
     : 0;
-  const vatRate = vatEnabled && (invoiceFormat === 'vat' || applyVat) ? (erpStore.settings.taxRatePercent || 5) : 0;
+  const vatRate =
+    vatEnabled && (invoiceFormat === 'vat' || applyVat)
+      ? Math.max(0, Number(erpStore.settings.taxRatePercent ?? 0))
+      : 0;
   const canonicalCartTotals = calcInvoiceTotals({
     items: cart.map((item) => ({
       quantity: item.quantity || 0,
@@ -5120,7 +5130,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                         onChange={(e) => setApplyVat(e.target.checked)}
                         className="accent-cyan-600"
                       />
-                      <span>{t('VAT')} ({erpStore.settings.taxRatePercent || 5}%):</span>
+                      <span>{t('VAT')} ({Math.max(0, Number(erpStore.settings.taxRatePercent ?? 0))}%):</span>
                     </label>
                     <span className="erp-totals-value font-mono text-slate-900 dark:text-white ltr-keep">{tax.toFixed(2)}</span>
                   </div>

@@ -1403,7 +1403,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           supplierCost: row.supplierCost > 0 ? row.supplierCost : Number((unitCost / rate).toFixed(2)),
           sellingPrice: row.sellingPrice > 0 ? row.sellingPrice : (mb?.sellingPrice ?? p.sellingPrice ?? 0),
           barcodePrintPrice: row.barcodePrintPrice ?? mb?.barcodePrintPrice ?? p.barcodePrintPrice ?? p.mrp,
-          color: p.itemType === 'mobile' ? cleanDisplayColor(row.color || mb?.color || (p.raw as any)?.color) : '',
+          color: p.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor(row.color || mb?.color || (p.raw as any)?.color) : '',
           warranty: row.warranty || mb?.warrantyPeriod || p.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
           storage: row.storage || p.storage || '',
           ram: row.ram || p.ram || '',
@@ -1444,7 +1444,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         model: row.model || match.model || '',
         sellingPrice: row.sellingPrice || match.sellingPrice || 0,
         barcodePrintPrice: row.barcodePrintPrice ?? match.barcodePrintPrice ?? match.mrp,
-        color: (row.itemType || matchedType) === 'mobile' ? cleanDisplayColor(row.color || match.color) : '',
+        color: (row.itemType || matchedType) === 'mobile' && mobileColorEnabled ? cleanDisplayColor(row.color || match.color) : '',
         warranty: row.warranty || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
         availableStock: match.availableStock,
       });
@@ -2748,7 +2748,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   </span>
                 </div>
                 <div className="relative">
-                  <Search className={`w-3 h-3 text-[#887176] dark:text-slate-400 absolute top-1.5 pointer-events-none ${isRtl ? 'right-2' : 'left-2'}`} />
+                  <Search className={`w-3.5 h-3.5 text-[#887176] dark:text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${isRtl ? 'right-2' : 'left-2'}`} />
                   <input
                     type="text"
                     disabled={!isEditingLoaded || isReadOnly}
@@ -2767,7 +2767,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       }
                     }}
                     placeholder={t('Type supplier name or mobile...')}
-                    className={`purchase-top-input w-full bg-white dark:bg-slate-950 border border-[#DBC0C5] dark:border-slate-700 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-md text-base md:text-[12px] text-[#23191B] dark:text-white font-semibold outline-none disabled:opacity-60 ${isRtl ? 'pr-6.5 pl-2' : 'pl-6.5 pr-2'}`}
+                    style={{ paddingLeft: isRtl ? '8px' : '26px', paddingRight: isRtl ? '26px' : '8px' }}
+                    className="purchase-top-input w-full bg-white dark:bg-slate-950 border border-[#DBC0C5] dark:border-slate-700 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-md text-[12px] text-[#23191B] dark:text-white font-semibold outline-none disabled:opacity-60"
                   />
                   {supplierSuggestOpen && isEditingLoaded && !isReadOnly && supplierSuggestions.length > 0 && (
                     <div className="absolute left-0 right-0 top-full mt-1 z-40 bg-white dark:bg-slate-900 border border-[#DBC0C5] dark:border-slate-700 rounded-xl shadow-2xl max-h-56 overflow-y-auto divide-y divide-[#F7E3E6] dark:divide-slate-800">
@@ -3236,7 +3237,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
                                           priceCode: m.priceCode,
                                           priceCodeEdited: false,
-                                          color: m.itemType === 'mobile' ? cleanDisplayColor((m.raw as any)?.color) : '',
+                                          color: m.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor((m.raw as any)?.color) : '',
                                           warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                                           storage: (m.raw as any)?.storage || m.storage || '',
                                           ram: (m.raw as any)?.ram || m.ram || '',
@@ -3490,7 +3491,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,
                                             priceCode: m.priceCode,
                                             priceCodeEdited: false,
-                                            color: m.itemType === 'mobile' ? cleanDisplayColor((m.raw as any)?.color) : '',
+                                            color: m.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor((m.raw as any)?.color) : '',
                                             warranty: m.warrantyPeriod || (m.raw as any)?.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                                             storage: (m.raw as any)?.storage || m.storage || '',
                                             ram: (m.raw as any)?.ram || m.ram || '',
@@ -3528,7 +3529,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                         </div>
                                         <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1.5">
                                           <span className="ltr-keep">{m.productCode || m.barcode}</span>
-                                          {cleanDisplayColor((m.raw as any)?.color) && <span>· {cleanDisplayColor((m.raw as any).color)}</span>}
+                                          {!(m.itemType === 'mobile' && !mobileColorEnabled) && cleanDisplayColor((m.raw as any)?.color) && <span>· {cleanDisplayColor((m.raw as any).color)}</span>}
                                           <span>· {t('Stock')}: <span className="ltr-keep">{m.availableStock}</span></span>
                                         </div>
                                       </div>

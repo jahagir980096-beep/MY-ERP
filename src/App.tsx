@@ -78,6 +78,7 @@ import {
   saveAuthSession,
   updateAuthSessionBranch,
   clearAuthSession,
+  clearRememberedLoginHint,
   DEFAULT_USER_PREFERENCES,
 } from './services/security';
 import { getQatarNowIso, getQatarTodayYmd } from './utils/qatarDate';
@@ -1434,10 +1435,21 @@ export default function App() {
     getDesktopExcelBackupBridge()?.setLogoutCloseGuard?.(false);
     sessionBranchRestoredForUserRef.current = null;
     clearAuthSession();
+    clearRememberedLoginHint();
     clearAllViewStates();
     lastClickedSidebarModuleRef.current = null;
     void erpStore.clearActiveFirestoreSession();
     erpStore.openedBranchId = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const cleanUrl = window.location.pathname || '/';
+        if (window.location.search || window.location.hash) {
+          window.history.replaceState(null, '', cleanUrl);
+        }
+      } catch {
+        // Ignore history restrictions in packaged Electron/Capacitor file:// origins
+      }
+    }
     setAdminPortalTarget(null);
     setPortalExitConfirm(null);
     setPendingSession(null);
@@ -1992,11 +2004,12 @@ export default function App() {
       return true;
     }
     if (['branch_management', 'role_management', 'employees', 'audit_logs'].includes(key) && !userIsAdmin) {
-      // Allow only if an explicit Custom Role grants view access to this module
-      if (user.customRoleId) {
-        return erpStore.getEffectiveModuleAccess(user, key, 'view');
+      // Allow if an explicit Custom Role OR Admin's allowedModules list grants access to this module
+      if (user.customRoleId && erpStore.getEffectiveModuleAccess(user, key, 'view')) {
+        return true;
       }
-      return false;
+      const explicitGranted = Array.isArray(user.allowedModules) ? user.allowedModules : [];
+      return explicitGranted.includes(moduleId) || explicitGranted.includes(key);
     }
     if (moduleId === 'shop_money_access') {
       return erpStore.getShopMoneyAccessPermissionsForUser(user).view;
@@ -2195,7 +2208,7 @@ export default function App() {
   };
 
   // Strict Role Isolation for Drivers + Full Admin Inspection Access to Driver Portal
-  if (currentUser.role === 'driver' || (isAdmin && activeModule === 'driver_portal')) {
+  if (!exitingIntentionallyRef.current && Boolean(currentUser?.id) && (currentUser.role === 'driver' || (isAdmin && activeModule === 'driver_portal'))) {
     const driverPortalScopeLabel = inspectedDriverUser
       ? `${t('Driver Portal')} — ${inspectedDriverUser.name}`
       : `${t('Driver Portal')} (${t('All Drivers')})`;
@@ -2419,9 +2432,12 @@ export default function App() {
   ];
 
   const isAdminOverviewMode = isAdmin && !erpStore.openedBranchId;
+  const isAdminInBranchWorkspace = isAdmin && Boolean(erpStore.openedBranchId);
   const displayedMenuItems = isAdminOverviewMode
     ? menuItems.filter((item) => ADMIN_OVERVIEW_ALLOWED.includes(item.id))
-    : menuItems.filter((item) => !SUPER_ADMIN_OVERVIEW_ONLY.includes(item.id));
+    : isAdminInBranchWorkspace
+    ? menuItems.filter((item) => !SUPER_ADMIN_OVERVIEW_ONLY.includes(item.id))
+    : menuItems;
 
   const isFullScreenWorkspace = FULLSCREEN_MODULES.includes(activeModule);
   const isPosScreenModule = [

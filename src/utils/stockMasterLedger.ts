@@ -480,7 +480,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       barcode: (m.barcode && !/^(\d{14,16})$/.test(m.barcode.trim()) && m.barcode.trim() !== (m.imei1 || '').trim() ? m.barcode : '').trim(),
       ram: parsedSpec.ram,
       storage: parsedSpec.storage,
-      color: cleanDisplayColor(m.color),
+      color: erpStore.settings.mobileColorEnabled !== false ? cleanDisplayColor(m.color) : '',
       purchasePrice: Number(m.purchasePrice) || 0,
       sellingPrice: Number(m.sellingPrice) || 0,
       barcodePrintPrice: m.barcodePrintPrice ?? m.mrp,

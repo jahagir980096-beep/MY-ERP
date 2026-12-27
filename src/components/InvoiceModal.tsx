@@ -2473,7 +2473,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                               const descParts: string[] = [];
                               if ((item as any).description) descParts.push(String((item as any).description));
                               else if (catAcc?.description) descParts.push(catAcc.description);
-                              const displayColor = cleanDisplayColor(item.color);
+                              const displayColor =
+                                item.itemType === 'mobile' && erpStore.settings.mobileColorEnabled === false
+                                  ? ''
+                                  : cleanDisplayColor(item.color);
                               if (displayColor) descParts.push(displayColor);
                               if (item.productCode) descParts.push(`Code: ${item.productCode}`);
                               if (resolvedItemBc) descParts.push(`BC: ${resolvedItemBc}`);

@@ -572,6 +572,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const handleDriverSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (!driverIdentifier.trim() || !driverPassword) {
+      setErrorMsg('Please enter both Driver username/ID and password.');
+      return;
+    }
     try {
       const user = erpStore.authenticateDriver(driverIdentifier, driverPassword);
       if (rememberMe) {

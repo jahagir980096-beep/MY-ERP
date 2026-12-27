@@ -532,11 +532,12 @@ html.dark .purchase-workspace {
 }
 
 .purchase-top-input {
-  height: 26px;
-  min-height: 26px;
-  max-height: 28px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 30px;
   padding: 2px 8px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 @media (min-width: 768px) {
