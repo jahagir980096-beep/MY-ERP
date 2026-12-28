@@ -15,7 +15,6 @@ import {
   buildEpsonTmU220VoucherText,
   buildZebraVoucherZpl,
   resolveSupervisorStoreHeader,
-  resolveVoucherSerialNumber,
   splitQarRiyalsDirhams,
 } from '../services/supervisorDriverStoreService';
 import {
@@ -153,7 +152,6 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
   const { riyals, dirhams } = splitQarRiyalsDirhams(voucher.supervisorReceivedAmount);
   const activeCurrency = normalizeCurrencyCode(settings?.currency);
   const amountWords = amountToQarWords(voucher.supervisorReceivedAmount, activeCurrency);
-  const serialNumber = resolveVoucherSerialNumber(voucher);
   const isThermalTarget =
     printerTarget === 'thermal_58mm' ||
     printerTarget === 'thermal_76mm' ||
@@ -174,7 +172,6 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     const rows = [
       {
         'Voucher No': voucher.voucherNumber,
-        'Serial No': serialNumber,
         'Voucher Date': voucher.voucherDate,
         'Voucher Time': voucher.voucherTime,
         Branch: voucher.branchName,
@@ -262,7 +259,6 @@ export const OfficialCashVoucherModal: React.FC<OfficialCashVoucherModalProps> =
     const safeFallbackMonogram = esc(headerInfo.fallbackMonogram);
     const safeStoreSupervisor = esc(headerInfo.supervisorName);
     const safeVoucherNo = esc(voucher.voucherNumber);
-    const safeReceiptBookNo = esc(serialNumber);
     const safeVoucherDate = esc(voucher.voucherDate);
     const safeVoucherTime = esc(voucher.voucherTime);
     const safeBranchName = esc(voucher.branchName);
@@ -393,8 +389,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <div class="center ar bold" style="font-size:11px">سند قبض نقداً / شيك</div>
   <div class="hr"></div>
   <table class="kv">
-    <tr><td>Serial No. / الرقم</td><td>No. ${safeReceiptBookNo}</td></tr>
-    <tr><td>Voucher Ref</td><td>${safeVoucherNo}</td></tr>
+    <tr><td>Voucher No. / الرقم</td><td>${safeVoucherNo}</td></tr>
     <tr><td>Date / التاريخ</td><td>${safeDd}/${safeMm}/${safeYyyy} ${safeVoucherTime}</td></tr>
     <tr><td>Branch / الفرع</td><td>${safeBranchName}</td></tr>
   </table>
@@ -472,7 +467,6 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   <div class="center" style="font-size:9.5px">(Accounting Detail • ${widthMm})</div>
   <div class="hr"></div>
   <table>
-    <tr><td>Serial No</td><td>No. ${safeReceiptBookNo}</td></tr>
     <tr><td>Voucher No</td><td>${safeVoucherNo}</td></tr>
     <tr><td>Date / Time</td><td>${safeVoucherDate} ${safeVoucherTime}</td></tr>
     <tr><td>Branch</td><td>${safeBranchName}</td></tr>
@@ -536,8 +530,8 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
   .amt-table th { font-size: 11px; padding: 2px 10px; font-weight: 700; }
   .amt-table td { border: 1.5px solid #9E0B57; padding: 6px 12px; font-size: 15px; font-weight: 400; color: #111; text-align: center; min-width: 54px; font-variant-numeric: tabular-nums; }
   .amt-label { color: #9E0B57 !important; font-style: italic; font-weight: 700 !important; font-size: 13px !important; }
-  .vno { font-size: 20px; font-weight: 400; color: #DC2626; font-variant-numeric: tabular-nums; }
-  .vno-prefix { color: #9E0B57; font-size: 16px; font-weight: 700; margin-right: 4px; }
+  .vno { font-size: 18px; font-weight: 600; color: #9E0B57; font-variant-numeric: tabular-nums; }
+  .vno-prefix { color: #9E0B57; font-size: 15px; font-weight: 700; margin-right: 4px; }
   .date-box { font-size: 13px; font-weight: 700; }
   .date-val { color: #111; font-weight: 400; border-bottom: 1px solid #9E0B57; padding: 0 8px; font-variant-numeric: tabular-nums; }
   .body-box { border: 1.5px solid #9E0B57; padding: 10px 14px; margin-top: 10px; }
@@ -569,7 +563,6 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
         ${safeLogoUrl ? `<img src="${safeLogoUrl}" alt="${safeShopEn}" />` : `<div class="logo-fallback">${safeFallbackMonogram}</div>`}
         ${safeDivisionAr ? `<div class="ar" style="font-size:11px;font-weight:700;margin-top:4px">${safeDivisionAr}</div>` : ''}
         ${safeDivisionEn ? `<div style="font-size:10px;font-weight:400;font-style:italic">${safeDivisionEn}</div>` : ''}
-        <div style="font-size:10.5px;font-weight:400;margin-top:3px">${safeVoucherNo}</div>
       </div>
       <div class="ar">
         ${safeShopAr ? `<div class="shop-ar">${safeShopAr}</div>` : `<div class="shop-ar">${safeShopEn}</div>`}
@@ -599,7 +592,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
           <td class="amt-label ar">المبلغ</td>
         </tr>
       </table>
-      <div class="vno"><span class="vno-prefix">No.</span>${safeReceiptBookNo}</div>
+      <div class="vno"><span class="vno-prefix">No.</span>${safeVoucherNo}</div>
       <div class="date-box">Date : <span class="date-val">${safeDd} / ${safeMm} / ${safeYyyy}</span> <span class="ar">: التاريخ</span></div>
     </div>
 
@@ -688,7 +681,7 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
       <div style="margin-top:6px;font-size:14px;font-weight:700;letter-spacing:0.5px">CASH RECEIPT VOUCHER (Accounting Detail)</div>
     </div>
     <div class="subhead">
-      <div><strong>Voucher No:</strong> <span style="font-weight:400">${safeVoucherNo}</span> &nbsp;|&nbsp; <strong>Serial:</strong> <span style="font-weight:400;color:#DC2626">No. ${safeReceiptBookNo}</span></div>
+      <div><strong>Voucher No:</strong> <span style="font-weight:600">${safeVoucherNo}</span></div>
       <div><strong>Date:</strong> <span style="font-weight:400">${safeVoucherDate} ${safeVoucherTime}</span></div>
       <div><strong>Status:</strong> <span style="font-weight:400">${safeStatus}</span></div>
     </div>
@@ -1034,12 +1027,8 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                 {template === 'official_bilingual' ? (
                   <div className="space-y-1.5 text-[10.5px]">
                     <div className="flex justify-between">
-                      <span className="font-bold text-slate-700">Serial No.:</span>
-                      <span className="font-normal text-red-600 tabular-nums">No. {serialNumber}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-bold text-slate-700">Voucher Ref:</span>
-                      <span className="font-mono font-normal">{voucher.voucherNumber}</span>
+                      <span className="font-bold text-slate-700">Voucher No.:</span>
+                      <span className="font-mono font-semibold text-[#9E0B57] tabular-nums">{voucher.voucherNumber}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-bold text-slate-700">Date:</span>
@@ -1113,12 +1102,8 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                 ) : (
                   <div className="space-y-1.5 text-[10.5px]">
                     <div className="flex justify-between">
-                      <span className="font-bold text-slate-700">Serial No:</span>
-                      <span className="font-normal text-red-600 tabular-nums">No. {serialNumber}</span>
-                    </div>
-                    <div className="flex justify-between">
                       <span className="font-bold text-slate-700">Voucher No:</span>
-                      <span className="font-mono font-normal">{voucher.voucherNumber}</span>
+                      <span className="font-mono font-semibold tabular-nums">{voucher.voucherNumber}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-bold text-slate-700">Date / Time:</span>
@@ -1295,12 +1280,11 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
                   </tbody>
                 </table>
 
-                <div className="text-lg">
+                <div className="text-base sm:text-lg">
                   <span className="font-bold">No. </span>
-                  <span className="font-normal text-red-600 tabular-nums">
-                    {serialNumber}
+                  <span className="font-semibold text-[#9E0B57] tabular-nums">
+                    {voucher.voucherNumber}
                   </span>
-                  <div className="text-[10px] font-normal text-slate-600 text-center">{voucher.voucherNumber}</div>
                 </div>
 
                 <div className="text-xs font-bold flex items-center gap-1.5">
@@ -1415,10 +1399,8 @@ ${PRINT_GOOGLE_FONTS_LINK_HTML}
               </div>
               <div className="p-4 space-y-3 text-xs font-normal">
                 <div className="grid grid-cols-2 gap-y-1.5 border-b border-slate-200 pb-3">
-                  <span className="font-bold text-slate-700">Serial No.:</span>
-                  <span className="font-normal text-red-600 text-right tabular-nums">No. {serialNumber}</span>
                   <span className="font-bold text-slate-700">Voucher No.:</span>
-                  <span className="text-right tabular-nums font-normal">{voucher.voucherNumber}</span>
+                  <span className="text-right tabular-nums font-semibold">{voucher.voucherNumber}</span>
                   <span className="font-bold text-slate-700">Voucher Date:</span>
                   <span className="text-right tabular-nums font-normal">{voucher.voucherDate} | {voucher.voucherTime}</span>
                   <span className="font-bold text-slate-700">Branch:</span>

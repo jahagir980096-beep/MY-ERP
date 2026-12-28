@@ -1687,15 +1687,21 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                               {prod.productCode ? `Code: ${prod.productCode} · ` : ''}
                               {prod.barcode ? `BC: ${prod.barcode}` : 'BC: -'}
                               {desc ? ` · ${desc}` : ''}
-                              {` · Cost: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
+                              {` · Cost: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${Number(prod.purchasePrice || 0).toFixed(2)} · ${
+                                prod.isNoStockService || prod.itemType === 'no_stock_service' || Number(prod.availableStock) >= 999999
+                                  ? t('No Stock Item')
+                                  : `Stock: ${prod.availableStock}`
+                              }`}
                             </div>
                           </div>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800 shrink-0">
-                            {prod.itemType === 'mobile'
-                              ? t('Mobile')
-                              : prod.itemType === 'watch'
-                                ? t('Watch')
-                                : t('Accessory')}
+                            {prod.isNoStockService || prod.itemType === 'no_stock_service'
+                              ? t('No Stock Item')
+                              : prod.itemType === 'mobile'
+                                ? t('Mobile')
+                                : prod.itemType === 'watch'
+                                  ? t('Watch')
+                                  : t('Accessory')}
                           </span>
                         </div>
                       );
@@ -1861,15 +1867,21 @@ export const ReturnsView: React.FC<ReturnsViewProps> = ({
                                     {prod.productCode ? `${prod.productCode} · ` : ''}
                                     {prod.barcode || '-'}
                                     {pDesc ? ` · ${pDesc}` : ''}
-                                    {` · Cost: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${Number(prod.purchasePrice || 0).toFixed(2)} · Stock: ${prod.availableStock}`}
+                                    {` · Cost: ${normalizeCurrencyCode(erpStore.settings?.currency)} ${Number(prod.purchasePrice || 0).toFixed(2)} · ${
+                                      prod.isNoStockService || prod.itemType === 'no_stock_service' || Number(prod.availableStock) >= 999999
+                                        ? t('No Stock Item')
+                                        : `Stock: ${prod.availableStock}`
+                                    }`}
                                   </div>
                                 </div>
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 shrink-0">
-                                  {prod.itemType === 'mobile'
-                                    ? t('Mobile')
-                                    : prod.itemType === 'watch'
-                                      ? t('Watch')
-                                      : t('Accessory')}
+                                  {prod.isNoStockService || prod.itemType === 'no_stock_service'
+                                    ? t('No Stock Item')
+                                    : prod.itemType === 'mobile'
+                                      ? t('Mobile')
+                                      : prod.itemType === 'watch'
+                                        ? t('Watch')
+                                        : t('Accessory')}
                                 </span>
                               </button>
                             );

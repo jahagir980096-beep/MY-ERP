@@ -290,8 +290,20 @@ export const RepairServiceView: React.FC<RepairServiceViewProps> = ({
     }
   };
 
-  const scopedJobs = erpStore.filterByBranch(erpStore.serviceJobs);
-  const scopedWarranty = erpStore.filterByBranch(erpStore.warrantyTickets);
+  const scopedJobs = [...erpStore.filterByBranch(erpStore.serviceJobs)].sort((a, b) => {
+    const dateDiff = (b.serviceDate || '').localeCompare(a.serviceDate || '');
+    if (dateDiff !== 0) return dateDiff;
+    const createdDiff = (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0);
+    if (createdDiff !== 0) return createdDiff;
+    return (b.id || '').localeCompare(a.id || '');
+  });
+  const scopedWarranty = [...erpStore.filterByBranch(erpStore.warrantyTickets)].sort((a, b) => {
+    const dateDiff = (b.sentDate || '').localeCompare(a.sentDate || '');
+    if (dateDiff !== 0) return dateDiff;
+    const createdDiff = (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0);
+    if (createdDiff !== 0) return createdDiff;
+    return (b.id || '').localeCompare(a.id || '');
+  });
 
   const slipBranch = printingHandoverSlip
     ? erpStore.branches.find((b) => b.id === (printingHandoverSlip.branchId || currentUser.branchId))

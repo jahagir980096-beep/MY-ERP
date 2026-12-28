@@ -1203,7 +1203,6 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
   const crNo = storeHeader.crNumber;
   const displaySupervisor = voucher.supervisorName || storeHeader.supervisorName;
 
-  const serialNo = resolveVoucherSerialNumber(voucher);
   const rows = [
     dbl,
     center(shop.toUpperCase()),
@@ -1215,7 +1214,6 @@ export function buildEpsonTmU220VoucherText(voucher: DailyCashVoucher, settings?
     center('CASH RECEIPT VOUCHER'),
     line,
     kv('Voucher No:', voucher.voucherNumber),
-    serialNo ? kv('Serial No:', `#${serialNo}`) : '',
     kv('Date:', `${voucher.voucherDate} ${voucher.voucherTime}`),
     kv('Branch:', voucher.branchName),
     voucher.closingRefNumber ? kv('Closing Ref:', voucher.closingRefNumber) : '',

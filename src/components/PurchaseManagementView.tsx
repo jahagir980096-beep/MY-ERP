@@ -144,6 +144,7 @@ interface GridRow {
   storage?: string;
   ram?: string;
   availableStock?: number;
+  isNoStockService?: boolean;
 }
 
 const ACCOUNT_CATEGORY_MAP: Record<TransactionType, { label: string; subCategories: string[] }> = {
@@ -210,6 +211,7 @@ function createBlankRow(): GridRow {
     storage: '',
     ram: '',
     availableStock: undefined,
+    isNoStockService: false,
   };
 }
 
@@ -1115,6 +1117,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 storage: (match.raw as any)?.storage || match.storage || '',
                 ram: (match.raw as any)?.ram || match.ram || '',
                 availableStock: match.availableStock,
+                isNoStockService: Boolean(
+                  match.isNoStockService ||
+                    match.itemType === 'no_stock_service' ||
+                    Number(match.availableStock) >= 999999
+                ),
               }
             : {
                 ...createBlankRow(),
@@ -1339,7 +1346,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       rowId: 'row-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5),
       itemCode: item.itemCode || item.barcode,
       barcode: item.barcode,
-      description: item.description,
+      description: (item.description || '').toUpperCase(),
       brand: item.brand,
       model: item.model,
       ram: item.ram || '',
@@ -1356,6 +1363,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       priceCode,
       color: cleanDisplayColor((item as any).color),
       distributorName: resolveProductDistributorName(item.distributorName, item.supplierName),
+      isNoStockService: item.dept === 'no_stock_service',
     };
     if (targetIdx !== -1) {
       const next = [...rows];
@@ -1462,6 +1470,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           storage: row.storage || p.storage || '',
           ram: row.ram || p.ram || '',
           availableStock: p.availableStock,
+          isNoStockService: Boolean(
+            p.isNoStockService ||
+              p.itemType === 'no_stock_service' ||
+              Number(p.availableStock) >= 999999
+          ),
           priceCode: row.priceCodeEdited ? row.priceCode : (mb?.priceCode || p.priceCode || row.priceCode),
         });
         return;
@@ -2313,6 +2326,49 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     return () => registerStepBack(null);
   });
 
+  const isNoStockCatalogMatch = (item: {
+    isNoStockService?: boolean;
+    itemType?: string;
+    availableStock?: number;
+  }): boolean =>
+    Boolean(
+      item.isNoStockService ||
+        item.itemType === 'no_stock_service' ||
+        (typeof item.availableStock === 'number' && item.availableStock >= 999999)
+    );
+
+  // Auto-size Item Code, BarCode, and Description columns cleanly based on longest content in grid
+  const dynamicGridColWidths = useMemo(() => {
+    let maxItemCodeLen = 10;
+    let maxBarcodeLen = 12;
+    let maxDescLen = 20;
+    let anyExpenseBtn = false;
+
+    for (const r of rows) {
+      const icLen = (r.itemCode || '').trim().length;
+      if (icLen > maxItemCodeLen) maxItemCodeLen = icLen;
+
+      const bcLen = (r.barcode || '').trim().length;
+      if (bcLen > maxBarcodeLen) maxBarcodeLen = bcLen;
+
+      const descLen = (r.description || '').trim().length;
+      if (descLen > maxDescLen) maxDescLen = descLen;
+
+      if (r.description.trim() || r.itemCode.trim() || r.barcode.trim() || r.isExpenseProduct) {
+        anyExpenseBtn = true;
+      }
+    }
+
+    const itemCodePx = Math.min(220, Math.max(106, Math.ceil(maxItemCodeLen * 7.5) + 22));
+    const barcodePx = Math.min(220, Math.max(128, Math.ceil(maxBarcodeLen * 7.8) + 24));
+    const descriptionPx = Math.min(
+      520,
+      Math.max(240, Math.ceil(maxDescLen * 8.1) + (anyExpenseBtn ? 86 : 28))
+    );
+
+    return { itemCodePx, barcodePx, descriptionPx };
+  }, [rows]);
+
   return (
     <div
       dir={dir}
@@ -3109,9 +3165,24 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                   <tr>
                     <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-1 text-center w-[50px] whitespace-nowrap">{t('Del')}</th>
                     <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-1 text-center w-[26px] whitespace-nowrap">#</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[92px] whitespace-nowrap">{t('Item Code')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[66px] whitespace-nowrap">{t('BarCode')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[165px] whitespace-nowrap">{t('Description')}</th>
+                    <th
+                      style={{ minWidth: `${dynamicGridColWidths.itemCodePx}px`, width: `${dynamicGridColWidths.itemCodePx}px` }}
+                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 whitespace-nowrap"
+                    >
+                      {t('Item Code')}
+                    </th>
+                    <th
+                      style={{ minWidth: `${dynamicGridColWidths.barcodePx}px`, width: `${dynamicGridColWidths.barcodePx}px` }}
+                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 whitespace-nowrap"
+                    >
+                      {t('BarCode')}
+                    </th>
+                    <th
+                      style={{ minWidth: `${dynamicGridColWidths.descriptionPx}px`, width: `${dynamicGridColWidths.descriptionPx}px` }}
+                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 whitespace-nowrap"
+                    >
+                      {t('Description')}
+                    </th>
                     {showColorCol && (
                       <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[66px] w-[70px] text-center whitespace-nowrap">{t('Color')}</th>
                     )}
@@ -3242,13 +3313,17 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                           {idx + 1}
                         </td>
 
-                        {/* 3. Item Code (Live Autocomplete with Image Thumbnail) */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 relative">
+                        {/* 3. Item Code (Live Autocomplete with Barcode & Stock) */}
+                        <td
+                          style={{ minWidth: `${dynamicGridColWidths.itemCodePx}px`, width: `${dynamicGridColWidths.itemCodePx}px` }}
+                          className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 relative"
+                        >
                           <input
                             ref={(el) => { cellRefs.current[`${idx}-itemCode`] = el; }}
                             type="text"
                             disabled={disabled}
                             value={row.itemCode}
+                            title={row.itemCode || undefined}
                             onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'itemCode' })}
                             onChange={(e) => {
                               updateRowField(idx, { itemCode: e.target.value });
@@ -3266,12 +3341,16 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             const matches = erpStore.searchProductsFast(row.itemCode, selectedBranchId, 'all', { includeZeroStock: true, limit: 15 });
                             if (matches.length === 0) return null;
                             return (
-                              <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-96 z-50 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
+                              <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-[min(580px,92vw)] z-50 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
                                 {matches.map((m) => {
                                   const mCost = Number(m.purchasePrice || 0);
+                                  const mIsNoStock = isNoStockCatalogMatch(m);
                                   const mPriceCode =
                                     m.priceCode ||
                                     (mCost > 0 ? normalizeDisplayedPriceCode('', mCost, priceMap) : '');
+                                  const showSeparateCode =
+                                    Boolean(m.productCode) &&
+                                    (m.productCode || '').trim().toLowerCase() !== (m.barcode || '').trim().toLowerCase();
                                   return (
                                   <div
                                     key={m.id}
@@ -3306,6 +3385,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           storage: (m.raw as any)?.storage || m.storage || '',
                                           ram: (m.raw as any)?.ram || m.ram || '',
                                           availableStock: m.availableStock,
+                                          isNoStockService: mIsNoStock,
                                         });
                                         setActiveSuggestCell(null);
                                       }, 180);
@@ -3319,10 +3399,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       }
                                       openProductDetails(m.id, m.itemType, m.isNoStockService, true);
                                     }}
-                                    className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2 py-1 flex items-center justify-between gap-2 hover:bg-cyan-50/80 dark:hover:bg-cyan-950/40 focus:bg-cyan-100/70 dark:focus:bg-cyan-900/40 focus:outline-none cursor-pointer text-[11px]`}
+                                    className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2.5 py-1.5 flex items-center justify-between gap-2.5 hover:bg-cyan-50/80 dark:hover:bg-cyan-950/40 focus:bg-cyan-100/70 dark:focus:bg-cyan-900/40 focus:outline-none cursor-pointer text-[11px]`}
                                   >
                                     <div className="min-w-0 flex-1">
-                                      <div className="font-medium text-slate-900 dark:text-white truncate">
+                                      <div className="font-semibold text-slate-900 dark:text-white break-words leading-snug">
                                         {formatProductDisplayName(
                                           m.nameEn,
                                           m.ram || (m.raw as any)?.ram,
@@ -3330,12 +3410,33 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           (m.raw as any)?.storageRam
                                         )}
                                       </div>
-                                      <div className="text-[10px] font-mono text-slate-500 truncate">
-                                        <span className="ltr-keep">{m.productCode || m.barcode}</span> · {t('Stock')}: <span className="ltr-keep">{m.availableStock}</span>
+                                      <div className="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                        {m.barcode && (
+                                          <span className="px-1 rounded bg-rose-50 dark:bg-cyan-950/60 text-[#A4355D] dark:text-cyan-300 font-bold ltr-keep whitespace-nowrap">
+                                            BC: {m.barcode}
+                                          </span>
+                                        )}
+                                        {showSeparateCode && (
+                                          <span className="text-slate-600 dark:text-slate-400 ltr-keep whitespace-nowrap">
+                                            {m.productCode}
+                                          </span>
+                                        )}
+                                        {mIsNoStock ? (
+                                          <span className="px-1.5 rounded bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 font-sans font-bold whitespace-nowrap">
+                                            {t('No Stock Item')}
+                                          </span>
+                                        ) : (
+                                          <span className="whitespace-nowrap">
+                                            · {t('Stock')}:{' '}
+                                            <span className={`ltr-keep font-semibold ${m.availableStock <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                                              {m.availableStock}
+                                            </span>
+                                          </span>
+                                        )}
                                       </div>
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
-                                      <div className="text-right font-mono tabular-nums leading-tight ltr-keep">
+                                      <div className="text-right font-mono tabular-nums leading-tight ltr-keep whitespace-nowrap">
                                         <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
                                           {t('Cost')}: {canViewCost ? `${activeCurrency} ${mCost.toFixed(2)}` : MASKED_COST_TEXT}
                                           {canViewPricePoints && mPriceCode ? ` (${mPriceCode})` : ''}
@@ -3344,7 +3445,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           {t('Sell')}: {m.sellingPrice > 0 ? `${activeCurrency} ${m.sellingPrice.toFixed(0)}` : '—'}
                                         </div>
                                       </div>
-                                      {!m.isNoStockService && (
+                                      {!mIsNoStock && (
                                         <button
                                           type="button"
                                           onMouseDown={(ev) => {
@@ -3371,7 +3472,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         </td>
 
                         {/* 4. BarCode (Scan or Search Existing; Leave Blank to Auto-Generate) */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5">
+                        <td
+                          style={{ minWidth: `${dynamicGridColWidths.barcodePx}px`, width: `${dynamicGridColWidths.barcodePx}px` }}
+                          className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5"
+                        >
                           <input
                             ref={(el) => { cellRefs.current[`${idx}-barcode`] = el; }}
                             type="text"
@@ -3381,19 +3485,23 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             onBlur={() => handleRowAutoLookup(idx)}
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'barcode')}
                             placeholder={t('Scan / Auto')}
-                            title={t('Scan or enter existing barcode (leave blank to auto-generate unique branch barcode)')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-[#DBC0C5]/80 dark:border-slate-700/70 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-mono text-[#A4355D] dark:text-cyan-300 outline-none select-all ltr-keep disabled:opacity-60 disabled:cursor-not-allowed"
+                            title={row.barcode || t('Scan or enter existing barcode (leave blank to auto-generate unique branch barcode)')}
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-[#DBC0C5]/80 dark:border-slate-700/70 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1.5 py-0.5 text-base md:text-[11.5px] font-mono text-[#A4355D] dark:text-cyan-300 outline-none select-all ltr-keep disabled:opacity-60 disabled:cursor-not-allowed"
                           />
                         </td>
 
                         {/* 5. Description (Live Autocomplete & Secondary Language + Always-Visible Expense Toggle) */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 relative">
+                        <td
+                          style={{ minWidth: `${dynamicGridColWidths.descriptionPx}px`, width: `${dynamicGridColWidths.descriptionPx}px` }}
+                          className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 relative"
+                        >
                           <div className="flex items-center gap-1">
                             <input
                               ref={(el) => { cellRefs.current[`${idx}-description`] = el; }}
                               type="text"
                               disabled={disabled}
                               value={row.description}
+                              title={row.description || undefined}
                               onFocus={() => setActiveSuggestCell({ rowIdx: idx, field: 'description' })}
                               onChange={(e) => {
                                 updateRowField(idx, { description: e.target.value.toUpperCase() });
@@ -3436,11 +3544,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 </span>
                               )}
                               <span>{row.localName || autoTranslateText(row.description.trim(), effectiveLocalLang)}</span>
-                              {row.availableStock !== undefined && !row.isExpenseProduct && (
-                                <span className="px-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[9px] font-semibold ltr-keep">
+                              {!row.isExpenseProduct && isNoStockCatalogMatch(row) ? (
+                                <span className="px-1 rounded bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 font-sans text-[9px] font-bold whitespace-nowrap">
+                                  {t('No Stock Item')}
+                                </span>
+                              ) : row.availableStock !== undefined && !row.isExpenseProduct ? (
+                                <span className="px-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[9px] font-semibold ltr-keep whitespace-nowrap">
                                   {t('Stk')}:{row.availableStock}
                                 </span>
-                              )}
+                              ) : null}
                               {row.isExpenseProduct && (
                                 <span className="px-1 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-mono text-[9px] font-bold ltr-keep">
                                   {t('Expense Stock')}
@@ -3478,7 +3590,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               .slice(0, 8);
                             if (matches.length === 0 && expMatches.length === 0) return null;
                             return (
-                              <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-96 z-50 bg-[#FFFFFF] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
+                              <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-[min(580px,92vw)] z-50 bg-[#FFFFFF] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
                                 {expMatches.map((ep) => (
                                   <div
                                     key={`exp-${ep.id}`}
@@ -3490,6 +3602,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       updateRowField(idx, {
                                         itemType: 'accessory',
                                         isExpenseProduct: true,
+                                        isNoStockService: false,
                                         itemCode: ep.itemCode || ep.barcode || '',
                                         barcode: ep.barcode || '',
                                         batchBarcode: ep.barcode || '',
@@ -3507,20 +3620,28 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       });
                                       setActiveSuggestCell(null);
                                     }}
-                                    className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2 py-1.5 flex items-center justify-between gap-2 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 cursor-pointer text-[11px]`}
+                                    className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2.5 py-1.5 flex items-center justify-between gap-2.5 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 cursor-pointer text-[11px]`}
                                   >
                                     <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="font-semibold text-slate-900 dark:text-white truncate">{ep.productName}</span>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-semibold text-slate-900 dark:text-white break-words">{ep.productName}</span>
                                         <span className="px-1 py-0.5 rounded bg-amber-600 text-white text-[9px] font-bold uppercase shrink-0">
                                           {t('EXPENSE')}
                                         </span>
                                       </div>
-                                      <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400">
-                                        {ep.barcode || ep.itemCode || '—'} · {t('Expense Stock')}: {ep.availableQuantity}
+                                      <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                        {ep.barcode && (
+                                          <span className="px-1 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold ltr-keep whitespace-nowrap">
+                                            BC: {ep.barcode}
+                                          </span>
+                                        )}
+                                        {ep.itemCode && ep.itemCode !== ep.barcode && (
+                                          <span className="ltr-keep whitespace-nowrap">{ep.itemCode}</span>
+                                        )}
+                                        <span className="whitespace-nowrap">· {t('Expense Stock')}: {ep.availableQuantity}</span>
                                       </div>
                                     </div>
-                                    <div className="text-right font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0 ltr-keep">
+                                    <div className="text-right font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300 shrink-0 ltr-keep whitespace-nowrap">
                                       {activeCurrency} {Number(ep.purchasePrice || 0).toFixed(2)}
                                     </div>
                                   </div>
@@ -3528,9 +3649,13 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 {matches.map((m) => {
                                   const secTitle = resolveTranslatedName(m.nameEn, effectiveLocalLang, m.translations, m.localName);
                                   const mCost = Number(m.purchasePrice || 0);
+                                  const mIsNoStock = isNoStockCatalogMatch(m);
                                   const mPriceCode =
                                     m.priceCode ||
                                     (mCost > 0 ? normalizeDisplayedPriceCode('', mCost, priceMap) : '');
+                                  const showSeparateCode =
+                                    Boolean(m.productCode) &&
+                                    (m.productCode || '').trim().toLowerCase() !== (m.barcode || '').trim().toLowerCase();
                                   return (
                                     <div
                                       key={m.id}
@@ -3565,6 +3690,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             storage: (m.raw as any)?.storage || m.storage || '',
                                             ram: (m.raw as any)?.ram || m.ram || '',
                                             availableStock: m.availableStock,
+                                            isNoStockService: mIsNoStock,
                                           });
                                           setActiveSuggestCell(null);
                                         }, 180);
@@ -3578,11 +3704,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                         }
                                         openProductDetails(m.id, m.itemType, m.isNoStockService, true);
                                       }}
-                                      className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2 py-1 flex items-center gap-2 hover:bg-cyan-50/80 dark:hover:bg-cyan-950/40 focus:bg-cyan-100/70 dark:focus:bg-cyan-900/40 focus:outline-none cursor-pointer text-[11px]`}
+                                      className={`w-full ${isRtl ? 'text-right' : 'text-left'} px-2.5 py-1.5 flex items-center gap-2.5 hover:bg-cyan-50/80 dark:hover:bg-cyan-950/40 focus:bg-cyan-100/70 dark:focus:bg-cyan-900/40 focus:outline-none cursor-pointer text-[11px]`}
                                     >
                                       <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                          <span className="font-medium text-slate-900 dark:text-white truncate">
+                                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+                                          <span className="font-semibold text-slate-900 dark:text-white break-words">
                                             {formatProductDisplayName(
                                               m.nameEn,
                                               m.ram || (m.raw as any)?.ram,
@@ -3591,19 +3717,41 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             )}
                                           </span>
                                           {secTitle && secTitle !== m.nameEn && (
-                                            <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate" dir={secPrintLang === 'ar' ? 'rtl' : 'ltr'}>
+                                            <span className="text-[10px] text-slate-500 dark:text-slate-400" dir={secPrintLang === 'ar' ? 'rtl' : 'ltr'}>
                                               · {secTitle}
                                             </span>
                                           )}
                                         </div>
-                                        <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1.5">
-                                          <span className="ltr-keep">{m.productCode || m.barcode}</span>
-                                          {!(m.itemType === 'mobile' && !mobileColorEnabled) && cleanDisplayColor((m.raw as any)?.color) && <span>· {cleanDisplayColor((m.raw as any).color)}</span>}
-                                          <span>· {t('Stock')}: <span className="ltr-keep">{m.availableStock}</span></span>
+                                        <div className="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                          {m.barcode && (
+                                            <span className="px-1 rounded bg-rose-50 dark:bg-cyan-950/60 text-[#A4355D] dark:text-cyan-300 font-bold ltr-keep whitespace-nowrap">
+                                              BC: {m.barcode}
+                                            </span>
+                                          )}
+                                          {showSeparateCode && (
+                                            <span className="text-slate-600 dark:text-slate-400 ltr-keep whitespace-nowrap">
+                                              {m.productCode}
+                                            </span>
+                                          )}
+                                          {!(m.itemType === 'mobile' && !mobileColorEnabled) && cleanDisplayColor((m.raw as any)?.color) && (
+                                            <span className="whitespace-nowrap">· {cleanDisplayColor((m.raw as any).color)}</span>
+                                          )}
+                                          {mIsNoStock ? (
+                                            <span className="px-1.5 rounded bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 font-sans font-bold whitespace-nowrap">
+                                              {t('No Stock Item')}
+                                            </span>
+                                          ) : (
+                                            <span className="whitespace-nowrap">
+                                              · {t('Stock')}:{' '}
+                                              <span className={`ltr-keep font-semibold ${m.availableStock <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                                                {m.availableStock}
+                                              </span>
+                                            </span>
+                                          )}
                                         </div>
                                       </div>
                                       <div className="flex items-center gap-1.5 shrink-0">
-                                        <div className="text-right font-mono tabular-nums leading-tight ltr-keep">
+                                        <div className="text-right font-mono tabular-nums leading-tight ltr-keep whitespace-nowrap">
                                           <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
                                             {t('Cost')}: {canViewCost ? `${activeCurrency} ${mCost.toFixed(2)}` : MASKED_COST_TEXT}
                                             {canViewPricePoints && mPriceCode ? ` (${mPriceCode})` : ''}
@@ -3612,7 +3760,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             {t('Sell')}: {m.sellingPrice > 0 ? `${activeCurrency} ${m.sellingPrice.toFixed(0)}` : '—'}
                                           </div>
                                         </div>
-                                        {!m.isNoStockService && (
+                                        {!mIsNoStock && (
                                           <button
                                             type="button"
                                             onMouseDown={(ev) => {

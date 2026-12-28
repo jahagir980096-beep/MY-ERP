@@ -1893,9 +1893,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     setSelectedUid(matchedProd.uid);
                     setMobileDetailOpen(true);
                   }
+                  const isHitNoStock = Boolean(
+                    matchedProd?.noStockServiceWork ||
+                      hit.product.isNoStockService ||
+                      hit.product.itemType === 'no_stock_service' ||
+                      Number(hit.product.availableStock) >= 999999
+                  );
                   setFeedback({
                     type: 'ok',
-                    text: `${hit.product.nameEn} • ${t('Available Stock')}: ${matchedProd ? matchedProd.availableStockQty : hit.product.availableStock}`,
+                    text: isHitNoStock
+                      ? `${hit.product.nameEn} • ${t('No Stock Item')}`
+                      : `${hit.product.nameEn} • ${t('Available Stock')}: ${matchedProd ? matchedProd.availableStockQty : hit.product.availableStock}`,
                   });
                 } else if (filteredProducts.length > 0) {
                   setSelectedUid(filteredProducts[0].uid);

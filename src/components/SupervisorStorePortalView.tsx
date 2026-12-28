@@ -86,7 +86,6 @@ import {
   resolveClosingPaymentBreakdown,
   resolveSupervisorStoreHeader,
   resolveUserBranchScope,
-  resolveVoucherSerialNumber,
   roundMoney,
 } from '../services/supervisorDriverStoreService';
 import { OfficialCashVoucherModal, type VoucherTemplateStyle } from './OfficialCashVoucherModal';
@@ -256,6 +255,8 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
   newEntryModeRef.current = newEntryMode;
   const [selectedDate, setSelectedDate] = useState(() => getQatarDateTimeParts().date);
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [voucherCvSearch, setVoucherCvSearch] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // 3-Mode Admin Branch Permission Scope (supports Admin inspecting a specific Supervisor)
@@ -1145,6 +1146,53 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
     [selectedBranchCheckedEntries],
   );
 
+  const matchesVoucherQuery = (v: DailyCashVoucher, rawQuery: string): boolean => {
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) return true;
+    const compactQ = q.replace(/[\s-]+/g, '');
+    const vNo = String(v.voucherNumber || '').toLowerCase();
+    const compactVNo = vNo.replace(/[\s-]+/g, '');
+    if (vNo.includes(q) || (compactQ.length > 0 && compactVNo.includes(compactQ))) return true;
+    if (String(v.branchName || '').toLowerCase().includes(q)) return true;
+    if (String(v.driverName || '').toLowerCase().includes(q)) return true;
+    if (String(v.salesmanName || '').toLowerCase().includes(q)) return true;
+    if (String(v.closingRefNumber || '').toLowerCase().includes(q)) return true;
+    if (String(v.collectionRefNumber || '').toLowerCase().includes(q)) return true;
+    if (String(v.voucherDate || '').toLowerCase().includes(q)) return true;
+    if (String(v.remarks || '').toLowerCase().includes(q)) return true;
+    if (
+      (v.includedReceiveDetails || []).some(
+        (d) =>
+          String(d.closingRefNumber || '').toLowerCase().includes(q) ||
+          String(d.receiveRefNumber || '').toLowerCase().includes(q),
+      )
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  // Global CV Number / Branch search across all authorized branches (strictly branch-scope isolated)
+  const globalMatchedVouchers = useMemo(() => {
+    const q = searchTerm.trim();
+    if (!q) return [];
+    const qLower = q.toLowerCase();
+    const compactQ = qLower.replace(/[\s-]+/g, '');
+    return allAuthorizedVouchers
+      .filter((v) => matchesVoucherQuery(v, q))
+      .sort((a, b) => {
+        const aNo = String(a.voucherNumber || '').toLowerCase();
+        const bNo = String(b.voucherNumber || '').toLowerCase();
+        const aExact = aNo === qLower || aNo.replace(/[\s-]+/g, '') === compactQ ? 1 : 0;
+        const bExact = bNo === qLower || bNo.replace(/[\s-]+/g, '') === compactQ ? 1 : 0;
+        if (bExact !== aExact) return bExact - aExact;
+        const aNoHit = aNo.includes(qLower) || aNo.replace(/[\s-]+/g, '').includes(compactQ) ? 1 : 0;
+        const bNoHit = bNo.includes(qLower) || bNo.replace(/[\s-]+/g, '').includes(compactQ) ? 1 : 0;
+        if (bNoHit !== aNoHit) return bNoHit - aNoHit;
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+  }, [allAuthorizedVouchers, searchTerm]);
+
   // Strictly branch-isolated vouchers & remaining un-received closing balances for the selected branch card
   const selectedBranchAllVouchers = useMemo(() => {
     if (!selectedBranchLedger) return [];
@@ -1153,6 +1201,17 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
       .filter((v) => resolveCanonBranch(v.branchId) === targetCanon)
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   }, [selectedBranchLedger, scopedVouchers, resolveCanonBranch]);
+
+  const filteredCompletedVouchers = useMemo(() => {
+    const activeQ = voucherCvSearch.trim() || searchTerm.trim();
+    if (!activeQ) return selectedBranchAllVouchers;
+    const branchMatches = selectedBranchAllVouchers.filter((v) => matchesVoucherQuery(v, activeQ));
+    if (branchMatches.length > 0) return branchMatches;
+    // If searching a CV number that belongs to another authorized branch, surface it cleanly
+    return allAuthorizedVouchers
+      .filter((v) => matchesVoucherQuery(v, activeQ))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }, [selectedBranchAllVouchers, allAuthorizedVouchers, voucherCvSearch, searchTerm]);
 
   const selectedBranchCompletedCount = useMemo(
     () => selectedBranchAllVouchers.filter((v) => v.approvalStatus !== 'cancelled').length,
@@ -2404,10 +2463,104 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                   <input
                     type="text"
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder={t('Search branch / voucher...')}
-                    className="pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
+                    onFocus={() => setSearchDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setSearchDropdownOpen(false), 180)}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                      setSearchDropdownOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setSearchDropdownOpen(false);
+                      } else if (e.key === 'Enter' && globalMatchedVouchers.length > 0) {
+                        e.preventDefault();
+                        setDetailVoucher(globalMatchedVouchers[0]);
+                        setSearchDropdownOpen(false);
+                      }
+                    }}
+                    placeholder={t('Search CV No. / Branch...')}
+                    className="pl-8 pr-7 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-full sm:w-60 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
                   />
+                  {searchTerm.trim() && (
+                    <button
+                      type="button"
+                      onMouseDown={(ev) => ev.preventDefault()}
+                      onClick={() => {
+                        setSearchTerm('');
+                        setSearchDropdownOpen(false);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      aria-label="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {searchDropdownOpen && searchTerm.trim().length > 0 && (
+                    <div className="absolute right-0 top-full mt-1 w-[min(440px,92vw)] max-h-80 overflow-y-auto z-50 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800/80 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                        <span>{t('CV Voucher Search Results')}</span>
+                        <span>{globalMatchedVouchers.length}</span>
+                      </div>
+                      {globalMatchedVouchers.length === 0 ? (
+                        <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                          {t('No matching CV voucher found for')} "{searchTerm.trim()}"
+                        </div>
+                      ) : (
+                        globalMatchedVouchers.slice(0, 12).map((v) => {
+                          const isCancelled = v.approvalStatus === 'cancelled';
+                          return (
+                            <div
+                              key={v.id}
+                              onMouseDown={(ev) => ev.preventDefault()}
+                              onClick={() => {
+                                setDetailVoucher(v);
+                                setSearchDropdownOpen(false);
+                              }}
+                              className="px-3 py-2 hover:bg-[#8E335C]/[0.06] dark:hover:bg-slate-800 cursor-pointer flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-mono font-extrabold text-[#78284C] dark:text-rose-200">
+                                    {v.voucherNumber}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold uppercase ${
+                                      isCancelled
+                                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {isCancelled ? t('CANCELLED') : t('COMPLETED')}
+                                  </span>
+                                </div>
+                                <div className="text-[10.5px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                                  {v.branchName} • {v.voucherDate} {v.voucherTime}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                                  {normalizeCurrencyCode(erpStore.settings?.currency)} {roundMoney(v.supervisorReceivedAmount).toFixed(2)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onMouseDown={(ev) => ev.preventDefault()}
+                                  onClick={(ev) => {
+                                    ev.stopPropagation();
+                                    setPreviewTemplate('official_bilingual');
+                                    setPreviewVoucher(v);
+                                    setSearchDropdownOpen(false);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-[#8E335C] hover:bg-[#78284C] text-white text-[10px] font-bold"
+                                >
+                                  {t('Print')}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -3014,8 +3167,7 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                         )}
                       </div>
                       <div className="space-y-1 text-[11px]">
-                        <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Serial No:')}</span><strong className="font-black text-red-600 tabular-nums">No. {resolveVoucherSerialNumber(latestActiveVoucher)}</strong></div>
-                        <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Voucher No:')}</span><strong className="font-mono">{latestActiveVoucher.voucherNumber}</strong></div>
+                        <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Voucher No:')}</span><strong className="font-mono font-black text-[#7D1747] dark:text-rose-200 tabular-nums">{latestActiveVoucher.voucherNumber}</strong></div>
                         <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Date:')}</span><strong>{latestActiveVoucher.voucherDate}</strong></div>
                         <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Branch:')}</span><strong className="truncate">{latestActiveVoucher.branchName}</strong></div>
                         <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Salesman:')}</span><strong className="truncate">{latestActiveVoucher.salesmanName}</strong></div>
@@ -4635,9 +4787,31 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                               {t('Completed Vouchers')} ({selectedBranchCompletedCount})
                             </h3>
-                            <span className="text-[11px] text-slate-500">
-                              {t('Click any row or View to open full Voucher & Bills')}
-                            </span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <div className="relative">
+                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={voucherCvSearch}
+                                  onChange={(e) => setVoucherCvSearch(e.target.value)}
+                                  placeholder={t('Search CV No. (e.g. CV-2026-0008)...')}
+                                  className="pl-8 pr-7 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs w-56 focus:outline-none focus:ring-2 focus:ring-[#C06C92]"
+                                />
+                                {voucherCvSearch.trim() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setVoucherCvSearch('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                                    aria-label="Clear CV search"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-500">
+                                {t('Click any row or View to open full Voucher & Bills')}
+                              </span>
+                            </div>
                           </div>
                           <div className="overflow-x-auto">
                             <table className="w-full min-w-[700px] text-xs">
@@ -4653,16 +4827,20 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {selectedBranchAllVouchers.length === 0 ? (
+                                {filteredCompletedVouchers.length === 0 ? (
                                   <tr>
                                     <td colSpan={7} className="px-4 py-7 text-center text-slate-500 dark:text-slate-400">
-                                      {t('No completed vouchers yet for')} {selectedBranchLedger.branchName}.
+                                      {voucherCvSearch.trim() || searchTerm.trim()
+                                        ? `${t('No matching CV voucher found for')} "${voucherCvSearch.trim() || searchTerm.trim()}".`
+                                        : `${t('No completed vouchers yet for')} ${selectedBranchLedger.branchName}.`}
                                     </td>
                                   </tr>
                                 ) : (
-                                  selectedBranchAllVouchers.map((v, idx) => {
+                                  filteredCompletedVouchers.map((v, idx) => {
                                     const isCancelled = v.approvalStatus === 'cancelled';
                                     const billCount = resolveVoucherBillCount(v);
+                                    const isOtherBranchMatch =
+                                      resolveCanonBranch(v.branchId) !== resolveCanonBranch(selectedBranchLedger.branchId);
                                     return (
                                       <tr
                                         key={v.id}
@@ -4678,12 +4856,14 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                                           <div className="font-mono font-bold text-[#78284C] dark:text-rose-200">
                                             {v.voucherNumber}
                                           </div>
-                                          <div className="text-[10px] text-slate-400">
-                                            No. {resolveVoucherSerialNumber(v)}
-                                            {v.isBranchClosingVoucher && (
-                                              <span className="ml-1.5 text-[#8E335C]">{t('Combined')}</span>
-                                            )}
-                                          </div>
+                                          {(v.isBranchClosingVoucher || isOtherBranchMatch) && (
+                                            <div className="text-[10px] text-slate-500 flex items-center gap-1.5">
+                                              {isOtherBranchMatch && <span>{v.branchName}</span>}
+                                              {v.isBranchClosingVoucher && (
+                                                <span className="text-[#8E335C]">{t('Combined')}</span>
+                                              )}
+                                            </div>
+                                          )}
                                         </td>
                                         <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
                                           {v.voucherDate} {v.voucherTime}
@@ -7059,9 +7239,6 @@ export const SupervisorStorePortalView: React.FC<SupervisorStorePortalViewProps>
                     <h3 className="text-sm sm:text-base font-black tracking-tight">
                       {dv.voucherNumber}
                     </h3>
-                    <span className="text-[11px] font-mono bg-white/20 px-2 py-0.5 rounded">
-                      No. {resolveVoucherSerialNumber(dv)}
-                    </span>
                     <span
                       className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                         isCancelled ? 'bg-rose-200 text-rose-900' : 'bg-emerald-200 text-emerald-950'

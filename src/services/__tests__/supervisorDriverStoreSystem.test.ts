@@ -1380,7 +1380,8 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       expect(modalSrc).toContain('Thermal POS Paper Layout');
       expect(modalSrc).toContain("printerTarget === 'thermal_76mm' ? '72mm'");
       expect(modalSrc).toContain('html, body { width: ${contentWidthMm}; max-width: ${contentWidthMm};');
-      expect(modalSrc).toContain('resolveVoucherSerialNumber(voucher)');
+      expect(modalSrc).toContain('{voucher.voucherNumber}');
+      expect(modalSrc).not.toContain('Serial No.');
       expect(modalSrc).toContain('flex-1 min-h-0');
 
       // 2. Desktop mouse wheel scrolling fix (overflow-x: clip + bounded h-[100dvh] / h-full portals)
@@ -1389,10 +1390,11 @@ describe('MY ERP SHOP — Complete Supervisor, Driver & Store Management System 
       expect(supSrc).toContain('className="h-full flex flex-col overflow-hidden');
       expect(drvSrc).toContain('className="h-full flex flex-col overflow-hidden');
 
-      // 3. Single-branch selector inside Branch Stock Checking + clean serial in Module 9
+      // 3. Single-branch selector inside Branch Stock Checking + CV Number search in Supervisor Portal
       expect(supSrc).toContain('stockSelectedBranchId');
       expect(supSrc).toContain('effectiveStockBranchId');
-      expect(supSrc).toContain('resolveVoucherSerialNumber(v)');
+      expect(supSrc).toContain('voucherCvSearch');
+      expect(supSrc).toContain('globalMatchedVouchers');
 
       // 4. Dashboard right-side voucher card must NOT be stuck/sticky while scrolling + easy 3-step guide & 1-tap notification actions
       expect(supSrc).not.toContain('sticky top-16');
