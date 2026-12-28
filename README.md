@@ -2,9 +2,9 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.17`
-- **Build Number:** `20261227.11017`
-- **Release Date:** `2026-12-27`
+- **Current Version:** `v1.10.18`
+- **Build Number:** `20261228.11018`
+- **Release Date:** `2026-12-28`
 - **Channel:** `stable`
 
 ## Key Capabilities
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.18 (Build 20261228.11018) — 2026-12-28
+- Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
 
 ### v1.10.17 (Build 20261227.11017) — 2026-12-27
 - Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.9 (Build 20261207.109) — 2026-12-07
 - Automatic Idempotent Historical Data Migration across all branches with pre-migration backup & rollback; Premium Unified Print Design with auto serial numbering (No., Item Name / Product Name, Description / Model, Qty, Price, Discount, Amount) & Zebra GC420t / Epson TM-U220 preservation; ATM Card Whole-QAR Half-Up NET BALANCE Rounding & Cash Closing Synchronization + Actual NET Display across Invoice List, Reports & Admin Portal; Complete Microsoft Access (.mdb) Multi-Table Import & Manual Column Mapping; Online Update ZIP Relaunch & Cache-Busting Fix; Desktop & Mobile Recent Features Functionality Fixes.
-
-### v1.0.8 (Build 20261207.108) — 2026-12-07
-- Premium Mobile App UI/UX Redesign + Single-Screen Mobile POS, Premium Admin Portal (Desktop + Mobile), All Branches View-Only Overview & Full Branch Working Mode, Back Button & Navigation History System (Desktop + Mobile + Browser/Android Back), Super Admin Global Access & Firestore Protection, Per-Item Distributor Tracking & Zebra GC420t High-Clarity English/Arabic Barcode Printing.
