@@ -536,15 +536,11 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
       ? ''
       : (brand === '__OTHER__' ? customBrand : brand).trim();
   const liveResolvedRam =
-    activeCatalogCategory === 'watch' ||
-    activeCatalogCategory === 'general_accessories' ||
-    activeCatalogCategory === 'no_stock_service'
+    activeCatalogCategory !== 'mobile'
       ? ''
       : (ram === '__MANUAL__' ? customRam : ram).trim();
   const liveResolvedStorage =
-    activeCatalogCategory === 'watch' ||
-    activeCatalogCategory === 'general_accessories' ||
-    activeCatalogCategory === 'no_stock_service'
+    activeCatalogCategory !== 'mobile'
       ? ''
       : (storage === '__MANUAL__' ? customStorage : storage).trim();
 
@@ -604,9 +600,9 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
           ? ''
           : (brand === '__OTHER__' ? customBrand : brand).trim() || 'Generic';
       const resolvedRam =
-        isWatch || isGeneralAcc || isNoStockCat ? '' : (ram === '__MANUAL__' ? customRam : ram).trim();
+        mappedCategoryType !== 'mobile' ? '' : (ram === '__MANUAL__' ? customRam : ram).trim();
       const resolvedStorage =
-        isWatch || isGeneralAcc || isNoStockCat
+        mappedCategoryType !== 'mobile'
           ? ''
           : (storage === '__MANUAL__' ? customStorage : storage).trim();
       const resolvedColor =
@@ -728,7 +724,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
         const resolvedMinAlert = isWatch ? 2 : isServiceNoStock ? 0 : Math.max(0, Number(minStockAlert) || 0);
         const resolvedWarranty = isWatch ? '' : warrantyPeriod.trim() || '';
         const resolvedStorageRam =
-          isWatch || isGeneralAcc || isNoStockCat
+          mappedCategoryType !== 'mobile'
             ? undefined
             : [resolvedStorage, resolvedRam].filter(Boolean).join(' / ') || undefined;
 
@@ -737,7 +733,7 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
           {
             branchId: saveBranchId,
             categoryType: mappedCategoryType,
-            deviceType: isWatch || isGeneralAcc || isNoStockCat ? '' : deviceType || '',
+            deviceType: mappedCategoryType === 'mobile' ? deviceType || '' : '',
             nameEn: savedTitle,
             localName: resolvedLocal,
             brand: resolvedBrand,
@@ -1155,6 +1151,12 @@ export const UnifiedAddProductModal: React.FC<UnifiedAddProductModalProps> = ({
                       setNoStockServiceWork(false);
                       setNoStockWorkKind('service_work');
                       setNoStockTargetCategory('repairing');
+                      setDeviceType('');
+                      setRam('');
+                      setCustomRam('');
+                      setStorage('');
+                      setCustomStorage('');
+                      setImei1('');
                       setWarrantyPeriod('30 Days');
                       if (!brand || WATCH_BRAND_PRESETS.includes(brand)) {
                         setBrand(managedBrands[0] || 'Samsung');

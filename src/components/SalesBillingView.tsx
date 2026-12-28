@@ -2389,6 +2389,84 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     if (cancelConfirmModalOpen) {
       return;
     }
+    if (confirmPostModal.open) {
+      if (e.repeat) return;
+      const activeAction = (document.activeElement as HTMLElement | null)?.getAttribute('data-confirm-post-action');
+      if (e.key === 'Escape' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setConfirmPostModal({ open: false });
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextSelector =
+          activeAction === 'no' ? '[data-confirm-post-action="yes"]' : '[data-confirm-post-action="no"]';
+        (document.querySelector(nextSelector) as HTMLElement | null)?.focus();
+      } else if (e.key === 'Enter' || e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (e.key === 'Enter' && activeAction === 'no') {
+          setConfirmPostModal({ open: false });
+        } else if (!isPosting) {
+          executeCheckout('posted', confirmPostModal.passwordOverride, confirmPostModal.lossReason);
+        }
+      }
+      return;
+    }
+    if (printPromptInvoice) {
+      if (e.repeat) return;
+      const activeAction = (document.activeElement as HTMLElement | null)?.getAttribute('data-print-prompt-action');
+      if (e.key === 'Escape' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setPrintPromptInvoice(null);
+        setTimeout(() => {
+          if (!isTouchOrMobileViewport()) {
+            scanRef.current?.focus();
+          }
+        }, 30);
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const inv = printPromptInvoice;
+        setPrintPromptInvoice(null);
+        setPreviewFormatOverride(undefined);
+        setPreviewInvoice(inv);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextSelector =
+          activeAction === 'no' ? '[data-print-prompt-action="yes"]' : '[data-print-prompt-action="no"]';
+        (document.querySelector(nextSelector) as HTMLElement | null)?.focus();
+      } else if (e.key === 'Enter' || e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (e.key === 'Enter' && activeAction === 'no') {
+          setPrintPromptInvoice(null);
+          setTimeout(() => {
+            if (!isTouchOrMobileViewport()) {
+              scanRef.current?.focus();
+            }
+          }, 30);
+        } else if (e.key === 'Enter' && activeAction === 'shop') {
+          const inv = printPromptInvoice;
+          setPrintPromptInvoice(null);
+          setQuickPrintCopyMode('shop');
+          setQuickPrintInvoice(inv);
+        } else {
+          const inv = printPromptInvoice;
+          setPrintPromptInvoice(null);
+          setQuickPrintCopyMode('customer');
+          setQuickPrintInvoice(inv);
+        }
+      }
+      return;
+    }
     const noOtherModalOpen =
       !newCustomerModal &&
       !itemsModalOpen &&
@@ -2605,6 +2683,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
     let zebraTs = 0;
     const listener = (e: KeyboardEvent) => {
       keydownHandlerRef.current(e);
+      if (e.defaultPrevented) return;
       if (belowCostModalOpenRef.current || tab !== 'pos' || isReadOnly || cameraModalOpen) return;
       const target = e.target as HTMLElement | null;
       const inEditable =
@@ -5892,23 +5971,26 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
               <span className="text-slate-600 dark:text-slate-400">{t('Total Bill')}:</span>
               <span className="font-black text-emerald-700 dark:text-emerald-400 ltr-keep">{erpStore.formatMoney(grandTotal, currency)}</span>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmPostModal({ open: false })}
-                className="min-h-[42px] px-5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold"
-              >
-                {t('No')}
-              </button>
+              <div className="flex justify-end gap-2 pt-2">
                 <button
-                type="button"
-                disabled={isPosting}
-                onClick={() => executeCheckout('posted', confirmPostModal.passwordOverride, confirmPostModal.lossReason)}
-                className="min-h-[42px] px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black disabled:opacity-50"
-              >
-                {isPosting ? t('Posting...') : t('Yes')}
-              </button>
-            </div>
+                  type="button"
+                  data-confirm-post-action="no"
+                  onClick={() => setConfirmPostModal({ open: false })}
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold"
+                >
+                  {t('No')}
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  data-confirm-post-action="yes"
+                  disabled={isPosting}
+                  onClick={() => executeCheckout('posted', confirmPostModal.passwordOverride, confirmPostModal.lossReason)}
+                  className="min-h-[42px] px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black disabled:opacity-50"
+                >
+                  {isPosting ? t('Posting...') : t('Yes')}
+                </button>
+              </div>
           </div>
         </div>
       )}
@@ -5925,7 +6007,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
           setQuickPrintInvoice(inv);
         };
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
               <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-black text-base">
                 <Printer className="w-5 h-5" />
@@ -5942,6 +6024,8 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     <button
                       type="button"
+                      autoFocus
+                      data-print-prompt-action="yes"
                       onClick={() => triggerPromptDirectCopy('customer')}
                       className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-black flex items-center justify-center gap-1"
                     >
@@ -5950,6 +6034,7 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                     </button>
                     <button
                       type="button"
+                      data-print-prompt-action="shop"
                       onClick={() => triggerPromptDirectCopy('shop')}
                       className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-[11px] font-bold flex items-center justify-center gap-1"
                     >
@@ -5959,35 +6044,39 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
                   </div>
                 </div>
               )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPrintPromptInvoice(null);
-                    setTimeout(() => {
-                      if (!isTouchOrMobileViewport()) {
-                        scanRef.current?.focus();
-                      }
-                    }, 30);
-                  }}
-                  className="min-h-[42px] px-5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold"
-                >
-                  {t('No')}
-                </button>
-                {!isCardPromptInv && (
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
+                  {t('Enter: Direct Print • F8: Preview • Esc: No')}
+                </span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    data-print-prompt-action="no"
                     onClick={() => {
-                      const inv = printPromptInvoice;
                       setPrintPromptInvoice(null);
-                      setPreviewInvoice(inv);
+                      setTimeout(() => {
+                        if (!isTouchOrMobileViewport()) {
+                          scanRef.current?.focus();
+                        }
+                      }, 30);
                     }}
-                    className="min-h-[42px] px-6 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black flex items-center gap-1.5"
+                    className="min-h-[42px] px-5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold"
                   >
-                    <Printer className="w-4 h-4" />
-                    {t('Yes')}
+                    {t('No')}
                   </button>
-                )}
+                  {!isCardPromptInv && (
+                    <button
+                      type="button"
+                      autoFocus
+                      data-print-prompt-action="yes"
+                      onClick={() => triggerPromptDirectCopy('customer')}
+                      className="min-h-[42px] px-6 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black flex items-center gap-1.5"
+                    >
+                      <Printer className="w-4 h-4" />
+                      {t('Yes')}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -6827,6 +6916,11 @@ export const SalesBillingView: React.FC<SalesBillingViewProps> = ({
           onClose={() => {
             setQuickPrintInvoice(null);
             setQuickPrintCopyMode(undefined);
+            setTimeout(() => {
+              if (!isTouchOrMobileViewport()) {
+                scanRef.current?.focus();
+              }
+            }, 30);
           }}
           invoice={quickPrintInvoice}
           type="sale"

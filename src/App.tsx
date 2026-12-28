@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -712,10 +713,18 @@ export default function App() {
     const unsubscribeCloseBlocked = desktopBridge?.onCloseBlockedWhileLoggedIn
       ? desktopBridge.onCloseBlockedWhileLoggedIn(() => {
           if (currentUser && !logoutInProgressRef.current) {
+            setLocalBackupState('idle');
+            setCloudBackupState('idle');
+            setLogoutFallbackReady(false);
+            setLogoutStageMessage('');
+            setExitFolderPwdModalOpen(false);
+            setExitFolderPwdInput('');
+            setExitFolderPwdError(null);
             setLogoutNotice(
               t('Please logout first before closing MY ERP SHOP. Direct X close is locked while logged in.')
             );
             setLogoutModalOpen(true);
+            void getSavedLocalBackupFolder().then(setExitLocalFolder).catch(() => {});
           }
         })
       : undefined;
@@ -1578,19 +1587,20 @@ export default function App() {
       // Step 1B: Guaranteed Local Full ZIP Backup (database.json + verified Excel .xlsx inside one .zip)
       const jsonSnapshot = erpStore.exportFullDatabase();
       const backupFileName = buildZipBackupFileName('MY_ERP_SHOP_ExitBackup');
+      const isElectronDiskBackupCapable = Boolean(getDesktopExcelBackupBridge()?.saveBackupFile);
       const localRes = await withBoundedTimeout(
         writeZipBackupToLocalFolder(jsonSnapshot, {
-          allowDownloadFallback: true,
+          allowDownloadFallback: !isElectronDiskBackupCapable,
           requestPermissionIfNeeded: true,
           fileName: backupFileName,
           trigger: 'exit',
         }),
-        14000,
+        30000,
         {
           ok: false,
           mode: 'skipped' as const,
           fileName: backupFileName,
-          message: 'Folder write timed out — falling back to automatic ZIP download.',
+          message: 'Folder write timed out — trying safe silent local backup.',
         }
       );
 
@@ -1599,8 +1609,25 @@ export default function App() {
         localMode = localRes.mode;
         localFileName = localRes.fileName || backupFileName;
         localFolderName = localRes.folderName || '';
+      } else if (isElectronDiskBackupCapable) {
+        // Electron Desktop: NEVER pop up a Windows Save As dialog on Exit — persist silently to local PC disk backup instead
+        try {
+          const silentRes = await withBoundedTimeout(
+            saveSilentLocalAutoBackup(jsonSnapshot, backupFileName.replace(/\.zip$/i, '.json')),
+            8000,
+            { ok: false, mode: 'skipped' as const, fileName: backupFileName, message: '' }
+          );
+          if (silentRes.ok) {
+            localDone = true;
+            localMode = silentRes.mode;
+            localFileName = silentRes.fileName || backupFileName;
+            localFolderName = silentRes.folderName || '';
+          }
+        } catch {
+          localDone = false;
+        }
       } else {
-        // Explicit guaranteed local ZIP download fallback so local backup never skips
+        // Web browser fallback so local backup never skips
         try {
           const { zipBytes } = await buildFullBackupZipBytes(jsonSnapshot, { trigger: 'exit' });
           triggerLocalZipDownload(backupFileName, zipBytes);
@@ -1781,7 +1808,7 @@ export default function App() {
                 {t('Local Backup Folder')}
               </div>
               <div className="font-mono font-bold text-slate-900 dark:text-white truncate mt-0.5 ltr-keep">
-                {exitLocalFolder?.hasHandle && exitLocalFolder.folderName
+                {exitLocalFolder?.folderName
                   ? exitLocalFolder.folderName
                   : t('Automatic PC Download (No folder chosen)')}
               </div>
@@ -1940,63 +1967,77 @@ export default function App() {
           </div>
         </div>
 
-        {exitFolderPwdModalOpen && currentUser && (
-          <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-            <form
-              onSubmit={handleConfirmExitFolderPassword}
-              className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-3"
-            >
-              <div className="flex items-center gap-2 text-slate-900 dark:text-white">
-                <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-black">{t('Backup Folder Locked')}</h4>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {t('Enter your login password')} ({currentUser.name}) {t('to change the backup folder.')}
-                  </p>
-                </div>
-              </div>
-              <input
-                type="password"
-                autoFocus
-                value={exitFolderPwdInput}
-                onChange={(e) => {
-                  setExitFolderPwdInput(e.target.value);
+        {exitFolderPwdModalOpen &&
+          currentUser &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[220] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setExitFolderPwdModalOpen(false);
+                  setExitFolderPwdInput('');
                   setExitFolderPwdError(null);
-                }}
-                placeholder={t('Enter your login password...')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
-              {exitFolderPwdError && (
-                <div className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{exitFolderPwdError}</span>
+                }
+              }}
+            >
+              <form
+                onSubmit={handleConfirmExitFolderPassword}
+                className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-black">{t('Backup Folder Locked')}</h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {t('Enter your login password')} ({currentUser.name}) {t('to change the backup folder.')}
+                    </p>
+                  </div>
                 </div>
-              )}
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExitFolderPwdModalOpen(false);
-                    setExitFolderPwdInput('');
+                <input
+                  type="password"
+                  autoFocus
+                  value={exitFolderPwdInput}
+                  onChange={(e) => {
+                    setExitFolderPwdInput(e.target.value);
                     setExitFolderPwdError(null);
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center gap-1.5"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  {t('Unlock & Change Folder')}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+                  placeholder={t('Enter your login password...')}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                {exitFolderPwdError && (
+                  <div className="text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{exitFolderPwdError}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExitFolderPwdModalOpen(false);
+                      setExitFolderPwdInput('');
+                      setExitFolderPwdError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                  >
+                    {t('Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    {t('Unlock & Change Folder')}
+                  </button>
+                </div>
+              </form>
+            </div>,
+            document.body
+          )}
       </div>
     ) : null;
 

@@ -1057,7 +1057,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       : type;
     setCatType(normalizedCat);
     setDeviceType(
-      normalizedCat === 'watch' || normalizedCat === 'normal_stock' || normalizedCat === 'no_stock_service'
+      normalizedCat !== 'mobile'
         ? ''
         : item.deviceType === 'Android' || item.deviceType === 'Keypad' || item.deviceType === 'iPhone'
         ? item.deviceType
@@ -1114,8 +1114,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setImei1(type === 'mobile' ? item.imei1 || '' : '');
     const ramPresets = ['2GB', '3GB', '4GB', '6GB', '8GB', '12GB', '16GB'];
     const storagePresets = ['32GB', '64GB', '128GB', '256GB', '512GB', '1TB'];
-    const rVal = (item.ram || '').trim();
-    const rawStorage = (item.storage || '').trim();
+    const rVal = normalizedCat === 'mobile' ? (item.ram || '').trim() : '';
+    const rawStorage = normalizedCat === 'mobile' ? (item.storage || '').trim() : '';
     const sVal = rawStorage && rawStorage.toLowerCase() !== 'standard' ? rawStorage : '';
     if (!rVal || rVal.toLowerCase() === 'none') {
       setRam('');
@@ -1382,15 +1382,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       ? ''
       : (brand === '__OTHER__' ? customBrand : brand).trim();
   const modalLiveRam =
-    modalCatalogCategory === 'watch' ||
-    modalCatalogCategory === 'general_accessories' ||
-    modalCatalogCategory === 'no_stock_service'
+    modalCatalogCategory !== 'mobile'
       ? ''
       : (ram === '__MANUAL__' ? customRam : ram).trim();
   const modalLiveStorage =
-    modalCatalogCategory === 'watch' ||
-    modalCatalogCategory === 'general_accessories' ||
-    modalCatalogCategory === 'no_stock_service'
+    modalCatalogCategory !== 'mobile'
       ? ''
       : (storage === '__MANUAL__' ? customStorage : storage).trim();
 
@@ -1441,8 +1437,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       : isGeneralAcc
       ? (brand === '__OTHER__' ? customBrand : brand).trim()
       : (brand === '__OTHER__' ? customBrand : brand).trim() || 'Generic';
-    const resolvedRam = isWatch || isGeneralAcc || isNoStockCat ? '' : (ram === '__MANUAL__' ? customRam : ram).trim();
-    const resolvedStorage = isWatch || isGeneralAcc || isNoStockCat ? '' : (storage === '__MANUAL__' ? customStorage : storage).trim();
+    const resolvedRam = mappedCategoryType !== 'mobile' ? '' : (ram === '__MANUAL__' ? customRam : ram).trim();
+    const resolvedStorage = mappedCategoryType !== 'mobile' ? '' : (storage === '__MANUAL__' ? customStorage : storage).trim();
     const resolvedColor = isNoStockCat
       ? ''
       : mappedCategoryType === 'mobile' && !mobileColorEnabled
@@ -1548,7 +1544,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           sourceItemIds: editingExcludeIds,
           branchId: saveBranchId,
           categoryType: mappedCategoryType,
-          deviceType: isWatch || isGeneralAcc || isNoStockCat ? '' : deviceType || '',
+          deviceType: mappedCategoryType === 'mobile' ? deviceType || '' : '',
           nameEn: savedTitle,
           localName: resolvedLocal,
           brand: resolvedBrand,
@@ -1558,7 +1554,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           imei1: mappedCategoryType === 'mobile' ? imei1.trim() : undefined,
           ram: resolvedRam,
           storage: resolvedStorage,
-          storageRam: isWatch || isGeneralAcc || isNoStockCat ? undefined : [resolvedStorage, resolvedRam].filter(Boolean).join(' / ') || undefined,
+          storageRam: mappedCategoryType !== 'mobile' ? undefined : [resolvedStorage, resolvedRam].filter(Boolean).join(' / ') || undefined,
           color: resolvedColor || undefined,
           subCategory: isGeneralAcc
             ? subCategory || managedAccessorySubCategories[0] || 'Other Accessories'
@@ -3680,6 +3676,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                           setNoStockServiceWork(false);
                           setNoStockWorkKind('service_work');
                           setNoStockTargetCategory('repairing');
+                          setDeviceType('');
+                          setRam('');
+                          setCustomRam('');
+                          setStorage('');
+                          setCustomStorage('');
+                          setImei1('');
                           setWarrantyPeriod('30 Days');
                           if (!brand || WATCH_BRAND_PRESETS.includes(brand)) {
                             setBrand(managedBrands[0] || 'Samsung');

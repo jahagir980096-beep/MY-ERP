@@ -1157,6 +1157,79 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('erp:excel-backup:get-folder', async (event) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
+    try {
+      const cfg = resolveExcelBackupConfig();
+      const defaultUserData = app.getPath('userData');
+      const hasCustomFolder = Boolean(cfg.folderLocked && (cfg.baseDir !== defaultUserData || cfg.folderMissing));
+      const folderPath = path.join(cfg.baseDir, 'MY_ERP_BACKUPS');
+      return {
+        ok: true,
+        folderPath,
+        baseDir: cfg.baseDir,
+        hasCustomFolder,
+        folderLocked: cfg.folderLocked,
+        folderMissing: cfg.folderMissing,
+        missingFolderPath: cfg.missingFolderPath,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to read backup folder config.',
+      };
+    }
+  });
+
+  ipcMain.handle('erp:excel-backup:save-file', async (event, payload) => {
+    if (!isAuthorizedMainWindowSender(event)) {
+      return { ok: false, error: 'Unauthorized IPC caller.' };
+    }
+    try {
+      const safePayload = payload && typeof payload === 'object' ? payload : {};
+      const rawName = typeof safePayload.fileName === 'string' ? safePayload.fileName.trim() : '';
+      const baseName = path.basename(rawName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 160);
+      if (!baseName || !/\.(zip|json|xlsx)$/i.test(baseName)) {
+        return { ok: false, error: 'Invalid backup file name.' };
+      }
+
+      let fileBuffer = null;
+      if (typeof safePayload.base64Content === 'string' && safePayload.base64Content.length > 0) {
+        fileBuffer = Buffer.from(safePayload.base64Content, 'base64');
+      } else if (typeof safePayload.textContent === 'string' && safePayload.textContent.length > 0) {
+        fileBuffer = Buffer.from(safePayload.textContent, 'utf8');
+      }
+      if (!fileBuffer || fileBuffer.length < 16 || fileBuffer.length > 200 * 1024 * 1024) {
+        return { ok: false, error: 'Invalid backup file payload size.' };
+      }
+
+      const cfg = resolveExcelBackupConfig();
+      const folderPath = path.join(cfg.baseDir, 'MY_ERP_BACKUPS');
+      fs.mkdirSync(folderPath, { recursive: true });
+      const finalPath = path.join(folderPath, baseName);
+      const tmpPath = `${finalPath}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+      fs.writeFileSync(tmpPath, fileBuffer);
+      fs.renameSync(tmpPath, finalPath);
+
+      return {
+        ok: true,
+        fileName: baseName,
+        folderPath,
+        diskPath: finalPath,
+        fileSizeBytes: fileBuffer.length,
+        folderMissing: cfg.folderMissing,
+        missingFolderPath: cfg.missingFolderPath,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to save backup file to folder.',
+      };
+    }
+  });
+
   ipcMain.on('erp:lifecycle:final-backup-done', (event, result) => {
     if (!isAuthorizedMainWindowSender(event)) return;
     if (typeof resolvePendingFinalBackup === 'function') {

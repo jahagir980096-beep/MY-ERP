@@ -267,6 +267,14 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       : categoryScope === 'repairing'
       ? 'service'
       : null;
+  const purchaseSearchScope: 'all' | 'mobile' | 'watch' | 'repairing' =
+    categoryScope === 'mobile'
+      ? 'mobile'
+      : categoryScope === 'watch'
+      ? 'watch'
+      : categoryScope === 'repairing'
+      ? 'repairing'
+      : 'all';
   const initialPurchaseType: TransactionType = lockedPurchaseType || 'mobile';
   const [purchaseType, setPurchaseType] = useState<TransactionType>(initialPurchaseType);
   const [subCategory, setSubCategory] = useState(
@@ -313,6 +321,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   const [activeRowIdx, setActiveRowIdx] = useState<number>(0);
   const [activeSuggestCell, setActiveSuggestCell] = useState<{ rowIdx: number; field: 'itemCode' | 'description' } | null>(null);
   const cellRefs = useRef<Record<string, HTMLInputElement | HTMLSelectElement | null>>({});
+  const gridScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Footer Summary Financials
   const activeCurrency = normalizeCurrencyCode(erpStore.settings?.currency);
@@ -1077,7 +1086,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
           e.preventDefault();
           const code = zebraBuffer.trim();
           zebraBuffer = '';
-          const scanHit = erpStore.resolveBarcodeScan(code, selectedBranchId, 'all', { includeZeroStock: true });
+          const scanHit = erpStore.resolveBarcodeScan(code, selectedBranchId, purchaseSearchScope, { includeZeroStock: true });
           const match = scanHit?.product;
           const mb = scanHit?.matchedBatch;
           const emptyIdx = rows.findIndex((r) => !r.description.trim() && !r.itemCode.trim());
@@ -1114,8 +1123,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                 color: match.itemType === 'mobile' && mobileColorEnabled ? cleanDisplayColor(mb?.color || (match.raw as any)?.color) : '',
                 warranty: mb?.warrantyPeriod || match.warrantyPeriod || erpStore.settings.defaultWarrantyPeriod || '1 Year',
                 distributorName: resolveProductDistributorName(mb?.distributorName || (match.raw as any)?.distributorName, (match.raw as any)?.supplierName || (match as any).supplierName),
-                storage: (match.raw as any)?.storage || match.storage || '',
-                ram: (match.raw as any)?.ram || match.ram || '',
+                storage: match.itemType === 'mobile' ? ((match.raw as any)?.storage || match.storage || '') : '',
+                ram: match.itemType === 'mobile' ? ((match.raw as any)?.ram || match.ram || '') : '',
                 availableStock: match.availableStock,
                 isNoStockService: Boolean(
                   match.isNoStockService ||
@@ -1438,7 +1447,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     if (!row) return;
     const codeQuery = row.barcode.trim() || row.itemCode.trim();
     if (codeQuery) {
-      const scanHit = erpStore.resolveBarcodeScan(codeQuery, selectedBranchId, 'all', { includeZeroStock: true });
+      const scanHit = erpStore.resolveBarcodeScan(codeQuery, selectedBranchId, purchaseSearchScope, { includeZeroStock: true });
       if (scanHit) {
         const p = scanHit.product;
         const mb = scanHit.matchedBatch;
@@ -1467,8 +1476,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
               mb?.distributorName || (p.raw as any)?.distributorName,
               (p.raw as any)?.supplierName || (p as any).supplierName
             ),
-          storage: row.storage || p.storage || '',
-          ram: row.ram || p.ram || '',
+          storage: p.itemType === 'mobile' ? (row.storage || p.storage || '') : '',
+          ram: p.itemType === 'mobile' ? (row.ram || p.ram || '') : '',
           availableStock: p.availableStock,
           isNoStockService: Boolean(
             p.isNoStockService ||
@@ -1579,19 +1588,26 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         return;
       }
     }
-    // Last editable column on the row: open/advance to next row and focus DIRECTLY on Item Name (description)
+    // Last editable column on the row: advance/add next row, scroll grid back to start, and focus first column (Item Code)
+    const focusRowStart = (targetIdx: number) => {
+      if (gridScrollRef.current) {
+        gridScrollRef.current.scrollLeft = 0;
+      }
+      const firstEl =
+        cellRefs.current[`${targetIdx}-itemCode`] ||
+        cellRefs.current[`${targetIdx}-barcode`] ||
+        cellRefs.current[`${targetIdx}-description`];
+      firstEl?.focus();
+      if (firstEl instanceof HTMLInputElement) firstEl.select();
+    };
     if (rowIdx === rows.length - 1) {
       const nextRow = createBlankRow();
       setRows((prev) => [...prev, nextRow]);
       setActiveRowIdx(rowIdx + 1);
-      setTimeout(() => {
-        const nameEl = cellRefs.current[`${rowIdx + 1}-description`] || cellRefs.current[`${rowIdx + 1}-itemCode`];
-        nameEl?.focus();
-      }, 25);
+      setTimeout(() => focusRowStart(rowIdx + 1), 25);
     } else {
       setActiveRowIdx(rowIdx + 1);
-      const nameEl = cellRefs.current[`${rowIdx + 1}-description`] || cellRefs.current[`${rowIdx + 1}-itemCode`];
-      nameEl?.focus();
+      focusRowStart(rowIdx + 1);
     }
   };
 
@@ -1754,6 +1770,20 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       const rowDiscForeign = Math.min(rowGrossForeign, roundMoney(Math.max(0, Number(r.discount) || 0)));
       const rowDiscQr = mulMoney(rowDiscForeign, effectiveCurrRate);
       const resolvedRowType: TransactionType = r.itemType || purchaseType;
+      const resolvedRowCategory =
+        resolvedRowType === 'mobile'
+          ? purchaseType === 'mobile'
+            ? subCategory
+            : 'Mobile Phones'
+          : resolvedRowType === 'watch'
+          ? purchaseType === 'watch'
+            ? subCategory
+            : 'Watches'
+          : r.isExpenseProduct
+          ? 'Shop Expense'
+          : purchaseType === 'service' || purchaseType === 'accessory'
+          ? subCategory
+          : 'Spare Parts';
       return {
         itemId: r.itemId || ('item-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5)),
         itemType: resolvedRowType,
@@ -1762,11 +1792,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         nameSecondary: localTranslated,
         localName: localTranslated,
         translations: multiTranslations,
-        category: subCategory,
+        category: resolvedRowCategory,
         brand: r.brand.trim() || 'Generic',
         model: r.model.trim() || r.description.trim(),
-        ram: r.ram?.trim() || undefined,
-        storage: r.storage?.trim() || undefined,
+        ram: resolvedRowType === 'mobile' ? (r.ram?.trim() || undefined) : undefined,
+        storage: resolvedRowType === 'mobile' ? (r.storage?.trim() || undefined) : undefined,
         color: r.isExpenseProduct
           ? undefined
           : resolvedRowType === 'mobile' && !mobileColorEnabled
@@ -2342,7 +2372,6 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
     let maxItemCodeLen = 10;
     let maxBarcodeLen = 12;
     let maxDescLen = 20;
-    let anyExpenseBtn = false;
 
     for (const r of rows) {
       const icLen = (r.itemCode || '').trim().length;
@@ -2353,18 +2382,11 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
       const descLen = (r.description || '').trim().length;
       if (descLen > maxDescLen) maxDescLen = descLen;
-
-      if (r.description.trim() || r.itemCode.trim() || r.barcode.trim() || r.isExpenseProduct) {
-        anyExpenseBtn = true;
-      }
     }
 
     const itemCodePx = Math.min(220, Math.max(106, Math.ceil(maxItemCodeLen * 7.5) + 22));
     const barcodePx = Math.min(220, Math.max(128, Math.ceil(maxBarcodeLen * 7.8) + 24));
-    const descriptionPx = Math.min(
-      520,
-      Math.max(240, Math.ceil(maxDescLen * 8.1) + (anyExpenseBtn ? 86 : 28))
-    );
+    const descriptionPx = Math.min(500, Math.max(220, Math.ceil(maxDescLen * 8.1) + 28));
 
     return { itemCodePx, barcodePx, descriptionPx };
   }, [rows]);
@@ -3146,7 +3168,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         const nextIdx = rows.length;
                         setRows([...rows, createBlankRow()]);
                         setActiveRowIdx(nextIdx);
-                        setTimeout(() => cellRefs.current[`${nextIdx}-itemCode`]?.focus(), 20);
+                        setTimeout(() => {
+                          if (gridScrollRef.current) gridScrollRef.current.scrollLeft = 0;
+                          cellRefs.current[`${nextIdx}-itemCode`]?.focus();
+                        }, 20);
                       }}
                       className="h-6 px-2.5 rounded-full bg-white hover:bg-[#FFD9E1] border border-[#DBC0C5] text-[#A4355D] dark:bg-black dark:hover:bg-neutral-800 dark:text-white dark:border-neutral-600 font-semibold text-[11px] leading-none flex items-center gap-1 shadow-2xs transition"
                     >
@@ -3158,6 +3183,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             </div>
 
             <div
+              ref={gridScrollRef}
               className={`purchase-grid-scroll ${activeSuggestCell ? 'pb-44' : ''}`}
             >
               <table className="w-full border-collapse text-[11px] leading-tight">
@@ -3338,7 +3364,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-mono text-slate-900 dark:text-white outline-none ltr-keep"
                           />
                           {!disabled && activeSuggestCell?.rowIdx === idx && activeSuggestCell.field === 'itemCode' && row.itemCode.trim().length > 0 && (() => {
-                            const matches = erpStore.searchProductsFast(row.itemCode, selectedBranchId, 'all', { includeZeroStock: true, limit: 15 });
+                            const matches = erpStore.searchProductsFast(row.itemCode, selectedBranchId, purchaseSearchScope, { includeZeroStock: true, limit: 15 });
                             if (matches.length === 0) return null;
                             return (
                               <div className={`absolute ${isRtl ? 'right-0' : 'left-0'} top-full mt-0.5 w-[min(580px,92vw)] z-50 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800`}>
@@ -3351,6 +3377,12 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                   const showSeparateCode =
                                     Boolean(m.productCode) &&
                                     (m.productCode || '').trim().toLowerCase() !== (m.barcode || '').trim().toLowerCase();
+                                  const mCatBadge =
+                                    m.itemType === 'mobile'
+                                      ? t('Mobile')
+                                      : m.itemType === 'watch'
+                                      ? t('Watch')
+                                      : m.category || (m.raw as any)?.category || t('Accessory');
                                   return (
                                   <div
                                     key={m.id}
@@ -3382,8 +3414,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           distributorName:
                                             row.distributorName?.trim() ||
                                             resolveProductDistributorName((m.raw as any)?.distributorName, (m.raw as any)?.supplierName),
-                                          storage: (m.raw as any)?.storage || m.storage || '',
-                                          ram: (m.raw as any)?.ram || m.ram || '',
+                                          storage: m.itemType === 'mobile' ? ((m.raw as any)?.storage || m.storage || '') : '',
+                                          ram: m.itemType === 'mobile' ? ((m.raw as any)?.ram || m.ram || '') : '',
                                           availableStock: m.availableStock,
                                           isNoStockService: mIsNoStock,
                                         });
@@ -3405,12 +3437,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                       <div className="font-semibold text-slate-900 dark:text-white break-words leading-snug">
                                         {formatProductDisplayName(
                                           m.nameEn,
-                                          m.ram || (m.raw as any)?.ram,
-                                          m.storage || (m.raw as any)?.storage,
-                                          (m.raw as any)?.storageRam
+                                          m.itemType === 'mobile' ? (m.ram || (m.raw as any)?.ram) : undefined,
+                                          m.itemType === 'mobile' ? (m.storage || (m.raw as any)?.storage) : undefined,
+                                          m.itemType === 'mobile' ? (m.raw as any)?.storageRam : undefined
                                         )}
                                       </div>
                                       <div className="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                        <span className={`px-1 rounded font-sans font-bold whitespace-nowrap ${m.itemType === 'mobile' ? 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300' : m.itemType === 'watch' ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'}`}>
+                                          {mCatBadge}
+                                        </span>
                                         {m.barcode && (
                                           <span className="px-1 rounded bg-rose-50 dark:bg-cyan-950/60 text-[#A4355D] dark:text-cyan-300 font-bold ltr-keep whitespace-nowrap">
                                             BC: {m.barcode}
@@ -3490,7 +3525,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                           />
                         </td>
 
-                        {/* 5. Description (Live Autocomplete & Secondary Language + Always-Visible Expense Toggle) */}
+                        {/* 5. Description (Live Autocomplete & Secondary Language) */}
                         <td
                           style={{ minWidth: `${dynamicGridColWidths.descriptionPx}px`, width: `${dynamicGridColWidths.descriptionPx}px` }}
                           className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 relative"
@@ -3510,31 +3545,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               onBlur={() => setTimeout(() => setActiveSuggestCell((c) => (c?.rowIdx === idx && c.field === 'description' ? null : c)), 180)}
                               onKeyDown={(e) => handleCellKeyDown(e, idx, 'description')}
                               placeholder={t('Type product name...')}
-                              className="flex-1 min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold uppercase text-slate-900 dark:text-white outline-none leading-tight"
+                              className="w-full min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold uppercase text-slate-900 dark:text-white outline-none leading-tight"
                             />
-                            {(row.description.trim() || row.itemCode.trim() || row.barcode.trim() || row.isExpenseProduct) && (
-                              <button
-                                type="button"
-                                disabled={disabled}
-                                data-erp-inline-expense-btn="true"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleToggleRowExpense(idx);
-                                }}
-                                title={
-                                  row.isExpenseProduct
-                                    ? t('Marked as EXPENSE PRODUCT (saved in this bill & synced to Expense Stock)')
-                                    : t('Click to mark this item as EXPENSE PRODUCT (Bags, Price Rolls, Consumables)')
-                                }
-                                className={`shrink-0 px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold uppercase transition whitespace-nowrap ${
-                                  row.isExpenseProduct
-                                    ? 'bg-amber-600 text-white shadow-2xs ring-1 ring-amber-400'
-                                    : 'bg-[#FDE9EC] dark:bg-slate-800 text-[#7D1747] dark:text-slate-300 border border-[#DBC0C5] dark:border-slate-700 hover:bg-amber-100 hover:text-amber-800 hover:border-amber-400'
-                                } disabled:opacity-60`}
-                              >
-                                {row.isExpenseProduct ? `✓ ${t('EXPENSE')}` : t('EXPENSE')}
-                              </button>
-                            )}
                           </div>
                           {row.description.trim() && (
                             <div className="px-1 text-[10px] leading-tight text-slate-500 dark:text-slate-400 truncate flex items-center gap-1" dir={effectiveLocalLang === 'ar' ? 'rtl' : 'ltr'}>
@@ -3567,7 +3579,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                           )}
                           {!disabled && activeSuggestCell?.rowIdx === idx && activeSuggestCell.field === 'description' && row.description.trim().length > 0 && (() => {
                             const qDesc = row.description.trim().toLowerCase();
-                            const matches = erpStore.searchProductsFast(row.description, selectedBranchId, 'all', { includeZeroStock: true, limit: 15 });
+                            const matches = erpStore.searchProductsFast(row.description, selectedBranchId, purchaseSearchScope, { includeZeroStock: true, limit: 15 });
                             const existingBcs = new Set(matches.map((m) => (m.barcode || '').trim().toLowerCase()).filter(Boolean));
                             const expMatches = expenseProductAndAtmService
                               .listExpenseProducts(resolveExpenseBranchId())
@@ -3687,8 +3699,8 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                             distributorName:
                                               row.distributorName?.trim() ||
                                               resolveProductDistributorName((m.raw as any)?.distributorName, (m.raw as any)?.supplierName),
-                                            storage: (m.raw as any)?.storage || m.storage || '',
-                                            ram: (m.raw as any)?.ram || m.ram || '',
+                                            storage: m.itemType === 'mobile' ? ((m.raw as any)?.storage || m.storage || '') : '',
+                                            ram: m.itemType === 'mobile' ? ((m.raw as any)?.ram || m.ram || '') : '',
                                             availableStock: m.availableStock,
                                             isNoStockService: mIsNoStock,
                                           });
@@ -3711,9 +3723,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           <span className="font-semibold text-slate-900 dark:text-white break-words">
                                             {formatProductDisplayName(
                                               m.nameEn,
-                                              m.ram || (m.raw as any)?.ram,
-                                              m.storage || (m.raw as any)?.storage,
-                                              (m.raw as any)?.storageRam
+                                              m.itemType === 'mobile' ? (m.ram || (m.raw as any)?.ram) : undefined,
+                                              m.itemType === 'mobile' ? (m.storage || (m.raw as any)?.storage) : undefined,
+                                              m.itemType === 'mobile' ? (m.raw as any)?.storageRam : undefined
                                             )}
                                           </span>
                                           {secTitle && secTitle !== m.nameEn && (
@@ -3723,6 +3735,13 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                           )}
                                         </div>
                                         <div className="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                          <span className={`px-1 rounded font-sans font-bold whitespace-nowrap ${m.itemType === 'mobile' ? 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300' : m.itemType === 'watch' ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'}`}>
+                                            {m.itemType === 'mobile'
+                                              ? t('Mobile')
+                                              : m.itemType === 'watch'
+                                              ? t('Watch')
+                                              : m.category || (m.raw as any)?.category || t('Accessory')}
+                                          </span>
                                           {m.barcode && (
                                             <span className="px-1 rounded bg-rose-50 dark:bg-cyan-950/60 text-[#A4355D] dark:text-cyan-300 font-bold ltr-keep whitespace-nowrap">
                                               BC: {m.barcode}

@@ -574,8 +574,7 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       ? formatNoStockTargetLabel(nsTarget, a.noStockWorkKind)
       : a.category || 'Spare Parts';
     const title = (a.nameEn || '').trim() || 'Item';
-    const parsedSpec = parseRamStorage(a.ram, a.storage);
-    const displayTitle = formatProductDisplayName(title, parsedSpec.ram, parsedSpec.storage);
+    const displayTitle = title;
     const arabicName = resolveTranslatedName(title, 'ar', a.translations, a.localName || a.nameSecondary);
     const key = buildAccessoryConsolidationKey(a, kind, bId);
 
@@ -592,8 +591,8 @@ export function buildConsolidatedStockMaster(input: BuildStockMasterInput): Cons
       category: subCatLabel,
       itemCode: (a.itemCode || a.sku || a.barcode || '').trim(),
       barcode: (a.barcode || '').trim(),
-      ram: parsedSpec.ram,
-      storage: parsedSpec.storage,
+      ram: '',
+      storage: '',
       color: cleanDisplayColor(a.color),
       purchasePrice: Number(a.purchasePrice) || 0,
       sellingPrice: Number(a.sellingPrice) || 0,

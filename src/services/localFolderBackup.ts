@@ -51,7 +51,68 @@ type WindowWithDirectoryPicker = Window & {
   }) => Promise<WritableDirectoryHandle>;
 };
 
+interface DesktopBackupFolderBridge {
+  chooseBackupFolder?: () => Promise<{
+    ok: boolean;
+    folderPath?: string;
+    folderLocked?: boolean;
+    canceled?: boolean;
+    error?: string;
+  }>;
+  getBackupFolder?: () => Promise<{
+    ok: boolean;
+    folderPath?: string;
+    baseDir?: string;
+    hasCustomFolder?: boolean;
+    folderLocked?: boolean;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
+    error?: string;
+  }>;
+  listDailyExcelHistory?: () => Promise<{
+    ok: boolean;
+    folderPath?: string;
+    folderLocked?: boolean;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
+  }>;
+  saveBackupFile?: (payload: {
+    fileName: string;
+    base64Content?: string;
+    textContent?: string;
+  }) => Promise<{
+    ok: boolean;
+    fileName?: string;
+    folderPath?: string;
+    diskPath?: string;
+    fileSizeBytes?: number;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
+    error?: string;
+  }>;
+}
+
+function getDesktopBackupFolderBridge(): DesktopBackupFolderBridge | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as { myErpDesktop?: { excelBackup?: DesktopBackupFolderBridge } })
+    .myErpDesktop?.excelBackup;
+  return bridge && typeof bridge === 'object' ? bridge : null;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, Math.min(i + CHUNK, bytes.length));
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
 export function isDirectoryPickerSupported(): boolean {
+  if (getDesktopBackupFolderBridge()?.chooseBackupFolder) {
+    return true;
+  }
   return (
     typeof window !== 'undefined' &&
     typeof (window as WindowWithDirectoryPicker).showDirectoryPicker === 'function'
@@ -183,6 +244,53 @@ async function deleteDirectoryHandle(): Promise<void> {
 export async function getSavedLocalBackupFolder(): Promise<LocalBackupFolderStatus> {
   const supported = isDirectoryPickerSupported();
   const meta = getLocalBackupMeta();
+
+  // Electron Desktop: single source of truth is the native OS backup folder config
+  // (persists across restarts & random loopback ports with permanent write access).
+  const desktopBridge = getDesktopBackupFolderBridge();
+  if (desktopBridge?.getBackupFolder) {
+    try {
+      const res = await desktopBridge.getBackupFolder();
+      if (res?.ok) {
+        const folderName = res.folderPath || meta?.folderName || null;
+        const hasValidFolder = Boolean(folderName && !res.folderMissing);
+        if (hasValidFolder && folderName && (!meta || meta.folderName !== folderName)) {
+          saveLocalBackupMeta({
+            folderName,
+            lastBackupAt: meta?.lastBackupAt,
+            lastBackupFileName: meta?.lastBackupFileName,
+          });
+        }
+        return {
+          supported: true,
+          hasHandle: Boolean(res.hasCustomFolder && !res.folderMissing),
+          folderName: hasValidFolder ? folderName : null,
+          permission: hasValidFolder ? 'granted' : 'none',
+          lastBackupAt: meta?.lastBackupAt,
+          lastBackupFileName: meta?.lastBackupFileName,
+        };
+      }
+    } catch {
+      // Fall through to legacy check
+    }
+  } else if (desktopBridge?.listDailyExcelHistory) {
+    try {
+      const res = await desktopBridge.listDailyExcelHistory();
+      if (res?.ok && res.folderPath && !res.folderMissing) {
+        return {
+          supported: true,
+          hasHandle: Boolean(res.folderLocked),
+          folderName: res.folderPath,
+          permission: 'granted',
+          lastBackupAt: meta?.lastBackupAt,
+          lastBackupFileName: meta?.lastBackupFileName,
+        };
+      }
+    } catch {
+      // Fall through to File System Access API
+    }
+  }
+
   const handle = await loadDirectoryHandle();
 
   if (!handle) {
@@ -227,6 +335,34 @@ export async function getSavedLocalBackupFolder(): Promise<LocalBackupFolderStat
 }
 
 export async function selectLocalBackupFolder(): Promise<LocalBackupFolderStatus> {
+  // Electron Desktop: use native OS directory picker so selected folder stays permanently writable across restarts
+  const desktopBridge = getDesktopBackupFolderBridge();
+  if (desktopBridge?.chooseBackupFolder) {
+    const res = await desktopBridge.chooseBackupFolder();
+    if (res?.canceled) {
+      const abortErr = new Error('Folder selection cancelled.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    if (!res?.ok || !res.folderPath) {
+      throw new Error(res?.error || 'Unable to select local backup folder.');
+    }
+    const existingMeta = getLocalBackupMeta();
+    saveLocalBackupMeta({
+      folderName: res.folderPath,
+      lastBackupAt: existingMeta?.lastBackupAt,
+      lastBackupFileName: existingMeta?.lastBackupFileName,
+    });
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('my_erp_backup_folder_locked_v1', '1');
+      }
+    } catch {
+      // ignore
+    }
+    return getSavedLocalBackupFolder();
+  }
+
   const win = window as WindowWithDirectoryPicker;
   if (typeof win.showDirectoryPicker !== 'function') {
     throw new Error(
@@ -357,18 +493,72 @@ export async function writeZipBackupToLocalFolder(
     ? fileName
     : `${fileName.replace(/\.json$/i, '')}.zip`;
 
+  const desktopBridge = getDesktopBackupFolderBridge();
+
+  // For Web browsers (File System Access API), verify/request permission BEFORE building the ZIP
+  // so transient user-activation does not expire while generating the Excel workbook.
+  let webHandle: WritableDirectoryHandle | null = null;
+  let webPerm: 'granted' | 'denied' | 'prompt' = 'denied';
+  if (!desktopBridge?.saveBackupFile) {
+    webHandle = await loadDirectoryHandle();
+    if (webHandle) {
+      try {
+        webPerm = 'granted';
+        if (typeof webHandle.queryPermission === 'function') {
+          webPerm = await webHandle.queryPermission({ mode: 'readwrite' });
+        }
+        if (webPerm !== 'granted' && requestPermissionIfNeeded && typeof webHandle.requestPermission === 'function') {
+          webPerm = await webHandle.requestPermission({ mode: 'readwrite' });
+        }
+      } catch {
+        webPerm = 'denied';
+      }
+    }
+  }
+
   const { zipBytes, excelIncluded } = await buildFullBackupZipBytes(jsonContent, { trigger });
   const contentsDesc = excelIncluded ? 'Database + Excel ZIP' : 'Database ZIP';
-  const handle = await loadDirectoryHandle();
 
+  // 1. Electron Desktop: write atomically directly into the configured native backup folder (ZERO Save As popup)
+  if (desktopBridge?.saveBackupFile) {
+    try {
+      const diskRes = await desktopBridge.saveBackupFile({
+        fileName: safeZipName,
+        base64Content: uint8ArrayToBase64(zipBytes),
+      });
+      if (diskRes?.ok) {
+        const nowIso = new Date().toISOString();
+        const savedFolder = diskRes.folderPath || getLocalBackupMeta()?.folderName || 'MY_ERP_BACKUPS';
+        saveLocalBackupMeta({
+          folderName: savedFolder,
+          lastBackupAt: nowIso,
+          lastBackupFileName: diskRes.fileName || safeZipName,
+        });
+        return {
+          ok: true,
+          mode: 'electron-disk',
+          fileName: diskRes.fileName || safeZipName,
+          folderName: savedFolder,
+          message: `${contentsDesc} saved directly to local backup folder "${savedFolder}" (${diskRes.fileName || safeZipName}).`,
+        };
+      }
+    } catch {
+      // Fall through only if native disk save fails unexpectedly
+    }
+  }
+
+  // 2. Web Browser: write directly to granted FileSystemDirectoryHandle
+  const handle = webHandle || (await loadDirectoryHandle());
   if (handle) {
     try {
-      let perm: 'granted' | 'denied' | 'prompt' = 'granted';
-      if (typeof handle.queryPermission === 'function') {
-        perm = await handle.queryPermission({ mode: 'readwrite' });
-      }
-      if (perm !== 'granted' && requestPermissionIfNeeded && typeof handle.requestPermission === 'function') {
-        perm = await handle.requestPermission({ mode: 'readwrite' });
+      let perm: 'granted' | 'denied' | 'prompt' = webHandle ? webPerm : 'granted';
+      if (!webHandle) {
+        if (typeof handle.queryPermission === 'function') {
+          perm = await handle.queryPermission({ mode: 'readwrite' });
+        }
+        if (perm !== 'granted' && requestPermissionIfNeeded && typeof handle.requestPermission === 'function') {
+          perm = await handle.requestPermission({ mode: 'readwrite' });
+        }
       }
 
       if (perm === 'granted') {
@@ -438,6 +628,35 @@ export async function writeBackupToLocalFolder(
     requestPermissionIfNeeded = true,
     fileName = buildBackupFileName(),
   } = options;
+
+  if (allowDownloadFallback) {
+    const desktopBridge = getDesktopBackupFolderBridge();
+    if (desktopBridge?.saveBackupFile) {
+      try {
+        const diskRes = await desktopBridge.saveBackupFile({
+          fileName,
+          textContent: jsonContent,
+        });
+        if (diskRes?.ok) {
+          const savedFolder = diskRes.folderPath || getLocalBackupMeta()?.folderName || 'MY_ERP_BACKUPS';
+          saveLocalBackupMeta({
+            folderName: savedFolder,
+            lastBackupAt: new Date().toISOString(),
+            lastBackupFileName: diskRes.fileName || fileName,
+          });
+          return {
+            ok: true,
+            mode: 'electron-disk',
+            fileName: diskRes.fileName || fileName,
+            folderName: savedFolder,
+            message: `Backup saved directly to local backup folder "${savedFolder}" (${diskRes.fileName || fileName}).`,
+          };
+        }
+      } catch {
+        // Fall through to browser folder / download fallback
+      }
+    }
+  }
 
   const handle = await loadDirectoryHandle();
 

@@ -252,6 +252,18 @@ const desktopBridge = Object.freeze({
       ipcRenderer.invoke('erp:excel-backup:verify-file', typeof fileName === 'string' ? fileName : ''),
     chooseBackupFolder: () => ipcRenderer.invoke('erp:excel-backup:choose-folder'),
     openBackupFolder: () => ipcRenderer.invoke('erp:excel-backup:open-folder'),
+    getBackupFolder: () => ipcRenderer.invoke('erp:excel-backup:get-folder'),
+    saveBackupFile: (payload) => {
+      const safePayload =
+        payload && typeof payload === 'object'
+          ? {
+              fileName: typeof payload.fileName === 'string' ? payload.fileName.trim().slice(0, 160) : '',
+              base64Content: typeof payload.base64Content === 'string' ? payload.base64Content : undefined,
+              textContent: typeof payload.textContent === 'string' ? payload.textContent : undefined,
+            }
+          : { fileName: '' };
+      return ipcRenderer.invoke('erp:excel-backup:save-file', safePayload);
+    },
     onRequestFinalBackup: (callback) => {
       if (typeof callback !== 'function') return () => {};
       const handler = (_event, payload) => callback(payload || { reason: 'app_close' });

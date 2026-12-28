@@ -437,7 +437,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     }, 60);
     const closeTimer = window.setTimeout(() => {
       onCloseRef.current();
-    }, 320);
+    }, 650);
     return () => {
       window.clearTimeout(printTimer);
       window.clearTimeout(closeTimer);

@@ -146,8 +146,32 @@ export interface DesktopExcelBackupBridge {
     recoveredFromVault?: boolean;
     error?: string;
   }>;
-  chooseBackupFolder?: () => Promise<{ ok: boolean; folderPath?: string; canceled?: boolean; error?: string }>;
+  chooseBackupFolder?: () => Promise<{ ok: boolean; folderPath?: string; folderLocked?: boolean; canceled?: boolean; error?: string }>;
   openBackupFolder?: () => Promise<{ ok: boolean; folderPath?: string; error?: string }>;
+  getBackupFolder?: () => Promise<{
+    ok: boolean;
+    folderPath?: string;
+    baseDir?: string;
+    hasCustomFolder?: boolean;
+    folderLocked?: boolean;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
+    error?: string;
+  }>;
+  saveBackupFile?: (payload: {
+    fileName: string;
+    base64Content?: string;
+    textContent?: string;
+  }) => Promise<{
+    ok: boolean;
+    fileName?: string;
+    folderPath?: string;
+    diskPath?: string;
+    fileSizeBytes?: number;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
+    error?: string;
+  }>;
   onRequestFinalBackup?: (
     callback: (payload: { reason: 'app_close' | 'os_shutdown' | 'os_restart' }) => void
   ) => () => void;

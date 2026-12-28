@@ -231,16 +231,16 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
         {
           itemId,
           module,
-          deviceType: editDeviceType,
-          nameEn: ensureNetworkTagInName(editNameEn, editModel),
+          deviceType: module === 'mobile' ? editDeviceType : '',
+          nameEn: module === 'mobile' ? ensureNetworkTagInName(editNameEn, editModel) : editNameEn.trim(),
           localName: editLocalName,
           brand: editBrand,
           model: editModel,
-          category: editCategory,
+          category: module === 'accessory' ? editCategory : undefined,
           itemCode: editItemCode,
           barcode: editBarcode,
-          ram: editRam.trim(),
-          storage: editStorage.trim(),
+          ram: module === 'mobile' ? editRam.trim() : '',
+          storage: module === 'mobile' ? editStorage.trim() : '',
           warrantyPeriod: editWarranty.trim() || undefined,
           purchasePrice: canEditProduct ? editCost : undefined,
           priceCode: canEditProduct ? editPriceCode.trim().toUpperCase() : undefined,
@@ -318,7 +318,7 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                     {details.itemCode}
                   </span>
                 )}
-                {formatRamStorage(details.ram, details.storage) && (
+                {module === 'mobile' && formatRamStorage(details.ram, details.storage) && (
                   <span className="px-2 py-0.5 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] font-bold ltr-keep">
                     {formatRamStorage(details.ram, details.storage)}
                   </span>
@@ -335,7 +335,9 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                 )}
               </div>
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1 truncate">
-                {formatProductDisplayName(details.productName, details.ram, details.storage) || t('Product Stock Details')}
+                {(module === 'mobile'
+                  ? formatProductDisplayName(details.productName, details.ram, details.storage)
+                  : details.productName) || t('Product Stock Details')}
               </h3>
               {details.localName && (
                 <p className="text-xs text-slate-600 dark:text-slate-300 font-medium" dir="auto">
@@ -954,9 +956,17 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                   </label>
                   <input
                     type="text"
-                    value={editCategory}
-                    onChange={(e) => setEditCategory(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base md:text-xs text-slate-900 dark:text-white"
+                    readOnly={module !== 'accessory'}
+                    disabled={module !== 'accessory'}
+                    value={module === 'mobile' ? 'Mobile Phones' : module === 'watch' ? 'Watches' : editCategory}
+                    onChange={(e) => {
+                      if (module === 'accessory') setEditCategory(e.target.value);
+                    }}
+                    className={`w-full rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-base md:text-xs ${
+                      module !== 'accessory'
+                        ? 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold cursor-not-allowed'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white'
+                    }`}
                   />
                 </div>
                 <div>
@@ -964,38 +974,40 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       {t('Brand / Model')}
                     </label>
-                    <div className="flex items-center gap-1">
-                      {(['4G', '5G'] as const).map((net) => {
-                        const isActive = extractNetworkTag(editModel) === net;
-                        return (
-                          <button
-                            key={net}
-                            type="button"
-                            onClick={() => {
-                              const opposite = net === '5G' ? '4G' : '5G';
-                              const sameRe = new RegExp(`(^|\\s)${net}(?=$|\\s)`, 'i');
-                              const oppRe = new RegExp(`(^|\\s)${opposite}(?=$|\\s)`, 'i');
-                              let nextModel = editModel;
-                              if (sameRe.test(editModel)) {
-                                nextModel = editModel.replace(new RegExp(`(^|\\s)${net}(?=$|\\s)`, 'gi'), ' ').replace(/\s{2,}/g, ' ').trim();
-                              } else if (oppRe.test(editModel)) {
-                                nextModel = editModel.replace(oppRe, `$1${net}`).replace(/\s{2,}/g, ' ').trim();
-                              } else {
-                                nextModel = editModel.trim() ? `${editModel.trim()} ${net}` : net;
-                              }
-                              setEditModel(nextModel);
-                            }}
-                            className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] border leading-none transition ${
-                              isActive
-                                ? 'bg-cyan-600 border-cyan-600 text-white'
-                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-cyan-400'
-                            }`}
-                          >
-                            {net}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {module === 'mobile' && (
+                      <div className="flex items-center gap-1">
+                        {(['4G', '5G'] as const).map((net) => {
+                          const isActive = extractNetworkTag(editModel) === net;
+                          return (
+                            <button
+                              key={net}
+                              type="button"
+                              onClick={() => {
+                                const opposite = net === '5G' ? '4G' : '5G';
+                                const sameRe = new RegExp(`(^|\\s)${net}(?=$|\\s)`, 'i');
+                                const oppRe = new RegExp(`(^|\\s)${opposite}(?=$|\\s)`, 'i');
+                                let nextModel = editModel;
+                                if (sameRe.test(editModel)) {
+                                  nextModel = editModel.replace(new RegExp(`(^|\\s)${net}(?=$|\\s)`, 'gi'), ' ').replace(/\s{2,}/g, ' ').trim();
+                                } else if (oppRe.test(editModel)) {
+                                  nextModel = editModel.replace(oppRe, `$1${net}`).replace(/\s{2,}/g, ' ').trim();
+                                } else {
+                                  nextModel = editModel.trim() ? `${editModel.trim()} ${net}` : net;
+                                }
+                                setEditModel(nextModel);
+                              }}
+                              className={`px-1.5 py-0.5 rounded font-mono font-bold text-[10px] border leading-none transition ${
+                                isActive
+                                  ? 'bg-cyan-600 border-cyan-600 text-white'
+                                  : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-cyan-400'
+                              }`}
+                            >
+                              {net}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -1045,99 +1057,103 @@ export const ProductStockDetailsModal: React.FC<ProductStockDetailsModalProps> =
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 px-3 py-2 text-base md:text-xs font-mono font-bold text-slate-700 dark:text-slate-300 cursor-not-allowed select-all"
                   />
                 </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {t('Device Type')}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {(['Android', 'Keypad', 'iPhone'] as const).map((dt) => (
-                      <button
-                        key={dt}
-                        type="button"
-                        onClick={() => setEditDeviceType((prev) => (prev === dt ? '' : dt))}
-                        className={`px-3.5 py-1.5 rounded-lg font-bold text-xs border transition ${
-                          editDeviceType === dt
-                            ? 'bg-cyan-600 border-cyan-600 text-white shadow-sm'
-                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-cyan-400'
-                        }`}
-                      >
-                        {dt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {t('RAM')}
-                  </label>
-                  <div className="flex flex-wrap gap-1 mb-1.5" dir="ltr">
-                    <button
-                      type="button"
-                      onClick={() => setEditRam('')}
-                      className={`px-2 py-0.5 rounded-md font-bold text-[10px] border ${
-                        editRam === '' ? 'bg-slate-700 border-slate-700 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {t('None')}
-                    </button>
-                    {['2GB', '3GB', '4GB', '6GB', '8GB', '12GB', '16GB'].map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setEditRam(r)}
-                        className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border ${
-                          editRam === r ? 'bg-cyan-600 border-cyan-600 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={editRam}
-                    onChange={(e) => setEditRam(e.target.value)}
-                    placeholder={t('None or custom RAM (e.g. 8GB)')}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {t('Storage Capacity')}
-                  </label>
-                  <div className="flex flex-wrap gap-1 mb-1.5" dir="ltr">
-                    <button
-                      type="button"
-                      onClick={() => setEditStorage('')}
-                      className={`px-2 py-0.5 rounded-md font-bold text-[10px] border ${
-                        editStorage === '' ? 'bg-slate-700 border-slate-700 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {t('None')}
-                    </button>
-                    {['32GB', '64GB', '128GB', '256GB', '512GB', '1TB'].map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setEditStorage(st)}
-                        className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border ${
-                          editStorage === st ? 'bg-cyan-600 border-cyan-600 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={editStorage}
-                    onChange={(e) => setEditStorage(e.target.value)}
-                    placeholder={t('None or custom storage (e.g. 128GB)')}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
+                {module === 'mobile' && (
+                  <>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        {t('Device Type')}
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {(['Android', 'Keypad', 'iPhone'] as const).map((dt) => (
+                          <button
+                            key={dt}
+                            type="button"
+                            onClick={() => setEditDeviceType((prev) => (prev === dt ? '' : dt))}
+                            className={`px-3.5 py-1.5 rounded-lg font-bold text-xs border transition ${
+                              editDeviceType === dt
+                                ? 'bg-cyan-600 border-cyan-600 text-white shadow-sm'
+                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-cyan-400'
+                            }`}
+                          >
+                            {dt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        {t('RAM')}
+                      </label>
+                      <div className="flex flex-wrap gap-1 mb-1.5" dir="ltr">
+                        <button
+                          type="button"
+                          onClick={() => setEditRam('')}
+                          className={`px-2 py-0.5 rounded-md font-bold text-[10px] border ${
+                            editRam === '' ? 'bg-slate-700 border-slate-700 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {t('None')}
+                        </button>
+                        {['2GB', '3GB', '4GB', '6GB', '8GB', '12GB', '16GB'].map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => setEditRam(r)}
+                            className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border ${
+                              editRam === r ? 'bg-cyan-600 border-cyan-600 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={editRam}
+                        onChange={(e) => setEditRam(e.target.value)}
+                        placeholder={t('None or custom RAM (e.g. 8GB)')}
+                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        {t('Storage Capacity')}
+                      </label>
+                      <div className="flex flex-wrap gap-1 mb-1.5" dir="ltr">
+                        <button
+                          type="button"
+                          onClick={() => setEditStorage('')}
+                          className={`px-2 py-0.5 rounded-md font-bold text-[10px] border ${
+                            editStorage === '' ? 'bg-slate-700 border-slate-700 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {t('None')}
+                        </button>
+                        {['32GB', '64GB', '128GB', '256GB', '512GB', '1TB'].map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => setEditStorage(st)}
+                            className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border ${
+                              editStorage === st ? 'bg-cyan-600 border-cyan-600 text-white' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={editStorage}
+                        onChange={(e) => setEditStorage(e.target.value)}
+                        placeholder={t('None or custom storage (e.g. 128GB)')}
+                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base md:text-xs font-mono text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </>
+                )}
                 <WarrantyField
                   value={editWarranty}
                   onChange={setEditWarranty}

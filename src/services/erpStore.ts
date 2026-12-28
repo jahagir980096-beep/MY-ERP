@@ -7743,7 +7743,7 @@ class ErpDataStore {
   resolveBarcodeScan(
     rawCode: string,
     branchId?: string,
-    typeFilter?: 'all' | 'mobile' | 'watch' | 'service' | 'accessory' | 'no_stock_service',
+    typeFilter?: 'all' | 'mobile' | 'watch' | 'service' | 'repairing' | 'accessory' | 'no_stock_service',
     options?: { includeZeroStock?: boolean }
   ): {
     product: FastSearchProduct;
@@ -7759,7 +7759,7 @@ class ErpDataStore {
     }
     const targetBranch = branchId || this.openedBranchId || this.activeBranchId;
     const normFilter: 'all' | 'mobile' | 'watch' | 'service' | 'no_stock_service' | undefined =
-      typeFilter === 'accessory' ? 'service' : typeFilter;
+      typeFilter === 'accessory' || typeFilter === 'repairing' ? 'service' : typeFilter;
 
     // 1. Exact IMEI scan (mobile only)
     if (!normFilter || normFilter === 'all' || normFilter === 'mobile') {
@@ -7965,8 +7965,8 @@ class ErpDataStore {
             costCode: pCode,
             priceCode: pCode,
             availableStock: isNoStockWork ? 999999 : Number(a.stock || 0),
-            ram: a.ram,
-            storage: a.storage,
+            ram: undefined,
+            storage: undefined,
             batches: isNoStockWork ? [] : batches,
             matchedBatch: isNoStockWork ? undefined : batches[0],
             searchTokens: '',
@@ -13218,7 +13218,7 @@ class ErpDataStore {
             productCode: resolvedItemCode,
             ram: item.ram || existingMobTemplate?.ram,
             storage: item.storage || existingMobTemplate?.storage,
-            storageRam: [item.ram || existingMobTemplate?.ram, item.storage || existingMobTemplate?.storage].filter(Boolean).join('/') || item.category || '',
+            storageRam: [item.ram || existingMobTemplate?.ram, item.storage || existingMobTemplate?.storage].filter(Boolean).join(' / ') || '',
             color: resolvedColor,
             imei1: unitImei,
             imei2: allowImei && q === 0 ? item.imei2 : undefined,
@@ -13366,8 +13366,6 @@ class ErpDataStore {
           }
           existing.translations = { ...(existing.translations || {}), ...itemTranslations };
           if (resolvedLocal) existing.localName = resolvedLocal;
-          if (item.ram) existing.ram = item.ram;
-          if (item.storage) existing.storage = item.storage;
           if (shouldUpdateMasterPricing) {
             // Unified Multi/Merge: propagate updated purchase cost, auto Price Code, selling & barcode print price only when this is the latest purchase
             existing.purchasePrice = landedQarCost;
@@ -13393,6 +13391,8 @@ class ErpDataStore {
           }
           const accId = 'acc-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
           linkedMasterId = accId;
+          const rawAccCat = (item.category || '').trim();
+          const isNonAccessoryHeaderCat = /^(mobile phones?|smartphones?|feature phones?|tablets?|refurbished mobiles?|watches?|smartwatches?|luxury watches?|analog watches?|sports watches?)$/i.test(rawAccCat);
           const newAcc: AccessoryItem = {
             id: accId,
             branchId,
@@ -13401,12 +13401,10 @@ class ErpDataStore {
             translations: itemTranslations,
             brand: item.brand || 'Generic',
             color: resolvedColor,
-            ram: item.ram,
-            storage: item.storage,
             sku: resolvedItemCode,
             itemCode: resolvedItemCode,
             barcode: resolvedBarcode,
-            category: item.category || 'Spare Parts',
+            category: !rawAccCat || isNonAccessoryHeaderCat ? 'Spare Parts' : rawAccCat,
             purchasePrice: landedQarCost,
             sellingPrice: sellRate,
             barcodePrintPrice: explicitBarcodePrintPrice,
@@ -23979,11 +23977,7 @@ class ErpDataStore {
             : 'No Stock Item'
           : resolvedSubCategory;
       Object.assign(existing, {
-        deviceType: isGeneralAcc
-          ? undefined
-          : payload.deviceType !== undefined
-          ? resolvedDeviceType
-          : existing.deviceType,
+        deviceType: undefined,
         nameEn: cleanName,
         localName: cleanLocalName,
         translations: { ...(existing.translations || {}), ...itemTranslations },
@@ -23993,8 +23987,8 @@ class ErpDataStore {
             : existing.brand
           : cleanBrand,
         color: payload.color !== undefined ? (cleanDisplayColor(payload.color) || undefined) : (cleanDisplayColor(existing.color) || undefined),
-        ram: isGeneralAcc ? existing.ram : (payload.ram !== undefined ? resolvedRam : existing.ram),
-        storage: isGeneralAcc ? existing.storage : (payload.storage !== undefined ? resolvedStorage : existing.storage),
+        ram: undefined,
+        storage: undefined,
         sku: resolvedCode,
         itemCode: resolvedCode,
         barcode: resolvedBarcode,
@@ -24089,14 +24083,14 @@ class ErpDataStore {
     const acc: AccessoryItem = {
       id,
       branchId,
-      deviceType: isGeneralAcc ? undefined : resolvedDeviceType,
+      deviceType: undefined,
       nameEn: cleanName,
       localName: cleanLocalName,
       translations: itemTranslations,
       brand: isGeneralAcc ? cleanBrand : cleanBrand,
       color: payload.color?.trim() || undefined,
-      ram: isGeneralAcc ? undefined : resolvedRam,
-      storage: isGeneralAcc ? undefined : resolvedStorage,
+      ram: undefined,
+      storage: undefined,
       sku: resolvedCode,
       itemCode: resolvedCode,
       barcode: resolvedBarcode,
@@ -26531,8 +26525,7 @@ class ErpDataStore {
             ? 'general_accessories'
             : nsTarget || 'repairing'
           : 'repairing';
-        const parsedSpec = parseRamStorage(a.ram, a.storage);
-        const displayName = formatProductDisplayName(a.nameEn, parsedSpec.ram, parsedSpec.storage);
+        const displayName = a.nameEn;
         const pc = a.itemCode || a.sku || a.barcode;
         const pCode = a.priceCode || a.costCode || this.generatePriceCodeForCost(a.purchasePrice).priceCode;
         const batches = isNoStockWork
@@ -26551,8 +26544,6 @@ class ErpDataStore {
           a.brand || '',
           a.color || '',
           a.category || '',
-          parsedSpec.ram,
-          parsedSpec.storage,
           ...(isGenAcc ? ['general accessories', 'accessory'] : []),
           ...(isNoStockWork ? ['no stock service', 'no stock service work', 'service work', 'no stock', 'no stock item', nsTarget || ''] : []),
           ...batches.map((b) => b.batchBarcode || ''),
@@ -26586,8 +26577,8 @@ class ErpDataStore {
           costCode: pCode,
           priceCode: pCode,
           availableStock: isNoStockWork ? 999999 : a.stock,
-          ram: parsedSpec.ram || undefined,
-          storage: parsedSpec.storage || undefined,
+          ram: undefined,
+          storage: undefined,
           batches,
           searchTokens: tokens,
           raw: a,
@@ -26801,8 +26792,7 @@ class ErpDataStore {
       for (const a of this.accessories) {
         if (a.isDeleted || indexedIds.has(a.id)) continue;
         const isGenAcc = isGeneralAccessoryItem(a, customSubs);
-        const parsedSpec = parseRamStorage(a.ram, a.storage);
-        const displayName = formatProductDisplayName(a.nameEn, parsedSpec.ram, parsedSpec.storage);
+        const displayName = a.nameEn;
         const pc = a.itemCode || a.sku || a.barcode;
         const pCode = a.priceCode || a.costCode || this.generatePriceCodeForCost(a.purchasePrice).priceCode;
         const tokens = [
@@ -26818,8 +26808,6 @@ class ErpDataStore {
           a.brand || '',
           a.color || '',
           a.category || '',
-          parsedSpec.ram,
-          parsedSpec.storage,
         ]
           .join(' ')
           .toLowerCase();
@@ -26848,8 +26836,8 @@ class ErpDataStore {
           costCode: pCode,
           priceCode: pCode,
           availableStock: Math.max(0, Number(a.stock || 0)),
-          ram: parsedSpec.ram || undefined,
-          storage: parsedSpec.storage || undefined,
+          ram: undefined,
+          storage: undefined,
           batches: [],
           searchTokens: tokens,
           raw: a,
@@ -30109,7 +30097,6 @@ class ErpDataStore {
     } else {
       const a = this.accessories.find((x) => x.id === itemId);
       if (a) {
-        const parsedSpec = parseRamStorage(a.ram, a.storage);
         productName = a.nameEn;
         localName = a.localName || '';
         barcode = a.barcode;
@@ -30117,9 +30104,9 @@ class ErpDataStore {
         category = a.category || 'Spare Parts';
         brand = a.brand;
         model = a.nameEn;
-        deviceType = a.deviceType || '';
-        ram = parsedSpec.ram;
-        storage = parsedSpec.storage;
+        deviceType = '';
+        ram = '';
+        storage = '';
         purchaseCost = a.purchasePrice;
         priceCode = a.priceCode || a.costCode || (a.purchasePrice > 0 ? this.generatePriceCodeForCost(a.purchasePrice).priceCode : '');
         sellingPrice = a.sellingPrice;
@@ -30628,11 +30615,11 @@ class ErpDataStore {
       // STRICT READ-ONLY BARCODE: preserve existing valid accessory barcode; never allow manual overwrite
       const safeAccBc = oldBarcode || this.generateUniqueBranchBarcode(targetBranch);
 
-      if (payload.deviceType !== undefined) a.deviceType = resolvedDeviceType;
+      a.deviceType = undefined;
       if (payload.nameEn?.trim()) a.nameEn = payload.nameEn.trim();
       if (payload.brand?.trim()) a.brand = payload.brand.trim();
-      if (payload.ram !== undefined) a.ram = payload.ram.trim() || undefined;
-      if (payload.storage !== undefined) a.storage = payload.storage.trim() || undefined;
+      a.ram = undefined;
+      a.storage = undefined;
       if (payload.category?.trim()) a.category = payload.category.trim();
       a.localName = payload.localName?.trim() || autoTranslateText(a.nameEn, secLang) || a.localName;
       if (payload.itemCode?.trim()) {
