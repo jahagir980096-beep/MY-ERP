@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.21`
-- **Build Number:** `20261229.11021`
+- **Current Version:** `v1.10.22`
+- **Build Number:** `20261229.11022`
 - **Release Date:** `2026-12-29`
 - **Channel:** `stable`
 
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.22 (Build 20261229.11022) — 2026-12-29
+- Fixed full silent Windows NSIS EXE auto-update priority (preserves isPackagedDesktop across partial status events, supports exeSha512, verifies pre-check before download, auto-runs /S silent full-app update & relaunch via quitAndInstall(true, true) with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (F8 preview), and Mobile vs LCD/Display isolation.
 
 ### v1.10.21 (Build 20261229.11021) — 2026-12-29
 - Fixed full silent Windows NSIS EXE auto-update priority (preserves isPackagedDesktop across partial status events, supports exeSha512, verifies pre-check before download, auto-runs /S silent full-app update & relaunch via quitAndInstall(true, true) with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (F8 preview), and Mobile vs LCD/Display isolation.
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.13 (Build 20261207.113) — 2026-12-07
 - Full-Page Mobile Repairing POS Viewport Fix; Centralized Common Invoice Header across ALL Print Modules (Sales, Shop Access, Daily Closing, Payment Vouchers, Recharge, Reports & Stock Master) with 100% Dynamic Branch Branding; Upgraded Taller & Clearer Shop Access Print; Dashboard Duplicate Bottom Section Cleanup; Alt+S Shortcut Fix (Browser + Electron + Active Branch Auto-Open); Recharge Monthly Closing Automatic Non-Stock Profit Invoice & Single Daily Cash Integration (Duplicate-Protected) + Polished Top Header; Purchase Distributor Enter Navigation & Direct Item Name Focus on New Row.
-
-### v1.0.12 (Build 20261207.112) — 2026-12-07
-- Unified ATM/Card Whole-QAR Net Sync across Cashbook, Financials, Invoice & Cash Closing; Full-Page Top-Aligned Mobile Repairing POS; Compact Single-Line Firebase Quota Bar; Responsive Auto-Fit Sidebar with Full Menu Labels & Always-Visible Back Button; Dynamic Branch & Staff Dashboard Quick Functions Grid above Sales Summary (Admin Portal untouched); Strict Super Admin Module Access Enforcement across Sidebar & Dashboard; Card Receipt Print Choice Popup with Separate Sequential Both Copies (Customer Copy then Shop Copy).

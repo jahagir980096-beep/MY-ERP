@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261229.11021",
+  "buildNumber": "20261229.11022",
   "releaseDate": "2026-12-29",
   "releaseNotes": "Fixed full silent Windows NSIS EXE auto-update priority (preserves isPackagedDesktop across partial status events, supports exeSha512, verifies pre-check before download, auto-runs /S silent full-app update & relaunch via quitAndInstall(true, true) with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (F8 preview), and Mobile vs LCD/Display isolation.",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.22",
+      "buildNumber": "20261229.11022",
+      "releaseDate": "2026-12-29",
+      "notes": "Fixed full silent Windows NSIS EXE auto-update priority (preserves isPackagedDesktop across partial status events, supports exeSha512, verifies pre-check before download, auto-runs /S silent full-app update & relaunch via quitAndInstall(true, true) with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (F8 preview), and Mobile vs LCD/Display isolation."
+    },
     {
       "version": "1.10.21",
       "buildNumber": "20261229.11021",
