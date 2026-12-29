@@ -323,6 +323,99 @@ describe('1-Click Direct Update & Auto-Restart + Login Header Update Control', (
     expect(downloadOnlineZipMock).not.toHaveBeenCalled();
     expect(installAndRestartMock).toHaveBeenCalledTimes(1);
   });
+
+  it('uses main-process full silent EXE updater on packaged Desktop even when renderer only sees GitHub API .exe metadata (no sha512)', async () => {
+    const sha256Hex = 'f'.repeat(64);
+    const sha512Base64 = 'B'.repeat(86) + '==';
+    const downloadOnlineZipMock = vi.fn(async () => ({ ok: true }));
+    const downloadUpdateMock = vi.fn(async () => ({
+      ok: true,
+      status: {
+        state: 'downloaded' as const,
+        availableVersion: '9.9.13',
+        updatePackageKind: 'exe' as const,
+        sha512Verified: true,
+        verifiedSha512: sha512Base64,
+        progressPercent: 100,
+      },
+    }));
+    const checkForUpdatesMock = vi.fn(async () => ({
+      ok: true,
+      status: {
+        state: 'available' as const,
+        availableVersion: '9.9.13',
+        currentVersion: '1.10.20',
+        updatePackageKind: 'exe' as const,
+        // Intentionally omit isPackaged to guard against partial IPC status resets
+      },
+    }));
+    const installAndRestartMock = vi.fn(async () => ({
+      ok: true,
+      status: { state: 'installing' as const, availableVersion: '9.9.13' },
+    }));
+
+    if (typeof (globalThis as any).window === 'undefined') {
+      (globalThis as any).window = globalThis;
+    }
+    (globalThis as any).window.myErpDesktop = {
+      isDesktop: true,
+      getAppInfo: vi.fn(async () => ({
+        version: '1.10.20',
+        buildNumber: '20261229.11020',
+        isPackaged: true,
+      })),
+      updater: {
+        getStatus: vi.fn(async () => ({ ok: true, isPackaged: true, currentVersion: '1.10.20' })),
+        getOfflineState: vi.fn(async () => null),
+        checkForUpdates: checkForUpdatesMock,
+        downloadUpdate: downloadUpdateMock,
+        downloadOnlineZip: downloadOnlineZipMock,
+        installAndRestart: installAndRestartMock,
+        restartApp: vi.fn(async () => ({ ok: true })),
+        onStatus: () => () => {},
+        onStatusChange: () => () => {},
+        onOfflineProgress: () => () => {},
+      },
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('api.github.com')) {
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v9.9.13',
+            body: 'GitHub API release without inline sha512',
+            published_at: '2026-12-29T00:00:00.000Z',
+            assets: [
+              {
+                name: 'MY-ERP-SHOP-Setup-9.9.13-x64.exe',
+                browser_download_url: 'https://github.com/jahagir980096-beep/MY-ERP/releases/download/v9.9.13/MY-ERP-SHOP-Setup-9.9.13-x64.exe',
+                size: 98000000,
+              },
+              {
+                name: 'MY-ERP-SHOP-Update-v9.9.13-build-20261229.9913.zip',
+                browser_download_url: 'https://github.com/jahagir980096-beep/MY-ERP/releases/download/v9.9.13/MY-ERP-SHOP-Update-v9.9.13-build-20261229.9913.zip',
+                size: 2300000,
+                digest: `sha256:${sha256Hex}`,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await checkForAppUpdates({ force: true, fetchImpl: mockFetch });
+    const res = await performOneClickDirectUpdate({ forceCheck: false });
+
+    expect(res.ok).toBe(true);
+    expect(res.action).toBe('downloaded-and-restarting');
+    expect(checkForUpdatesMock).toHaveBeenCalledTimes(1);
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(1);
+    expect(downloadOnlineZipMock).not.toHaveBeenCalled();
+    expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 

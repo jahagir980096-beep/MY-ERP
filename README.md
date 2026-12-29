@@ -17,7 +17,7 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 ## Latest Updates & Release Changelog
 
 ### v1.10.20 (Build 20261229.11020) — 2026-12-29
-- Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
+- Fixed full silent Windows NSIS EXE auto-update priority (preserves `isPackagedDesktop` across partial status events, supports `exeSha512`, verifies pre-check before download, auto-runs `/S` silent full-app update & relaunch via `quitAndInstall(true, true)` with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (`F8` preview), and Mobile vs LCD/Display isolation.
 
 ### v1.10.19 (Build 20261229.11019) — 2026-12-29
 - Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.

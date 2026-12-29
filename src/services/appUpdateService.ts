@@ -335,7 +335,10 @@ function recomputeCombinedState(
     state.activeBundleMode,
     state.backupStatus
   );
-  const isPackagedDesktop = Boolean(desktopStatus?.isPackaged);
+  const isPackagedDesktop =
+    typeof desktopStatus?.isPackaged === 'boolean'
+      ? desktopStatus.isPackaged
+      : state.isPackagedDesktop;
   const activeCloud = cloudRelease && cloudRelease.status === 'active' ? cloudRelease : null;
   const cloudError = options?.cloudError !== undefined ? options.cloudError : state.cloudCheckError;
   const silent = Boolean(options?.silent);
@@ -848,7 +851,7 @@ export async function fetchHostedUpdateManifest(
   }
 
   const fileName = parsedYml?.fileName || String(manifestJson?.fileName || manifestJson?.exeFileName || '');
-  const sha512 = parsedYml?.sha512 || String(manifestJson?.sha512 || '');
+  const sha512 = parsedYml?.sha512 || String(manifestJson?.sha512 || manifestJson?.exeSha512 || '');
   const downloadUrl =
     String(manifestJson?.downloadUrl || '').trim() || (fileName ? `${base}/${fileName}` : '');
   const sizeBytes = parsedYml?.sizeBytes || Number(manifestJson?.sizeBytes || manifestJson?.exeSizeBytes || 0);
@@ -1195,10 +1198,7 @@ export async function checkForAppUpdates(options?: {
           /^[a-f0-9]{64}$/i.test(String(state.hostedOnlineZip.sha256 || '').trim()) &&
           compareSemver(state.hostedOnlineZip.version, state.currentVersion) > 0
       );
-      const hasPackagedExeUpdate = Boolean(
-        state.isPackagedDesktop &&
-          (state.desktopStatus?.state === 'available' || effectiveRelease?.status === 'active')
-      );
+      const hasPackagedExeUpdate = hasPackagedDesktopExeCandidate(bridge);
 
       if (
         summary.hasNewerVersion &&
@@ -1226,6 +1226,16 @@ export async function checkForAppUpdates(options?: {
 /**
  * Starts secure download of the verified Windows desktop update (with duplicate-download guard).
  */
+function hasPackagedDesktopExeCandidate(bridge: ReturnType<typeof getDesktopBridge>): boolean {
+  if (!bridge?.isDesktop || !bridge.updater || !state.isPackagedDesktop) return false;
+  if (typeof bridge.updater.downloadUpdate !== 'function') return false;
+  if (state.desktopStatus?.state === 'available') return true;
+  const rel = state.latestRelease;
+  if (!rel || rel.status !== 'active') return false;
+  if (!isValidSemver(rel.version) || compareSemver(rel.version, state.currentVersion) <= 0) return false;
+  return Boolean(rel.sha512) || Boolean(rel.downloadUrl && /\.exe(\?|$)/i.test(rel.downloadUrl));
+}
+
 export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string }> {
   wireElectronUpdaterEvents();
   if (downloadInFlight || state.phase === 'downloading') {
@@ -1246,19 +1256,12 @@ export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string
   // on packaged Desktop builds so EVERY file (dist/, electron/*.cjs, printers, backups, icons, runtime)
   // updates silently without needing manual reinstalls. Fall back to Online ZIP only when no verified
   // EXE release is available (e.g. ZIP-only feed) or if EXE download fails.
-  const hasVerifiedPackagedExeUpdate = Boolean(
-    bridge?.isDesktop &&
-      bridge.updater &&
-      state.isPackagedDesktop &&
-      typeof bridge.updater.downloadUpdate === 'function' &&
-      (state.desktopStatus?.state === 'available' ||
-        (state.latestRelease?.status === 'active' && Boolean(state.latestRelease?.sha512)))
-  );
+  const hasVerifiedPackagedExeUpdate = hasPackagedDesktopExeCandidate(bridge);
 
   if (hasVerifiedPackagedExeUpdate && bridge?.updater) {
     downloadInFlight = true;
     try {
-      // Ensure feed URL & expected SHA-512 are locked before downloading
+      // Ensure feed URL & expected SHA-512 are locked before downloading full silent NSIS EXE
       if (state.latestRelease && state.latestRelease.status === 'active') {
         const checkFeed = validateSecureUpdateUrl(state.latestRelease.feedUrl || DEFAULT_UPDATE_FEED_URL);
         if (!checkFeed.ok) {
@@ -1266,10 +1269,27 @@ export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string
           return { ok: false, error: checkFeed.error };
         }
         if (!state.desktopStatus || state.desktopStatus.state !== 'available') {
-          await bridge.updater.checkForUpdates({
+          const preCheck = await bridge.updater.checkForUpdates({
             feedUrl: checkFeed.url,
-            expectedSha512: state.latestRelease.sha512,
+            ...(state.latestRelease.sha512 ? { expectedSha512: state.latestRelease.sha512 } : {}),
           });
+          if (preCheck?.status) {
+            recomputeCombinedState(state.latestRelease, preCheck.status);
+          }
+          if (preCheck?.ok === false || (preCheck?.status && preCheck.status.state !== 'available' && preCheck.status.state !== 'downloaded')) {
+            if (hasVerifiedOnlineZip) {
+              downloadInFlight = false;
+              return downloadAndInstallOnlineZipUpdate();
+            }
+            setState({
+              phase: 'error',
+              diagnosticCode: preCheck?.diagnosticCode || state.diagnosticCode,
+              errorMessage:
+                preCheck?.error ||
+                'Full installer metadata (latest.yml) could not be verified. Your current ERP version continues safely.',
+            });
+            return { ok: false, error: preCheck?.error };
+          }
         }
       }
 
@@ -2398,12 +2418,7 @@ export async function performOneClickDirectUpdate(options?: {
 
   // 1. Windows Desktop (Electron): download -> verify -> backup -> install -> auto-relaunch
   if (bridge?.isDesktop && bridge.updater) {
-    const hasVerifiedPackagedExeUpdate = Boolean(
-      state.isPackagedDesktop &&
-        typeof bridge.updater.downloadUpdate === 'function' &&
-        (state.desktopStatus?.state === 'available' ||
-          (state.latestRelease?.status === 'active' && Boolean(state.latestRelease?.sha512)))
-    );
+    const hasVerifiedPackagedExeUpdate = hasPackagedDesktopExeCandidate(bridge);
     const hasVerifiedOnlineZip = Boolean(
       typeof bridge.updater.downloadOnlineZip === 'function' &&
         state.hostedOnlineZip &&
