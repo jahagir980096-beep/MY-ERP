@@ -2,8 +2,8 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.20`
-- **Build Number:** `20261229.11020`
+- **Current Version:** `v1.10.21`
+- **Build Number:** `20261229.11021`
 - **Release Date:** `2026-12-29`
 - **Channel:** `stable`
 
@@ -16,8 +16,11 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ## Latest Updates & Release Changelog
 
+### v1.10.21 (Build 20261229.11021) — 2026-12-29
+- Fixed full silent Windows NSIS EXE auto-update priority (preserves isPackagedDesktop across partial status events, supports exeSha512, verifies pre-check before download, auto-runs /S silent full-app update & relaunch via quitAndInstall(true, true) with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (F8 preview), and Mobile vs LCD/Display isolation.
+
 ### v1.10.20 (Build 20261229.11020) — 2026-12-29
-- Fixed full silent Windows NSIS EXE auto-update priority (preserves `isPackagedDesktop` across partial status events, supports `exeSha512`, verifies pre-check before download, auto-runs `/S` silent full-app update & relaunch via `quitAndInstall(true, true)` with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (`F8` preview), and Mobile vs LCD/Display isolation.
+- Fixed full silent Windows NSIS EXE auto-update priority (preserves isPackagedDesktop across partial status events, supports exeSha512, verifies pre-check before download, auto-runs /S silent full-app update & relaunch via quitAndInstall(true, true) with Online ZIP as fallback only); includes silent backup, pinned password modal, POS Enter direct print (F8 preview), and Mobile vs LCD/Display isolation.
 
 ### v1.10.19 (Build 20261229.11019) — 2026-12-29
 - Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.12 (Build 20261207.112) — 2026-12-07
 - Unified ATM/Card Whole-QAR Net Sync across Cashbook, Financials, Invoice & Cash Closing; Full-Page Top-Aligned Mobile Repairing POS; Compact Single-Line Firebase Quota Bar; Responsive Auto-Fit Sidebar with Full Menu Labels & Always-Visible Back Button; Dynamic Branch & Staff Dashboard Quick Functions Grid above Sales Summary (Admin Portal untouched); Strict Super Admin Module Access Enforcement across Sidebar & Dashboard; Card Receipt Print Choice Popup with Separate Sequential Both Copies (Customer Copy then Shop Copy).
-
-### v1.0.11 (Build 20261207.111) — 2026-12-07
-- Dedicated Mobile Repairing POS Billing & Strict Repairing-Only Filtering (old & new Repairing bills isolated from Mobile/Watch/Accessories while keeping Main POS untouched); Cash Closing 0.50 QAR ATM/Card Net Reconciliation & Locked A4/A5 Print Alignment; Software Update Online ZIP Download/Install/Restart Root-Cause Fix with Windows EPERM/EBUSY Lock-Safe Swap.
