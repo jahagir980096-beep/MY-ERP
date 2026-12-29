@@ -67,6 +67,7 @@ import {
   clearSavedLocalBackupFolder,
   getSavedLocalBackupFolder,
   isDirectoryPickerSupported,
+  isElectronDesktopRuntime,
   selectLocalBackupFolder,
   writeZipBackupToLocalFolder,
 } from '../services/localFolderBackup';
@@ -1171,7 +1172,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const jsonString = erpStore.exportFullDatabase();
       const localRes = await writeZipBackupToLocalFolder(jsonString, {
-        allowDownloadFallback: true,
+        allowDownloadFallback: !isElectronDesktopRuntime(),
         requestPermissionIfNeeded: true,
         trigger: 'manual',
       });

@@ -1243,6 +1243,32 @@ function registerIpcHandlers() {
     if (!isAuthorizedMainWindowSender(event)) return;
     isUserLoggedInCloseGuardActive = Boolean(active);
   });
+
+  // Safety net for fresh EXE builds: auto-save any ERP backup download straight into
+  // MY_ERP_BACKUPS without ever popping up the Windows "Save As" dialog.
+  if (session?.defaultSession && typeof session.defaultSession.on === 'function') {
+    session.defaultSession.on('will-download', (_event, item) => {
+      try {
+        const rawName = String(item.getFilename() || '').trim();
+        const safeName = path.basename(rawName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+        if (!/^(MY_ERP_SHOP_|MY-ERP-FULL-BACKUP-|ERP_BACKUP_).*\.(zip|json|xlsx)$/i.test(safeName)) {
+          return;
+        }
+        const cfg = resolveExcelBackupConfig();
+        const folderPath = path.join(cfg.baseDir, 'MY_ERP_BACKUPS');
+        fs.mkdirSync(folderPath, { recursive: true });
+        let targetPath = path.join(folderPath, safeName);
+        if (fs.existsSync(targetPath)) {
+          const ext = path.extname(safeName);
+          const stem = safeName.slice(0, -ext.length);
+          targetPath = path.join(folderPath, `${stem}_${Date.now()}${ext}`);
+        }
+        item.setSavePath(targetPath);
+      } catch {
+        // Leave default Electron behavior if custom save path cannot be prepared
+      }
+    });
+  }
 }
 
 async function resolveStartUrl() {

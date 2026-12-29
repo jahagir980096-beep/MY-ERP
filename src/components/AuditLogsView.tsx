@@ -43,6 +43,7 @@ import {
   clearSavedLocalBackupFolder,
   getSavedLocalBackupFolder,
   isDirectoryPickerSupported,
+  isElectronDesktopRuntime,
   selectLocalBackupFolder,
   writeZipBackupToLocalFolder,
 } from '../services/localFolderBackup';
@@ -571,7 +572,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({
     try {
       const json = erpStore.exportFullDatabase();
       const localRes = await writeZipBackupToLocalFolder(json, {
-        allowDownloadFallback: true,
+        allowDownloadFallback: !isElectronDesktopRuntime(),
         requestPermissionIfNeeded: true,
         trigger: 'manual',
       });

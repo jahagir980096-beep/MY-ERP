@@ -101,6 +101,7 @@ import {
   buildZipBackupFileName,
   getSavedLocalBackupFolder,
   hasRunDailySilentBackupToday,
+  isElectronDesktopRuntime,
   runDailySilentLocalBackup,
   saveSilentLocalAutoBackup,
   selectLocalBackupFolder,
@@ -1587,10 +1588,10 @@ export default function App() {
       // Step 1B: Guaranteed Local Full ZIP Backup (database.json + verified Excel .xlsx inside one .zip)
       const jsonSnapshot = erpStore.exportFullDatabase();
       const backupFileName = buildZipBackupFileName('MY_ERP_SHOP_ExitBackup');
-      const isElectronDiskBackupCapable = Boolean(getDesktopExcelBackupBridge()?.saveBackupFile);
+      const isElectronDesktop = isElectronDesktopRuntime();
       const localRes = await withBoundedTimeout(
         writeZipBackupToLocalFolder(jsonSnapshot, {
-          allowDownloadFallback: !isElectronDiskBackupCapable,
+          allowDownloadFallback: !isElectronDesktop,
           requestPermissionIfNeeded: true,
           fileName: backupFileName,
           trigger: 'exit',
@@ -1609,7 +1610,7 @@ export default function App() {
         localMode = localRes.mode;
         localFileName = localRes.fileName || backupFileName;
         localFolderName = localRes.folderName || '';
-      } else if (isElectronDiskBackupCapable) {
+      } else if (isElectronDesktop) {
         // Electron Desktop: NEVER pop up a Windows Save As dialog on Exit — persist silently to local PC disk backup instead
         try {
           const silentRes = await withBoundedTimeout(

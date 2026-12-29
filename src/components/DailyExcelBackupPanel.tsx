@@ -40,7 +40,9 @@ import {
 } from '../services/backupRestoreCenterService';
 import {
   getSavedLocalBackupFolder,
+  isElectronDesktopRuntime,
   selectLocalBackupFolder,
+  writeZipBackupToLocalFolder,
 } from '../services/localFolderBackup';
 
 export interface DailyExcelBackupPanelProps {
@@ -221,6 +223,19 @@ export const DailyExcelBackupPanel: React.FC<DailyExcelBackupPanelProps> = ({
     setErrorMsg(null);
     try {
       const snapshotJson = erpStore.exportFullDatabase();
+      if (isElectronDesktopRuntime()) {
+        const res = await writeZipBackupToLocalFolder(snapshotJson, {
+          allowDownloadFallback: false,
+          trigger: 'manual',
+        });
+        if (res.ok) {
+          setStatusMsg(res.message);
+        } else {
+          setErrorMsg(res.message || 'Full backup failed.');
+        }
+        await loadHistory();
+        return;
+      }
       const excel = await buildProtectedDailyExcelBackup(snapshotJson, { trigger: 'manual' });
       const zip = createZip([
         { name: 'database.json', data: new TextEncoder().encode(snapshotJson) },

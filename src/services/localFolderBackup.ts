@@ -90,6 +90,19 @@ interface DesktopBackupFolderBridge {
     missingFolderPath?: string;
     error?: string;
   }>;
+  saveDailyExcel?: (payload: {
+    base64Content: string;
+    dateYmd: string;
+    fileName: string;
+    sha256: string;
+    metadata: Record<string, unknown>;
+  }) => Promise<{
+    ok: boolean;
+    diskPath?: string;
+    folderMissing?: boolean;
+    missingFolderPath?: string;
+    error?: string;
+  }>;
 }
 
 function getDesktopBackupFolderBridge(): DesktopBackupFolderBridge | null {
@@ -97,6 +110,30 @@ function getDesktopBackupFolderBridge(): DesktopBackupFolderBridge | null {
   const bridge = (window as unknown as { myErpDesktop?: { excelBackup?: DesktopBackupFolderBridge } })
     .myErpDesktop?.excelBackup;
   return bridge && typeof bridge === 'object' ? bridge : null;
+}
+
+/**
+ * Returns true whenever the app is running inside the Electron Desktop shell,
+ * even if the installed EXE is an older build updated via Live ZIP without newer IPC handlers.
+ */
+export function isElectronDesktopRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const desktop = (
+    window as unknown as {
+      myErpDesktop?: {
+        isDesktop?: boolean;
+        autoBackup?: { save?: unknown };
+        excelBackup?: { saveDailyExcel?: unknown; saveBackupFile?: unknown };
+      };
+    }
+  ).myErpDesktop;
+  if (!desktop || typeof desktop !== 'object') return false;
+  return Boolean(
+    desktop.isDesktop === true ||
+      typeof desktop.autoBackup?.save === 'function' ||
+      typeof desktop.excelBackup?.saveDailyExcel === 'function' ||
+      typeof desktop.excelBackup?.saveBackupFile === 'function'
+  );
 }
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -277,6 +314,13 @@ export async function getSavedLocalBackupFolder(): Promise<LocalBackupFolderStat
     try {
       const res = await desktopBridge.listDailyExcelHistory();
       if (res?.ok && res.folderPath && !res.folderMissing) {
+        if (!meta || meta.folderName !== res.folderPath) {
+          saveLocalBackupMeta({
+            folderName: res.folderPath,
+            lastBackupAt: meta?.lastBackupAt,
+            lastBackupFileName: meta?.lastBackupFileName,
+          });
+        }
         return {
           supported: true,
           hasHandle: Boolean(res.folderLocked),
@@ -450,12 +494,44 @@ export function triggerLocalZipDownload(fileName: string, zipBytes: Uint8Array):
 export async function buildFullBackupZipBytes(
   jsonContent: string,
   options: { trigger?: 'manual' | 'exit' | 'startup' | 'daily_auto' } = {}
-): Promise<{ zipBytes: Uint8Array; excelIncluded: boolean; excelFileName?: string }> {
+): Promise<{
+  zipBytes: Uint8Array;
+  excelIncluded: boolean;
+  excelFileName?: string;
+  excelArtifact?: {
+    fileName: string;
+    backupDate: string;
+    base64: string;
+    sha256: string;
+    payloadHash: string;
+    fileSizeBytes: number;
+    sheetNames: string[];
+    dbRecordCount: number;
+    excelRecordCount: number;
+    recordCountMatched: boolean;
+    branchId: string;
+    branchName: string;
+  };
+}> {
   const entries: { name: string; data: Uint8Array }[] = [
     { name: 'database.json', data: new TextEncoder().encode(jsonContent) },
   ];
   let excelIncluded = false;
   let excelFileName: string | undefined;
+  let excelArtifact: {
+    fileName: string;
+    backupDate: string;
+    base64: string;
+    sha256: string;
+    payloadHash: string;
+    fileSizeBytes: number;
+    sheetNames: string[];
+    dbRecordCount: number;
+    excelRecordCount: number;
+    recordCountMatched: boolean;
+    branchId: string;
+    branchName: string;
+  } | undefined;
   try {
     const excelTrigger = options.trigger === 'exit' ? 'app_close' : 'manual';
     const excel = await buildProtectedDailyExcelBackup(jsonContent, { trigger: excelTrigger });
@@ -463,6 +539,20 @@ export async function buildFullBackupZipBytes(
       entries.push({ name: excel.fileName, data: excel.bytes });
       excelIncluded = true;
       excelFileName = excel.fileName;
+      excelArtifact = {
+        fileName: excel.fileName,
+        backupDate: excel.backupDate,
+        base64: excel.base64,
+        sha256: excel.sha256,
+        payloadHash: excel.payloadHash,
+        fileSizeBytes: excel.fileSizeBytes,
+        sheetNames: excel.sheetNames,
+        dbRecordCount: excel.dbRecordCount,
+        excelRecordCount: excel.excelRecordCount,
+        recordCountMatched: excel.recordCountMatched,
+        branchId: excel.branchId,
+        branchName: excel.branchName,
+      };
     }
   } catch {
     // Non-fatal: still produce a valid ZIP containing database.json
@@ -471,6 +561,7 @@ export async function buildFullBackupZipBytes(
     zipBytes: createZip(entries),
     excelIncluded,
     excelFileName,
+    excelArtifact,
   };
 }
 
@@ -493,13 +584,14 @@ export async function writeZipBackupToLocalFolder(
     ? fileName
     : `${fileName.replace(/\.json$/i, '')}.zip`;
 
+  const isElectron = isElectronDesktopRuntime();
   const desktopBridge = getDesktopBackupFolderBridge();
 
   // For Web browsers (File System Access API), verify/request permission BEFORE building the ZIP
   // so transient user-activation does not expire while generating the Excel workbook.
   let webHandle: WritableDirectoryHandle | null = null;
   let webPerm: 'granted' | 'denied' | 'prompt' = 'denied';
-  if (!desktopBridge?.saveBackupFile) {
+  if (!isElectron) {
     webHandle = await loadDirectoryHandle();
     if (webHandle) {
       try {
@@ -516,10 +608,10 @@ export async function writeZipBackupToLocalFolder(
     }
   }
 
-  const { zipBytes, excelIncluded } = await buildFullBackupZipBytes(jsonContent, { trigger });
+  const { zipBytes, excelIncluded, excelArtifact } = await buildFullBackupZipBytes(jsonContent, { trigger });
   const contentsDesc = excelIncluded ? 'Database + Excel ZIP' : 'Database ZIP';
 
-  // 1. Electron Desktop: write atomically directly into the configured native backup folder (ZERO Save As popup)
+  // 1A. Electron Desktop (new EXE): write full .zip atomically directly into MY_ERP_BACKUPS/ (ZERO Save As popup)
   if (desktopBridge?.saveBackupFile) {
     try {
       const diskRes = await desktopBridge.saveBackupFile({
@@ -543,8 +635,102 @@ export async function writeZipBackupToLocalFolder(
         };
       }
     } catch {
-      // Fall through only if native disk save fails unexpectedly
+      // Fall through to legacy silent Electron disk IPC below (NEVER blob Save As dialog)
     }
+  }
+
+  // 1B. Electron Desktop (existing/older EXE updated via Live ZIP without saveBackupFile IPC):
+  // Persist verified Excel (.xlsx) directly to MY_ERP_BACKUPS/ via saveDailyExcel AND full JSON snapshot
+  // to userData/auto-backups/ + MY_ERP_BACKUPS/.vault/ via autoBackup.save + IndexedDB vault.
+  // NEVER trigger Chromium blob download (`Save As` popup) inside Electron Desktop.
+  if (isElectron) {
+    const jsonFallbackName = safeZipName.replace(/\.zip$/i, '.json');
+    let savedExcel = false;
+    let savedJsonDisk = false;
+    let resolvedFolder = getLocalBackupMeta()?.folderName || 'MY_ERP_BACKUPS';
+
+    if (excelArtifact && desktopBridge?.saveDailyExcel) {
+      try {
+        const xlRes = await desktopBridge.saveDailyExcel({
+          base64Content: excelArtifact.base64,
+          dateYmd: excelArtifact.backupDate,
+          fileName: excelArtifact.fileName,
+          sha256: excelArtifact.sha256,
+          metadata: {
+            id: `xlbk_${Date.now()}_${trigger}`,
+            backupDate: excelArtifact.backupDate,
+            timestamp: new Date().toISOString(),
+            fileName: excelArtifact.fileName,
+            trigger: trigger === 'exit' ? 'app_close' : 'manual',
+            branchId: excelArtifact.branchId,
+            branchName: excelArtifact.branchName,
+            totalRecords: excelArtifact.excelRecordCount,
+            dbRecordCount: excelArtifact.dbRecordCount,
+            excelRecordCount: excelArtifact.excelRecordCount,
+            recordCountMatched: excelArtifact.recordCountMatched,
+            sheetCount: excelArtifact.sheetNames.length,
+            fileSizeBytes: excelArtifact.fileSizeBytes,
+            status: 'verified',
+            sha256: excelArtifact.sha256,
+            payloadHash: excelArtifact.payloadHash,
+            readOnlyProtected: true,
+          },
+        });
+        if (xlRes?.ok) {
+          savedExcel = true;
+          if (xlRes.diskPath) {
+            const sepIdx = Math.max(xlRes.diskPath.lastIndexOf('\\'), xlRes.diskPath.lastIndexOf('/'));
+            if (sepIdx > 0) resolvedFolder = xlRes.diskPath.slice(0, sepIdx);
+          }
+        }
+      } catch {
+        // Continue to autoBackup.save & IndexedDB vault
+      }
+    }
+
+    const autoBridge = getDesktopAutoBackupBridge();
+    if (autoBridge?.save) {
+      try {
+        const autoRes = await autoBridge.save(jsonContent, jsonFallbackName);
+        if (autoRes?.ok) {
+          savedJsonDisk = true;
+        }
+      } catch {
+        // Continue to IndexedDB vault
+      }
+    }
+
+    const vaultSaved = await saveSnapshotToIndexedDbVault(jsonContent, jsonFallbackName).catch(() => false);
+
+    if (savedExcel || savedJsonDisk || vaultSaved) {
+      const savedFileName = savedExcel && excelArtifact ? excelArtifact.fileName : jsonFallbackName;
+      saveLocalBackupMeta({
+        folderName: resolvedFolder,
+        lastBackupAt: new Date().toISOString(),
+        lastBackupFileName: savedFileName,
+      });
+      return {
+        ok: true,
+        mode: savedExcel || savedJsonDisk ? 'electron-disk' : 'indexeddb',
+        fileName: savedFileName,
+        folderName: resolvedFolder,
+        message:
+          savedExcel && savedJsonDisk
+            ? `Silent local backup saved directly to "${resolvedFolder}" (${excelArtifact?.fileName}) & PC auto-backup vault.`
+            : savedJsonDisk
+            ? `Silent local backup saved directly to PC disk & vault (${jsonFallbackName}).`
+            : savedExcel
+            ? `Verified Excel backup saved directly to "${resolvedFolder}" (${excelArtifact?.fileName}).`
+            : `Local backup saved safely to offline IndexedDB vault (${jsonFallbackName}).`,
+      };
+    }
+
+    return {
+      ok: false,
+      mode: 'skipped',
+      fileName: safeZipName,
+      message: 'Silent Electron local disk backup did not complete.',
+    };
   }
 
   // 2. Web Browser: write directly to granted FileSystemDirectoryHandle
@@ -629,7 +815,8 @@ export async function writeBackupToLocalFolder(
     fileName = buildBackupFileName(),
   } = options;
 
-  if (allowDownloadFallback) {
+  const isElectron = isElectronDesktopRuntime();
+  if (allowDownloadFallback || isElectron) {
     const desktopBridge = getDesktopBackupFolderBridge();
     if (desktopBridge?.saveBackupFile) {
       try {
@@ -653,8 +840,27 @@ export async function writeBackupToLocalFolder(
           };
         }
       } catch {
-        // Fall through to browser folder / download fallback
+        // Fall through to silent autoBackup on Electron
       }
+    }
+    if (isElectron && allowDownloadFallback) {
+      const autoBridge = getDesktopAutoBackupBridge();
+      const autoRes = autoBridge?.save ? await autoBridge.save(jsonContent, fileName).catch(() => null) : null;
+      const vaultSaved = await saveSnapshotToIndexedDbVault(jsonContent, fileName).catch(() => false);
+      if (autoRes?.ok || vaultSaved) {
+        return {
+          ok: true,
+          mode: autoRes?.ok ? 'electron-disk' : 'indexeddb',
+          fileName: autoRes?.fileName || fileName,
+          message: `Silent local backup saved directly to PC disk & vault (${autoRes?.fileName || fileName}).`,
+        };
+      }
+      return {
+        ok: false,
+        mode: 'skipped',
+        fileName,
+        message: 'Silent Electron local disk backup did not complete.',
+      };
     }
   }
 
