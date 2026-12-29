@@ -209,9 +209,9 @@ async function fetchHostedFeedManifest(feedUrl, options = {}) {
             : '',
         manifest: {
           version: String(manifestJson.version).trim().replace(/^v/i, ''),
-          fileName: String(manifestJson.fileName || ''),
+          fileName: String(manifestJson.fileName || manifestJson.exeFileName || ''),
           sha512: String(manifestJson.sha512 || manifestJson.exeSha512 || ''),
-          sizeBytes: Number(manifestJson.sizeBytes || 0),
+          sizeBytes: Number(manifestJson.sizeBytes || manifestJson.exeSizeBytes || 0),
           releaseDate: String(manifestJson.verifiedAt || ''),
           releaseNotes: String(manifestJson.releaseNotes || ''),
           buildNumber: String(manifestJson.buildNumber || ''),
