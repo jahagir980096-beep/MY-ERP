@@ -642,6 +642,9 @@ class ErpDataStore {
     typeof isFirestoreQuotaCircuitOpen === 'function' ? isFirestoreQuotaCircuitOpen() : false;
   private adminMasterSeedChecked = false;
   private hydratedFirestoreCols = new Set<string>();
+  isCollectionHydrated(colName: string): boolean {
+    return this.hydratedFirestoreCols.has(colName);
+  }
   private loadedInventoryCols = new Set<string>();
   barcodeRegistry: BarcodeRegistryEntry[] = [];
   private branchBarcodeCounters = new Map<string, number>();

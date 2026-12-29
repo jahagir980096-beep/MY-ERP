@@ -1541,9 +1541,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
   };
 
   // Fast Spreadsheet Enter / Tab Keyboard Navigation
+  // Enter advances through Item Code → ... → Discount (up to Total) and then wraps straight back to the next row start
   const editableCols = showColorCol
-    ? ['itemCode', 'barcode', 'description', 'color', 'distributor', 'unit', 'qty', 'supplierCost', 'discPct', 'discount', 'convertedQty', 'sellingPrice', 'barcodePrintPrice']
-    : ['itemCode', 'barcode', 'description', 'distributor', 'unit', 'qty', 'supplierCost', 'discPct', 'discount', 'convertedQty', 'sellingPrice', 'barcodePrintPrice'];
+    ? ['itemCode', 'barcode', 'description', 'color', 'distributor', 'unit', 'qty', 'supplierCost', 'discPct', 'discount']
+    : ['itemCode', 'barcode', 'description', 'distributor', 'unit', 'qty', 'supplierCost', 'discPct', 'discount'];
   const handleCellKeyDown = (e: React.KeyboardEvent, rowIdx: number, colName: string) => {
     if (e.key === 'ArrowDown') {
       if ((e.target as HTMLElement)?.tagName?.toLowerCase() === 'select') return;
@@ -1579,26 +1580,54 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       handleRowAutoLookup(rowIdx);
     }
     const colIdx = editableCols.indexOf(colName);
-    // Find the next visible, mounted, non-disabled editable cell on this row
-    for (let next = colIdx + 1; next < editableCols.length; next++) {
-      const nextEl = cellRefs.current[`${rowIdx}-${editableCols[next]}`];
-      if (nextEl && !(nextEl as HTMLInputElement).disabled) {
-        nextEl.focus();
-        if (nextEl instanceof HTMLInputElement) nextEl.select();
-        return;
+    // Advance rightward only up to Discount (right before Total); never jump off to far-right optional columns
+    if (colIdx >= 0) {
+      for (let next = colIdx + 1; next < editableCols.length; next++) {
+        const nextEl = cellRefs.current[`${rowIdx}-${editableCols[next]}`];
+        if (nextEl && !(nextEl as HTMLInputElement).disabled) {
+          nextEl.focus({ preventScroll: true });
+          if (nextEl instanceof HTMLInputElement) nextEl.select();
+          const container = gridScrollRef.current;
+          if (container) {
+            const cellEl = nextEl.closest('td');
+            if (cellEl) {
+              const cellLeft = cellEl.offsetLeft;
+              const cellRight = cellLeft + cellEl.offsetWidth;
+              if (cellRight > container.scrollLeft + container.clientWidth) {
+                container.scrollLeft = Math.max(0, cellRight - container.clientWidth + 8);
+              } else if (cellLeft < container.scrollLeft) {
+                container.scrollLeft = Math.max(0, cellLeft - 8);
+              }
+            }
+          }
+          return;
+        }
       }
     }
-    // Last editable column on the row: advance/add next row, scroll grid back to start, and focus first column (Item Code)
+    // At Total boundary (past Discount) or on far-right optional columns: advance/add next row, scroll grid back to start, and focus first column
     const focusRowStart = (targetIdx: number) => {
-      if (gridScrollRef.current) {
-        gridScrollRef.current.scrollLeft = 0;
-      }
       const firstEl =
         cellRefs.current[`${targetIdx}-itemCode`] ||
         cellRefs.current[`${targetIdx}-barcode`] ||
         cellRefs.current[`${targetIdx}-description`];
-      firstEl?.focus();
-      if (firstEl instanceof HTMLInputElement) firstEl.select();
+      if (firstEl) {
+        firstEl.focus({ preventScroll: true });
+        if (firstEl instanceof HTMLInputElement) firstEl.select();
+      }
+      if (gridScrollRef.current) {
+        gridScrollRef.current.scrollLeft = 0;
+        const rowEl = firstEl?.closest('tr');
+        if (rowEl) {
+          const container = gridScrollRef.current;
+          const rowBottom = rowEl.offsetTop + rowEl.offsetHeight;
+          const viewBottom = container.scrollTop + container.clientHeight;
+          if (rowBottom > viewBottom) {
+            container.scrollTop = rowBottom - container.clientHeight + 8;
+          } else if (rowEl.offsetTop < container.scrollTop + 26) {
+            container.scrollTop = Math.max(0, rowEl.offsetTop - 26);
+          }
+        }
+      }
     };
     if (rowIdx === rows.length - 1) {
       const nextRow = createBlankRow();
@@ -2384,9 +2413,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
       if (descLen > maxDescLen) maxDescLen = descLen;
     }
 
-    const itemCodePx = Math.min(220, Math.max(106, Math.ceil(maxItemCodeLen * 7.5) + 22));
-    const barcodePx = Math.min(220, Math.max(128, Math.ceil(maxBarcodeLen * 7.8) + 24));
-    const descriptionPx = Math.min(500, Math.max(220, Math.ceil(maxDescLen * 8.1) + 28));
+    const itemCodePx = Math.min(160, Math.max(80, Math.ceil(maxItemCodeLen * 6.5) + 14));
+    const barcodePx = Math.min(165, Math.max(94, Math.ceil(maxBarcodeLen * 6.8) + 16));
+    const descriptionPx = Math.min(340, Math.max(165, Math.ceil(maxDescLen * 6.8) + 20));
 
     return { itemCodePx, barcodePx, descriptionPx };
   }, [rows]);
@@ -2752,22 +2781,22 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
         </form>
       )}
 
-      {/* MAIN DESKTOP ERP SPLIT WORKSPACE: LEFT HISTORY SIDEBAR (224px Stitch width) + RIGHT DOCUMENT GRID */}
-      <div className="flex flex-col lg:flex-row gap-1.5 items-stretch flex-1 min-h-0 overflow-hidden">
-        {/* 2. LEFT SIDEBAR: PURCHASE HISTORY LIST (Stitch 224px Compact Blush Liquid Glass) */}
-        <aside className="w-full lg:w-[224px] xl:w-[232px] shrink-0 bg-[#FFF0F2]/85 dark:bg-slate-900 backdrop-blur-md border border-[#DBC0C5]/80 dark:border-slate-800 rounded-xl flex flex-col shadow-sm overflow-hidden max-h-24 lg:max-h-none lg:h-full min-h-0">
-          <div className="shrink-0 px-2 py-1.5 border-b border-[#DBC0C5]/70 dark:border-slate-800 bg-[#FDE9EC]/85 dark:bg-slate-950/60 space-y-1">
-            <div className="flex items-center justify-between font-semibold text-[#23191B] dark:text-white text-[12px] leading-tight">
+      {/* MAIN DESKTOP ERP SPLIT WORKSPACE: COMPACT LEFT HISTORY SIDEBAR + RIGHT DOCUMENT GRID */}
+      <div className="flex flex-col lg:flex-row gap-1 items-stretch flex-1 min-h-0 overflow-hidden">
+        {/* 2. LEFT SIDEBAR: PURCHASE HISTORY LIST (Compact Blush Liquid Glass) */}
+        <aside className="w-full lg:w-[178px] xl:w-[188px] shrink-0 bg-[#FFF0F2]/85 dark:bg-slate-900 backdrop-blur-md border border-[#DBC0C5]/80 dark:border-slate-800 rounded-xl flex flex-col shadow-sm overflow-hidden max-h-24 lg:max-h-none lg:h-full min-h-0">
+          <div className="shrink-0 px-1.5 py-1 border-b border-[#DBC0C5]/70 dark:border-slate-800 bg-[#FDE9EC]/85 dark:bg-slate-950/60 space-y-1">
+            <div className="flex items-center justify-between font-semibold text-[#23191B] dark:text-white text-[10.5px] leading-tight">
               <span>{t('Purchase History')} (<span className="ltr-keep">{scopedPurchases.length}</span>)</span>
             </div>
             <div className="relative">
-              <Search className={`w-3 h-3 text-[#887176] dark:text-slate-400 absolute top-1.5 pointer-events-none ${isRtl ? 'right-2' : 'left-2'}`} />
+              <Search className={`w-2.5 h-2.5 text-[#887176] dark:text-slate-400 absolute top-1.5 pointer-events-none ${isRtl ? 'right-1.5' : 'left-1.5'}`} />
               <input
                 type="text"
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
                 placeholder={t('Doc. No / Date / Supplier...')}
-                className={`purchase-top-input w-full bg-white dark:bg-slate-900 border border-[#DBC0C5] dark:border-slate-700 focus:border-[#A4355D] focus:ring-1 focus:ring-[#A4355D]/40 rounded-md text-base md:text-[11.5px] text-[#23191B] dark:text-white outline-none ${isRtl ? 'pr-6.5 pl-2' : 'pl-6.5 pr-2'}`}
+                className={`purchase-top-input w-full bg-white dark:bg-slate-900 border border-[#DBC0C5] dark:border-slate-700 focus:border-[#A4355D] focus:ring-1 focus:ring-[#A4355D]/40 rounded-md text-base md:text-[10px] text-[#23191B] dark:text-white outline-none ${isRtl ? 'pr-5 pl-1.5' : 'pl-5 pr-1.5'}`}
               />
             </div>
           </div>
@@ -2776,10 +2805,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
             ref={purchaseHistoryScrollRef}
             onScroll={handlePurchaseHistoryScroll}
             onKeyDown={handlePurchaseHistoryKeyDown}
-            className="purchase-history-scroll flex-1 min-h-0 overflow-y-auto p-1 space-y-1"
+            className="purchase-history-scroll flex-1 min-h-0 overflow-y-auto p-1 space-y-0.5"
           >
             {scopedPurchases.length === 0 ? (
-              <div className="p-4 text-center text-[#887176] dark:text-slate-500 text-[11.5px]">
+              <div className="p-3 text-center text-[#887176] dark:text-slate-500 text-[10px]">
                 {t('No purchase records yet.')}
               </div>
             ) : (
@@ -2800,31 +2829,31 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       }
                       handleLoadPurchase(p);
                     }}
-                    className={`w-full outline-none rounded-md border ${isRtl ? 'text-right' : 'text-left'} px-2 py-1.5 transition ${
+                    className={`w-full outline-none rounded border ${isRtl ? 'text-right' : 'text-left'} px-1.5 py-1 transition ${
                       isSelected
                         ? 'bg-[#FFD9E1]/85 dark:bg-cyan-950/40 border-[#A4355D] dark:border-cyan-500/60 shadow-2xs'
                         : 'bg-white/95 dark:bg-slate-900/60 border-[#DBC0C5]/75 dark:border-slate-800 hover:bg-[#F7E3E6]/85 dark:hover:bg-slate-800/70'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono font-semibold text-[11.5px] leading-4 text-[#A4355D] dark:text-cyan-300 truncate ltr-keep">{p.invoiceNumber}</span>
+                      <span className="font-mono font-semibold text-[10px] leading-tight text-[#A4355D] dark:text-cyan-300 truncate ltr-keep">{p.invoiceNumber}</span>
                       <div className="flex items-center gap-0.5 shrink-0">
                         {(() => {
                           const expCount = (p.items || []).filter((it) => it.isExpenseProduct).length;
                           if (expCount === 0) return null;
                           return (
-                            <span className="text-[9px] leading-none font-bold uppercase px-1 py-0.5 rounded-[4px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700">
+                            <span className="text-[7.5px] leading-none font-bold uppercase px-1 py-0.5 rounded-[3px] bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700">
                               {expCount > 1 ? `${t('EXP')}×${expCount}` : t('EXP')}
                             </span>
                           );
                         })()}
                         {p.needsRecheck && (
-                          <span className="text-[9.5px] leading-none font-semibold uppercase px-1 py-0.5 rounded-[4px] bg-[#FFDAD6] dark:bg-rose-950 text-[#93000A] dark:text-rose-200 border border-[#BA1A1A]/35 dark:border-rose-700">
+                          <span className="text-[8px] leading-none font-semibold uppercase px-1 py-0.5 rounded-[3px] bg-[#FFDAD6] dark:bg-rose-950 text-[#93000A] dark:text-rose-200 border border-[#BA1A1A]/35 dark:border-rose-700">
                             {t('Recheck')}
                           </span>
                         )}
                         <span
-                          className={`text-[9.5px] leading-none font-semibold uppercase px-1 py-0.5 rounded-[4px] ${
+                          className={`text-[8px] leading-none font-semibold uppercase px-1 py-0.5 rounded-[3px] ${
                             p.status === 'posted'
                               ? 'bg-[#DCFCE7] dark:bg-emerald-950 text-[#14532D] dark:text-emerald-300'
                               : 'bg-[#FEF3C7] dark:bg-amber-950 text-[#78350F] dark:text-amber-300'
@@ -2844,15 +2873,15 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                       );
                       if (dists.length === 0) return null;
                       return (
-                        <div className="mt-0.5 text-[10px] leading-tight font-semibold text-[#7D1747] dark:text-[#F8B4CB] truncate">
+                        <div className="mt-0.5 text-[8.5px] leading-tight font-semibold text-[#7D1747] dark:text-[#F8B4CB] truncate">
                           {t('Dist')}: {dists.join(', ')}
                         </div>
                       );
                     })()}
-                    <div className="text-[11.5px] leading-4 font-medium text-[#23191B] dark:text-slate-200 truncate mt-0.5">
+                    <div className="text-[10px] leading-tight font-medium text-[#23191B] dark:text-slate-200 truncate mt-0.5">
                       {p.partyName}
                     </div>
-                    <div className="flex items-center justify-between gap-1 text-[10.5px] leading-tight font-mono text-[#554246] dark:text-slate-400 mt-0.5 tabular-nums ltr-keep">
+                    <div className="flex items-center justify-between gap-1 text-[9px] leading-tight font-mono text-[#554246] dark:text-slate-400 mt-0.5 tabular-nums ltr-keep">
                       <span className="truncate" title={formatPurchaseHistoryStamp(p)}>
                         {formatPurchaseHistoryStamp(p)}
                       </span>
@@ -3186,45 +3215,45 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
               ref={gridScrollRef}
               className={`purchase-grid-scroll ${activeSuggestCell ? 'pb-44' : ''}`}
             >
-              <table className="w-full border-collapse text-[11px] leading-tight">
-                <thead className="sticky top-0 z-10 bg-[#F7E3E6] dark:bg-slate-950 text-[#5F002B] dark:text-slate-300 uppercase font-semibold text-[9.5px] leading-tight tracking-[0.01em] border-b border-[#DBC0C5] dark:border-slate-800">
+              <table className="min-w-full w-max border-collapse text-[10.5px] leading-tight">
+                <thead className="sticky top-0 z-10 bg-[#F7E3E6] dark:bg-slate-950 text-[#5F002B] dark:text-slate-300 uppercase font-semibold text-[9px] leading-tight tracking-[0.01em] border-b border-[#DBC0C5] dark:border-slate-800">
                   <tr>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-1 text-center w-[50px] whitespace-nowrap">{t('Del')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-1 text-center w-[26px] whitespace-nowrap">#</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 text-center w-[42px] whitespace-nowrap">{t('Del')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 text-center w-[22px] whitespace-nowrap">#</th>
                     <th
                       style={{ minWidth: `${dynamicGridColWidths.itemCodePx}px`, width: `${dynamicGridColWidths.itemCodePx}px` }}
-                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 whitespace-nowrap"
+                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-0.5 whitespace-nowrap"
                     >
                       {t('Item Code')}
                     </th>
                     <th
                       style={{ minWidth: `${dynamicGridColWidths.barcodePx}px`, width: `${dynamicGridColWidths.barcodePx}px` }}
-                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 whitespace-nowrap"
+                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-0.5 whitespace-nowrap"
                     >
                       {t('BarCode')}
                     </th>
                     <th
                       style={{ minWidth: `${dynamicGridColWidths.descriptionPx}px`, width: `${dynamicGridColWidths.descriptionPx}px` }}
-                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 whitespace-nowrap"
+                      className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-0.5 whitespace-nowrap"
                     >
                       {t('Description')}
                     </th>
                     {showColorCol && (
-                      <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[66px] w-[70px] text-center whitespace-nowrap">{t('Color')}</th>
+                      <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[62px] w-[66px] text-center whitespace-nowrap">{t('Color')}</th>
                     )}
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[74px] w-[80px] text-center whitespace-nowrap">{t('Warranty')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[52px] w-[56px] text-center whitespace-nowrap">{t('Unit')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[40px] w-[44px] text-right whitespace-nowrap">{t('Qty')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[56px] w-[62px] text-right whitespace-nowrap">{t('Supplier Cost')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[40px] w-[44px] text-right whitespace-nowrap">{t('Disc %')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[44px] w-[48px] text-right whitespace-nowrap">{t('Disc')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[54px] w-[58px] text-right whitespace-nowrap">{t('Total')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[50px] w-[54px] text-right whitespace-nowrap">{t('Conv. Qty')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[52px] w-[56px] text-right whitespace-nowrap">{t('Unit Cost')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[56px] w-[60px] text-right whitespace-nowrap">{t('Selling Price')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[58px] w-[64px] text-right whitespace-nowrap">{t('MRP')}</th>
-                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-1 min-w-[60px] w-[66px] text-right whitespace-nowrap">{t('New Cost')}</th>
-                    <th className="px-1 py-1 min-w-[48px] w-[52px] text-center whitespace-nowrap">{t('Exp')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[76px] w-[82px] text-center whitespace-nowrap">{t('Warranty')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[50px] w-[54px] text-center whitespace-nowrap">{t('Unit')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[38px] w-[42px] text-right whitespace-nowrap">{t('Qty')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[54px] w-[58px] text-right whitespace-nowrap">{t('Supplier Cost')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[36px] w-[40px] text-right whitespace-nowrap">{t('Disc %')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[42px] w-[46px] text-right whitespace-nowrap">{t('Disc')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-1 py-0.5 min-w-[52px] w-[56px] text-right whitespace-nowrap">{t('Total')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[46px] w-[50px] text-right whitespace-nowrap">{t('Conv. Qty')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[50px] w-[54px] text-right whitespace-nowrap">{t('Unit Cost')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[54px] w-[58px] text-right whitespace-nowrap">{t('Selling Price')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[54px] w-[58px] text-right whitespace-nowrap">{t('MRP')}</th>
+                    <th className="border-r border-[#DBC0C5]/80 dark:border-slate-800 px-0.5 py-0.5 min-w-[58px] w-[62px] text-right whitespace-nowrap">{t('New Cost')}</th>
+                    <th className="px-0.5 py-0.5 min-w-[46px] w-[50px] text-center whitespace-nowrap">{t('Exp')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EAD6DA] dark:divide-slate-800">
@@ -3335,7 +3364,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         </td>
 
                         {/* 2. Sr No */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 px-1 py-1 text-center font-mono font-semibold text-[11px] text-slate-500 ltr-keep">
+                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 px-0.5 py-0.5 text-center font-mono font-semibold text-[10px] text-slate-500 ltr-keep">
                           {idx + 1}
                         </td>
 
@@ -3361,7 +3390,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             }}
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'itemCode')}
                             placeholder={t('SKU / Code')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-mono text-slate-900 dark:text-white outline-none ltr-keep"
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[10.5px] font-mono text-slate-900 dark:text-white outline-none ltr-keep"
                           />
                           {!disabled && activeSuggestCell?.rowIdx === idx && activeSuggestCell.field === 'itemCode' && row.itemCode.trim().length > 0 && (() => {
                             const matches = erpStore.searchProductsFast(row.itemCode, selectedBranchId, purchaseSearchScope, { includeZeroStock: true, limit: 15 });
@@ -3521,7 +3550,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'barcode')}
                             placeholder={t('Scan / Auto')}
                             title={row.barcode || t('Scan or enter existing barcode (leave blank to auto-generate unique branch barcode)')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-[#DBC0C5]/80 dark:border-slate-700/70 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1.5 py-0.5 text-base md:text-[11.5px] font-mono text-[#A4355D] dark:text-cyan-300 outline-none select-all ltr-keep disabled:opacity-60 disabled:cursor-not-allowed"
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-[#DBC0C5]/80 dark:border-slate-700/70 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[10.5px] font-mono text-[#A4355D] dark:text-cyan-300 outline-none select-all ltr-keep disabled:opacity-60 disabled:cursor-not-allowed"
                           />
                         </td>
 
@@ -3545,7 +3574,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               onBlur={() => setTimeout(() => setActiveSuggestCell((c) => (c?.rowIdx === idx && c.field === 'description' ? null : c)), 180)}
                               onKeyDown={(e) => handleCellKeyDown(e, idx, 'description')}
                               placeholder={t('Type product name...')}
-                              className="w-full min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[11.5px] font-semibold uppercase text-slate-900 dark:text-white outline-none leading-tight"
+                              className="w-full min-w-0 bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-base md:text-[10.5px] font-semibold uppercase text-slate-900 dark:text-white outline-none leading-tight"
                             />
                           </div>
                           {row.description.trim() && (
@@ -3807,7 +3836,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
 
                         {/* Color — shown ONLY for Mobile Phone rows (hidden for Plastic Bags, Accessories, Watches & Expense items) */}
                         {showColorCol && (
-                          <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[88px]">
+                          <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[62px] w-[66px]">
                             {isRowMobileForColor(row) ? (
                               <select
                                 ref={(el) => { cellRefs.current[`${idx}-color`] = el; }}
@@ -3821,7 +3850,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                   updateRowField(idx, { color: e.target.value });
                                 }}
                                 onKeyDown={(e) => handleCellKeyDown(e, idx, 'color')}
-                                className="w-full min-w-[80px] bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-center text-base md:text-[11.5px] font-semibold text-slate-800 dark:text-slate-200 outline-none"
+                                className="w-full min-w-[54px] bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-0.5 py-0.5 text-center text-base md:text-[10.5px] font-semibold text-slate-800 dark:text-slate-200 outline-none"
                               >
                                 <option value="">{t('Color')}</option>
                                 {managedColors.map((col) => (
@@ -3833,20 +3862,26 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 <option value="__ADD_NEW_COLOR__">{t('+ Add New Color / Name')}</option>
                               </select>
                             ) : (
-                              <span className="block text-center text-[11px] text-slate-400 dark:text-slate-600 select-none">
+                              <span className="block text-center text-[10px] text-slate-400 dark:text-slate-600 select-none">
                                 —
                               </span>
                             )}
                           </td>
                         )}
 
-                        {/* Warranty + Compact Searchable Distributor Name (no layout/spacing change) */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[104px] space-y-0.5">
+                        {/* Warranty + Compact Searchable Distributor Name */}
+                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[76px] w-[82px] space-y-0.5">
                           <WarrantyField
                             compact
                             disabled={disabled}
                             value={row.warranty || ''}
                             onChange={(val) => updateRowField(idx, { warranty: val })}
+                            onEnter={() => {
+                              const next = cellRefs.current[`${idx}-distributor`] || cellRefs.current[`${idx}-unit`];
+                              next?.focus();
+                              if (next instanceof HTMLInputElement) next.select();
+                            }}
+                            className="[&_select]:h-[22px] [&_select]:text-[10px] [&_select]:px-1 [&_input]:h-[20px] [&_input]:text-[9.5px]"
                           />
                           <input
                             ref={(el) => { cellRefs.current[`${idx}-distributor`] = el; }}
@@ -3866,7 +3901,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             }}
                             placeholder={t('Dist (RP, Al Rashid...)')}
                             title={t('Distributor Name (searchable — type existing or add new)')}
-                            className="w-full bg-slate-50/80 dark:bg-slate-900/70 focus:bg-white dark:focus:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-[10px] leading-tight font-semibold text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
+                            className="w-full bg-slate-50/80 dark:bg-slate-900/70 focus:bg-white dark:focus:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-[9.5px] leading-tight font-semibold text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
                           />
                           {idx === 0 && (
                             <datalist id="erp-known-distributors-list">
@@ -3878,7 +3913,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                         </td>
 
                         {/* 6. Unit (+ Pieces / Box when BOX selected) */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[66px]">
+                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 p-0.5 min-w-[50px] w-[54px]">
                           <select
                             ref={(el) => { cellRefs.current[`${idx}-unit`] = el; }}
                             disabled={disabled}
@@ -3892,7 +3927,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               });
                             }}
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'unit')}
-                            className="w-full min-w-[56px] bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-center text-base md:text-[11.5px] font-mono font-bold text-slate-800 dark:text-slate-200 outline-none"
+                            className="w-full min-w-[44px] bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-0.5 py-0.5 text-center text-base md:text-[10.5px] font-mono font-bold text-slate-800 dark:text-slate-200 outline-none"
                           >
                             <option value="PCS">PCS</option>
                             <option value="BOX">BOX</option>
@@ -3912,9 +3947,9 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 value={normalizePiecesPerBox(row.piecesPerBox) || 1}
                                 onChangeValue={(ppb) => updateRowField(idx, { piecesPerBox: Math.max(1, Math.round(ppb)) })}
                                 title={t('Pieces per Box')}
-                                className="w-full bg-transparent text-right text-[10px] font-mono font-bold text-cyan-900 dark:text-cyan-200 outline-none"
+                                className="w-full bg-transparent text-right text-[9.5px] font-mono font-bold text-cyan-900 dark:text-cyan-200 outline-none"
                               />
-                              <span className="text-[8.5px] font-bold text-cyan-700 dark:text-cyan-400 shrink-0">P/B</span>
+                              <span className="text-[8px] font-bold text-cyan-700 dark:text-cyan-400 shrink-0">P/B</span>
                             </div>
                           )}
                         </td>
@@ -3932,7 +3967,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               updateRowField(idx, { qty: nextQty });
                             }}
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'qty')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono font-bold tabular-nums text-slate-900 dark:text-white outline-none"
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono font-bold tabular-nums text-slate-900 dark:text-white outline-none"
                           />
                         </td>
 
@@ -3956,7 +3991,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               placeholder="0.00"
                               onChangeValue={(val) => updateRowField(idx, { supplierCost: Math.max(0, val) })}
                               onKeyDown={(e) => handleCellKeyDown(e, idx, 'supplierCost')}
-                              className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-amber-500 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300 outline-none"
+                              className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-amber-500 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300 outline-none"
                             />
                           ) : (
                             <button
@@ -3966,7 +4001,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                                 showCost();
                               }}
                               title={t('Cost hidden — Click or press F11 to show')}
-                              className="w-full px-1 py-0.5 rounded-[4px] text-right font-mono font-bold text-[11px] text-amber-700/80 dark:text-amber-300/80 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer ltr-keep"
+                              className="w-full px-0.5 py-0.5 rounded-[4px] text-right font-mono font-bold text-[10px] text-amber-700/80 dark:text-amber-300/80 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer ltr-keep"
                             >
                               {MASKED_COST_TEXT}
                             </button>
@@ -3988,10 +4023,10 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               placeholder="%"
                               onChangeValue={(val) => updateRowField(idx, { discPct: val })}
                               onKeyDown={(e) => handleCellKeyDown(e, idx, 'discPct')}
-                              className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-rose-400 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono tabular-nums text-rose-700 dark:text-rose-300 outline-none"
+                              className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-rose-400 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono tabular-nums text-rose-700 dark:text-rose-300 outline-none"
                             />
                           ) : (
-                            <div className="px-1 py-0.5 text-right font-mono text-[11px] text-slate-400 ltr-keep">
+                            <div className="px-0.5 py-0.5 text-right font-mono text-[10px] text-slate-400 ltr-keep">
                               {MASKED_COST_TEXT}
                             </div>
                           )}
@@ -4011,17 +4046,17 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               placeholder="0.00"
                               onChangeValue={(val) => updateRowField(idx, { discount: val })}
                               onKeyDown={(e) => handleCellKeyDown(e, idx, 'discount')}
-                              className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-rose-400 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono tabular-nums text-rose-700 dark:text-rose-300 outline-none"
+                              className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-rose-400 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono tabular-nums text-rose-700 dark:text-rose-300 outline-none"
                             />
                           ) : (
-                            <div className="px-1 py-0.5 text-right font-mono text-[11px] text-slate-400 ltr-keep">
+                            <div className="px-0.5 py-0.5 text-right font-mono text-[10px] text-slate-400 ltr-keep">
                               {MASKED_COST_TEXT}
                             </div>
                           )}
                         </td>
 
                         {/* 9. Total */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 px-1.5 py-1 text-right font-mono font-semibold text-[11.5px] tabular-nums text-slate-900 dark:text-white bg-slate-50/70 dark:bg-slate-950/40 ltr-keep">
+                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 px-1 py-0.5 text-right font-mono font-semibold text-[10.5px] tabular-nums text-slate-900 dark:text-white bg-slate-50/70 dark:bg-slate-950/40 ltr-keep">
                           {canViewCost ? landed.rowTotalForeign.toFixed(2) : MASKED_COST_TEXT}
                         </td>
 
@@ -4037,17 +4072,17 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             value={row.convertedQty}
                             onChangeValue={(val) => updateRowField(idx, { convertedQty: Math.max(1, val) })}
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'convertedQty')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono tabular-nums text-slate-700 dark:text-slate-300 outline-none"
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-[#A4355D] dark:focus:border-cyan-500 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono tabular-nums text-slate-700 dark:text-slate-300 outline-none"
                           />
                           {String(row.unit || '').toUpperCase() === 'BOX' && normalizePiecesPerBox(row.piecesPerBox) > 1 && (
-                            <div className="text-[9px] font-mono text-center text-cyan-700 dark:text-cyan-400 font-bold leading-tight">
+                            <div className="text-[8.5px] font-mono text-center text-cyan-700 dark:text-cyan-400 font-bold leading-tight">
                               {row.qty}B × {normalizePiecesPerBox(row.piecesPerBox)} = {row.convertedQty} PCS
                             </div>
                           )}
                         </td>
 
                         {/* 11. Unit Cost (in QR) */}
-                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 px-1.5 py-1 text-right font-mono text-[11.5px] tabular-nums text-slate-700 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-950/40 ltr-keep">
+                        <td className="border-r border-[#EAD6DA] dark:border-slate-800 px-1 py-0.5 text-right font-mono text-[10.5px] tabular-nums text-slate-700 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-950/40 ltr-keep">
                           {canViewCost ? landed.unitCostQr.toFixed(2) : MASKED_COST_TEXT}
                         </td>
 
@@ -4066,7 +4101,7 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                             placeholder={t('Optional')}
                             onChangeValue={(val) => updateRowField(idx, { sellingPrice: Math.max(0, val) })}
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'sellingPrice')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-emerald-500 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400 outline-none disabled:opacity-50"
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-emerald-500 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400 outline-none disabled:opacity-50"
                           />
                         </td>
 
@@ -4086,12 +4121,12 @@ export const PurchaseManagementView: React.FC<PurchaseManagementViewProps> = ({
                               updateRowField(idx, { barcodePrintPrice: val > 0 ? Math.max(0, val) : undefined })
                             }
                             onKeyDown={(e) => handleCellKeyDown(e, idx, 'barcodePrintPrice')}
-                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-indigo-500 rounded-[4px] px-1 py-0.5 text-right text-base md:text-[11.5px] font-mono font-bold tabular-nums text-indigo-700 dark:text-indigo-300 outline-none disabled:opacity-50"
+                            className="w-full bg-transparent focus:bg-white dark:focus:bg-slate-950 border border-transparent focus:border-indigo-500 rounded-[4px] px-0.5 py-0.5 text-right text-base md:text-[10.5px] font-mono font-bold tabular-nums text-indigo-700 dark:text-indigo-300 outline-none disabled:opacity-50"
                           />
                         </td>
 
                         {/* 13. New Cost (Landed QR + Price Code, Permanent Cost Lock + Super Admin Override on POSTED) */}
-                        <td className="px-1.5 py-1 text-right font-mono text-[11.5px] tabular-nums bg-slate-50/70 dark:bg-slate-950/40">
+                        <td className="px-1 py-0.5 text-right font-mono text-[10.5px] tabular-nums bg-slate-50/70 dark:bg-slate-950/40">
                           <div className="font-semibold text-slate-900 dark:text-white ltr-keep">
                             {canViewCost ? landed.newCostQr.toFixed(2) : MASKED_COST_TEXT}
                           </div>

@@ -131,27 +131,40 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const activeBranches = erpStore.branches.filter(
     (b) => b.isActive !== false && b.status !== 'inactive' && !b.isDeleted
   );
+  const userPickedBranchRef = useRef(false);
+  const findRememberedBranch = (branches: typeof activeBranches, remembered?: string) => {
+    const clean = (remembered || '').trim();
+    if (!clean) return undefined;
+    return (
+      branches.find((b) => b.id === clean) ||
+      branches.find((b) => b.branchCode && b.branchCode.toUpperCase() === clean.toUpperCase())
+    );
+  };
   const [selectedBranchId, setSelectedBranchId] = useState(() => {
     const rememberedBranchId = initialHintRef.current?.rememberMe
       ? initialHintRef.current.branchId || ''
       : '';
-    if (rememberedBranchId && activeBranches.some((b) => b.id === rememberedBranchId)) {
-      return rememberedBranchId;
-    }
+    const match = findRememberedBranch(activeBranches, rememberedBranchId);
+    if (match) return match.id;
     return activeBranches[0]?.id || rememberedBranchId || '';
   });
+  const activeBranchesKey = activeBranches.map((b) => `${b.id}:${b.branchCode || ''}`).join('|');
   useEffect(() => {
-    if (activeBranches.length > 0 && !activeBranches.some((b) => b.id === selectedBranchId)) {
-      const rememberedBranchId = initialHintRef.current?.rememberMe
-        ? initialHintRef.current.branchId || ''
-        : '';
-      if (rememberedBranchId && activeBranches.some((b) => b.id === rememberedBranchId)) {
-        setSelectedBranchId(rememberedBranchId);
-      } else {
-        setSelectedBranchId(activeBranches[0].id);
+    if (activeBranches.length === 0) return;
+    const rememberedBranchId = initialHintRef.current?.rememberMe
+      ? initialHintRef.current.branchId || ''
+      : '';
+    const rememberedMatch = findRememberedBranch(activeBranches, rememberedBranchId);
+    if (!userPickedBranchRef.current && rememberedMatch) {
+      if (selectedBranchId !== rememberedMatch.id) {
+        setSelectedBranchId(rememberedMatch.id);
       }
+      return;
     }
-  }, [activeBranches.length, selectedBranchId]);
+    if (!activeBranches.some((b) => b.id === selectedBranchId)) {
+      setSelectedBranchId(rememberedMatch?.id || activeBranches[0].id);
+    }
+  }, [activeBranchesKey, selectedBranchId]);
   const [branchPassword, setBranchPassword] = useState('');
   const [showBranchPass, setShowBranchPass] = useState(false);
   const [staffIdentifier, setStaffIdentifier] = useState(() =>
@@ -1610,7 +1623,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     </label>
                     <select
                       value={selectedBranchId}
-                      onChange={(e) => setSelectedBranchId(e.target.value)}
+                      onChange={(e) => {
+                        userPickedBranchRef.current = true;
+                        setSelectedBranchId(e.target.value);
+                      }}
                       className="login-glass-input px-3 py-2 font-semibold"
                     >
                       {activeBranches.length === 0 ? (

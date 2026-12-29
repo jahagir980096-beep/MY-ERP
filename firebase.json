@@ -136,6 +136,7 @@
     ]
   },
   "firestore": {
+    "database": "ai-studio-af66ee23-59cb-47b5-bf43-211575b07baa",
     "rules": "firestore.rules"
   }
 }

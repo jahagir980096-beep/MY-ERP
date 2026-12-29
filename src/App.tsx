@@ -470,6 +470,7 @@ export default function App() {
         // Restore persisted branch selection accurately on initial page load / refresh ONLY,
         // without overwriting live branch switches on subsequent store.notify() emissions!
         if (sessionBranchRestoredForUserRef.current !== found.id) {
+          let branchRestoredDefinitively = erpStore.initialized || erpStore.offlineHydrated;
           if (isAdminRole(found.role)) {
             const savedBr = sess.branchId || 'ALL';
             if (savedBr === 'ALL') {
@@ -481,13 +482,15 @@ export default function App() {
               if (existsActive) {
                 erpStore.activeBranchId = canon;
                 erpStore.openedBranchId = canon;
-              } else if (erpStore.initialized) {
+              } else if (erpStore.isCollectionHydrated('branches')) {
                 erpStore.activeBranchId = 'ALL';
                 erpStore.openedBranchId = null;
                 updateAuthSessionBranch('ALL');
               } else {
+                // Branches collection has not finished hydrating from Firestore yet — keep remembered branch intact
                 erpStore.activeBranchId = canon;
                 erpStore.openedBranchId = canon;
+                branchRestoredDefinitively = false;
               }
             }
           } else {
@@ -496,7 +499,7 @@ export default function App() {
             erpStore.openedBranchId = null;
             updateAuthSessionBranch(lockedBr);
           }
-          if (erpStore.initialized || erpStore.offlineHydrated) {
+          if (branchRestoredDefinitively) {
             sessionBranchRestoredForUserRef.current = found.id;
           }
         } else if (!isAdminRole(found.role)) {
@@ -537,7 +540,7 @@ export default function App() {
           return prev;
         });
         setPendingSession(null);
-      } else if (rawRecord || (erpStore.initialized && erpStore.employees.length > 0)) {
+      } else if (rawRecord || (erpStore.isCollectionHydrated('users') && erpStore.employees.length > 0)) {
         sessionBranchRestoredForUserRef.current = null;
         clearAuthSession();
         void erpStore.clearActiveFirestoreSession();
@@ -2041,8 +2044,19 @@ export default function App() {
     ) : null;
 
   // Safety escape: if session hydration stalls on a restricted browser/network, surface escape button within 5s
+  const pendingUserHydratingFromCloud = Boolean(
+    pendingSession &&
+      !currentUser &&
+      erpStore.isOnline &&
+      !erpStore.isCollectionHydrated('users') &&
+      !erpStore.employees.some((e) => e.id === pendingSession.userId)
+  );
   useEffect(() => {
-    if (!pendingSession || currentUser || erpStore.offlineHydrated || erpStore.initialized) {
+    if (
+      !pendingSession ||
+      currentUser ||
+      ((erpStore.offlineHydrated || erpStore.initialized) && !pendingUserHydratingFromCloud)
+    ) {
       setSessionRestoreStalled(false);
       return;
     }
@@ -2050,7 +2064,7 @@ export default function App() {
       setSessionRestoreStalled(true);
     }, 5000);
     return () => window.clearTimeout(timer);
-  }, [pendingSession, currentUser, erpStore.offlineHydrated, erpStore.initialized]);
+  }, [pendingSession, currentUser, erpStore.offlineHydrated, erpStore.initialized, pendingUserHydratingFromCloud]);
 
   // Preserve left sidebar & main viewport scroll positions seamlessly when returning from full-screen modules
   useLayoutEffect(() => {
@@ -2208,7 +2222,10 @@ export default function App() {
 
   // LOGIN-FIRST SECURITY GATE (wait briefly if hydration still restoring remembered session)
   if (!currentUser) {
-    if (pendingSession && !erpStore.offlineHydrated && !erpStore.initialized) {
+    if (
+      pendingSession &&
+      ((!erpStore.offlineHydrated && !erpStore.initialized) || pendingUserHydratingFromCloud)
+    ) {
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center gap-4" dir={dir}>
           <div>

@@ -515,40 +515,41 @@ html.dark .purchase-workspace {
 
 .purchase-toolbar {
   flex-shrink: 0;
-  padding: 4px 8px;
-  gap: 4px;
+  padding: 3px 6px;
+  gap: 3px;
 }
 
 .purchase-top-card {
   flex-shrink: 0;
-  padding: 5px 8px;
-  gap: 4px;
+  padding: 4px 6px;
+  gap: 3px;
 }
 
 .purchase-top-label {
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 10px;
+  line-height: 13px;
   margin-bottom: 1px;
 }
 
 .purchase-top-input {
-  height: 28px;
-  min-height: 28px;
-  max-height: 30px;
-  padding: 2px 8px;
-  font-size: 12px;
-  line-height: 18px;
+  height: 24px;
+  min-height: 24px;
+  max-height: 26px;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 @media (min-width: 768px) {
   .purchase-top-input {
-    font-size: 12px;
+    font-size: 11px;
   }
 }
 
 .purchase-grid-card {
   flex: 1 1 0%;
-  min-height: 260px;
+  min-height: 160px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -557,92 +558,132 @@ html.dark .purchase-workspace {
 .purchase-grid-scroll {
   flex: 1 1 0%;
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
+  width: 100%;
+  overflow-x: scroll;
+  overflow-y: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: auto;
+  scrollbar-color: rgba(164, 53, 93, 0.52) rgba(219, 192, 197, 0.35);
 }
 
-.purchase-grid-scroll::-webkit-scrollbar,
+html.dark .purchase-grid-scroll {
+  scrollbar-color: rgba(148, 163, 184, 0.55) rgba(30, 41, 59, 0.8);
+}
+
+.purchase-grid-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 10px;
+}
+
 .purchase-history-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
-.purchase-grid-scroll::-webkit-scrollbar-thumb,
+.purchase-grid-scroll::-webkit-scrollbar-track {
+  background: rgba(219, 192, 197, 0.32);
+  border-radius: 9999px;
+}
+
+.purchase-grid-scroll::-webkit-scrollbar-thumb {
+  background: rgba(164, 53, 93, 0.48);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+.purchase-grid-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(164, 53, 93, 0.72);
+}
+
 .purchase-history-scroll::-webkit-scrollbar-thumb {
   background: rgba(164, 53, 93, 0.28);
   border-radius: 9999px;
 }
 
-html.dark .purchase-grid-scroll::-webkit-scrollbar-thumb,
+html.dark .purchase-grid-scroll::-webkit-scrollbar-track {
+  background: rgba(30, 41, 59, 0.85);
+}
+
+html.dark .purchase-grid-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.5);
+}
+
+html.dark .purchase-grid-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.75);
+}
+
 html.dark .purchase-history-scroll::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.35);
 }
 
 .purchase-bottom-bar {
   flex-shrink: 0;
-  padding: 5px 8px;
+  padding: 4px 6px;
 }
 
 .purchase-bottom-label {
-  font-size: 10.5px;
-  line-height: 13px;
+  font-size: 9.5px;
+  line-height: 12px;
   margin-bottom: 1px;
 }
 
 .purchase-bottom-input {
-  height: 26px;
-  min-height: 26px;
-  max-height: 28px;
-  padding: 2px 8px;
-  line-height: 16px;
+  height: 24px;
+  min-height: 24px;
+  max-height: 26px;
+  padding: 1px 6px;
+  line-height: 15px;
 }
 
 @media (min-width: 768px) {
   .purchase-bottom-input {
-    font-size: 12px;
+    font-size: 11px;
   }
 }
 
 /* Smaller laptop / compact window scaling */
 @media (max-width: 1279px), (max-height: 740px) {
   .purchase-workspace {
-    gap: 3px;
+    gap: 2px;
   }
   .purchase-toolbar {
-    padding: 3px 6px;
-    gap: 3px;
+    padding: 2px 5px;
+    gap: 2px;
   }
   .purchase-top-card {
-    padding: 4px 6px;
-    gap: 3px;
+    padding: 3px 5px;
+    gap: 2px;
   }
   .purchase-top-label {
-    font-size: 10.5px;
-    line-height: 13px;
-    margin-bottom: 1px;
+    font-size: 9.5px;
+    line-height: 12px;
+    margin-bottom: 0;
   }
   .purchase-top-input {
-    height: 24px;
-    min-height: 24px;
-    padding: 1px 6px;
+    height: 22px;
+    min-height: 22px;
+    padding: 1px 5px;
   }
   .purchase-bottom-bar {
-    padding: 4px 6px;
+    padding: 3px 5px;
   }
   .purchase-bottom-label {
-    font-size: 10px;
-    line-height: 12px;
+    font-size: 9px;
+    line-height: 11px;
   }
   .purchase-bottom-input {
-    height: 24px;
-    min-height: 24px;
-    padding: 1px 6px;
+    height: 22px;
+    min-height: 22px;
+    padding: 1px 5px;
   }
 }
 
 @media (min-width: 768px) and ((max-width: 1279px) or (max-height: 740px)) {
   .purchase-top-input,
   .purchase-bottom-input {
-    font-size: 11.5px;
+    font-size: 10.5px;
   }
 }
 
@@ -658,36 +699,36 @@ html.dark .purchase-history-scroll::-webkit-scrollbar-thumb {
   }
 }
 
-/* Large monitors: crisp Stitch compact scaling */
+/* Large monitors: crisp balanced compact scaling */
 @media (min-width: 1536px) and (min-height: 900px) {
   .purchase-workspace {
-    gap: 5px;
+    gap: 3px;
   }
   .purchase-top-card {
-    padding: 5px 10px;
-    gap: 4px;
+    padding: 4px 8px;
+    gap: 3px;
   }
   .purchase-top-label {
-    font-size: 11px;
+    font-size: 10px;
     margin-bottom: 1px;
   }
   .purchase-top-input {
-    height: 28px;
-    min-height: 28px;
-    font-size: 12px;
-    padding: 2px 8px;
+    height: 25px;
+    min-height: 25px;
+    font-size: 11px;
+    padding: 1px 7px;
   }
   .purchase-bottom-bar {
-    padding: 6px 10px;
+    padding: 4px 8px;
   }
   .purchase-bottom-label {
-    font-size: 10.5px;
+    font-size: 9.5px;
   }
   .purchase-bottom-input {
-    height: 28px;
-    min-height: 28px;
-    font-size: 12px;
-    padding: 2px 8px;
+    height: 25px;
+    min-height: 25px;
+    font-size: 11px;
+    padding: 1px 7px;
   }
 }
 

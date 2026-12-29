@@ -1218,12 +1218,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Custom Permission Roles
+    // Custom Permission Roles (Authenticated read for role resolution; Super Admin only for create/update/delete)
     match /custom_roles/{roleId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(roleId)
-        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 100;
-      allow delete: if isEffectiveAdmin() && isValidId(roleId);
+      allow create, update: if isEffectiveSuperAdmin() && isValidId(roleId)
+        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 100
+        && isOptionalBool(incoming(), 'isActive');
+      allow delete: if isEffectiveSuperAdmin() && isValidId(roleId);
     }
 
     // Mobile Inventory (Strictly Branch-Isolated via server-side user permissions)
