@@ -198,7 +198,7 @@ describe('MY ERP SHOP — Complete Online, Offline ZIP & Offline EXE Software Up
     expect(installRes.ok).toBe(true);
     expect(beforeQuit).toHaveBeenCalledTimes(1);
     await new Promise((r) => setImmediate(r));
-    expect(mockAutoUpdater.quitAndInstallSpy).toHaveBeenCalledWith(false, true);
+    expect(mockAutoUpdater.quitAndInstallSpy).toHaveBeenCalledWith(true, true);
 
     // Simulate app relaunch on newly installed v1.0.3 binary -> pending history auto-promotes to installed!
     const afterBoot = offlineUpdater.getInstalledUpdateState(appDataDir, {

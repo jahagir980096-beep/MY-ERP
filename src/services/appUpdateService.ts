@@ -1233,20 +1233,29 @@ export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string
   }
   const bridge = getDesktopBridge();
 
-  // Prefer verified Firebase Hosting Online ZIP (~2.6 MB, Spark Free Plan) whenever published for a newer version,
-  // avoiding 404 errors when electron-updater tries to fetch a 146 MB .exe from Hosting-only Spark Free Plan.
-  if (
+  const hasVerifiedOnlineZip = Boolean(
     bridge?.isDesktop &&
-    typeof bridge.updater?.downloadOnlineZip === 'function' &&
-    state.hostedOnlineZip &&
-    state.hostedOnlineZip.downloadUrl &&
-    /^[a-f0-9]{64}$/i.test(String(state.hostedOnlineZip.sha256 || '').trim()) &&
-    compareSemver(state.hostedOnlineZip.version, state.currentVersion) > 0
-  ) {
-    return downloadAndInstallOnlineZipUpdate();
-  }
+      typeof bridge.updater?.downloadOnlineZip === 'function' &&
+      state.hostedOnlineZip &&
+      state.hostedOnlineZip.downloadUrl &&
+      /^[a-f0-9]{64}$/i.test(String(state.hostedOnlineZip.sha256 || '').trim()) &&
+      compareSemver(state.hostedOnlineZip.version, state.currentVersion) > 0
+  );
 
-  if (bridge?.isDesktop && bridge.updater && state.isPackagedDesktop) {
+  // Prefer full Windows NSIS EXE auto-update (via electron-updater + .blockmap differential + SHA-512)
+  // on packaged Desktop builds so EVERY file (dist/, electron/*.cjs, printers, backups, icons, runtime)
+  // updates silently without needing manual reinstalls. Fall back to Online ZIP only when no verified
+  // EXE release is available (e.g. ZIP-only feed) or if EXE download fails.
+  const hasVerifiedPackagedExeUpdate = Boolean(
+    bridge?.isDesktop &&
+      bridge.updater &&
+      state.isPackagedDesktop &&
+      typeof bridge.updater.downloadUpdate === 'function' &&
+      (state.desktopStatus?.state === 'available' ||
+        (state.latestRelease?.status === 'active' && Boolean(state.latestRelease?.sha512)))
+  );
+
+  if (hasVerifiedPackagedExeUpdate && bridge?.updater) {
     downloadInFlight = true;
     try {
       // Ensure feed URL & expected SHA-512 are locked before downloading
@@ -1269,6 +1278,10 @@ export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string
         recomputeCombinedState(state.latestRelease, res.status);
       }
       if (!res?.ok) {
+        if (hasVerifiedOnlineZip) {
+          downloadInFlight = false;
+          return downloadAndInstallOnlineZipUpdate();
+        }
         setState({
           phase: 'error',
           diagnosticCode: res?.diagnosticCode || state.diagnosticCode,
@@ -1282,6 +1295,10 @@ export async function downloadAppUpdate(): Promise<{ ok: boolean; error?: string
     } finally {
       downloadInFlight = false;
     }
+  }
+
+  if (hasVerifiedOnlineZip) {
+    return downloadAndInstallOnlineZipUpdate();
   }
 
   // Fallback for unpackaged dev or Web Browser: open the verified HTTPS installer download URL
@@ -2381,6 +2398,12 @@ export async function performOneClickDirectUpdate(options?: {
 
   // 1. Windows Desktop (Electron): download -> verify -> backup -> install -> auto-relaunch
   if (bridge?.isDesktop && bridge.updater) {
+    const hasVerifiedPackagedExeUpdate = Boolean(
+      state.isPackagedDesktop &&
+        typeof bridge.updater.downloadUpdate === 'function' &&
+        (state.desktopStatus?.state === 'available' ||
+          (state.latestRelease?.status === 'active' && Boolean(state.latestRelease?.sha512)))
+    );
     const hasVerifiedOnlineZip = Boolean(
       typeof bridge.updater.downloadOnlineZip === 'function' &&
         state.hostedOnlineZip &&
@@ -2389,7 +2412,7 @@ export async function performOneClickDirectUpdate(options?: {
         compareSemver(state.hostedOnlineZip.version, state.currentVersion) > 0
     );
 
-    if (hasVerifiedOnlineZip) {
+    if (!hasVerifiedPackagedExeUpdate && hasVerifiedOnlineZip) {
       const zipRes = await downloadAndInstallOnlineZipUpdate();
       if (!zipRes.ok) {
         return {

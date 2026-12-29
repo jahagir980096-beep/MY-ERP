@@ -79,7 +79,6 @@ import {
   saveAuthSession,
   updateAuthSessionBranch,
   clearAuthSession,
-  clearRememberedLoginHint,
   DEFAULT_USER_PREFERENCES,
 } from './services/security';
 import { getQatarNowIso, getQatarTodayYmd } from './utils/qatarDate';
@@ -1446,7 +1445,6 @@ export default function App() {
     getDesktopExcelBackupBridge()?.setLogoutCloseGuard?.(false);
     sessionBranchRestoredForUserRef.current = null;
     clearAuthSession();
-    clearRememberedLoginHint();
     clearAllViewStates();
     lastClickedSidebarModuleRef.current = null;
     void erpStore.clearActiveFirestoreSession();

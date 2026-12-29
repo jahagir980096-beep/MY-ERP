@@ -1416,7 +1416,9 @@ function createDesktopUpdater({
       }
       setImmediate(() => {
         try {
-          autoUpdater.quitAndInstall(false, true);
+          // isSilent=true passes /S to NSIS so every app file updates silently with zero wizard popups,
+          // and isForceRunAfter=true automatically relaunches MY ERP SHOP immediately after install.
+          autoUpdater.quitAndInstall(true, true);
         } catch (installErr) {
           const rawMsg = installErr instanceof Error ? installErr.message : 'Installation could not start.';
           logger.error(`quitAndInstall failed: ${rawMsg}`);
