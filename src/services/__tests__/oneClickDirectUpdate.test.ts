@@ -232,5 +232,97 @@ describe('1-Click Direct Update & Auto-Restart + Login Header Update Control', (
     expect(snap.phase).toBe('available');
     expect(snap.restartRequired).toBe(false);
   });
+
+  it('prefers full Windows NSIS EXE auto-update over Online ZIP on packaged Desktop when both are available', async () => {
+    const sha256Hex = 'e'.repeat(64);
+    const sha512Base64 = 'A'.repeat(86) + '==';
+    const downloadOnlineZipMock = vi.fn(async () => ({ ok: true }));
+    const downloadUpdateMock = vi.fn(async () => ({
+      ok: true,
+      status: {
+        state: 'downloaded' as const,
+        availableVersion: '9.9.12',
+        updatePackageKind: 'exe' as const,
+        sha512Verified: true,
+        verifiedSha512: sha512Base64,
+        progressPercent: 100,
+      },
+    }));
+    const installAndRestartMock = vi.fn(async () => ({
+      ok: true,
+      status: { state: 'installing' as const, availableVersion: '9.9.12' },
+    }));
+
+    if (typeof (globalThis as any).window === 'undefined') {
+      (globalThis as any).window = globalThis;
+    }
+    (globalThis as any).window.myErpDesktop = {
+      isDesktop: true,
+      getAppInfo: vi.fn(async () => ({
+        version: '1.10.20',
+        buildNumber: '20261229.11020',
+        isPackaged: true,
+      })),
+      updater: {
+        getStatus: vi.fn(async () => ({ ok: true, isPackaged: true, currentVersion: '1.10.20' })),
+        getOfflineState: vi.fn(async () => null),
+        checkForUpdates: vi.fn(async () => ({
+          ok: true,
+          status: {
+            state: 'available',
+            availableVersion: '9.9.12',
+            currentVersion: '1.10.20',
+            updatePackageKind: 'exe',
+          },
+        })),
+        downloadUpdate: downloadUpdateMock,
+        downloadOnlineZip: downloadOnlineZipMock,
+        installAndRestart: installAndRestartMock,
+        restartApp: vi.fn(async () => ({ ok: true })),
+        onStatus: () => () => {},
+        onStatusChange: () => () => {},
+        onOfflineProgress: () => () => {},
+      },
+    };
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('release-manifest.json')) {
+        return new Response(
+          JSON.stringify({
+            version: '9.9.12',
+            buildNumber: '20261229.9912',
+            releaseDate: '2026-12-29',
+            releaseNotes: 'Full silent EXE update test',
+            exeFileName: 'MY-ERP-SHOP-Setup-9.9.12-x64.exe',
+            exeSha512: sha512Base64,
+            zipFileName: 'MY-ERP-SHOP-Update-v9.9.12-build-20261229.9912.zip',
+            zipDownloadUrl:
+              'https://github.com/jahagir980096-beep/MY-ERP/releases/latest/download/MY-ERP-SHOP-Update-v9.9.12-build-20261229.9912.zip',
+            zipSha256: sha256Hex,
+            zipSizeBytes: 2400000,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('latest.yml')) {
+        return new Response(
+          `version: 9.9.12\npath: MY-ERP-SHOP-Setup-9.9.12-x64.exe\nsha512: ${sha512Base64}\nreleaseDate: '2026-12-29T00:00:00.000Z'\n`,
+          { status: 200, headers: { 'Content-Type': 'text/yaml' } }
+        );
+      }
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await checkForAppUpdates({ force: true, fetchImpl: mockFetch });
+    const res = await performOneClickDirectUpdate({ forceCheck: false });
+
+    expect(res.ok).toBe(true);
+    expect(res.action).toBe('downloaded-and-restarting');
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(1);
+    expect(downloadOnlineZipMock).not.toHaveBeenCalled();
+    expect(installAndRestartMock).toHaveBeenCalledTimes(1);
+  });
 });
+
 

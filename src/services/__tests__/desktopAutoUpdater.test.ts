@@ -238,7 +238,7 @@ describe('MY ERP SHOP — Windows Desktop Auto-Update System', () => {
     expect(beforeQuitAndInstall).toHaveBeenCalledTimes(1);
 
     await new Promise((resolve) => setImmediate(resolve));
-    expect(mockAutoUpdater.quitAndInstallSpy).toHaveBeenCalledWith(false, true);
+    expect(mockAutoUpdater.quitAndInstallSpy).toHaveBeenCalledWith(true, true);
 
     // Persistent log file verified on disk and via getLogs()
     const logs = controller.getLogs();
