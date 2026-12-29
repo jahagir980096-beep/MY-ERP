@@ -2,9 +2,9 @@
 
 Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Firebase/Firestore + Electron Desktop + Android APK).
 
-- **Current Version:** `v1.10.18`
-- **Build Number:** `20261228.11018`
-- **Release Date:** `2026-12-28`
+- **Current Version:** `v1.10.19`
+- **Build Number:** `20261229.11019`
+- **Release Date:** `2026-12-29`
 - **Channel:** `stable`
 
 ## Key Capabilities
@@ -15,6 +15,9 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 - Offline-First Local Storage + Automatic Backup / Rollback + Online / Offline ZIP & EXE Updates
 
 ## Latest Updates & Release Changelog
+
+### v1.10.19 (Build 20261229.11019) — 2026-12-29
+- Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
 
 ### v1.10.18 (Build 20261228.11018) — 2026-12-28
 - Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.
@@ -102,6 +105,3 @@ Offline-First Multi-Branch Retail & Service ERP (React + TypeScript + Vite + Fir
 
 ### v1.0.10 (Build 20261207.110) — 2026-12-07
 - Old Bills ATM Card Payment Calculation Auto-Sync (whole-QAR half-up Shop Net across Invoice Modal, Sales History, Dashboard, Admin Portal & Reports); Compact Dismissible Firebase Quota Notification (Dashboard never covered); Full Arabic Company Name on Top of Every Bill + Cached Automatic Arabic/Hindi/Nepali Translation; Fixed Thermal Receipt Font, Arabic Unicode & Single-Line ATM Settlement Alignment; Responsive Auto-Fitting Payment Voucher Columns (existing layout preserved); Full Day Cash Closing Only (Shift option removed, any date selectable).
-
-### v1.0.9 (Build 20261207.109) — 2026-12-07
-- Automatic Idempotent Historical Data Migration across all branches with pre-migration backup & rollback; Premium Unified Print Design with auto serial numbering (No., Item Name / Product Name, Description / Model, Qty, Price, Discount, Amount) & Zebra GC420t / Epson TM-U220 preservation; ATM Card Whole-QAR Half-Up NET BALANCE Rounding & Cash Closing Synchronization + Actual NET Display across Invoice List, Reports & Admin Portal; Complete Microsoft Access (.mdb) Multi-Table Import & Manual Column Mapping; Online Update ZIP Relaunch & Cache-Busting Fix; Desktop & Mobile Recent Features Functionality Fixes.

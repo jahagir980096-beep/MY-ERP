@@ -1,9 +1,15 @@
 {
-  "buildNumber": "20261228.11018",
-  "releaseDate": "2026-12-28",
+  "buildNumber": "20261229.11019",
+  "releaseDate": "2026-12-29",
   "releaseNotes": "Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check.",
   "channel": "stable",
   "history": [
+    {
+      "version": "1.10.19",
+      "buildNumber": "20261229.11019",
+      "releaseDate": "2026-12-29",
+      "notes": "Fixed Purchase barcode scanning lock, zero-stock Mobile product search, Main Supplier overwrite & auto Sub-Supplier/Distributor registration; switched EXE/APK GitHub Action to manual-only (workflow_dispatch) for web-first check."
+    },
     {
       "version": "1.10.18",
       "buildNumber": "20261228.11018",
